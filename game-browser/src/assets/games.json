@@ -801,6 +801,15 @@
     "thumbnail": "games/Paratrooper/screenshot.png"
   },
   {
+    "id": "pearl-of-great-price",
+    "name": "Pearl of Great Price",
+    "description": "Draw one closed road through every pearl - straight through the pale ones, turning on the dark ones",
+    "category": "Puzzle",
+    "dir": "PearlOfGreatPrice",
+    "path": "games/PearlOfGreatPrice/index.html",
+    "thumbnail": "games/PearlOfGreatPrice/screenshot.png"
+  },
+  {
     "id": "peg-blast",
     "name": "Peg Blast",
     "description": "Aim-and-drop physics game - clear every orange peg",

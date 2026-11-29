@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pearl of Great Price</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main id="container">
+        <h1>Pearl of Great Price</h1>
+        <p id="verse">&ldquo;The kingdom of heaven is like unto a merchant man, seeking goodly pearls:
+            who, when he had found one pearl of great price, went and sold all that he had, and bought
+            it.&rdquo; &mdash; Matthew 13:45&ndash;46</p>
+
+        <div id="hud">
+            <div class="stat"><span class="label">Road</span><strong id="level-label">Market road</strong></div>
+            <div class="stat"><span class="label">Pearls strung</span><strong id="pearls">0 / 0</strong></div>
+            <div class="stat"><span class="label">Road laid</span><strong id="road">0</strong></div>
+            <div class="stat"><span class="label">Hints</span><strong id="hints">0</strong></div>
+        </div>
+
+        <p id="status" role="status" aria-live="polite">Draw one closed road through every pearl.</p>
+
+        <div id="canvas-wrapper">
+            <canvas id="canvas" width="460" height="460"
+                    aria-label="A merchant's map of pearls, waiting for one closed trade route"></canvas>
+            <div id="overlay">
+                <h2 id="overlay-title">The pearl of great price!</h2>
+                <p id="overlay-sub"></p>
+                <button id="btn-next">On to the next road</button>
+            </div>
+        </div>
+
+        <div id="levels">
+            <button class="level-btn active" data-level="0">Market road</button>
+            <button class="level-btn" data-level="1">Trade route</button>
+            <button class="level-btn" data-level="2">Merchant&rsquo;s journey</button>
+        </div>
+
+        <div id="controls">
+            <button id="btn-reset">Clear Road</button>
+            <button id="btn-new">New Map</button>
+            <button id="btn-hint">Hint</button>
+        </div>
+
+        <div id="rules">
+            <p>A merchant goes out seeking goodly pearls. Lay <strong>one single closed road</strong>
+               that travels through every pearl on the map &mdash; and passes each one the way its
+               kind must be passed.</p>
+            <ul>
+                <li><span class="pip white"></span><strong>Pale pearl:</strong> the road runs
+                    <strong>straight through</strong> it, and <strong>turns</strong> in at least one
+                    of the two cells beside it.</li>
+                <li><span class="pip black"></span><strong>Dark pearl:</strong> the road
+                    <strong>turns</strong> on it, and runs <strong>straight</strong> through the cells
+                    on both sides of the turn.</li>
+                <li>The road never crosses itself or branches, and it need not visit every cell
+                    &mdash; only every pearl.</li>
+            </ul>
+            <p class="hint"><strong>Mouse:</strong> drag from cell to cell to lay the road; drag back
+               along it (or drag with the right button) to lift it.
+               <strong>Keyboard:</strong> arrow keys move,
+               <strong>Shift</strong> + arrow lays or lifts a segment and steps on,
+               <strong>Backspace</strong> clears the cell, <strong>H</strong> hint,
+               <strong>N</strong> new map, <strong>R</strong> clear road.</p>
+            <p class="hint">A pearl&rsquo;s ring turns <span class="good">green</span> once the road
+               passes it lawfully and <span class="bad">red</span> when it does not.</p>
+        </div>
+    </main>
+
+    <script src="game.js"></script>
+</body>
+</html>
