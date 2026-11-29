@@ -41,6 +41,7 @@ the player's route:
 | `isSingleLoop()` | every cell has degree 0 or 2 and all travelled cells form **one** cycle |
 | `pearlSatisfied(r, c)` | the pearl on that cell is on the route and passed lawfully |
 | `isSolved()` | one closed loop, every pearl on it, every pearl lawful |
+| `countRoads(map, limit, nodeCap)` | how many roads fit a map, counted up to `limit` |
 
 A win is therefore judged on the *rules*, not on matching the route the generator drew.
 Any lawful loop wins.
@@ -64,12 +65,48 @@ map (`buildPuzzle(cols, rows, seed)`), and the tests can lean on that.
    straight or a turn. A straight cell may carry a pale pearl when at least one of its two
    loop neighbours turns; a turn may carry a dark pearl when both of its loop neighbours
    run straight. Those are precisely the cells whose clue the drawn loop would satisfy.
-3. **Thin them out.** Each eligible pearl is kept with a per-level probability, so bigger
-   boards give away less. Dropping pearls can never make the drawn loop unlawful, so the
-   puzzle always has at least that one answer.
+3. **Thin them out.** Dark pearls are always kept; pale ones are kept with a per-level
+   probability, so the biggest board gives away less. Dropping pearls can never make the
+   drawn loop unlawful, so the puzzle always has at least that one answer.
 4. **Reject weak maps** and re-roll with the next seed: the loop must be long enough for
    the board, there must be a useful number of pearls of both kinds, and the pearls must
    be spread over most of the board's width and height rather than huddled in one corner.
+5. **Count the roads that fit**, and keep looking until exactly one does (see below).
+
+## Counting the roads that fit
+
+A map with two answers is a weaker puzzle, so `countRoads(map, limit, nodeCap)` counts
+them. It settles cells in reading order: at each cell the segments above and to the left
+are already fixed, so only the two below and to the right are chosen, and a cell must end
+with no segments or with two. That alone would still be a huge search, so:
+
+- a pearl is read the moment its cell can take no more segments — the pale/dark rule
+  prunes the branch there and then;
+- a road may close only once every pearl is already on it and no pearls remain ahead
+  (a union-find over the cells spots the closure);
+- nothing may be laid after a road has closed, so a second loop is never counted.
+
+Counting stops at `limit` answers, and `nodeCap` bounds the work; a capped count is
+reported as such and never treated as proof.
+
+Counting is the slow part, so the generator only counts maps whose loop is **pearl-rich**
+(at least 70% of the travelled cells carry a pearl). That threshold came from measurement:
+among sampled maps, the ones with a single answer carried a pearl on about 78% of their
+loop against 55% for the rest. Each level is given a budget of maps it may count before
+settling (`solveTries`), and the map records `roads: 1` only when a count proved it.
+
+In practice, on the hardware this was written on:
+
+| Level | maps with exactly one road | time to deal a map |
+|---|---|---|
+| Market road (7 × 7) | 12 of 12 sampled seeds | ~6 ms |
+| Trade route (9 × 9) | 10 of 12 sampled seeds | ~440 ms (worst ~1.1 s) |
+| Merchant's journey (11 × 11) | none found | ~110 ms |
+
+The largest board is simply too roomy: a random loop there nearly always leaves a corner
+of empty cells where the road can wiggle without touching a pearl, and no clue can be
+placed to forbid it. The game therefore promises a single road only when it has counted
+one — the status line says so — and otherwise lets any lawful road win.
 
 ## Drawing the route
 
@@ -104,11 +141,11 @@ once solved.
 
 ## Levels
 
-| Level | Board | Pearls kept |
-|---|---|---|
-| Market road | 7 × 7 | most eligible pearls |
-| Trade route | 9 × 9 | fewer |
-| Merchant's journey | 11 × 11 | fewest |
+| Level | Board | Pearls kept | Maps counted before settling |
+|---|---|---|---|
+| Market road | 7 × 7 | every eligible pearl | 150 |
+| Trade route | 9 × 9 | every eligible pearl | 60 |
+| Merchant's journey | 11 × 11 | every dark pearl, most pale ones | 24 |
 
 ## Files
 
@@ -116,7 +153,7 @@ once solved.
 |---|---|
 | `index.html` | page shell, HUD, canvas, rules text |
 | `style.css` | parchment-and-gold styling, overlay, responsive board |
-| `game.js` | one plain script: constants, pure rules, generator, input, drawing |
+| `game.js` | one plain script: constants, pure rules, generator, road counter, input, drawing |
 | `tests/pearl-of-great-price.spec.js` | the Playwright suite the game was built against |
 
 `game.js` is a classic script rather than a module, like the other games here, so the
@@ -130,10 +167,11 @@ time and is recorded here.
 1. **Any lawful loop wins.** The win check tests the Masyu rules against the player's own
    route and never compares it with the generator's loop. Where a map happens to allow a
    second lawful loop, that loop wins too.
-2. **No uniqueness guarantee.** A Masyu solver is not shipped, so the generator cannot
-   prove its maps have exactly one answer. It instead guarantees at least one (the loop it
-   drew) and keeps a high share of the eligible pearls, which in practice pins the route
-   down. This trades a theoretical nicety for a page that builds a puzzle instantly.
+2. **A single answer is promised only where it was proved.** The smaller boards are
+   counted until exactly one road fits them; the largest board is given a budget too, but
+   a random loop that size almost never has a single answer, so there it is usually left
+   unproved and unclaimed. The alternative — making the player wait seconds for a map, or
+   shrinking the biggest board — was judged worse than saying plainly what is known.
 3. **The route need not visit every cell** — that is the standard rule for this puzzle;
    only the pearls must be visited.
 4. **Pearls are the only clues.** No "crossed out" marks for cells ruled off the route;

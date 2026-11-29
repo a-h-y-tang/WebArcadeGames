@@ -12,11 +12,19 @@
 // ---------------------------------------------------------------- constants
 const PAD = 14;             // breathing room between the board and the canvas edge
 
+// keep: the share of pale pearls shown (dark ones are always shown).
+// solveTries: how many maps may have their roads counted before settling for
+// one, which is what buys the "exactly one road fits" promise on small boards.
 const LEVELS = [
-    { name: 'Market road', cols: 7, rows: 7, keep: 0.9 },
-    { name: 'Trade route', cols: 9, rows: 9, keep: 0.78 },
-    { name: 'Merchant’s journey', cols: 11, rows: 11, keep: 0.66 },
+    { name: 'Market road', cols: 7, rows: 7, keep: 1, solveTries: 150 },
+    { name: 'Trade route', cols: 9, rows: 9, keep: 1, solveTries: 60 },
+    { name: 'Merchant’s journey', cols: 11, rows: 11, keep: 0.85, solveTries: 24 },
 ];
+
+// A map is only worth counting the roads of when most of its loop carries a
+// pearl; looser maps almost never have a single answer, and counting is the
+// expensive part.
+const RICH_ENOUGH = 0.7;
 
 const DIRS = { U: [-1, 0], D: [1, 0], L: [0, -1], R: [0, 1] };
 const OPPOSITE = { U: 'D', D: 'U', L: 'R', R: 'L' };
@@ -445,11 +453,145 @@ function mapIsWorthy(gridCols, gridRows, loop, pearls) {
     return true;
 }
 
+// ------------------------------------------------------------------ counting
+// How many roads fit a map? Cells are settled in reading order; at each one the
+// segments above and to the left are already fixed, so only the two below and to
+// the right are chosen, and every cell must end with no segments or with two.
+// A pearl is read as soon as its cell can take no more segments, a road may
+// close only once every pearl is on it, and nothing may be laid after it closes.
+// Counting stops at `limit`; `nodeCap` keeps a hard map from running away, and
+// `capped` then says the answer is only "at least this many".
+function countRoads(map, limit, nodeCap) {
+    limit = limit || 2;
+    nodeCap = nodeCap || 400000;
+    const gridCols = map.cols;
+    const gridRows = map.rows;
+    const kindAt = Array.from({ length: gridRows }, () => new Array(gridCols).fill(null));
+    for (const p of map.pearls) kindAt[p.r][p.c] = p.kind;
+    const h = Array.from({ length: gridRows }, () => new Array(Math.max(gridCols - 1, 0)).fill(false));
+    const v = Array.from({ length: Math.max(gridRows - 1, 0) }, () => new Array(gridCols).fill(false));
+
+    const at = (r, c, dir) => {
+        if (r < 0 || c < 0 || r >= gridRows || c >= gridCols) return false;
+        if (dir === 'R') return c + 1 < gridCols && h[r][c];
+        if (dir === 'L') return c > 0 && h[r][c - 1];
+        if (dir === 'D') return r + 1 < gridRows && v[r][c];
+        return r > 0 && v[r - 1][c];
+    };
+    const dirsOf = (r, c) => ALL_DIRS.filter((dir) => at(r, c, dir));
+    const typeOf = (r, c) => {
+        const ds = dirsOf(r, c);
+        if (ds.length !== 2) return ds.length === 0 ? 'empty' : 'bad';
+        return ds[0] === OPPOSITE[ds[1]] ? 'straight' : 'turn';
+    };
+    const pearlOk = (r, c) => {
+        const kind = kindAt[r][c];
+        if (!kind) return true;
+        const ds = dirsOf(r, c);
+        if (ds.length !== 2) return false;
+        const straight = ds[0] === OPPOSITE[ds[1]];
+        if (kind === 'white')
+            return straight && ds.some((dir) => typeOf(r + DIRS[dir][0], c + DIRS[dir][1]) === 'turn');
+        return !straight && ds.every((dir) => at(r + DIRS[dir][0], c + DIRS[dir][1], dir));
+    };
+
+    // How many pearls are still to come, cell by cell, for the closing check.
+    const pearlsLeft = new Array(gridRows * gridCols + 1).fill(0);
+    for (let i = gridRows * gridCols - 1; i >= 0; i--)
+        pearlsLeft[i] = pearlsLeft[i + 1] + (kindAt[Math.floor(i / gridCols)][i % gridCols] ? 1 : 0);
+
+    const parent = new Int32Array(gridRows * gridCols).fill(-1);
+    const find = (x) => {
+        while (parent[x] !== x) {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        return x;
+    };
+
+    let roads = 0;
+    let nodes = 0;
+    let capped = false;
+
+    function walk(idx, closed, pearlsOnRoad) {
+        if (roads >= limit || capped) return;
+        if (++nodes > nodeCap) { capped = true; return; }
+        if (idx === gridRows * gridCols) {
+            if (!closed) return;
+            for (const p of map.pearls) if (!pearlOk(p.r, p.c)) return;
+            roads++;
+            return;
+        }
+        const r = Math.floor(idx / gridCols);
+        const c = idx % gridCols;
+        const already = (at(r, c, 'U') ? 1 : 0) + (at(r, c, 'L') ? 1 : 0);
+        const canD = r + 1 < gridRows;
+        const canR = c + 1 < gridCols;
+        let options;
+        if (already === 0) options = canD && canR && !closed ? [[false, false], [true, true]] : [[false, false]];
+        else if (already === 1) options = [canD ? [true, false] : null, canR ? [false, true] : null].filter(Boolean);
+        else options = [[false, false]];
+
+        for (const [down, right] of options) {
+            if (canD) v[r][c] = down;
+            if (canR) h[r][c] = right;
+            const degree = already + (down ? 1 : 0) + (right ? 1 : 0);
+            let ok = degree === 0 || degree === 2;
+            if (ok && closed && degree > 0) ok = false;                 // never a second road
+            if (ok && kindAt[r][c]) {
+                const shape = typeOf(r, c);
+                ok = degree === 2 &&
+                    (kindAt[r][c] === 'white' ? shape === 'straight' : shape === 'turn');
+            }
+            // Cells that can take no more segments can have their pearl read in full.
+            if (ok && r > 0 && kindAt[r - 1][c]) ok = pearlOk(r - 1, c);
+            if (ok && r > 0 && c > 0 && kindAt[r - 1][c - 1]) ok = pearlOk(r - 1, c - 1);
+            if (ok && c > 0 && r === gridRows - 1 && kindAt[r][c - 1]) ok = pearlOk(r, c - 1);
+
+            let nowClosed = closed;
+            const onRoad = pearlsOnRoad + (degree === 2 && kindAt[r][c] ? 1 : 0);
+            const merged = [];
+            if (ok) {
+                parent[idx] = idx;
+                for (const [dir, nr, nc] of [['U', r - 1, c], ['L', r, c - 1]]) {
+                    if (!at(r, c, dir)) continue;
+                    const a = find(idx);
+                    const b = find(nr * gridCols + nc);
+                    if (a !== b) {
+                        merged.push(b);
+                        parent[b] = a;
+                    } else if (pearlsLeft[idx + 1] === 0 && onRoad === map.pearls.length) {
+                        nowClosed = true;                               // the road may close here
+                    } else {
+                        ok = false;                                     // too early to close
+                        break;
+                    }
+                }
+            }
+            if (ok) walk(idx + 1, nowClosed, onRoad);
+            for (const b of merged) parent[b] = b;
+            parent[idx] = -1;
+            if (canD) v[r][c] = false;
+            if (canR) h[r][c] = false;
+            if (roads >= limit || capped) return;
+        }
+    }
+
+    walk(0, false, 0);
+    return { roads, capped, nodes };
+}
+
 // Build a map from a seed: draw a loop, read the pearls off it, thin them out,
-// and keep the first map that is worth playing.
-function buildPuzzle(gridCols, gridRows, keep, seed) {
+// and keep the first map worth playing. With `solveTries` above zero, keep
+// looking for a map that exactly one road fits — counting roads is the slow
+// part, so only pearl-rich maps are counted and the search is bounded. The map
+// records `roads: 1` when that was proved, and null when it was not.
+function buildPuzzle(gridCols, gridRows, keep, seed, solveTries) {
+    solveTries = solveTries || 0;
+    const attempts = solveTries ? solveTries * 20 : 150;
     let fallback = null;
-    for (let attempt = 0; attempt < 150; attempt++) {
+    let counted = 0;
+    for (let attempt = 0; attempt < attempts; attempt++) {
         const rand = makeRng(seed * 7919 + attempt * 104729 + 1);
         const loop = generateLoop(gridCols, gridRows, rand);
         if (!loop || loop.length < 8) continue;
@@ -459,11 +601,20 @@ function buildPuzzle(gridCols, gridRows, keep, seed) {
         const pearls = eligible.filter((p) => p.kind === 'black' || rand() < keep);
         if (!pearls.length) continue;
         const map = {
-            cols: gridCols, rows: gridRows, seed, keep,
+            cols: gridCols, rows: gridRows, seed, keep, roads: null,
             pearls, loop, edges: loopEdges(loop),
         };
-        if (mapIsWorthy(gridCols, gridRows, loop, pearls)) return map;
-        if (!fallback) fallback = map;
+        if (!mapIsWorthy(gridCols, gridRows, loop, pearls)) continue;
+        if (!solveTries) return map;
+        const richness = pearls.length / loop.length;
+        if (!fallback || richness > fallback.pearls.length / fallback.loop.length) fallback = map;
+        if (richness < RICH_ENOUGH) continue;
+        if (counted++ >= solveTries) break;
+        const count = countRoads(map, 2, 400000);
+        if (count.roads === 1 && !count.capped) {
+            map.roads = 1;
+            return map;
+        }
     }
     return fallback;
 }
@@ -511,9 +662,11 @@ function newPuzzle(index, seed) {
     const level = LEVELS[levelIndex];
     hintsUsed = 0;
     keyboardActive = false;
-    installPuzzle(buildPuzzle(level.cols, level.rows, level.keep, seed || ++seedCounter));
+    installPuzzle(buildPuzzle(level.cols, level.rows, level.keep, seed || ++seedCounter, level.solveTries));
     updateLevelButtons();
-    setStatus('Draw one closed road through every pearl.');
+    setStatus(puzzle.roads === 1
+        ? 'Draw one closed road through every pearl — exactly one road fits this map.'
+        : 'Draw one closed road through every pearl.');
     updateHud();
     draw();
 }

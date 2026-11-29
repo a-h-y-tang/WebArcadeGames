@@ -47,11 +47,17 @@ whole stroke lifts it.
 
 | Map | Board |
 |---|---|
-| Market road | 7 × 7, most pearls shown |
-| Trade route | 9 × 9, fewer pearls shown |
-| Merchant's journey | 11 × 11, fewest pearls shown |
+| Market road | 7 × 7 |
+| Trade route | 9 × 9 |
+| Merchant's journey | 11 × 11, with some pale pearls held back |
 
 Every map is generated fresh, so the road is never one you have walked before.
+Before a map is dealt, the game counts how many roads fit it and keeps looking
+until exactly one does — on the market road that always succeeds, on the trade
+route it usually does, and the status line tells you when the map you are
+looking at has a single answer. On the largest board a single answer is rare
+enough that the game stops looking and simply lets any lawful road win.
+
 A hint lays one more stretch of the merchant's own road, lifting anything of
 yours that clashes with it.
 
@@ -59,7 +65,8 @@ yours that clashes with it.
 
 See [DESIGN.md](DESIGN.md) for the board model, the pearl rules in code, the
 map generator (a loop is grown as the boundary of a hole-free, pinch-free region
-of the dual grid) and the assumptions taken along the way.
+of the dual grid), the road counter that judges whether a map has a single
+answer, and the assumptions taken along the way.
 
 ## Tests
 
@@ -72,5 +79,5 @@ npx playwright test PearlOfGreatPrice/tests/
 
 The suite covers the pure rules (straights, turns, crossings, single-loop
 detection, both pearl rules and their "not ruled out yet" state), map generation
-across every level and many seeds, mouse strokes and keyboard play, the buttons,
-and winning — including walking the whole road out in one stroke of the mouse.
+across every level and many seeds, the road counter, mouse strokes and keyboard
+play, the buttons, and winning — including walking the whole road out in one stroke of the mouse.

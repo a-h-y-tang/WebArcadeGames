@@ -215,10 +215,98 @@ test.describe('Pearl of Great Price', () => {
             expect(failures).toEqual([]);
         });
 
-        test('bigger maps give less away', async ({ page }) => {
+        test('the map on screen is dealt quickly', async ({ page }) => {
+            const ms = await page.evaluate(() => {
+                const t0 = performance.now();
+                newPuzzle(levelIndex);
+                return performance.now() - t0;
+            });
+            expect(ms).toBeLessThan(4000);
+        });
+
+        test('the biggest map gives least away', async ({ page }) => {
             const keeps = await page.evaluate(() => LEVELS.map((l) => l.keep));
-            expect(keeps[0]).toBeGreaterThan(keeps[1]);
+            expect(keeps[0]).toBeGreaterThanOrEqual(keeps[1]);
             expect(keeps[1]).toBeGreaterThan(keeps[2]);
+            expect(keeps[2]).toBeLessThan(1);
+        });
+
+        test('smaller boards are given a bigger budget for counting roads', async ({ page }) => {
+            const tries = await page.evaluate(() => LEVELS.map((l) => l.solveTries));
+            expect(tries[0]).toBeGreaterThan(tries[1]);
+            expect(tries[1]).toBeGreaterThan(tries[2]);
+            expect(tries[2]).toBeGreaterThan(0);
+        });
+    });
+
+    // -------------------------------------------------------------------
+    // How many roads fit a map
+    // -------------------------------------------------------------------
+    test.describe('counting the roads that fit', () => {
+        test('the generator\u2019s own road is one of them', async ({ page }) => {
+            const found = await page.evaluate(() => countRoads(puzzle, 2).roads);
+            expect(found).toBeGreaterThanOrEqual(1);
+        });
+
+        test('a map with no pearls lets many roads through, up to the limit asked for', async ({ page }) => {
+            const report = await page.evaluate(() => ({
+                two: countRoads({ cols: 5, rows: 5, pearls: [] }, 2).roads,
+                three: countRoads({ cols: 5, rows: 5, pearls: [] }, 3).roads,
+            }));
+            expect(report).toEqual({ two: 2, three: 3 });
+        });
+
+        test('a board too small for any road at all admits none', async ({ page }) => {
+            const roads = await page.evaluate(() => countRoads({ cols: 1, rows: 4, pearls: [] }, 2).roads);
+            expect(roads).toBe(0);
+        });
+
+        test('a road it counts obeys the pearls', async ({ page }) => {
+            // The one road that fits the market road map must be the one the
+            // generator drew, so laying that road wins.
+            const unique = await page.evaluate(() => puzzle.roads === 1);
+            expect(unique).toBe(true);
+            await laySolution(page);
+            expect(await page.evaluate(() => isSolved())).toBe(true);
+        });
+
+        test('the market road always has exactly one road that fits', async ({ page }) => {
+            const roads = await page.evaluate(() => {
+                const out = [];
+                for (let seed = 1; seed <= 6; seed++) {
+                    const level = LEVELS[0];
+                    const map = buildPuzzle(level.cols, level.rows, level.keep, seed, level.solveTries);
+                    out.push({ roads: map.roads, counted: countRoads(map, 2).roads });
+                }
+                return out;
+            });
+            for (const row of roads) expect(row).toEqual({ roads: 1, counted: 1 });
+        });
+
+        test('most trade route maps are found to have a single road too', async ({ page }) => {
+            test.setTimeout(30_000);
+            const roads = await page.evaluate(() => {
+                const level = LEVELS[1];
+                const out = [];
+                for (let seed = 1; seed <= 4; seed++)
+                    out.push(buildPuzzle(level.cols, level.rows, level.keep, seed, level.solveTries).roads);
+                return out;
+            });
+            expect(roads.filter((r) => r === 1).length).toBeGreaterThanOrEqual(2);
+        });
+
+        test('a map is only called single-roaded once that has been counted', async ({ page }) => {
+            const report = await page.evaluate(() => {
+                const level = LEVELS[0];
+                const quick = buildPuzzle(level.cols, level.rows, level.keep, 5);   // no counting asked for
+                return { quick: quick.roads, live: puzzle.roads };
+            });
+            expect(report.quick).toBeNull();
+            expect(report.live).toBe(1);
+        });
+
+        test('the status line says so when only one road fits', async ({ page }) => {
+            await expect(page.locator('#status')).toContainText(/one road fits/i);
         });
     });
 
