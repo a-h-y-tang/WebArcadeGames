@@ -32,7 +32,7 @@ const RUN_FACTOR = 0.62;    // speed factor dead downwind
 
 const PORT_RADIUS = 28;
 const PORT_BONUS = 250;
-const PORT_TIME = 12;       // seconds of glass for making a port
+const PORT_TIME = 9;        // seconds of glass for making a port
 const TIME_BONUS = 5;       // points per second left when a leg is finished
 
 const CARGO_RADIUS = 16;
@@ -52,12 +52,13 @@ const LEGS = [
         name: 'Caesarea to Myra',
         verse: '"We put out to sea ... and landed at Sidon." — Acts 27:2-3',
         world: { w: 2400, h: 1500 },
-        time: 72,
+        time: 34,
         wind: { base: 200, span: 10, rate: 0.3 },
         start: { x: 200, y: 1320, heading: 340 },
         ports: [
             { name: 'Sidon', x: 620, y: 820 },
             { name: 'Lee of Cyprus', x: 1420, y: 980 },
+            { name: 'Patara', x: 1900, y: 1150 },
             { name: 'Myra', x: 2180, y: 300 },
         ],
         reefs: [
@@ -80,10 +81,11 @@ const LEGS = [
         name: 'Myra to Fair Havens',
         verse: '"We moved along the coast with difficulty and came to Fair Havens." — Acts 27:8',
         world: { w: 2600, h: 1600 },
-        time: 80,
+        time: 36,
         wind: { base: 300, span: 20, rate: 0.45 },
         start: { x: 2380, y: 260, heading: 215 },
         ports: [
+            { name: 'Rhodes', x: 2180, y: 820 },
             { name: 'Cnidus', x: 1760, y: 540 },
             { name: 'Cape Salmone', x: 980, y: 900 },
             { name: 'Fair Havens', x: 320, y: 1360 },
@@ -110,11 +112,12 @@ const LEGS = [
         name: 'Crete to Malta',
         verse: '"A wind of hurricane force, called the Northeaster, swept down." — Acts 27:14',
         world: { w: 2800, h: 1700 },
-        time: 90,
+        time: 38,
         wind: { base: 60, span: 32, rate: 0.65 },
         start: { x: 2600, y: 1480, heading: 300 },
         ports: [
             { name: 'Lee of Cauda', x: 1900, y: 1180 },
+            { name: 'Adrift on Adria', x: 1480, y: 1560 },
             { name: 'The soundings', x: 1120, y: 880 },
             { name: "St Paul's Bay, Malta", x: 300, y: 320 },
         ],
@@ -388,7 +391,7 @@ function moveShip() {
     }
 
     wakeTick++;
-    if (ship.speed > 8 && wakeTick % 4 === 0) {
+    if (ship.speed > 8 && wakeTick % 7 === 0) {
         // A V of foam either side of the stern, not a rope of dots.
         const rad2 = (ship.heading * Math.PI) / 180;
         const bx = ship.x - Math.sin(rad2) * 12;
@@ -400,7 +403,7 @@ function moveShip() {
         if (wake.length > 60) wake.splice(0, wake.length - 60);
     }
     for (let i = wake.length - 1; i >= 0; i--) {
-        wake[i].life -= TICK * 0.8;
+        wake[i].life -= TICK * 1.3;
         if (wake[i].life <= 0) wake.splice(i, 1);
     }
 }
@@ -419,10 +422,12 @@ function checkReefs() {
     for (const r of reefs) {
         const d = dist(ship.x, ship.y, r.x, r.y);
         if (d <= r.r) {
-            // Shove the hull back out of the shoal, then hold her fast.
+            // Shove the hull back out of the shoal and swing her bow outward, so
+            // that when she floats off she is not pointing straight back onto it.
             const bearing = d > 0.001 ? Math.atan2(ship.y - r.y, ship.x - r.x) : -Math.PI / 2;
-            ship.x = r.x + Math.cos(bearing) * (r.r + 2);
-            ship.y = r.y + Math.sin(bearing) * (r.r + 2);
+            ship.x = r.x + Math.cos(bearing) * (r.r + 14);
+            ship.y = r.y + Math.sin(bearing) * (r.r + 14);
+            ship.heading = norm(bearingTo(r.x, r.y, ship.x, ship.y));
             ship.x = clamp(ship.x, EDGE, world.w - EDGE);
             ship.y = clamp(ship.y, EDGE, world.h - EDGE);
             ship.speed = 0;
@@ -541,12 +546,17 @@ function drawSea() {
     const gap = 64;
     const ox = -(camera.x % gap);
     const oy = -(camera.y % gap);
+    // The streaks lie along the way the wind is blowing, so the sea itself
+    // shows which way it is going.
+    const blow = ((norm(wind.from) + 180) * Math.PI) / 180;
+    const dx = Math.sin(blow) * 20;
+    const dy = -Math.cos(blow) * 20;
     ctx.beginPath();
     for (let y = oy; y < CANVAS_H + gap; y += gap) {
         for (let x = ox; x < CANVAS_W + gap; x += gap) {
             const phase = ((x + camera.x) * 0.01 + (y + camera.y) * 0.013) % 2;
             ctx.moveTo(x, y + phase * 4);
-            ctx.lineTo(x + 18, y + phase * 4 - 3);
+            ctx.lineTo(x + dx, y + phase * 4 + dy);
         }
     }
     ctx.stroke();
@@ -809,8 +819,19 @@ function drawCoursePointer() {
 
     const b = bearingTo(ship.x, ship.y, p.x, p.y);
     const rad = (b * Math.PI) / 180;
-    const cx = CANVAS_W / 2 + Math.sin(rad) * 190;
-    const cy = CANVAS_H / 2 - Math.cos(rad) * 150;
+
+    // Walk out from the middle of the chart along that bearing until we meet
+    // the border, so the pointer always sits on the edge nearest the port.
+    const dx = Math.sin(rad);
+    const dy = -Math.cos(rad);
+    const inset = 34;
+    const tx = dx > 0.0001 ? (CANVAS_W - inset - CANVAS_W / 2) / dx
+        : dx < -0.0001 ? (inset - CANVAS_W / 2) / dx : Infinity;
+    const ty = dy > 0.0001 ? (CANVAS_H - inset - CANVAS_H / 2) / dy
+        : dy < -0.0001 ? (inset - CANVAS_H / 2) / dy : Infinity;
+    const t = Math.min(tx, ty);
+    const cx = CANVAS_W / 2 + dx * t;
+    const cy = CANVAS_H / 2 + dy * t;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(rad);
@@ -823,11 +844,18 @@ function drawCoursePointer() {
     ctx.fill();
     ctx.restore();
 
-    ctx.fillStyle = 'rgba(255, 230, 171, 0.95)';
+    const label = p.name + ' ' + Math.round(dist(ship.x, ship.y, p.x, p.y) / 10) + ' leagues';
     ctx.font = 'bold 11px Segoe UI, sans-serif';
+    // Clear of the arrow itself: inboard of it, and below or above as the
+    // edge allows.
+    const lx = clamp(cx, 78, CANVAS_W - 78);
+    const ly = cy < CANVAS_H / 2 ? Math.min(cy + 30, CANVAS_H - 10) : Math.max(cy - 20, 16);
+    const w = ctx.measureText(label).width;
+    ctx.fillStyle = 'rgba(5, 20, 31, 0.72)';
+    ctx.fillRect(lx - w / 2 - 5, ly - 11, w + 10, 15);
+    ctx.fillStyle = 'rgba(255, 230, 171, 0.95)';
     ctx.textAlign = 'center';
-    ctx.fillText(p.name + ' ' + Math.round(dist(ship.x, ship.y, p.x, p.y) / 10) + ' leagues',
-        clamp(cx, 70, CANVAS_W - 70), clamp(cy + 24, 20, CANVAS_H - 8));
+    ctx.fillText(label, lx, ly);
     ctx.textAlign = 'left';
 }
 

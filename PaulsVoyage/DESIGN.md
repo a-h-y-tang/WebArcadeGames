@@ -60,11 +60,14 @@ Threading a reef gap is therefore done under reduced sail.
 - **Ports** are visited in order. Sailing within `PORT_RADIUS` of the next port
   banks it, adds `PORT_BONUS` to the score and adds `PORT_TIME` seconds to the
   glass. Ports later in the chain do nothing until it is their turn, so you
-  cannot skip ahead.
+  cannot skip ahead. Each leg starts with less glass than the course needs:
+  the top-ups are what keep the voyage alive, which is what makes a clumsy
+  passage lose rather than merely score badly.
 - **Reefs** are circles. Touching one runs the ship aground: speed drops to
   zero, `GROUND_PENALTY` seconds are struck off the glass and the ship is
-  nudged back out of the reef and held for `GROUND_TICKS` before it answers the
-  helm again. Running aground is a setback, never a death — the voyage is only
+  shoved back out of the reef — bow swung outward, so that when she floats off
+  she is not pointing straight back onto the shoal — and held for
+  `GROUND_TICKS` before she answers the helm again. Running aground is a setback, never a death — the voyage is only
   lost when the glass empties.
 - **Cargo** (floating crates of grain) is optional score, collected on contact.
 

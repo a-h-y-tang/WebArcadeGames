@@ -18,7 +18,7 @@ Open `index.html` in any browser. No build step and no server needed.
 
 - **Call at the ports in order.** The next port is ringed in gold, and an arrow
   at the edge of the chart points the way with the distance in leagues. Each
-  port banks 250 points and tips another 12 seconds into the glass.
+  port banks 250 points and tips another 9 seconds into the glass.
 - **Watch your angle.** The gauge at the bottom left shows how far off the wind
   you are sailing:
   - under 42° you are **in irons** — the sails go slack and you barely move;
@@ -58,9 +58,12 @@ starts its score from zero).
 
 | Leg | Course | Wind | Glass |
 |---|---|---|---|
-| 1 | Caesarea → Sidon → the lee of Cyprus → Myra | SSW, steady | 72s |
-| 2 | Myra → Cnidus → Cape Salmone → Fair Havens | WNW, shifting | 80s |
-| 3 | Crete → the lee of Cauda → the soundings → St Paul's Bay, Malta | the northeaster, shifting hard | 90s |
+| 1 | Caesarea → Sidon → the lee of Cyprus → Patara → Myra | SSW, steady | 34s |
+| 2 | Myra → Rhodes → Cnidus → Cape Salmone → Fair Havens | WNW, shifting | 36s |
+| 3 | Crete → the lee of Cauda → adrift on Adria → the soundings → St Paul's Bay, Malta | the northeaster, shifting hard | 38s |
+
+The glass starts short: it is each port you call at that keeps the voyage
+alive, so the ports are the fuel as well as the goal.
 
 Your best score is kept in the browser.
 
