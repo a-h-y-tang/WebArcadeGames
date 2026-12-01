@@ -503,6 +503,25 @@ test.describe('Gin Rummy', () => {
             expect(s.scores[1]).toBeGreaterThan(0);
         });
 
+        test('plays on when you have emptied the discard pile', async ({ page }) => {
+            await setupHand(page, {
+                player: KNOCK_HAND.slice(0, 10),
+                ai: ['KD', 'QH', 'JS', 'TD', '9H', '8D', '7S', '6S', '4C', '2D'],
+                stock: ['3S', '5C', '6C', '9D', 'TH', 'KC'],
+                discard: ['AD'],
+                phase: 'draw',
+            });
+            await page.evaluate(() => takeDiscard());
+            expect((await state(page)).discard).toEqual([]);
+            await expect(page.locator('#btn-take')).toBeDisabled();
+            await page.evaluate(() => discardAt(hands[0].findIndex((c) => cardCode(c) === 'AD')));
+            await page.evaluate(() => aiStep());
+            const s = await state(page);
+            expect(s.ai).toHaveLength(10);
+            expect(s.turn).toBe(0);
+            expect(errors).toEqual([]);
+        });
+
         test('plays its turn by itself after you discard', async ({ page }) => {
             await setupHand(page, {
                 player: KNOCK_HAND,
@@ -664,6 +683,22 @@ test.describe('Gin Rummy', () => {
             expect(s.player).toHaveLength(10);
         });
 
+        test('the overlay spells out the lay-off and the running score', async ({ page }) => {
+            await setupHand(page, {
+                player: KNOCK_HAND,
+                ai: ['5C', '6C', 'TC', 'KD', 'QH', 'JS', '9D', '8S', '4H', '2D'],
+                stock: ['2C', '3D', '4S'],
+                discard: ['AD'],
+                phase: 'discard',
+            });
+            await page.evaluate(() => knockWith(hands[0].findIndex((c) => cardCode(c) === 'KS')));
+            const detail = await page.locator('#overlay-sub').textContent();
+            expect(detail).toContain('5C');
+            expect(detail).toContain('6C');
+            expect(detail).toContain('TC');
+            expect(detail).toContain('47 points to you');
+        });
+
         test('a new match clears the scores', async ({ page }) => {
             await setupHand(page, {
                 player: KNOCK_HAND,
@@ -726,6 +761,23 @@ test.describe('Gin Rummy', () => {
             const s = await state(page);
             expect(s.phase).toBe('handOver');
             expect(s.lastHand.knocker).toBe(0);
+        });
+
+        test('Enter deals the next hand once one is over', async ({ page }) => {
+            await setupHand(page, {
+                player: KNOCK_HAND,
+                ai: JUNK_HAND,
+                stock: ['2C', '3D', '4S'],
+                discard: ['AD'],
+                phase: 'discard',
+            });
+            await page.evaluate(() => knockWith(hands[0].findIndex((c) => cardCode(c) === 'KS')));
+            await page.keyboard.press('Enter');
+            const s = await state(page);
+            expect(s.phase).toBe('draw');
+            expect(s.player).toHaveLength(10);
+            expect(s.scores).toEqual([71, 0]);
+            await expect(page.locator('#overlay')).toBeHidden();
         });
 
         test('N starts a new match', async ({ page }) => {

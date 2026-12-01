@@ -101,8 +101,20 @@ h1 {
     gap: 12px;
     padding: 24px;
     text-align: center;
-    background: rgba(8, 18, 12, 0.86);
+    background: rgba(8, 18, 12, 0.35);
     border-radius: 14px;
+}
+
+#overlay > * {
+    position: relative;
+}
+
+#overlay h2,
+#overlay p {
+    padding: 10px 22px;
+    border-radius: 10px;
+    background: rgba(9, 20, 14, 0.92);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
 }
 
 #overlay.visible {

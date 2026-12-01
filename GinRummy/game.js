@@ -618,12 +618,21 @@ function label(text, x, y, align = 'center', colour = 'rgba(255,255,255,0.75)') 
 function render() {
     drawTable();
 
+    // Once a hand is over, ring the defender's cards that were laid off onto
+    // the knocker's melds, so the scoring explains itself.
+    const laidOff = revealed && lastHand && !lastHand.wash ? new Set(lastHand.laidOff) : null;
+    const defender = lastHand && !lastHand.wash ? 1 - lastHand.knocker : -1;
+
     // The computer's hand: face down until the hand is over.
     label(revealed ? "Computer's hand" : 'Computer', canvas.width / 2, OPP_Y + CARD_H + 16);
     hands[1].forEach((card, i) => {
         const rect = oppSlotRect(i);
-        if (revealed) drawCardFace(card, rect, false);
-        else drawCardBack(rect);
+        if (!revealed) {
+            drawCardBack(rect);
+            return;
+        }
+        drawCardFace(card, rect, false);
+        if (defender === 1 && laidOff && laidOff.has(cardCode(card))) ringCard(rect);
     });
     if (revealed) markMelds(hands[1], oppSlotRect, OPP_Y + CARD_H + 2);
 
@@ -643,6 +652,7 @@ function render() {
         const rect = cardSlotRect(i);
         const lifted = i === selected ? { ...rect, y: rect.y - RAISE } : rect;
         drawCardFace(card, lifted, false);
+        if (defender === 0 && laidOff && laidOff.has(cardCode(card))) ringCard(lifted);
         if (i === selected) {
             ctx.strokeStyle = '#ffd98a';
             ctx.lineWidth = 2.5;
@@ -667,6 +677,14 @@ function render() {
     updateControls();
     updateStatus();
     updateOverlay();
+}
+
+// A gold ring: this card was laid off onto the knocker's melds.
+function ringCard(rect) {
+    ctx.strokeStyle = '#e0b45c';
+    ctx.lineWidth = 2.5;
+    roundRect(rect.x - 2, rect.y - 2, rect.w + 4, rect.h + 4, 8);
+    ctx.stroke();
 }
 
 // A coloured band under each meld of a hand's best arrangement.
@@ -783,7 +801,7 @@ function overlayDetail() {
     const parts = [];
     parts.push(`Knocker's deadwood ${lastHand.knockerDeadwood}, defender's ${lastHand.defenderDeadwood}`);
     if (lastHand.laidOff.length) {
-        parts.push(`laid off ${lastHand.laidOff.join(', ')} (from ${lastHand.defenderDeadwoodBefore})`);
+        parts.push(`laid off ${lastHand.laidOff.join(', ')} — ringed in gold — from ${lastHand.defenderDeadwoodBefore}`);
     }
     if (lastHand.gin) parts.push(`gin bonus ${GIN_BONUS}`);
     if (lastHand.undercut) parts.push(`undercut bonus ${UNDERCUT_BONUS}`);
