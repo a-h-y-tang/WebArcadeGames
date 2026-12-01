@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gin Rummy</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main id="container">
+        <h1>Gin Rummy</h1>
+        <p id="tagline">Melds, runs and a steady nerve &mdash; first to a hundred takes the match.</p>
+
+        <div id="hud">
+            <div class="stat"><span class="label">You</span><strong id="your-score">0</strong></div>
+            <div class="stat"><span class="label">Computer</span><strong id="opp-score">0</strong></div>
+            <div class="stat"><span class="label">Stock</span><strong id="stock-count">31</strong></div>
+            <div class="stat"><span class="label">Your deadwood</span><strong id="deadwood">0</strong></div>
+            <div class="stat"><span class="label">Target</span><strong id="target">100</strong></div>
+        </div>
+
+        <p id="status" role="status" aria-live="polite">Your turn &mdash; draw from the stock or take the face-up card.</p>
+
+        <div id="canvas-wrapper">
+            <canvas id="canvas" width="860" height="560"
+                    aria-label="The card table: the computer's hand above, the stock and discard pile in the middle, your hand below"></canvas>
+            <div id="overlay">
+                <h2 id="overlay-title">Hand over</h2>
+                <p id="overlay-sub"></p>
+                <button id="btn-next">Next hand</button>
+            </div>
+        </div>
+
+        <div id="controls">
+            <button id="btn-stock">Draw stock <kbd>S</kbd></button>
+            <button id="btn-take">Take face-up <kbd>T</kbd></button>
+            <button id="btn-discard">Discard <kbd>Enter</kbd></button>
+            <button id="btn-knock">Knock <kbd>K</kbd></button>
+            <button id="btn-new">New match <kbd>N</kbd></button>
+        </div>
+
+        <div id="rules">
+            <h2>How to play</h2>
+            <p>You and the computer each hold ten cards. A turn is <strong>draw, then
+               discard</strong>: take the top of the stock or the face-up card, then throw
+               one card away.</p>
+            <ul>
+                <li>A <strong>set</strong> is three or four cards of the same rank; a
+                    <strong>run</strong> is three or more cards in sequence in one suit.
+                    Ace is low, and a run never turns the corner from king to ace.</li>
+                <li>Everything outside a meld is <strong>deadwood</strong>: an ace counts 1,
+                    pip cards count their face value, and 10, J, Q and K count 10 each.</li>
+                <li>Once a discard would leave you ten points of deadwood or less you may
+                    <strong>knock</strong> and end the hand. You score the difference between
+                    the two hands.</li>
+                <li><strong>Gin</strong> &mdash; no deadwood at all &mdash; pays 25 extra and
+                    lets the computer lay nothing off.</li>
+                <li>Otherwise the defender lays odd cards onto the knocker's melds first. If
+                    that leaves the defender level or better, it is an
+                    <strong>undercut</strong>: 25 to the defender plus the difference.</li>
+                <li>If the stock falls to two cards with nobody knocking the hand is washed
+                    out and dealt again.</li>
+            </ul>
+            <p class="hint"><strong>Mouse:</strong> click the stock or the discard pile to
+               draw, click a card to pick it and click it again to throw it.
+               <strong>Keyboard:</strong> <kbd>S</kbd> stock, <kbd>T</kbd> take face-up,
+               <kbd>&larr;</kbd><kbd>&rarr;</kbd> pick, <kbd>Enter</kbd> discard,
+               <kbd>K</kbd> knock, <kbd>N</kbd> new match.</p>
+            <p class="hint">Nothing is wagered &mdash; a hand is worth points on the scorepad
+               and nothing more.</p>
+        </div>
+    </main>
+
+    <script src="game.js"></script>
+</body>
+</html>
