@@ -1,0 +1,170 @@
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background: #0d1117;
+    color: #e6edf3;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 16px;
+}
+
+#container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+h1 {
+    font-size: 2.3rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: #e8b931;
+    text-transform: uppercase;
+    text-shadow: 0 0 22px #e8b93166;
+}
+
+#hud {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px 22px;
+    font-size: 0.95rem;
+    color: #8b949e;
+}
+
+#hud strong {
+    color: #e6edf3;
+}
+
+#room {
+    color: #e8b931;
+}
+
+#oil-gauge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#oil-track {
+    display: inline-block;
+    width: 110px;
+    height: 10px;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    background: #161b22;
+    overflow: hidden;
+}
+
+#oil-bar {
+    display: block;
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #b45309, #fbbf24);
+    transition: width 0.12s linear;
+}
+
+#canvas-wrapper {
+    position: relative;
+    line-height: 0;
+}
+
+#canvas {
+    display: block;
+    border: 2px solid #21262d;
+    border-radius: 4px;
+    background: #0b0809;
+    max-width: 100%;
+}
+
+#overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(9, 7, 8, 0.9);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    border-radius: 4px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+    padding: 0 24px;
+}
+
+#overlay.visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+#overlay-title {
+    font-size: 2rem;
+    font-weight: 700;
+    color: #e8b931;
+    text-align: center;
+}
+
+#overlay-score {
+    font-size: 2.4rem;
+    font-weight: 800;
+    color: #e6edf3;
+    line-height: 1;
+}
+
+#overlay-score:empty {
+    display: none;
+}
+
+#overlay-sub {
+    font-size: 0.95rem;
+    color: #a6adb6;
+    text-align: center;
+    max-width: 30rem;
+    line-height: 1.5;
+}
+
+#btn-start {
+    margin-top: 6px;
+    padding: 10px 28px;
+    font-size: 1rem;
+    font-weight: 600;
+    background: #e8b931;
+    color: #1a1208;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+}
+
+#btn-start:hover {
+    background: #f5cf5a;
+}
+
+#btn-start:active {
+    transform: scale(0.97);
+}
+
+#controls-hint {
+    font-size: 0.8rem;
+    color: #596069;
+    text-align: center;
+}
+
+.verse {
+    margin: 4px 0 0;
+    font-size: 0.85rem;
+    font-style: italic;
+    color: #fde68a;
+    text-align: center;
+    max-width: 44rem;
+    line-height: 1.5;
+}
