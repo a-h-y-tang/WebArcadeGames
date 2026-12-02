@@ -191,6 +191,10 @@ let lives = START_LIVES;
 let score = 0;
 let best = 0;
 let cameraX = 0;
+let clock = 0;                   // milliseconds of play, for timed effects
+let sparkles = [];               // little bursts where a coin was gathered
+let flashUntil = 0;              // red flash after a life is lost
+let alcoveOpenedAt = -1;         // when the lost coin appeared
 
 const keys = {};
 let jumpHeld = false;
@@ -255,6 +259,8 @@ function loadLevel(index) {
     alcoveOpen = false;
     coinsTaken = 0;
     oil = OIL_MAX;
+    sparkles = [];
+    alcoveOpenedAt = -1;
 
     let spawn = { col: 1, row: ROWS - 2 };
     for (let row = 0; row < ROWS; row++) {
@@ -329,6 +335,8 @@ function loadLevel(index) {
 function startGame() {
     score = 0;
     lives = START_LIVES;
+    clock = 0;
+    flashUntil = 0;
     loadLevel(0);
     state = 'running';
     overlay.classList.remove('visible');
@@ -342,15 +350,9 @@ function nextRoom() {
     runLoop();
 }
 
-function restartRoom() {
-    loadLevel(levelIndex);
-    state = 'running';
-    overlay.classList.remove('visible');
-    runLoop();
-}
-
 function loseLife() {
     lives -= 1;
+    flashUntil = clock + 700;
     if (lives <= 0) {
         lives = 0;
         updateHud();
@@ -576,6 +578,7 @@ function collectPickups() {
             coin.taken = true;
             coinsTaken += 1;
             score += COIN_POINTS;
+            sparkles.push({ x: coin.x, y: coin.y, born: clock });
         }
     }
     for (const jar of oilJars) {
@@ -588,6 +591,7 @@ function collectPickups() {
         ) {
             jar.taken = true;
             score += OIL_POINTS;
+            sparkles.push({ x: jar.x, y: jar.y, born: clock });
             oil = Math.min(OIL_MAX, oil + OIL_REFILL);
         }
     }
@@ -602,6 +606,9 @@ function updateCamera() {
 // One slice of simulation. step() below carves dt into slices this size so a
 // fast fall can never tunnel through a beam.
 function stepOnce(dt) {
+    clock += dt;
+    if (sparkles.length) sparkles = sparkles.filter(s => clock - s.born < 600);
+
     // The lamp is the clock: when it runs dry the room is lost.
     oil -= OIL_DRAIN * dt;
     if (oil <= 0) {
@@ -670,7 +677,9 @@ function stepOnce(dt) {
 
     collectPickups();
 
+    const wasOpen = alcoveOpen;
     alcoveOpen = coins.length > 0 && coinsTaken >= coins.length;
+    if (alcoveOpen && !wasOpen) alcoveOpenedAt = clock;
     if (
         alcoveOpen &&
         overlaps(player.x, player.y, player.w, player.h, alcove.x, alcove.y, alcove.w, alcove.h)
@@ -1187,6 +1196,87 @@ function drawDarkness(lamp, now) {
     }
 }
 
+// Little bursts of light where a coin or a jar was picked up.
+function drawSparkles() {
+    for (const s of sparkles) {
+        const age = (clock - s.born) / 600;
+        if (age < 0 || age > 1) continue;
+        const fade = 1 - age;
+        ctx.strokeStyle = `rgba(255, 234, 170, ${fade})`;
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2 + age * 1.2;
+            const r0 = 5 + age * 12;
+            ctx.beginPath();
+            ctx.moveTo(s.x + Math.cos(a) * r0, s.y + Math.sin(a) * r0);
+            ctx.lineTo(s.x + Math.cos(a) * (r0 + 5 * fade), s.y + Math.sin(a) * (r0 + 5 * fade));
+            ctx.stroke();
+        }
+    }
+}
+
+// Once the lost coin appears, say so, and point the way if it is off screen.
+function drawAlcoveHint(now) {
+    if (!alcoveOpen || !alcove) return;
+
+    const offLeft = alcove.x + TILE < cameraX;
+    const offRight = alcove.x > cameraX + WIDTH;
+    if (offLeft || offRight) {
+        const dir = offRight ? 1 : -1;
+        const x = offRight ? WIDTH - 22 : 22;
+        const y = Math.min(HEIGHT - 40, alcove.y + TILE / 2);
+        const nudge = Math.sin(now * 0.006) * 3 * dir;
+        ctx.save();
+        ctx.globalAlpha = 0.9;
+        drawCoinFace(x - dir * 16 + nudge, y, 7, now, true);
+        ctx.fillStyle = '#f5cf5a';
+        ctx.beginPath();
+        ctx.moveTo(x + 10 * dir + nudge, y);
+        ctx.lineTo(x - 4 * dir + nudge, y - 9);
+        ctx.lineTo(x - 4 * dir + nudge, y + 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+    }
+
+    if (alcoveOpenedAt >= 0 && clock - alcoveOpenedAt < 2800) {
+        const fade = Math.min(1, (2800 - (clock - alcoveOpenedAt)) / 500);
+        const text = 'The coin that was lost is shining in the alcove!';
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.font = 'bold 17px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const w = ctx.measureText(text).width + 32;
+        ctx.fillStyle = 'rgba(12, 9, 10, 0.78)';
+        roundRect(WIDTH / 2 - w / 2, 18, w, 34, 8);
+        ctx.fillStyle = '#f5cf5a';
+        ctx.fillText(text, WIDTH / 2, 36);
+        ctx.restore();
+    }
+}
+
+// A red wash and a word of encouragement when a life has just gone.
+function drawLifeLost() {
+    if (clock >= flashUntil) return;
+    const fade = (flashUntil - clock) / 700;
+    ctx.fillStyle = `rgba(150, 36, 20, ${fade * 0.4})`;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    if (lives <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, fade * 1.6);
+    ctx.font = 'bold 22px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffe9b0';
+    ctx.fillText(
+        `Seek again - ${lives} ${lives === 1 ? 'life' : 'lives'} left`,
+        WIDTH / 2,
+        HEIGHT / 2 - 40
+    );
+    ctx.restore();
+}
+
 function draw() {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     drawBackground(now);
@@ -1200,9 +1290,12 @@ function draw() {
     drawCoins(now);
     drawHazards(now);
     const lamp = drawPlayer(now);
+    drawSparkles();
     ctx.restore();
 
     drawDarkness(lamp, now);
+    drawAlcoveHint(now);
+    drawLifeLost();
     updateHud();
 }
 

@@ -49,13 +49,15 @@ the simulation is frame-rate independent, matching the other games in this repo.
 the tests drive.
 
 - Gravity 0.0024 px/ms², terminal fall speed 1.0 px/ms.
-- Running: acceleration 0.0022 px/ms², top speed 0.28 px/ms, friction 0.0026
+- Running: acceleration 0.0022 px/ms², top speed 0.30 px/ms, friction 0.0026
   px/ms² when no direction is held.
-- Jump 0.70 px/ms upward — an apex of about 102 px, a little over three tiles.
+- Jump 0.72 px/ms upward — an apex of about 108 px, a little over three tiles.
   Releasing the jump key while still rising cuts the remaining climb to 35 %,
   so taps give small hops and holds give full jumps.
 - Coyote time of 90 ms after walking off a ledge, and a 120 ms jump buffer
   before landing, so jumps feel forgiving rather than frame-perfect.
+- `step(dt)` integrates in slices of at most 8 ms, so even a terminal-velocity
+  fall moves less than a tile at a time and can never tunnel through a beam.
 - Collision is tile-based AABB: the horizontal move is resolved first, then the
   vertical one. Beams and scaffolds are one-way: they only stop a player who is
   falling and whose feet were above the surface before the move, which is what
@@ -64,10 +66,12 @@ the tests drive.
 
 ### Lamp oil
 
-The lamp is the game's clock. Oil starts at 100 and drains over 80 seconds; the
-lit circle around the woman shrinks as it falls and the rest of the room goes
-dark, so a low lamp is both a warning and a handicap. An oil jar refills 40.
-If the oil reaches zero the room goes dark and you lose a life.
+The lamp is the game's clock. Oil starts at 100 and drains over 95 seconds. The
+lit circle around her shrinks with it, from 330 px down to 130 px, and beyond
+that circle the room is dimmed rather than blacked out — enough to platform by,
+not enough to search by — so a low lamp is both a warning and a handicap. An oil
+jar refills 40. If the oil reaches zero the lamp gutters out and you lose a
+life.
 
 ### Losing a life, and winning
 
@@ -75,6 +79,20 @@ Touching a hazard, falling in a water channel or running the lamp dry costs one
 of three lives and restarts the room with its coins and jars restored; the score
 carries over. At zero lives the game is over. Finishing a room scores 250 plus 5
 for every unit of oil left in the lamp. Finishing the fourth room wins the game.
+
+### What the screen tells you
+
+The room is drawn in world space and then the lamplight is laid over the top:
+a radial gradient centred on the flame she carries, plus a warm additive glow,
+with a reddening pulse once the oil drops below a quarter. Beyond the lit
+circle the room is dimmed rather than blacked out, so the shape of a ledge can
+be made out even where the colours cannot.
+
+Three small signals keep the player oriented: a spark where a coin or jar was
+picked up, a red wash and a "Seek again" line when a life goes, and - the
+moment the room is swept - a banner saying the lost coin is shining in the
+alcove, with a coin-and-arrow marker at the edge of the screen pointing the way
+while the alcove is off camera.
 
 ### Controls
 
@@ -103,6 +121,17 @@ suite, over the `LEVELS` data the page exposes:
   columns, or step off an edge and fall. The jump physics above comfortably
   clear a two-row, three-column hop, so the model is a conservative one: if the
   flood fill says a coin is reachable, the real player can get to it.
+
+The last test in the suite goes further and plays each room. A search bot
+starts where the woman starts and, from every standing place it has found,
+tries walking and jumping left and right at a spread of take-off times and hold
+lengths, running each attempt through the real `step()` physics; whatever tile
+it lands on becomes the next place to search from. Coins it touches are
+gathered exactly as a player's would be, hazards are taken off the board (the
+bot is checking the geometry, not its reflexes) and a fall into water simply
+fails that attempt. A room passes only if the bot finishes holding every coin
+and every oil jar, and standing in the alcove. Each room takes it a few hundred
+simulated attempts and about a fifth of a second.
 
 ## Assumptions
 

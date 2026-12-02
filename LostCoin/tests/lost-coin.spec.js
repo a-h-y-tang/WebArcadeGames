@@ -695,6 +695,38 @@ test.describe('Lost Coin', () => {
             await expect(page.locator('#room')).toHaveText(name);
         });
 
+        test('gathering a coin leaves a spark that fades away', async ({ page }) => {
+            await startFrozen(page);
+            const sparks = await page.evaluate(() => {
+                const coin = coins[0];
+                player.x = coin.x - player.w / 2;
+                player.y = coin.y - player.h / 2;
+                step(16);
+                const right_after = sparkles.length;
+                // Walk her away and let the spark burn out.
+                player.x = 2 * TILE;
+                player.y = 13 * TILE;
+                for (let i = 0; i < 60; i++) step(16);
+                return { right_after, later: sparkles.length };
+            });
+            expect(sparks.right_after).toBe(1);
+            expect(sparks.later).toBe(0);
+        });
+
+        test('the moment the lost coin appears is remembered, for the banner', async ({ page }) => {
+            await startFrozen(page);
+            const marked = await page.evaluate(() => {
+                const before = alcoveOpenedAt;
+                coins.forEach(c => (c.taken = true));
+                coinsTaken = coins.length;
+                step(16);
+                return { before, after: alcoveOpenedAt, clock };
+            });
+            expect(marked.before).toBe(-1);
+            expect(marked.after).toBeGreaterThanOrEqual(0);
+            expect(marked.after).toBeLessThanOrEqual(marked.clock);
+        });
+
         test('a fresh room restores its coins and refills the lamp', async ({ page }) => {
             await startFrozen(page);
             const fresh = await page.evaluate(() => {
@@ -851,6 +883,18 @@ test.describe('Lost Coin', () => {
             expect(hit.lost).toBe(1);
             expect(hit.coinsTaken).toBe(0);
             expect(hit.state).toBe('running');
+        });
+
+        test('losing a life flashes a warning on the canvas', async ({ page }) => {
+            await startFrozen(page);
+            const flashing = await page.evaluate(() => {
+                const h = hazards[0];
+                player.x = h.x;
+                player.y = h.y;
+                step(16);
+                return flashUntil > clock;
+            });
+            expect(flashing).toBe(true);
         });
 
         test('the score survives losing a life', async ({ page }) => {
