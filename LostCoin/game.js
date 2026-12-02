@@ -1372,7 +1372,11 @@ btnStart.addEventListener('click', () => {
 // -------------------------------------------------------------------------
 // Init - the title screen shows the first room, unlit and waiting
 // -------------------------------------------------------------------------
-best = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
+try {
+    best = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
+} catch (e) {
+    best = 0; // private browsing - nothing was remembered
+}
 loadLevel(0);
 state = 'idle';
 updateHud();

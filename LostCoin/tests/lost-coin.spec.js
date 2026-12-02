@@ -4,6 +4,9 @@ const { pathToFileURL } = require('url');
 
 const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 
+// The tile size, repeated here so the tests can talk in tiles.
+const TILE_PX = 32;
+
 // Start the game but stop the animation loop, so that the tests advance the
 // world themselves with step(dt) and nothing moves behind their backs.
 async function startFrozen(page) {
@@ -1237,5 +1240,3 @@ test.describe('Lost Coin', () => {
     });
 });
 
-// The tile size, repeated here so the keyboard tests can talk in tiles.
-const TILE_PX = 32;
