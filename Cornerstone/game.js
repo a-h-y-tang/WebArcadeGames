@@ -10,11 +10,11 @@ const W = 480;
 const H = 620;
 
 const BALL_R = 7;
-const BASE_SPEED = 300;          // px/s on the first stage
-const SPEED_PER_STAGE = 14;      // added for each stage after the first
+const BASE_SPEED = 340;          // px/s on the first stage
+const SPEED_PER_STAGE = 16;      // added for each stage after the first
 const LAUNCH_ANGLE = 0.35;       // rad off vertical, so a launch is repeatable
 const MAX_DEFLECT = 1.05;        // rad at the very edge of the board
-const MIN_DEFLECT = 0.12;        // never let the chisel lock into a vertical
+const MIN_DEFLECT = 0.2;         // never let the chisel lock into a vertical
 
 const PADDLE_W = 84;
 const PADDLE_WIDE_W = 128;
@@ -56,13 +56,13 @@ const LEVELS = [
             '..ssssss..',
             '.ssssssss.',
             'ssssssssss',
-            '.srrrrrrs.',
+            '..rrrrrr..',
         ],
     },
     {
         name: 'The Foundation',
         rows: [
-            'ssssssssss',
+            '.ssssssss.',
             'sggssssggs',
             'rrssssssrr',
             '..bssssb..',
@@ -75,7 +75,7 @@ const LEVELS = [
             's.ss..ss.s',
             'r.rr..rr.r',
             's.ssggss.s',
-            'ssssssssss',
+            '.ssssssss.',
         ],
     },
     {
@@ -92,10 +92,9 @@ const LEVELS = [
         name: 'The Holy Place',
         rows: [
             'gssssssssg',
-            'sbrrrrrrbs',
-            'srsggggsrs',
-            'sbrrrrrrbs',
-            'gssssssssg',
+            '.srrrrrrs.',
+            '.sbggggbs.',
+            '.ssssssss.',
         ],
     },
 ];

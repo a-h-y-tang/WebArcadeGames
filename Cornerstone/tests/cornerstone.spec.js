@@ -223,7 +223,7 @@ test.describe('Cornerstone', () => {
             const s = await snap(page);
             expect(s.status).toBe('playing');
             expect(s.balls[0].vy).toBeLessThan(0);
-            expect(speed(s.balls[0])).toBeCloseTo(300, 0);
+            expect(speed(s.balls[0])).toBeCloseTo(await page.evaluate(() => BASE_SPEED), 0);
         });
 
         test('clicking the canvas launches the chisel too', async ({ page }) => {
@@ -460,9 +460,10 @@ test.describe('Cornerstone', () => {
         });
 
         test('the chisel flies faster on later stages', async ({ page }) => {
+            const base = await page.evaluate(() => BASE_SPEED);
             await page.evaluate(() => setLevel(3));
             await page.keyboard.press('Space');
-            expect(speed((await snap(page)).balls[0])).toBeGreaterThan(300);
+            expect(speed((await snap(page)).balls[0])).toBeGreaterThan(base);
         });
 
         test('clearing the last stage finishes the temple', async ({ page }) => {
