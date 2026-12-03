@@ -243,6 +243,15 @@
     "thumbnail": "games/ConnectFour/screenshot.png"
   },
   {
+    "id": "cornerstone",
+    "name": "Cornerstone",
+    "description": "Free every dressed stone from Solomon's quarry face and raise the temple course by course",
+    "category": "Action",
+    "dir": "Cornerstone",
+    "path": "games/Cornerstone/index.html",
+    "thumbnail": "games/Cornerstone/screenshot.png"
+  },
+  {
     "id": "curling",
     "name": "Curling",
     "description": "Slide stones down the ice and outscore the computer",
