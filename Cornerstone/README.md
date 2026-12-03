@@ -62,7 +62,7 @@ falls past the board — with three in the air you can let two go.
 | The Foundation | cedar beams in the corners, bedrock in the floor |
 | The Pillars | standing columns with gaps to thread the chisel through |
 | The Porch | an arch of cedar over a bedrock lintel |
-| The Holy Place | cedar at the centre, bedrock in the walls |
+| The Holy Place | cedar at the centre with bedrock either side of it |
 
 Behind the play the temple is sketched out on the building site below. One
 course is laid for every stage you clear, the two pillars of the porch go up
