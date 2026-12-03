@@ -237,8 +237,7 @@ function startGame() {
 function launch() {
     if (game.status !== 'ready') return;
     const speed = stageSpeed() * (game.effects.slow > 0 ? SLOW_FACTOR : 1);
-    const ball = game.balls[0] || null;
-    if (!ball) dockBall();
+    if (!game.balls.length) dockBall();
     const b = game.balls[0];
     b.vx = Math.sin(LAUNCH_ANGLE) * speed;
     b.vy = -Math.cos(LAUNCH_ANGLE) * speed;
@@ -579,12 +578,20 @@ function hideOverlay() {
     el.overlay.classList.remove('visible');
 }
 
+const shown = {};
+
+function setText(node, key, text) {
+    if (shown[key] === text) return;
+    shown[key] = text;
+    node.textContent = text;
+}
+
 function updateHud() {
-    el.score.textContent = String(game.score);
-    el.best.textContent = String(game.best);
-    el.chisels.textContent = String(game.lives);
-    el.stage.textContent = LEVELS[game.levelIndex].name;
-    el.pause.textContent = game.paused ? 'Resume' : 'Pause';
+    setText(el.score, 'score', String(game.score));
+    setText(el.best, 'best', String(game.best));
+    setText(el.chisels, 'chisels', String(game.lives));
+    setText(el.stage, 'stage', LEVELS[game.levelIndex].name);
+    setText(el.pause, 'pause', game.paused ? 'Resume' : 'Pause');
 }
 
 function onNext() {
