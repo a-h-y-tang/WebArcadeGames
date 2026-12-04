@@ -471,6 +471,7 @@ test.describe('Seven Letters', () => {
             await page.locator('#btn-start').click();
             const out = await page.evaluate(() => {
                 const churches = route.buildings.filter((b) => b.kind === 'church');
+                route.obstacles = [];   // this test is about delivery, not stumbling
                 scrolls = 99;
                 for (const c of churches) {
                     const door = doorRect(c);
@@ -774,6 +775,13 @@ test.describe('Seven Letters', () => {
             expect(await page.evaluate(() => player.x)).toBeLessThan(right);
         });
 
+        test('the pad does not steer while the game is paused', async ({ page }) => {
+            await page.locator('#btn-start').click();
+            await page.keyboard.press('p');
+            await page.locator('#btn-right').dispatchEvent('pointerdown');
+            expect(await page.evaluate(() => keys.right)).toBe(false);
+        });
+
         test('the throw buttons throw to each side', async ({ page }) => {
             await page.locator('#btn-start').click();
             await page.locator('#btn-throw-left').dispatchEvent('pointerdown');
@@ -794,6 +802,22 @@ test.describe('Seven Letters', () => {
             await page.evaluate(() => { for (let i = 0; i < 400; i++) update(16); });
             await page.waitForTimeout(300);
             expect(errors).toEqual([]);
+        });
+
+        test('held keys are let go when the window loses focus', async ({ page }) => {
+            await page.locator('#btn-start').click();
+            await page.keyboard.down('ArrowRight');
+            expect(await page.evaluate(() => keys.right)).toBe(true);
+            await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+            expect(await page.evaluate(() => keys.right)).toBe(false);
+        });
+
+        test('a fresh journey starts with no key held', async ({ page }) => {
+            await page.locator('#btn-start').click();
+            await page.keyboard.down('ArrowLeft');
+            const out = await page.evaluate(() => { startGame(); return { left: keys.left, right: keys.right }; });
+            await page.keyboard.up('ArrowLeft');
+            expect(out).toEqual({ left: false, right: false });
         });
 
         test('the simulation survives a very long route', async ({ page }) => {

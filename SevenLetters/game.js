@@ -240,6 +240,8 @@ function layRoute() {
     scrolls = START_SCROLLS;
     projectiles = [];
     grace = 0;
+    keys.left = false;
+    keys.right = false;
     player = { x: ROAD_MID, lean: 0 };
 }
 
@@ -704,9 +706,16 @@ document.addEventListener('keyup', (e) => {
 
 btnStart.addEventListener('click', advanceFromOverlay);
 
+// A key let go while the page is not focused never reaches the keyup handler.
+window.addEventListener('blur', () => { keys.left = false; keys.right = false; });
+
 function holdButton(id, side) {
     const el = document.getElementById(id);
-    el.addEventListener('pointerdown', (e) => { keys[side] = true; e.preventDefault(); });
+    el.addEventListener('pointerdown', (e) => {
+        if (state === 'playing') keys[side] = true;
+        else advanceFromOverlay();
+        e.preventDefault();
+    });
     for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
         el.addEventListener(ev, () => { keys[side] = false; });
     }

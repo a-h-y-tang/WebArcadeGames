@@ -186,3 +186,21 @@ button:hover {
     color: #a08f74;
     font-size: 0.86rem;
 }
+
+@media (max-width: 520px) {
+    h1 {
+        font-size: 1.6rem;
+    }
+
+    #touch {
+        gap: 6px;
+        width: 100%;
+    }
+
+    .pad {
+        min-width: 0;
+        flex: 1;
+        padding: 14px 6px;
+        font-size: 0.9rem;
+    }
+}

@@ -107,7 +107,10 @@ The pieces of `game.js`, in order:
    this directly with fixed `dt`, so no test depends on wall-clock timing.
 6. **`draw()`** and its helpers — street, buildings, doorways, courier,
    clutter, scrolls in flight.
-7. **Input** — keyboard, the on-screen buttons, and `requestAnimationFrame`.
+7. **Input** — keyboard, the on-screen buttons, and `requestAnimationFrame`. A
+   held key is let go on `blur` and on every fresh route, so a key released
+   while the page was in the background cannot leave the courier walking into
+   the kerb.
 
 ## Testing
 
