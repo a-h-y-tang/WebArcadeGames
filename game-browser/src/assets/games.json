@@ -1008,6 +1008,15 @@
     "thumbnail": "games/SetGame/screenshot.png"
   },
   {
+    "id": "seven-letters",
+    "name": "Seven Letters",
+    "description": "Carry John's seven letters down the post road of Asia - throw a scroll as each church doorway draws level",
+    "category": "Action",
+    "dir": "SevenLetters",
+    "path": "games/SevenLetters/index.html",
+    "thumbnail": "games/SevenLetters/screenshot.png"
+  },
+  {
     "id": "shepherds-sling",
     "name": "Shepherd's Sling",
     "description": "Young David guards the sheepfold - sling a stone at each balloon before a wolf reaches the flock",
