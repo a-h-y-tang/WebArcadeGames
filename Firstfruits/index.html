@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Firstfruits</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="game">
+        <header class="hud">
+            <h1>FIRSTFRUITS</h1>
+            <div class="stats">
+                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
+                <div class="stat"><span class="label">Wave</span><span id="wave">1</span></div>
+                <div class="stat"><span class="label">Lines</span><span id="goal">0 / 3</span></div>
+                <div class="stat"><span class="label">Trays</span><span id="trays">3</span></div>
+                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
+            </div>
+        </header>
+
+        <div class="board-wrap">
+            <canvas id="canvas" width="340" height="660"></canvas>
+            <div id="overlay" class="overlay visible">
+                <h2 id="overlay-title">FIRSTFRUITS</h2>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub">Press Space or click Start to play</p>
+                <button id="btn-start">Start Game</button>
+                <p class="overlay-verse">&ldquo;Bring the whole tithe into the storehouse.&rdquo;<br>&mdash; Malachi 3:10</p>
+            </div>
+        </div>
+
+        <div class="help">
+            <p><kbd>&larr;</kbd> <kbd>&rarr;</kbd> move the tray</p>
+            <p><kbd>&darr;</kbd> set a basket down</p>
+            <p><kbd>&uarr;</kbd> throw one back</p>
+            <p><kbd>P</kbd> pause &middot; <kbd>Space</kbd> start</p>
+            <p class="legend">
+                <span class="chip k0"></span>barley
+                <span class="chip k1"></span>grapes
+                <span class="chip k2"></span>olives
+                <span class="chip k3"></span>figs
+                <span class="chip k4"></span>pomegranates
+            </p>
+            <p class="verse">&ldquo;Bring the whole tithe into the storehouse.&rdquo; &mdash; Malachi 3:10</p>
+        </div>
+    </main>
+
+    <script src="game.js"></script>
+</body>
+</html>
