@@ -4,9 +4,6 @@ const { pathToFileURL } = require('url');
 
 const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 
-// Helper: build a well (five columns, each an array of kinds, bottom-up).
-const emptyWell = () => [[], [], [], [], []];
-
 test.describe('Firstfruits', () => {
     test.beforeEach(async ({ page }) => {
         await page.goto(GAME_URL);

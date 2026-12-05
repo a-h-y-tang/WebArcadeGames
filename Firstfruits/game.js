@@ -35,8 +35,8 @@ const WELL_H = ROWS * CELL;
 const NEAR = 0.52;           // chute half-width at the top, as a fraction
 
 // --- Difficulty (pure functions of the wave) ---
-const FALL_BASE = 0.16, FALL_STEP = 0.035;             // depth units per second
-const GAP_BASE = 1.7, GAP_STEP = 0.13, GAP_MIN = 0.45; // seconds between baskets
+const FALL_BASE = 0.19, FALL_STEP = 0.035;             // depth units per second
+const GAP_BASE = 1.45, GAP_STEP = 0.12, GAP_MIN = 0.45; // seconds between baskets
 const MAX_IN_CHUTE = 6;
 const THROWN_SPEED = 2.2;    // thrown-back baskets leave quickly
 const WAVE_BONUS = 100;
@@ -45,7 +45,6 @@ const WAVE_BONUS = 100;
 const LINE_BASE = { 3: 50, 4: 150, 5: 400 };
 const DIR_MULT = { across: 1, up: 2, slant: 3 };
 
-const KIND_NAMES = ['barley', 'grapes', 'olives', 'figs', 'pomegranates'];
 const KIND_COLOURS = ['#e0b749', '#8b6bc4', '#7d9a4e', '#a9628c', '#cf5b4e'];
 
 // --- DOM ---
@@ -664,7 +663,7 @@ function draw() {
 // Input
 // ---------------------------------------------------------------------------
 document.addEventListener('keydown', (event) => {
-    const key = event.key;
+    const key = event.key || '';
     if (key === ' ' || key === 'Spacebar' || key.startsWith('Arrow')) event.preventDefault();
 
     if (state === 'idle' || state === 'over') {
