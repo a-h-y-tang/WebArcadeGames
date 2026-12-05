@@ -333,6 +333,15 @@
     "thumbnail": "games/FifteenPuzzle/screenshot.png"
   },
   {
+    "id": "firstfruits",
+    "name": "Firstfruits",
+    "description": "Catch the harvest on a tray and line it up in the storehouse",
+    "category": "Puzzle",
+    "dir": "Firstfruits",
+    "path": "games/Firstfruits/index.html",
+    "thumbnail": "games/Firstfruits/screenshot.png"
+  },
+  {
     "id": "flock-to-the-fold",
     "name": "Flock to the Fold",
     "description": "Guide a wandering flock of sheep safely home to the sheepfold by giving individual sheep special jobs",
