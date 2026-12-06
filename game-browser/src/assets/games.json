@@ -1098,6 +1098,15 @@
     "thumbnail": "games/Solitaire/screenshot.png"
   },
   {
+    "id": "spider-solitaire",
+    "name": "Spider Solitaire",
+    "description": "The two-deck patience: build eight King-to-Ace suits across ten columns",
+    "category": "Cards & Dice",
+    "dir": "SpiderSolitaire",
+    "path": "games/SpiderSolitaire/index.html",
+    "thumbnail": "games/SpiderSolitaire/screenshot.png"
+  },
+  {
     "id": "split-ball",
     "name": "Split Ball",
     "description": "Grow walls to partition the arena and fence the bouncing balls in",
