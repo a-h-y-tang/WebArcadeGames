@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spider Solitaire</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="game">
+        <header class="hud">
+            <h1>SPIDER</h1>
+            <div class="stats">
+                <div class="stat"><span class="label">Score</span><span id="score">500</span></div>
+                <div class="stat"><span class="label">Moves</span><span id="moves">0</span></div>
+                <div class="stat"><span class="label">Suits</span><span id="suits">2</span></div>
+                <div class="stat"><span class="label">Deals</span><span id="stock">5</span></div>
+                <div class="stat"><span class="label">Best</span><span id="best">—</span></div>
+            </div>
+        </header>
+
+        <div class="toolbar">
+            <button id="btn-new" type="button">New Game</button>
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-deal" type="button">Deal Row</button>
+            <button id="btn-suits" type="button">Suits: 2</button>
+            <span class="hint">Click a card to pick up its run, then click where it goes · double-click sends it on its own</span>
+        </div>
+
+        <div class="board-wrap">
+            <canvas id="canvas" width="744" height="672"></canvas>
+            <div id="overlay" class="overlay visible">
+                <h2 id="overlay-title">SPIDER SOLITAIRE</h2>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub">Build eight King-to-Ace suits. Click New Game or press any key to start</p>
+                <button id="btn-start" type="button">New Game</button>
+            </div>
+        </div>
+    </main>
+
+    <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({
+            doubleTap: '#canvas',
+            buttons: [{ label: 'Undo', key: 'u' }, { label: 'Deal', key: 'd' }],
+            say: [
+                [/Click a card to pick up its run, then click where it goes · double-click sends it on its own/g,
+                 'Tap a card to pick up its run, then tap where it goes · double-tap sends it on its own'],
+                [/Click New Game or press any key to start/g, 'Tap New Game to start'],
+                [/double-click/g, 'double-tap'],
+                [/click/gi, 'tap'],
+            ],
+        });
+    </script>
+</body>
+</html>
