@@ -40,6 +40,7 @@ const movesEl = document.getElementById('moves');
 const suitsEl = document.getElementById('suits');
 const stockEl = document.getElementById('stock');
 const bestEl = document.getElementById('best');
+const gameEl = document.getElementById('game');
 const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
@@ -332,6 +333,7 @@ function updateHud() {
     suitsEl.textContent = suitCount;
     stockEl.textContent = dealsLeft();
     bestEl.textContent = best === null ? '—' : best;
+    gameEl.textContent = gameNo ? gameNo : '—';
     btnSuits.textContent = `Suits: ${suitCount}`;
 }
 
@@ -433,6 +435,13 @@ function inSelection(col, k) {
     return !!selection && selection.col === col && k >= selection.k;
 }
 
+// While a run is held, which columns would take it?
+function isDropTarget(col) {
+    if (!selection || col === selection.col) return false;
+    const card = tableau[selection.col][selection.k];
+    return !!card && tableauAccepts(card, col);
+}
+
 function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (!tableau) return;
@@ -464,6 +473,21 @@ function render() {
             if (cards[k].faceUp) drawCard(COL_X[col], y, cards[k], inSelection(col, k), step);
             else drawBack(COL_X[col], y);
         }
+    }
+
+    // Columns that would take the held run, marked on top of everything.
+    for (let col = 0; col < tableau.length; col++) {
+        if (!isDropTarget(col)) continue;
+        const cards = tableau[col];
+        const y = cards.length ? TABLEAU_Y + cardOffsets(col)[cards.length - 1] : TABLEAU_Y;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+        ctx.setLineDash([7, 5]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(COL_X[col] - 2, y - 2, CARD_W + 4, CARD_H + 4, 10);
+        ctx.stroke();
+        ctx.restore();
     }
 }
 

@@ -30,7 +30,8 @@ face up — and the other fifty wait in the stock as five rows of ten.
   descending order (9♠ 8♠ 7♠). A single face-up card is always a run.
 - A run lands on any card **one rank higher, of any suit**, or on an empty
   column. Suit matters when you pick cards up, never when you put them down.
-- Uncovering a face-down card turns it over.
+- Uncovering a face-down card turns it over. While you are holding a run, every
+  column that would take it is outlined.
 - Complete a King-to-Ace run in one suit and those thirteen cards are gathered
   up. Gather all eight and you have won.
 - The stock deals one card onto **every** column, so it is refused while any
@@ -46,7 +47,8 @@ The **Suits** button chooses how many suits the two decks are built from:
 | 2 | spades and hearts — the classic game |
 | 4 | two full decks — hard |
 
-Changing the difficulty deals a fresh board.
+Changing the difficulty deals a fresh board. **Deal №** in the header is the
+game number: the same number always deals the same board.
 
 ### Scoring
 

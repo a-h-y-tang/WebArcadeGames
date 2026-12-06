@@ -161,6 +161,11 @@ test.describe('Spider Solitaire', () => {
             expect(differ).toBe(true);
         });
 
+        test('the header shows the game number of the deal', async ({ page }) => {
+            await page.evaluate(() => dealGame(617, 2));
+            await expect(page.locator('#game')).toHaveText('617');
+        });
+
         test('a deal resets the move counter and the history', async ({ page }) => {
             const after = await page.evaluate(() => {
                 dealGame(1, 2);
@@ -629,6 +634,42 @@ test.describe('Spider Solitaire', () => {
             const p = await cardPoint(page, 0, 0);
             await clickCanvas(page, p.x, p.y);
             expect(await page.evaluate(() => selection)).toBe(null);
+        });
+
+        test('a click below a short pile still aims at that column', async ({ page }) => {
+            await blankBoard(page);
+            await page.evaluate(() => {
+                tableau[2] = [{ rank: 9, suit: 'S', faceUp: true }];
+                render();
+            });
+            const hit = await page.evaluate(() => hitTest(COL_X[2] + CARD_W / 2, canvas.height - 20));
+            expect(hit).toEqual({ zone: 't', col: 2, k: 0 });
+        });
+
+        test('held runs mark the columns that would take them', async ({ page }) => {
+            await blankBoard(page);
+            const marks = await page.evaluate(() => {
+                tableau[0] = [{ rank: 5, suit: 'S', faceUp: true }];
+                tableau[1] = [{ rank: 6, suit: 'H', faceUp: true }];
+                tableau[2] = [{ rank: 9, suit: 'H', faceUp: true }];
+                selection = { col: 0, k: 0 };
+                render();
+                return tableau.map((_, i) => isDropTarget(i));
+            });
+            expect(marks[0]).toBe(false);   // the column it came from
+            expect(marks[1]).toBe(true);    // the 6 takes the 5
+            expect(marks[2]).toBe(false);   // the 9 does not
+            expect(marks[9]).toBe(true);    // an empty column takes anything
+        });
+
+        test('nothing is marked when no run is held', async ({ page }) => {
+            await blankBoard(page);
+            const any = await page.evaluate(() => {
+                tableau[0] = [{ rank: 5, suit: 'S', faceUp: true }];
+                selection = null;
+                return tableau.some((_, i) => isDropTarget(i));
+            });
+            expect(any).toBe(false);
         });
 
         test('hitTest finds the column and card under a point', async ({ page }) => {

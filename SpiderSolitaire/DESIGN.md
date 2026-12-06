@@ -94,13 +94,14 @@ globals.
   `score`, `isWon`. All of them are pure-ish functions over that state and
   return `true`/`false` rather than throwing, which is what the tests assert on.
 - **Rendering** — `render()` redraws the whole canvas; `cardY(col, k)` gives a
-  card's y position. Long columns compress their fan so a column of twenty-odd
+  card's y position, and `isDropTarget(col)` marks, with a dashed outline, every
+  column that would take the run currently held. Long columns compress their fan so a column of twenty-odd
   cards still fits the canvas, and `hitTest` uses `cardY`, so clicks keep
   working whatever the fan.
 
 ### Layout
 
-744 × 720 canvas. The top row holds the finished sequences on the left and the
+744 × 672 canvas. The top row holds the finished sequences on the left and the
 stock on the right; the ten columns start below it. Face-down cards fan by 12px
 and face-up cards by 26px, scaled down per column when a column would overflow.
 
