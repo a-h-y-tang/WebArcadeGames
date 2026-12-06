@@ -201,6 +201,7 @@ function undo() {
     moves = snap.moves;
     selection = null;
     if (state === 'won') state = 'running';
+    overlay.classList.remove('visible');
     updateHud();
     render();
     return true;
@@ -239,7 +240,10 @@ function afterAction() {
     collectCompleted();
     updateHud();
     render();
-    if (state !== 'won' && isWon()) winGame();
+    if (state !== 'won' && isWon()) { winGame(); return; }
+    if (state === 'running' && !canDeal() && !hasMove())
+        showOverlay('No Moves Left', `${score()} points`,
+            'Undo to try another line, or start a new game', 'New Game');
 }
 
 // Move the run starting at card `k` of column `from` onto column `to`.
@@ -296,6 +300,18 @@ function bestDestination(col, k) {
     if (sameSuit !== -1) return sameSuit;
     if (anyFit !== -1) return anyFit;
     return empty;
+}
+
+// Is any move left? (bestDestination ignores pointless empty-to-empty moves.)
+function hasMove() {
+    for (let col = 0; col < tableau.length; col++) {
+        const cards = tableau[col];
+        for (let k = cards.length - 1; k >= 0; k--) {
+            if (!movableRun(col, k)) break;
+            if (bestDestination(col, k) !== -1) return true;
+        }
+    }
+    return false;
 }
 
 function autoMove(col, k) {

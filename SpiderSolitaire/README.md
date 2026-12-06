@@ -37,6 +37,9 @@ face up — and the other fifty wait in the stock as five rows of ten.
 - The stock deals one card onto **every** column, so it is refused while any
   column stands empty — clear a column only when you are ready to fill it.
 
+If the board runs out of moves with the stock empty, the game says so — undo
+and try another line, or deal a new one.
+
 ### Difficulty
 
 The **Suits** button chooses how many suits the two decks are built from:

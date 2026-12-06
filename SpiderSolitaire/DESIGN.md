@@ -90,8 +90,8 @@ globals.
   `completed` (the suits of the finished sequences), `moves`, `selection`,
   `history`, `state` (`idle` / `running` / `won`), `suitCount`, `gameNo`.
 - **Rules** — `isRun`, `movableRun`, `tableauAccepts`, `moveRun`, `canDeal`,
-  `dealRow`, `collectCompleted`, `bestDestination`, `autoMove`, `undo`,
-  `score`, `isWon`. All of them are pure-ish functions over that state and
+  `dealRow`, `collectCompleted`, `bestDestination`, `autoMove`, `hasMove`,
+  `undo`, `score`, `isWon`. All of them are pure-ish functions over that state and
   return `true`/`false` rather than throwing, which is what the tests assert on.
 - **Rendering** — `render()` redraws the whole canvas; `cardY(col, k)` gives a
   card's y position, and `isDropTarget(col)` marks, with a dashed outline, every
@@ -124,5 +124,8 @@ Decisions taken without asking, as the brief requires:
 - **No automatic "safe" collection.** Completed King-to-Ace sequences are
   gathered automatically (they can never be useful again), but nothing else is
   auto-played, so the player keeps full control.
+- **A stuck board is announced, not ended.** When the stock is empty and
+  `hasMove()` finds nothing, the overlay says so but the game stays `running`,
+  so Undo can still walk the position back instead of forcing a new deal.
 - **Best score, not best time.** Spider games are long and often unwinnable;
   score is the meaningful record, so the HUD keeps the best score and no clock.

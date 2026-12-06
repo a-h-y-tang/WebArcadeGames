@@ -757,6 +757,71 @@ test.describe('Spider Solitaire', () => {
     });
 
     // -----------------------------------------------------------------------
+    // Running out of moves
+    // -----------------------------------------------------------------------
+    test.describe('running out of moves', () => {
+        // A board with nothing left to do: Kings with no empty column to go to.
+        async function deadEnd(page) {
+            await page.evaluate(() => {
+                dealGame(1, 2);
+                stock = [];
+                tableau = Array.from({ length: 10 }, () => [{ rank: 13, suit: 'S', faceUp: true }]);
+                tableau[0] = [
+                    { rank: 2, suit: 'H', faceUp: false },
+                    { rank: 5, suit: 'S', faceUp: true },
+                    { rank: 4, suit: 'S', faceUp: true },
+                ];
+                tableau[1] = [{ rank: 6, suit: 'H', faceUp: true }];
+                moves = 0;
+                history = [];
+                updateHud();
+                render();
+            });
+        }
+
+        test('a fresh deal always has a move', async ({ page }) => {
+            expect(await page.evaluate(() => { dealGame(1, 2); return hasMove(); })).toBe(true);
+        });
+
+        test('a lone card with only empty columns beside it is no move at all', async ({ page }) => {
+            await blankBoard(page);
+            const any = await page.evaluate(() => {
+                tableau[0] = [{ rank: 5, suit: 'S', faceUp: true }];
+                return hasMove();
+            });
+            expect(any).toBe(false);
+        });
+
+        test('the game says so when the board is stuck', async ({ page }) => {
+            await deadEnd(page);
+            await page.evaluate(() => moveRun(0, 1, 1));
+            expect(await page.evaluate(() => hasMove())).toBe(false);
+            await expect(page.locator('#overlay')).toHaveClass(/visible/);
+            await expect(page.locator('#overlay-title')).toHaveText('No Moves Left');
+        });
+
+        test('undo clears the stuck message and play goes on', async ({ page }) => {
+            await deadEnd(page);
+            await page.evaluate(() => moveRun(0, 1, 1));
+            await page.locator('#btn-undo').click();
+            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
+            const after = await page.evaluate(() => ({ state, hasMove: hasMove() }));
+            expect(after).toEqual({ state: 'running', hasMove: true });
+        });
+
+        test('a board with cards still to deal is never called stuck', async ({ page }) => {
+            await page.evaluate(() => {
+                dealGame(1, 2);
+                tableau = Array.from({ length: 10 }, () => [{ rank: 13, suit: 'S', faceUp: true }]);
+                tableau[0] = [{ rank: 5, suit: 'S', faceUp: true }, { rank: 4, suit: 'S', faceUp: true }];
+                tableau[1] = [{ rank: 6, suit: 'H', faceUp: true }];
+                moveRun(0, 0, 1);
+            });
+            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
+        });
+    });
+
+    // -----------------------------------------------------------------------
     // Undo
     // -----------------------------------------------------------------------
     test.describe('undo', () => {
