@@ -92,33 +92,47 @@ canvas {
 
 canvas.dragging { cursor: grabbing; }
 
+/* The finished window stays on show: the overlay only veils it lightly and
+   puts its words on a card at the foot of the glass. */
 #overlay {
     position: absolute;
     inset: 0;
     display: none;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 0.6rem;
-    padding: 1.4rem;
+    justify-content: flex-end;
+    padding: 0 1rem 1rem;
     text-align: center;
     border-radius: 0.7rem;
-    background: rgba(12, 16, 27, 0.88);
+    background: linear-gradient(180deg, rgba(12, 16, 27, 0.1) 0%, rgba(12, 16, 27, 0.2) 55%, rgba(12, 16, 27, 0.72) 100%);
 }
 
 #overlay.show { display: flex; }
 
+#overlay-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    max-width: 34rem;
+    padding: 0.9rem 1.3rem 1rem;
+    border: 1px solid rgba(255, 217, 138, 0.45);
+    border-radius: 0.8rem;
+    background: rgba(10, 13, 22, 0.92);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.6);
+}
+
 #overlay h2 {
     margin: 0;
-    font-size: 1.5rem;
+    font-size: 1.35rem;
     color: #ffd98a;
 }
 
 #overlay p {
     margin: 0;
-    max-width: 30rem;
-    font-size: 1rem;
+    font-size: 0.95rem;
     font-style: italic;
+    line-height: 1.45;
     color: #d8e0f5;
 }
 

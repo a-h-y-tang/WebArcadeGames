@@ -88,9 +88,11 @@ picking a piece brings it to the front, so a buried piece is always reachable.
   player's business.
 - **Progress** — the HUD shows pieces placed, hints used and the clock. The
   clock starts when the first piece is picked up or nudged, not on load.
-- **Finish** — when every piece is locked the overlay appears with the verse and
-  a button to move on to the next window. After the last scene the overlay
-  offers to start again from the first.
+- **Finish** — when every piece is locked the window glows and the verse appears
+  on a card at the foot of the glass, with a button to move on to the next
+  window. The card is deliberately small and the veil behind it is thin: the
+  finished window is the reward, so it stays on show. After the last scene the
+  next window wraps round to the first.
 
 ## Controls
 

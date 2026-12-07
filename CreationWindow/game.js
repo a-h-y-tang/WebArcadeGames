@@ -574,12 +574,8 @@ function setScene(index) {
 }
 
 function setGridSize(size) {
-    if (size === gridSize) {
-        newPuzzle({ seed: cutSeed + 1 });
-        return;
-    }
     gridSize = size;
-    newPuzzle({ seed: cutSeed + 1 });
+    newPuzzle({ seed: cutSeed + 1 });   // a different number of pieces needs a fresh cut
 }
 
 function hideOverlay() {
@@ -882,7 +878,7 @@ function draw() {
     if (gameState === 'won') {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.18 + 0.12 * Math.sin(glow);
+        ctx.globalAlpha = 0.1 + 0.07 * Math.sin(glow);
         var halo = ctx.createRadialGradient(
             BOARD_X + BOARD_SIZE / 2, BOARD_Y + BOARD_SIZE / 2, BOARD_SIZE * 0.1,
             BOARD_X + BOARD_SIZE / 2, BOARD_Y + BOARD_SIZE / 2, BOARD_SIZE * 0.85);
