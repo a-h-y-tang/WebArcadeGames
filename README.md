@@ -22,6 +22,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Connect Four | [ConnectFour/](ConnectFour/) | Complete |
 | Praise Echo | [PraiseEcho/](PraiseEcho/) | Complete |
 | Galaga | [Galaga/](Galaga/) | Complete |
+| Geo Dash | [GeoDash/](GeoDash/) | Complete |
 | Lights Out | [LightsOut/](LightsOut/) | Complete |
 | Dino Run | [DinoRun/](DinoRun/) | Complete |
 | Whack-a-Mole | [WhackAMole/](WhackAMole/) | Complete |
@@ -151,6 +152,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Lamp unto My Feet | [LampUntoMyFeet/](LampUntoMyFeet/) | Complete |
 | Feast of Booths | [FeastOfBooths/](FeastOfBooths/) | Complete |
 | Land of Inheritance | [LandOfInheritance/](LandOfInheritance/) | Complete |
+| Creation Window | [CreationWindow/](CreationWindow/) | Complete |
 
 ## Playing
 

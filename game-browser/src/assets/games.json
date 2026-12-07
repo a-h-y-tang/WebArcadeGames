@@ -243,6 +243,15 @@
     "thumbnail": "games/ConnectFour/screenshot.png"
   },
   {
+    "id": "creation-window",
+    "name": "Creation Window",
+    "description": "Rebuild stained glass windows of the days of creation, piece by piece",
+    "category": "Puzzle",
+    "dir": "CreationWindow",
+    "path": "games/CreationWindow/index.html",
+    "thumbnail": "games/CreationWindow/screenshot.png"
+  },
+  {
     "id": "curling",
     "name": "Curling",
     "description": "Slide stones down the ice and outscore the computer",
