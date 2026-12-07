@@ -1,0 +1,191 @@
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    padding: 1.2rem 0.9rem 2.4rem;
+    background: radial-gradient(circle at 50% 0%, #26304d 0%, #141a2b 55%, #0c101b 100%);
+    color: #e8ecf8;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    display: flex;
+    justify-content: center;
+}
+
+#container {
+    width: 100%;
+    max-width: 920px;
+}
+
+h1 {
+    margin: 0 0 0.15em;
+    text-align: center;
+    font-size: 1.9rem;
+    letter-spacing: 0.04em;
+    color: #ffd98a;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+}
+
+#verse {
+    margin: 0 0 1rem;
+    text-align: center;
+    font-size: 0.92rem;
+    font-style: italic;
+    color: #aebbdd;
+}
+
+#hud {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem 0.9rem;
+    margin-bottom: 0.7rem;
+}
+
+.stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 5.5rem;
+    padding: 0.35rem 0.7rem;
+    border: 1px solid rgba(255, 217, 138, 0.25);
+    border-radius: 0.6rem;
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.stat .label {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: #93a2c6;
+}
+
+.stat strong {
+    font-size: 1.02rem;
+    color: #fdf6e6;
+}
+
+#status {
+    margin: 0 0 0.6rem;
+    min-height: 1.4em;
+    text-align: center;
+    font-size: 0.92rem;
+    color: #ffd98a;
+}
+
+#canvas-wrapper {
+    position: relative;
+    margin: 0 auto;
+    width: 100%;
+    max-width: 900px;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-width: 900px;
+    margin: 0 auto;
+    border-radius: 0.7rem;
+    background: #10131f;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    cursor: grab;
+}
+
+canvas.dragging { cursor: grabbing; }
+
+/* The finished window stays on show: the overlay only veils it lightly and
+   puts its words on a card at the foot of the glass. */
+#overlay {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 1rem 1rem;
+    text-align: center;
+    border-radius: 0.7rem;
+    background: linear-gradient(180deg, rgba(12, 16, 27, 0.1) 0%, rgba(12, 16, 27, 0.2) 55%, rgba(12, 16, 27, 0.72) 100%);
+}
+
+#overlay.show { display: flex; }
+
+#overlay-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    max-width: 34rem;
+    padding: 0.9rem 1.3rem 1rem;
+    border: 1px solid rgba(255, 217, 138, 0.45);
+    border-radius: 0.8rem;
+    background: rgba(10, 13, 22, 0.92);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.6);
+}
+
+#overlay h2 {
+    margin: 0;
+    font-size: 1.35rem;
+    color: #ffd98a;
+}
+
+#overlay p {
+    margin: 0;
+    font-size: 0.95rem;
+    font-style: italic;
+    line-height: 1.45;
+    color: #d8e0f5;
+}
+
+#levels, #controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 0.9rem;
+}
+
+button {
+    font: inherit;
+    font-size: 0.92rem;
+    padding: 0.5rem 1rem;
+    border: 1px solid rgba(255, 217, 138, 0.35);
+    border-radius: 0.55rem;
+    background: rgba(255, 255, 255, 0.07);
+    color: #f2f5ff;
+    cursor: pointer;
+}
+
+button:hover { background: rgba(255, 217, 138, 0.18); }
+
+.level-btn.active {
+    background: linear-gradient(180deg, #ffd98a, #e8ad4b);
+    border-color: #ffe6b0;
+    color: #2a1d05;
+    font-weight: 600;
+}
+
+#btn-next {
+    padding: 0.6rem 1.3rem;
+    font-size: 1rem;
+    background: linear-gradient(180deg, #ffd98a, #e8ad4b);
+    border-color: #ffe6b0;
+    color: #2a1d05;
+    font-weight: 600;
+}
+
+#rules {
+    max-width: 48rem;
+    margin: 1.6rem auto 0;
+    font-size: 0.88rem;
+    line-height: 1.55;
+    color: #b9c5e4;
+}
+
+#rules ul { margin: 0.4rem 0 0.7rem; padding-left: 1.2rem; }
+#rules strong { color: #ffd98a; font-weight: 600; }
+#rules .hint { color: #93a2c6; }
+
+@media (max-width: 640px) {
+    h1 { font-size: 1.5rem; }
+    .stat { min-width: 4.6rem; padding: 0.3rem 0.5rem; }
+}
