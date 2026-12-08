@@ -111,6 +111,22 @@ const elBest = document.getElementById('best');
 // Rules
 // ---------------------------------------------------------------------------
 
+/** A fresh field of rivals on the start line. */
+function makeRivals() {
+    return RIVAL_PLANS.map((plan, i) => ({
+        name: plan.name,
+        colour: plan.colour,
+        vest: plan.vest,
+        pace: plan.pace,
+        lane: i + 1,
+        dist: 0,
+        speed: 0,
+        finished: false,
+        legPhase: i * 0.7,
+        air: 0,
+    }));
+}
+
 /** The speed the player cannot exceed right now. */
 function maxSpeed() {
     return spent ? SPENT_MAX_SPEED : MAX_SPEED;
@@ -228,6 +244,7 @@ function place() {
 }
 
 function ordinal(n) {
+    if (n % 100 >= 11 && n % 100 <= 13) return n + 'th';
     return n + (['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 }
 
@@ -346,18 +363,7 @@ function startGame() {
     legPhase = 0;
     hurdles = HURDLE_MARKS.map((mark) => ({ mark, passed: false, hit: false }));
     cups = CUP_MARKS.map((mark) => ({ mark, taken: false }));
-    rivals = RIVAL_PLANS.map((plan, i) => ({
-        name: plan.name,
-        colour: plan.colour,
-        vest: plan.vest,
-        pace: plan.pace,
-        lane: i + 1,
-        dist: 0,
-        speed: 0,
-        finished: false,
-        legPhase: i * 0.7,
-        air: 0,
-    }));
+    rivals = makeRivals();
     state = 'countdown';
     say('On your marks…', COUNTDOWN);
     hideOverlay();
@@ -861,18 +867,7 @@ try {
 
 hurdles = HURDLE_MARKS.map((mark) => ({ mark, passed: false, hit: false }));
 cups = CUP_MARKS.map((mark) => ({ mark, taken: false }));
-rivals = RIVAL_PLANS.map((plan, i) => ({
-    name: plan.name,
-    colour: plan.colour,
-    vest: plan.vest,
-    pace: plan.pace,
-    lane: i + 1,
-    dist: 0,
-    speed: 0,
-    finished: false,
-    legPhase: i * 0.7,
-    air: 0,
-}));
+rivals = makeRivals();
 updateHud();
 showOverlay('RUN THE RACE', '', 'Press Space or click Start to race');
 requestAnimationFrame(frame);

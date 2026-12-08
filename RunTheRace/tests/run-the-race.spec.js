@@ -481,6 +481,8 @@ test.describe('Run the Race', () => {
             };
             const a = await run();
             await page.reload();
+            // The reload brings the page back with the render loop armed again.
+            await page.evaluate(() => { autoStep = false; });
             const b = await run();
             expect(b).toEqual(a);
         });
@@ -584,6 +586,7 @@ test.describe('Run the Race', () => {
         test('a slower race does not replace the best time', async ({ page }) => {
             await page.evaluate(() => localStorage.setItem('runtherace-best', '12.5'));
             await page.reload();
+            await page.evaluate(() => { autoStep = false; });
             await expect(page.locator('#best')).toHaveText('12.50');
             await startRace(page);
             await advance(page, 60 * 13);
