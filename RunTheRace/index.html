@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Run the Race</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="game">
+        <header class="hud">
+            <h1>RUN THE RACE</h1>
+            <div class="stats">
+                <div class="stat"><span class="label">Metres</span><span id="distance">0</span></div>
+                <div class="stat"><span class="label">Speed</span><span id="speed">0.0</span></div>
+                <div class="stat"><span class="label">Strength</span><span id="strength">100</span></div>
+                <div class="stat"><span class="label">Place</span><span id="place">1st</span></div>
+                <div class="stat"><span class="label">Time</span><span id="time">0.00</span></div>
+                <div class="stat"><span class="label">Best</span><span id="best">—</span></div>
+            </div>
+        </header>
+
+        <div class="board-wrap">
+            <canvas id="canvas" width="720" height="420"></canvas>
+            <div id="overlay" class="overlay visible">
+                <h2 id="overlay-title">RUN THE RACE</h2>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub">Press Space or click Start to race</p>
+                <button id="btn-start">Start Race</button>
+                <p class="verse">&ldquo;Let us run with endurance the race that is set before us.&rdquo; — Hebrews 12:1</p>
+            </div>
+        </div>
+
+        <div class="help">
+            <p><kbd>&larr;</kbd><kbd>&rarr;</kbd> or <kbd>A</kbd><kbd>D</kbd> — <strong>stride</strong>, one key per step: alternate them, never the same twice</p>
+            <p><kbd>Space</kbd> or <kbd>&uarr;</kbd> — <strong>jump</strong> a hurdle &middot; <kbd>P</kbd> — <strong>pause</strong></p>
+            <p>Sprinting burns strength. Take the water cups, ease off before you are spent, and out-pace the field over 400 m.</p>
+        </div>
+    </main>
+
+    <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({
+            pad: 'leftright',
+            buttons: [
+                { label: 'Jump', key: ' ' },
+                { label: '❚❚', key: 'p', aria: 'Pause', small: true, side: 'left' },
+            ],
+            hint: 'Tap ◀ and ▶ in turn to stride · Jump clears a hurdle · ❚❚ pause',
+            help: '.help',
+            say: [['Press Space or click Start to race', 'Tap Start to race'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+        });
+    </script>
+</body>
+</html>

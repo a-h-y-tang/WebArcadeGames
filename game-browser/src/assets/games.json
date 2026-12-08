@@ -972,6 +972,15 @@
     "thumbnail": "games/RobotArena/screenshot.png"
   },
   {
+    "id": "run-the-race",
+    "name": "Run the Race",
+    "description": "A 400 m stadium race - alternate your strides, jump the hurdles and pace your strength to beat the field",
+    "category": "Sports",
+    "dir": "RunTheRace",
+    "path": "games/RunTheRace/index.html",
+    "thumbnail": "games/RunTheRace/screenshot.png"
+  },
+  {
     "id": "rush-hour",
     "name": "Rush Hour",
     "description": "Sliding block puzzle - get the red car out",
