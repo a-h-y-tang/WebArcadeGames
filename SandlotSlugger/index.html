@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sandlot Slugger</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main id="container">
+        <h1>Sandlot Slugger <span class="sub">home run contest</span></h1>
+
+        <div id="hud">
+            <span>Round <strong id="round">1 / 3</strong></span>
+            <span>Pitch <strong id="pitches">0 / 10</strong></span>
+            <span>Score <strong id="score">0</strong></span>
+            <span>Home runs <strong id="homers">0</strong></span>
+            <span>Longest <strong id="longest">—</strong></span>
+            <span>Best <strong id="best">—</strong></span>
+        </div>
+
+        <div id="subhud">
+            <span>On the mound: <strong id="pitcher">—</strong></span>
+            <span>Wind: <strong id="wind">—</strong></span>
+            <span id="streak-box" class="hidden">Streak: <strong id="streak">×1</strong></span>
+        </div>
+
+        <div id="canvas-wrapper">
+            <canvas id="canvas" width="640" height="420"
+                    aria-label="A sandlot ball field: the batter at the plate, the pitcher on the mound and the fence out in the grass"></canvas>
+            <div id="overlay" class="visible">
+                <p id="overlay-title">Sandlot Slugger</p>
+                <p id="overlay-verse">&ldquo;Whatsoever ye do, do it heartily.&rdquo; &mdash; Colossians 3:23</p>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub">Press Space or click Play Ball to bat</p>
+                <button id="btn-start">Play Ball</button>
+            </div>
+        </div>
+
+        <p id="status" role="status" aria-live="polite">Three rounds, ten pitches each. Swing for the fence.</p>
+        <p id="controls-hint">&uarr;&darr; or the mouse: move the bat &nbsp;·&nbsp; Space or click: swing &nbsp;·&nbsp; let the junk go by</p>
+
+        <section id="rules">
+            <h2>How to play</h2>
+            <ul>
+                <li>Line the bat up with the ball, then swing as it reaches the plate. Timing
+                    and height both count: top the ball and it rolls, get under it and it pops up.</li>
+                <li>Clear the fence at 330&nbsp;ft for a <strong>home run</strong> — the further it
+                    carries, the more it scores.</li>
+                <li>Land it on the <strong>hay cart</strong> out in the long grass for 25 more.</li>
+                <li>Back-to-back home runs build a multiplier up to <strong>&times;3</strong>.</li>
+                <li>A pitch out of the strike zone is best left alone — but it still costs you
+                    one of your ten.</li>
+            </ul>
+        </section>
+    </main>
+
+    <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({
+            pad: 'updown',
+            buttons: [{ label: 'Swing', key: ' ' }],
+            drag: '#canvas',
+            hint: 'Drag the field (or use the pad) to move the bat · tap Swing or the field to swing',
+            say: [['Press Space or click Play Ball to bat', 'Tap Swing or Play Ball to bat'], [/click/g, 'tap']],
+        });
+    </script>
+</body>
+</html>
