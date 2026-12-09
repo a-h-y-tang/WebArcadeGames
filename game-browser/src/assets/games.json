@@ -990,6 +990,15 @@
     "thumbnail": "games/SameGame/screenshot.png"
   },
   {
+    "id": "sandlot-slugger",
+    "name": "Sandlot Slugger",
+    "description": "Time your swing at the church picnic ball game and drive it over the fence",
+    "category": "Sports",
+    "dir": "SandlotSlugger",
+    "path": "games/SandlotSlugger/index.html",
+    "thumbnail": "games/SandlotSlugger/screenshot.png"
+  },
+  {
     "id": "scramble",
     "name": "Scramble",
     "description": "Fly a cavern, bomb fuel dumps and reach the base before you run dry",
