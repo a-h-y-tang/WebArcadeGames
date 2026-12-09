@@ -459,7 +459,25 @@ function drawFence() {
     ctx.font = 'bold 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
-    ctx.fillText(`${FENCE_FT} ft`, x + 5, top - 8);
+    ctx.fillText(`${FENCE_FT} ft`, x + 5, top - 30);
+
+    // a flag on the fence, streaming the way the wind is blowing
+    const wind = state === 'idle' ? ROUNDS[0].wind : roundCfg().wind;
+    const dir = wind >= 0 ? 1 : -1;
+    const poleY = top - 26;
+    ctx.strokeStyle = '#9aa4b2';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 5, top - 4);
+    ctx.lineTo(x + 5, poleY);
+    ctx.stroke();
+    ctx.fillStyle = '#d8604a';
+    ctx.beginPath();
+    ctx.moveTo(x + 5, poleY);
+    ctx.lineTo(x + 5 + dir * 16, poleY + 5);
+    ctx.lineTo(x + 5, poleY + 10);
+    ctx.closePath();
+    ctx.fill();
 }
 
 function drawHayCart() {
@@ -490,7 +508,7 @@ function drawHayCart() {
         ctx.fillStyle = '#f6e27a';
         ctx.font = '10px system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`${cfg.target} ft`, x, y - 32);
+        ctx.fillText(`${cfg.target} ft`, x, y + 16);
     }
 }
 

@@ -40,7 +40,7 @@ the field to move the bat and tap it to swing where you tapped.
 | 2 | The youth team ace | fastball, changeup, curve | 4 mph in | 385 ft |
 | 3 | Deacon Hale | mostly curves, quickest | 2 mph out | 400 ft |
 
-A curve drops hardest and latest; a changeup is slow and tempts you into swinging early.
+A flag on the fence shows which way the wind is blowing. A curve drops hardest and latest; a changeup is slow and tempts you into swinging early.
 The pitch type is named in the top right corner as it comes in.
 
 Your best total is kept in the browser between visits.
