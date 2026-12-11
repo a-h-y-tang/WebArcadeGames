@@ -801,6 +801,15 @@
     "thumbnail": "games/Paratrooper/screenshot.png"
   },
   {
+    "id": "pauls-voyage",
+    "name": "Paul's Voyage",
+    "description": "Sail Paul's ship west to Rome - read the wind, tack across it and make every port before the glass runs out",
+    "category": "Action",
+    "dir": "PaulsVoyage",
+    "path": "games/PaulsVoyage/index.html",
+    "thumbnail": "games/PaulsVoyage/screenshot.png"
+  },
+  {
     "id": "peg-blast",
     "name": "Peg Blast",
     "description": "Aim-and-drop physics game - clear every orange peg",

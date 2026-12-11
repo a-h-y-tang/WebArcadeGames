@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Paul's Voyage</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main id="container">
+        <h1>Paul&rsquo;s Voyage</h1>
+        <p id="verse">&ldquo;Keep up your courage, for I have faith in God that it will happen
+            just as he told me.&rdquo; &mdash; Acts 27:25</p>
+
+        <div id="hud">
+            <div class="stat"><span class="label">Leg</span><strong id="leg-label">Caesarea to Myra</strong></div>
+            <div class="stat"><span class="label">Glass</span><strong id="glass">0s</strong></div>
+            <div class="stat"><span class="label">Ports</span><strong id="ports">0 / 3</strong></div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+            <div class="stat"><span class="label">Wind</span><strong id="wind-label">S 180&deg;</strong></div>
+            <div class="stat"><span class="label">Sail</span><strong id="sail-label">Working sail</strong></div>
+        </div>
+
+        <p id="status" role="status" aria-live="polite">Press Space to put to sea.</p>
+
+        <div id="canvas-wrapper">
+            <canvas id="canvas" width="640" height="480"
+                    aria-label="A sea chart with the ship, the ports of the leg, reefs and the wind"></canvas>
+            <div id="overlay" class="visible">
+                <h2 id="overlay-title">Paul&rsquo;s Voyage</h2>
+                <p id="overlay-sub">Carry Paul west to Rome. Read the wind, tack across it and
+                    make every port before the glass runs out.</p>
+                <button id="btn-next">Put to sea</button>
+            </div>
+        </div>
+
+        <div id="legs">
+            <button class="leg-btn active" data-leg="0">1. Caesarea to Myra</button>
+            <button class="leg-btn" data-leg="1">2. Myra to Fair Havens</button>
+            <button class="leg-btn" data-leg="2">3. Crete to Malta</button>
+        </div>
+
+        <div id="controls">
+            <button id="btn-less-sail">&minus; Less sail</button>
+            <button id="btn-more-sail">+ More sail</button>
+            <button id="btn-pause">Pause</button>
+            <button id="btn-restart">Restart leg</button>
+        </div>
+
+        <div id="rules">
+            <p>Paul sailed for Rome in the autumn of AD 59, from Caesarea to Myra, on to Fair
+               Havens in Crete, and at last &mdash; by way of a long gale &mdash; to Malta. You
+               have the helm.</p>
+            <ul>
+                <li>Call at every <strong>port</strong> of the leg <strong>in order</strong>. Each
+                    one banks points and tips more sand into the glass.</li>
+                <li>No ship sails straight into the wind. Within about
+                    <strong>40&deg;</strong> of the wind arrow you are <em>in irons</em> and barely
+                    move &mdash; swing out onto a <strong>beam reach</strong>, where the wind is on
+                    your side, for the best speed.</li>
+                <li>The wind <strong>shifts</strong> as the leg goes on, so keep an eye on the
+                    arrow.</li>
+                <li><strong>Reefs</strong> run you aground: you lose way and six seconds of glass.
+                    Take in sail to turn more sharply between them.</li>
+                <li>Floating <strong>crates of grain</strong> are worth picking up on the way.</li>
+            </ul>
+            <p class="hint"><strong>Keyboard:</strong> &larr;/&rarr; (or <strong>A</strong>/<strong>D</strong>)
+               for the helm, &uarr;/&darr; (or <strong>W</strong>/<strong>S</strong>) for sail,
+               <strong>Space</strong> to start or sail on, <strong>P</strong> pause,
+               <strong>R</strong> restart the leg.
+               <strong>Mouse or touch:</strong> press and hold on the sea to steer towards your
+               finger.</p>
+        </div>
+    </main>
+
+    <script src="game.js"></script>
+</body>
+</html>
