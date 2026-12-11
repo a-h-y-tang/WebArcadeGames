@@ -114,21 +114,22 @@ store, so on any window that was not exactly 16:9 the whole game was
 tall thin sliver and circles were ovals.
 
 Now `layoutStage()` computes the largest 16:9 box that fits the viewport and
-sizes `#stage` to it, centred. The canvas fills `#stage`, so the displayed
-aspect ratio always matches the backing store and nothing is distorted at any
-window size.
+sizes `#stage` to it. The canvas fills `#stage`, so the displayed aspect ratio
+always matches the backing store and nothing is distorted at any window size.
+The stage is centred, except on a phone, where it is pinned below the top HUD
+bar so the leftover space all ends up at the bottom, under the thumb.
 
 ### Two HUD layouts
 
-`#ui-layer` covers the **whole viewport**, not just the stage, so on a letterboxed
-screen the HUD can use the bands above and below the playfield instead of
-covering it. `layoutStage()` puts one of two classes on `<body>`:
+`layoutStage()` also sizes `#ui-layer`, and puts one of two classes on `<body>`:
 
 - **`.wide`** (stage ≥ 560 px across — desktops, tablets, landscape phones):
-  the original corner-anchored HUD. Font sizes scale with the stage through the
-  `--ui` custom property.
-- **`.compact`** (anything narrower — portrait phones): the HUD becomes two
-  honest bars. Stats and the progress bar sit in a row **above** the playfield;
+  `#ui-layer` hugs the stage and the HUD keeps its original corner anchoring.
+  Font sizes scale with the stage through the `--ui` custom property.
+- **`.compact`** (anything narrower — portrait phones): `#ui-layer` covers the
+  **whole window**, so the HUD can use the letterbox bands above and below the
+  playfield rather than sit on top of it. It becomes two honest bars: stats
+  and the progress bar sit in a row **above** the playfield;
   the level name, coin count and the buttons sit **below** it. Nothing overlaps
   the playfield and nothing overlaps anything else, because the two bars are
   ordinary flex rows rather than four absolutely-positioned corners fighting
@@ -163,16 +164,24 @@ into view, and that parking spot is now inside the window. `#ui-layer` has
 The press handlers used to be on the canvas. On a letterboxed portrait phone
 that is a small strip in the middle of the screen, so taps in the bands below it
 did nothing. The handlers now live on `#game-container` (the whole viewport).
-`handleInput()` already ignores presses while a menu or the pause screen is
-open, and every button calls `stopPropagation()`, so a tap on a control still
-only does that control's job.
+A press whose target is inside `.interactive-btn`, `.overlay`, a `button` or an
+`input` is ignored, so a tap on a control still only does that control's job —
+and on touch that guard also decides whether to call `preventDefault()`, since
+cancelling the default on a control would cancel the tap that activates it.
+`handleInput()` separately ignores presses while a menu or the pause screen is
+open.
 
-### Orientation hint
+### Orientation hint and the tap zone
 
 A portrait phone can only ever show the 16:9 playfield as a thin strip. The game
 stays fully playable there, but it shows a dismissible "turn your phone
 sideways" hint the first time, because landscape is roughly three times the
 playfield area. The hint is hidden automatically in landscape and on desktop.
+
+Once the hint is dismissed, the space it occupied is marked out as the tap zone
+with a faint dashed outline, so the bottom of a portrait screen reads as a
+control rather than as a gap. The outline never takes a tap itself
+(`pointer-events: none`); the press goes through to the window underneath.
 
 ## The game browser
 
@@ -198,14 +207,19 @@ root `README.md`, which it previously was not.
 Tests are Playwright specs in `tests/`, run from the repository root with
 `npm test`:
 
-- `tests/geo-dash.spec.js` runs in the **chromium** project (desktop, keyboard
-  and mouse). It covers booting, the 110-level catalogue, keyboard and
-  click-to-jump, pausing, progress, the aspect ratio at several window sizes,
-  HUD elements not overlapping, and the content policy.
-- `tests/geo-dash.touch.spec.js` runs in the **iphone** project (iPhone 13,
-  touch only). It covers fitting the screen, tapping to jump anywhere, the
-  compact HUD not overlapping and staying readable, tappable level cards, the
-  orientation hint, and pausing by touch.
+- `tests/geo-dash.spec.js` — 29 tests in the **chromium** project (desktop,
+  keyboard and mouse): booting, the 110-level catalogue and its deterministic
+  names, keyboard and click-to-jump (including a click in the letterbox band),
+  pausing and resuming, progress, the aspect ratio at seven window sizes and
+  across a resize, the HUD neither overlapping itself nor leaving the window
+  nor becoming unreadable, level cards not crowding their score, the banner
+  and toast staying parked out of sight, and the content policy.
+- `tests/geo-dash.touch.spec.js` — 15 tests in the **iphone** project
+  (iPhone 13, touch only): fitting the screen, tapping to jump both on and
+  below the playfield, the compact HUD not overlapping itself or the
+  playfield and staying readable, tappable level cards, scrolling the level
+  list by touch, the orientation hint appearing and dismissing, the HUD with
+  the phone held sideways, and pausing by touch.
 
 Because `generateLevel()` is random, tests never assert on a specific obstacle
 layout — they assert on geometry, UI state and the published `state` object.
