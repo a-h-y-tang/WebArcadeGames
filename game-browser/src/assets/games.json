@@ -1312,5 +1312,14 @@
     "dir": "ZacchaeusClimb",
     "path": "games/ZacchaeusClimb/index.html",
     "thumbnail": "games/ZacchaeusClimb/screenshot.png"
+  },
+  {
+    "id": "gin-rummy",
+    "name": "Gin Rummy",
+    "description": "The classic two-handed card game against the computer - build sets and runs, shed your deadwood and knock first",
+    "category": "Cards & Dice",
+    "dir": "GinRummy",
+    "path": "games/GinRummy/index.html",
+    "thumbnail": "games/GinRummy/screenshot.png"
   }
 ]
