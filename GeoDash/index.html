@@ -5,28 +5,50 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Geo Dash</title>
     <style>
+        /* --ui scales the whole heads-up display with the playfield, so the
+           game reads the same on a 1600px monitor and a 700px laptop window.
+           layoutStage() keeps it up to date. */
+        :root { --ui: 1; }
+
         * { box-sizing: border-box; }
-        body { 
-            margin: 0; overflow: hidden; background: #050508; color: white; 
-            font-family: 'Arial Black', sans-serif; user-select: none; touch-action: none; 
+        body {
+            margin: 0; overflow: hidden; background: #050508; color: white;
+            font-family: 'Arial Black', sans-serif; user-select: none; touch-action: none;
         }
-        
-        #game-container { 
+
+        #game-container {
             position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; overflow: hidden;
             background: #010001; transition: border-color 0.5s ease, background-color 0.5s ease;
             box-shadow: 0 0 30px rgba(0, 242, 255, 0.15);
         }
 
-        /* The Canvas handles all gameplay clicks and sits at the very back */
-        canvas { 
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
-            z-index: 1; cursor: pointer; display: block; touch-action: none;
+        /* The stage is the largest 16:9 box that fits the window. The canvas
+           backing store is always 1280x720, so letterboxing the stage (rather
+           than stretching the canvas over the whole window) is what keeps the
+           game from being squashed on a screen that is not 16:9.
+           layoutStage() sets left/top/width/height. */
+        #stage {
+            position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+            z-index: 1; transition: box-shadow 0.5s ease;
         }
-        
-        /* The UI Layer sits on top. It is invisible to clicks so you can tap the canvas behind it. */
-        #ui-layer { 
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
-            z-index: 10; pointer-events: none; 
+
+        /* The Canvas fills the stage and sits at the very back */
+        canvas {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            cursor: pointer; display: block; touch-action: none;
+        }
+
+        /* The UI Layer sits on top. It is invisible to clicks so you can tap the game behind it.
+           layoutStage() sizes it: it hugs the stage on a wide screen, and covers
+           the whole window on a phone so the HUD can use the letterbox bands. */
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 10; pointer-events: none;
+            /* The new-best banner and the trophy toast park just above this
+               layer and slide down into it. The layer no longer starts at the
+               top of the window, so that parking spot has to be clipped away
+               or the two of them sit there on screen the whole time. */
+            overflow: hidden;
         }
         
         /* Specific UI elements re-enable their own clickability */
@@ -41,17 +63,18 @@
         }
 
         /* Styling for standard UI elements */
-        #hamburger { position: absolute; top: 15px; left: 20px; font-size: 32px; text-shadow: 0 0 8px rgba(255,255,255,0.5); transition: transform 0.2s; }
+        #hamburger { position: absolute; top: calc(var(--ui) * 15px); left: calc(var(--ui) * 20px); font-size: calc(var(--ui) * 32px); line-height: 1; text-shadow: 0 0 8px rgba(255,255,255,0.5); transition: transform 0.2s; }
         #hamburger:hover { transform: scale(1.1); }
-        
-        #stats { position: absolute; top: 25px; left: 75px; display: flex; gap: 20px; font-size: 18px; font-weight: 900; text-shadow: 0 0 6px rgba(255,255,255,0.3); }
+
+        #stats { position: absolute; top: calc(var(--ui) * 25px); left: calc(var(--ui) * 75px); display: flex; gap: calc(var(--ui) * 20px); font-size: calc(var(--ui) * 18px); font-weight: 900; text-shadow: 0 0 6px rgba(255,255,255,0.3); white-space: nowrap; }
         #mode-badge { color: #ffaa00; }
         #best-prog-container { color: #00ff66; text-shadow: 0 0 6px rgba(0, 255, 102, 0.4); }
-        
-        #menu-bar { position: absolute; top: 20px; right: 25px; display: flex; gap: 15px; }
+
+        #menu-bar { position: absolute; top: calc(var(--ui) * 20px); right: calc(var(--ui) * 25px); display: flex; gap: calc(var(--ui) * 15px); }
         .ui-btn {
             background: rgba(255, 255, 255, 0.08); border: 2px solid #555; color: #aaa;
-            padding: 8px 16px; font-size: 14px; font-weight: bold; letter-spacing: 1px;
+            padding: calc(var(--ui) * 8px) calc(var(--ui) * 16px); font-size: calc(var(--ui) * 14px);
+            font-weight: bold; letter-spacing: 1px; white-space: nowrap;
             border-radius: 4px; transition: all 0.2s ease; text-transform: uppercase;
         }
         #auto-chk-btn.active, #pause-autochk-btn.active { background: rgba(0, 255, 102, 0.15); border-color: #00ff66; color: #00ff66; text-shadow: 0 0 8px #00ff66; }
@@ -64,25 +87,37 @@
         #pause-btn { border-color: #00f2ff; color: #00f2ff; background: rgba(0, 242, 255, 0.1); }
         .ui-btn:hover { transform: scale(1.05); color: white; border-color: white; }
 
-        #progress-bar { position: absolute; top: 60px; left: 75px; width: 40%; height: 8px; background: rgba(255,255,255,0.05); border-radius: 4px; overflow: hidden; }
+        #progress-bar { position: absolute; top: calc(var(--ui) * 60px); left: calc(var(--ui) * 75px); width: 40%; height: calc(var(--ui) * 8px); background: rgba(255,255,255,0.05); border-radius: 4px; overflow: hidden; }
         #progress-fill { width: 0%; height: 100%; background: #00f2ff; box-shadow: 0 0 8px #00f2ff; transition: background 0.3s, box-shadow 0.3s; }
-        
-        #biome-name { position: absolute; bottom: 25px; left: 25px; font-size: 18px; opacity: 0.8; letter-spacing: 2px; text-shadow: 0 0 5px currentColor; }
-        #practice-hint { position: absolute; bottom: 55px; left: 25px; font-size: 14px; color: #ff6600; display: none; }
-        #coin-count { position: absolute; bottom: 25px; right: 25px; color: #ffd700; font-size: 22px; text-shadow: 0 0 8px rgba(255, 215, 0, 0.5); }
-        
+
+        /* The three bottom-corner labels are capped so a long level name can
+           never run into the coin counter on a narrow window. */
+        #biome-name { position: absolute; bottom: calc(var(--ui) * 25px); left: calc(var(--ui) * 25px); font-size: calc(var(--ui) * 18px); opacity: 0.8; letter-spacing: calc(var(--ui) * 2px); text-shadow: 0 0 5px currentColor; max-width: 28%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #practice-hint { position: absolute; bottom: calc(var(--ui) * 55px); left: calc(var(--ui) * 25px); font-size: calc(var(--ui) * 14px); color: #ff6600; display: none; }
+        #coin-count { position: absolute; bottom: calc(var(--ui) * 25px); right: calc(var(--ui) * 25px); color: #ffd700; font-size: calc(var(--ui) * 22px); text-shadow: 0 0 8px rgba(255, 215, 0, 0.5); max-width: 22%; white-space: nowrap; overflow: hidden; }
+
         #tang-brand-signature {
-            position: absolute; bottom: 25px; left: 50%; transform: translateX(-50%);
-            font-size: 14px; font-weight: 900; letter-spacing: 5px; color: rgba(255, 255, 255, 0.3);
+            position: absolute; bottom: calc(var(--ui) * 25px); left: 50%; transform: translateX(-50%);
+            font-size: calc(var(--ui) * 14px); font-weight: 900; letter-spacing: calc(var(--ui) * 5px); color: rgba(255, 255, 255, 0.3);
             text-shadow: 0 0 6px rgba(255, 255, 255, 0.2); transition: color 0.3s;
+            max-width: 30%; white-space: nowrap; overflow: hidden; text-align: center;
         }
         #tang-brand-signature:hover { color: #00ff66; text-shadow: 0 0 10px #00ff66; }
 
         #center-prompt {
             position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-            color: #00f2ff; font-size: 32px; text-align: center; font-weight: bold;
+            color: #00f2ff; font-size: calc(var(--ui) * 32px); text-align: center; font-weight: bold;
             letter-spacing: 2px; text-shadow: 0 0 10px rgba(0, 242, 255, 0.6); display: none; pointer-events: none;
         }
+
+        /* Shown only on a portrait phone, where the 16:9 playfield can only be
+           a strip. Tapping it puts it away for the session. */
+        #rotate-hint { display: none; }
+
+        /* On a portrait phone the 16:9 playfield cannot use the bottom of the
+           screen, so that space becomes the thumb rest. This marks it out so it
+           reads as a control, not as a gap. It never takes a tap itself. */
+        #tap-zone-label { display: none; }
 
         #new-best-banner {
             position: absolute; top: -150px; left: 50%; transform: translateX(-50%); 
@@ -93,7 +128,7 @@
         #new-best-value { font-size: 32px; color: #fff; text-shadow: 0 0 10px rgba(255,255,255,0.8); font-weight: bold; }
         
         #fps-counter {
-            position: absolute; top: 80px; right: 25px; font-size: 14px; color: #00ff66;
+            position: absolute; top: calc(var(--ui) * 80px); right: calc(var(--ui) * 25px); font-size: calc(var(--ui) * 14px); color: #00ff66;
             text-shadow: 0 0 5px #00ff66; font-family: monospace; display: none; z-index: 50;
         }
 
@@ -105,17 +140,28 @@
             text-align: center; letter-spacing: 1px; text-transform: uppercase;
         }
 
-        .overlay h2 { margin-bottom: 25px; letter-spacing: 4px; font-size: 36px; text-shadow: 0 0 10px rgba(255,255,255,0.2); text-align: center; }
-        .overlay-branding { font-size: 13px; color: #ffaa00; letter-spacing: 3px; margin-top: -15px; margin-bottom: 25px; font-weight: bold; text-shadow: 0 0 8px rgba(255, 170, 0, 0.4); text-align: center; }
+        .overlay h2 { margin-bottom: 25px; letter-spacing: 4px; font-size: calc(var(--ui) * 36px); text-shadow: 0 0 10px rgba(255,255,255,0.2); text-align: center; padding: 0 10px; }
+        .overlay-branding { font-size: calc(var(--ui) * 13px); color: #ffaa00; letter-spacing: 3px; margin-top: -15px; margin-bottom: 25px; font-weight: bold; text-shadow: 0 0 8px rgba(255, 170, 0, 0.4); text-align: center; }
+
+        /* The row of buttons at the top of the level menu, and the column of
+           buttons on the pause screen. Sized here rather than inline so the
+           phone layout below can override them. */
+        .menu-action-btn { padding: calc(var(--ui) * 12px) calc(var(--ui) * 30px); font-size: calc(var(--ui) * 16px); }
+        .pause-action-btn { padding: calc(var(--ui) * 14px); font-size: calc(var(--ui) * 16px); }
+        #menu-action-row { display: flex; gap: 15px; margin-bottom: 15px; justify-content: center; flex-wrap: wrap; padding: 0 10px; }
+        #pause-action-column { display: flex; flex-direction: column; gap: 15px; width: 300px; max-width: 92vw; margin-top: 20px; }
 
         #level-list-wrapper { width: 85%; max-width: 900px; max-height: 55vh; overflow-y: auto; padding-right: 15px; margin-top: 10px; }
-        #level-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; padding-bottom: 40px; }
-        @media (max-width: 768px) { #level-list { grid-template-columns: 1fr; } }
+        /* Two columns only while a column is wide enough for a long level name
+           next to its score; otherwise one. Driven by the list's own width, so
+           it is right whatever the window is doing. */
+        #level-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 15px; padding-bottom: 40px; }
 
-        .level-card { 
-            background: rgba(255, 255, 255, 0.02); border: 2px solid white; padding: 15px 20px; 
-            border-radius: 6px; color: white; display: flex; justify-content: space-between; 
-            align-items: center; transition: transform 0.2s ease, box-shadow 0.2s ease; position: relative; overflow: hidden;
+        .level-card {
+            background: rgba(255, 255, 255, 0.02); border: 2px solid white; padding: 15px 20px;
+            border-radius: 6px; color: white; display: flex; justify-content: space-between;
+            align-items: center; gap: 14px;
+            transition: transform 0.2s ease, box-shadow 0.2s ease; position: relative; overflow: hidden;
         }
         .level-card:hover { transform: translateY(-2px); background: rgba(255,255,255,0.06); box-shadow: 0 5px 15px rgba(0,0,0,0.3); }
         
@@ -130,10 +176,10 @@
         .secret-title { font-size: 19px; font-weight: 900; text-shadow: 0 0 12px currentColor; letter-spacing: 1px; animation: pulseGlow 2s infinite alternate; }
         @keyframes pulseGlow { 0% { filter: drop-shadow(0 0 2px currentColor); } 100% { filter: drop-shadow(0 0 10px currentColor); } }
 
-        .card-left { display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+        .card-left { display: flex; flex-direction: column; gap: 4px; pointer-events: none; min-width: 0; flex: 1 1 auto; }
         .card-title { font-size: 18px; font-weight: 900; }
         .card-stats { font-size: 11px; color: #888; font-family: sans-serif; letter-spacing: 0.5px; }
-        .card-right { display: flex; align-items: center; gap: 15px; pointer-events: none; }
+        .card-right { display: flex; align-items: center; gap: 15px; pointer-events: none; flex: 0 0 auto; }
         .card-score { font-size: 22px; font-weight: 900; }
 
         .badges-wrapper { display: flex; gap: 5px; }
@@ -158,6 +204,99 @@
         .close-menu-btn { padding: 12px 40px; background: none; border: 2px solid #aaa; color: #aaa; border-radius: 4px; font-family: inherit; font-weight: bold; font-size: 16px; margin-top: 10px; cursor: pointer;}
         .close-menu-btn:hover { border-color: white; color: white; }
 
+        /* A narrow window (or a phone held sideways) cannot fit the whole top
+           row. The HUD has a readability floor, so it sheds buttons instead of
+           shrinking past it. Everything hidden here is still on the pause
+           screen and in the level menu. */
+        body.tight #practice-btn, body.tight #auto-chk-btn { display: none; }
+        body.very-tight #achievements-btn, body.very-tight #shop-btn { display: none; }
+
+        /* ------------------------------------------------------------------
+           Phone layout.
+
+           Below about 560px of stage width the four corner-anchored HUD
+           clusters cannot share a row without colliding, so the HUD stops
+           hugging the playfield corners and becomes two honest bars: stats and
+           the progress bar in the band above the playfield, the level name,
+           coins and buttons in the band below it. #ui-layer covers the whole
+           window in this mode, so those bands are real space rather than a
+           strip laid over the game.
+           ------------------------------------------------------------------ */
+        body.compact #hamburger { top: calc(var(--stage-top) - 94px); left: 12px; font-size: 30px; }
+        body.compact #stats {
+            top: calc(var(--stage-top) - 56px); left: 8px; right: 8px;
+            gap: 0; justify-content: space-between; font-size: 12px;
+        }
+        body.compact #progress-bar { top: calc(var(--stage-top) - 24px); left: 10px; right: 10px; width: auto; height: 10px; }
+        body.compact #biome-name {
+            top: calc(var(--stage-bottom) + 12px); bottom: auto; left: 8px; right: 8px;
+            max-width: none; font-size: 13px; letter-spacing: 1px; text-align: center;
+        }
+        body.compact #coin-count {
+            top: calc(var(--stage-bottom) + 36px); bottom: auto; left: 8px; right: 8px;
+            max-width: none; font-size: 16px; text-align: center;
+        }
+        body.compact #menu-bar {
+            top: calc(var(--stage-bottom) + 68px); bottom: auto; left: 8px; right: 8px;
+            justify-content: center; flex-wrap: wrap; gap: 8px;
+        }
+        body.compact .ui-btn { padding: 11px 14px; font-size: 12px; }
+        /* Desktop-only aids; both stay available on the pause screen. */
+        body.compact #practice-btn, body.compact #auto-chk-btn { display: none; }
+        body.compact #practice-hint { display: none !important; }
+        body.compact #fps-counter { top: 6px; right: 10px; font-size: 11px; }
+        body.compact #tang-brand-signature { bottom: 8px; font-size: 10px; letter-spacing: 3px; max-width: 90%; }
+        /* The prompt belongs on the playfield, not in the middle of the window. */
+        body.compact #center-prompt {
+            top: calc((var(--stage-top) + var(--stage-bottom)) / 2); font-size: 20px; width: 86%;
+        }
+        body.compact #new-best-title { font-size: 30px; }
+        body.compact #new-best-value { font-size: 20px; }
+        body.compact #toast { font-size: 12px; padding: 10px 16px; max-width: 90vw; }
+
+        body.compact.portrait #rotate-hint {
+            display: block; position: absolute; left: 14px; right: 14px;
+            top: calc(var(--stage-bottom) + 124px);
+            padding: 12px 14px; font-size: 12px; line-height: 1.6; text-align: center;
+            color: #00f2ff; letter-spacing: 1px; border-radius: 8px;
+            border: 2px solid rgba(0, 242, 255, 0.45); background: rgba(0, 242, 255, 0.08);
+        }
+        body.compact.portrait.hint-dismissed #rotate-hint { display: none; }
+
+        body.compact.portrait #tap-zone-label {
+            display: flex; align-items: center; justify-content: center;
+            position: absolute; left: 14px; right: 14px;
+            top: calc(var(--stage-bottom) + 124px); bottom: 34px;
+            border: 2px dashed rgba(255, 255, 255, 0.07); border-radius: 12px;
+            font-size: 11px; letter-spacing: 6px; color: rgba(255, 255, 255, 0.13);
+            pointer-events: none;
+        }
+        /* While the rotate hint is up it occupies the same space. */
+        body.compact.portrait:not(.hint-dismissed) #tap-zone-label { display: none; }
+
+        /* Overlays on a phone: smaller type, and scrollable rather than clipped. */
+        body.compact .overlay { padding-top: 16px; overflow-y: auto; }
+        body.compact .overlay h2 { font-size: 20px; letter-spacing: 2px; margin-bottom: 14px; }
+        body.compact .overlay-branding { font-size: 10px; margin-top: -8px; margin-bottom: 16px; letter-spacing: 2px; }
+        body.compact .menu-action-btn { padding: 11px 16px; font-size: 13px; }
+        body.compact .pause-action-btn { padding: 12px; font-size: 14px; }
+        body.compact #menu-action-row { gap: 8px; }
+        body.compact #pause-action-column { gap: 10px; }
+        body.compact #level-list-wrapper { width: 94%; max-height: 60vh; padding-right: 8px; }
+        body.compact .level-card { padding: 10px 12px; }
+        body.compact .card-title { font-size: 14px; }
+        body.compact .card-stats { font-size: 9px; }
+        body.compact .card-score { font-size: 16px; }
+        body.compact .secret-title { font-size: 14px; }
+        body.compact .badge { width: 14px; height: 14px; }
+        body.compact .badges-wrapper { gap: 4px; }
+        body.compact .card-right { gap: 8px; }
+        body.compact .shop-card { padding: 12px 14px; font-size: 13px; }
+        body.compact .shop-btn-action { padding: 8px 12px; font-size: 12px; }
+        body.compact .shop-tab-btn { padding: 9px 14px; font-size: 13px; }
+        body.compact #shop-list, body.compact #achievements-list { width: 94%; max-height: 56vh; }
+        body.compact .close-menu-btn { padding: 11px 26px; font-size: 14px; }
+
         ::-webkit-scrollbar { width: 8px; }
         ::-webkit-scrollbar-track { background: rgba(255,255,255,0.02); border-radius: 4px; }
         ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 4px; }
@@ -167,7 +306,7 @@
 <body>
 
 <div id="game-container">
-    <canvas id="gameCanvas"></canvas>
+    <div id="stage"><canvas id="gameCanvas"></canvas></div>
     
     <div id="ui-layer">
         <div id="hamburger" class="interactive-btn">☰</div>
@@ -191,6 +330,8 @@
         <div id="tang-brand-signature" class="interactive-btn">TANG STUDIOS™</div>
         <div id="biome-name">LEVEL 1: AWAKENING</div>
         <div id="practice-hint">PRESS 'Z' TO DROP CHECKPOINT | 'X' TO REMOVE</div>
+        <div id="rotate-hint" class="interactive-btn">↻ TURN YOUR PHONE SIDEWAYS FOR A BIGGER VIEW<br>TAP ANYWHERE ELSE TO JUMP &middot; TAP HERE TO HIDE</div>
+        <div id="tap-zone-label">TAP ZONE</div>
         <div id="coin-count">COINS: 0</div>
         
         <div id="fps-counter">FPS: 60</div>
@@ -205,11 +346,11 @@
     <div id="level-select-overlay" class="overlay">
         <h2>SELECT SYSTEM LEVEL</h2>
         <div class="overlay-branding">A TANG STUDIOS PRODUCTION™</div>
-        <div style="display: flex; gap: 15px; margin-bottom: 15px; justify-content: center; flex-wrap: wrap;">
-            <button class="ui-btn interactive-btn" id="level-select-shop-btn" style="padding: 12px 30px; font-size: 16px;">ENTER SHOP 🛒</button>
-            <button class="ui-btn interactive-btn" id="level-select-achievements-btn" style="padding: 12px 30px; font-size: 16px;">TROPHIES 🏆</button>
-            <button class="ui-btn interactive-btn" id="level-select-stats-btn" style="padding: 12px 30px; font-size: 16px;">STATS 📊</button>
-            <button class="ui-btn interactive-btn" id="level-select-settings-btn" style="padding: 12px 30px; font-size: 16px;">SETTINGS ⚙️</button>
+        <div id="menu-action-row">
+            <button class="ui-btn menu-action-btn interactive-btn" id="level-select-shop-btn">ENTER SHOP 🛒</button>
+            <button class="ui-btn menu-action-btn interactive-btn" id="level-select-achievements-btn">TROPHIES 🏆</button>
+            <button class="ui-btn menu-action-btn interactive-btn" id="level-select-stats-btn">STATS 📊</button>
+            <button class="ui-btn menu-action-btn interactive-btn" id="level-select-settings-btn">SETTINGS ⚙️</button>
         </div>
         <div id="level-list-wrapper">
             <div id="level-list"></div>
@@ -219,13 +360,13 @@
     <div id="pause-overlay" class="overlay">
         <h2>GAME PAUSED</h2>
         <div class="overlay-branding">SECURED BY TANG STUDIOS™</div>
-        <div style="display: flex; flex-direction: column; gap: 15px; width: 300px; margin-top: 20px;">
-            <button id="pause-resume-btn" class="ui-btn interactive-btn" style="font-size: 16px; padding: 14px; border-color: white; color: white;">▶ RESUME</button>
-            <button id="pause-practice-btn" class="ui-btn interactive-btn" style="font-size: 16px; padding: 14px;">PRACTICE: OFF</button>
-            <button id="pause-autochk-btn" class="ui-btn active interactive-btn" style="font-size: 16px; padding: 14px;">AUTO-CHKPNTS: ON</button>
-            <button id="pause-achievements-btn" class="ui-btn interactive-btn" style="font-size: 16px; padding: 14px;">TROPHIES</button>
-            <button id="pause-shop-btn" class="ui-btn interactive-btn" style="font-size: 16px; padding: 14px;">SHOP</button>
-            <button id="pause-exit-btn" class="ui-btn interactive-btn" style="font-size: 16px; padding: 14px; border-color: #ff3333; color: #ff3333; background: rgba(255,51,51,0.1);">EXIT TO MENU</button>
+        <div id="pause-action-column">
+            <button id="pause-resume-btn" class="ui-btn pause-action-btn interactive-btn" style="border-color: white; color: white;">▶ RESUME</button>
+            <button id="pause-practice-btn" class="ui-btn pause-action-btn interactive-btn">PRACTICE: OFF</button>
+            <button id="pause-autochk-btn" class="ui-btn active pause-action-btn interactive-btn">AUTO-CHKPNTS: ON</button>
+            <button id="pause-achievements-btn" class="ui-btn pause-action-btn interactive-btn">TROPHIES</button>
+            <button id="pause-shop-btn" class="ui-btn pause-action-btn interactive-btn">SHOP</button>
+            <button id="pause-exit-btn" class="ui-btn pause-action-btn interactive-btn" style="border-color: #ff3333; color: #ff3333; background: rgba(255,51,51,0.1);">EXIT TO MENU</button>
         </div>
     </div>
 
@@ -287,10 +428,84 @@
 
 <script>
 // --- GLOBAL DOM & INITIALIZATION ---
-const canvas = document.getElementById('gameCanvas'); 
+const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
-const container = document.getElementById('game-container'); 
-canvas.width = 1280; canvas.height = 720;
+const container = document.getElementById('game-container');
+const stage = document.getElementById('stage');
+const uiLayer = document.getElementById('ui-layer');
+
+// Every number in the game is in these world coordinates. The canvas backing
+// store never changes size, so none of the drawing code has to know how big
+// the window is -- layoutStage() does all of that in CSS.
+const WORLD_W = 1280, WORLD_H = 720, WORLD_ASPECT = WORLD_W / WORLD_H;
+canvas.width = WORLD_W; canvas.height = WORLD_H;
+
+// Below this stage width the corner HUD clusters stop fitting at all, and the
+// phone layout takes over.
+const COMPACT_STAGE_W = 560;
+// Room the phone layout needs above and below the playfield for its two bars.
+const BAND_TOP = 104, BAND_BOTTOM = 150;
+// How small the HUD is allowed to get before it stops shrinking. 0.72 keeps the
+// smallest text in the bar (14px) at just over 10px, which is still readable.
+const MIN_UI_SCALE = 0.72;
+// Because the HUD stops shrinking, a narrow stage has to shed buttons instead,
+// or the top row collides with itself. Everything dropped here is still on the
+// pause screen and in the level menu.
+const TIGHT_STAGE_W = 1000;       // drop the two toggles
+const VERY_TIGHT_STAGE_W = 700;   // leave only Pause
+
+/**
+ * Letterboxes the playfield into the largest 16:9 box the window can hold and
+ * picks the HUD layout to match. Called at boot and on every resize.
+ */
+function layoutStage() {
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+
+    let w = Math.min(vw, vh * WORLD_ASPECT);
+    let h = w / WORLD_ASPECT;
+    const compact = w < COMPACT_STAGE_W;
+
+    let top;
+    if (compact) {
+        // Leave the bands free for the HUD instead of centring the playfield.
+        h = Math.min(h, Math.max(80, vh - BAND_TOP - BAND_BOTTOM));
+        w = h * WORLD_ASPECT;
+        top = Math.min(BAND_TOP, Math.max(0, (vh - h) / 2));
+    } else {
+        top = (vh - h) / 2;
+    }
+    const left = (vw - w) / 2;
+
+    stage.style.left = left + 'px'; stage.style.top = top + 'px';
+    stage.style.width = w + 'px'; stage.style.height = h + 'px';
+
+    document.body.classList.toggle('compact', compact);
+    document.body.classList.toggle('wide', !compact);
+    document.body.classList.toggle('portrait', vh > vw);
+    document.body.classList.toggle('tight', !compact && w < TIGHT_STAGE_W);
+    document.body.classList.toggle('very-tight', !compact && w < VERY_TIGHT_STAGE_W);
+
+    if (compact) {
+        // The HUD gets the whole window, so it can use the letterbox bands.
+        uiLayer.style.left = '0px'; uiLayer.style.top = '0px';
+        uiLayer.style.width = vw + 'px'; uiLayer.style.height = vh + 'px';
+        uiLayer.style.setProperty('--stage-top', top + 'px');
+        uiLayer.style.setProperty('--stage-bottom', (top + h) + 'px');
+        document.documentElement.style.setProperty('--ui', '1');
+    } else {
+        // The HUD hugs the playfield and scales with it.
+        uiLayer.style.left = left + 'px'; uiLayer.style.top = top + 'px';
+        uiLayer.style.width = w + 'px'; uiLayer.style.height = h + 'px';
+        document.documentElement.style.setProperty(
+            '--ui', String(Math.max(MIN_UI_SCALE, Math.min(1, w / WORLD_W)))
+        );
+    }
+}
+
+window.addEventListener('resize', layoutStage);
+window.addEventListener('orientationchange', () => setTimeout(layoutStage, 150));
+layoutStage();
 
 const percUI = document.getElementById('perc'); 
 const bestPercUI = document.getElementById('best-perc');
@@ -472,7 +687,7 @@ let SHOP_DATA = {
         { id: 'classic', name: "QUANTUM SPARK", cost: 0, unlocked: true }, 
         { id: 'line', name: "PHOTON STREAM", cost: 15, unlocked: false }, 
         { id: 'none', name: "STEALTH AIR", cost: 5, unlocked: false },
-        { id: 'fire', name: "HELLFIRE", cost: 40, unlocked: false },
+        { id: 'fire', name: "SOLAR FLARE", cost: 40, unlocked: false },
         { id: 'matrix', name: "MATRIX RAIN", cost: 60, unlocked: false }
     ],
     deaths: [ 
@@ -486,7 +701,7 @@ let equipped = { skins: 'cyan', trails: 'classic', deaths: 'explode' };
 let currentShopTab = 'skins';
 
 const ACHIEVEMENTS_DATA = [
-    { id: 'first_death', name: "FIRST BLOOD", desc: "Experience your first death in the Matrix.", reward: 5 },
+    { id: 'first_death', name: "FIRST STUMBLE", desc: "Take your first tumble in the Matrix.", reward: 5 },
     { id: 'level_1', name: "AWAKENING", desc: "Successfully clear Level 1.", reward: 10 },
     { id: 'ten_levels', name: "VETERAN", desc: "Successfully clear 10 different levels.", reward: 30 },
     { id: 'halfway', name: "MIDPOINT", desc: "Reach Level 50.", reward: 50 },
@@ -524,7 +739,9 @@ let totalLength = 10000;
 let autoCheckpointsEnabled = true; let activeAutoCheckpoint = null;
 let fps = 0, frames = 0, lastFpsTime = 0;
 
-let matrixRain = Array.from({length: 40}, () => ({ x: Math.random() * window.innerWidth, y: Math.random() * window.innerHeight, speed: Math.random() * 120 + 60, size: Math.random() * 12 + 6 }));
+// Spread over the world, not the window: the canvas is always WORLD_W wide, so
+// using innerWidth here bunched the rain into the left edge on a phone.
+let matrixRain = Array.from({length: 40}, () => ({ x: Math.random() * WORLD_W, y: Math.random() * WORLD_H, speed: Math.random() * 120 + 60, size: Math.random() * 12 + 6 }));
 
 function unlockAchievement(id) {
     if (!state.unlockedAchievements.includes(id)) {
@@ -662,6 +879,11 @@ function togglePause() {
 }
 
 document.getElementById('hamburger').onclick = (e) => { e.stopPropagation(); populateLevelMenu(); openOverlay('level'); };
+
+document.getElementById('rotate-hint').onclick = (e) => {
+    e.stopPropagation();
+    document.body.classList.add('hint-dismissed');
+};
 
 function toggleAutoChk() {
     initAudio(); autoCheckpointsEnabled = !autoCheckpointsEnabled; 
@@ -802,10 +1024,19 @@ window.equipItem = function(e, tab, id) {
     populateShop();
 }
 
+/** Paints the window and the glow around the stage in the level's colour. */
+function applyLevelColor() {
+    container.style.borderColor = currentConfig.color;
+    container.style.backgroundColor = currentConfig.bg;
+    // Now that the stage is a letterboxed box of its own, give it the level's
+    // halo so the bands around it do not read as dead space.
+    stage.style.boxShadow = `0 0 60px -10px ${currentConfig.color}`;
+    progressFill.style.backgroundColor = currentConfig.color;
+}
+
 function loadLevel(index) {
     currentLevelIdx = index; currentConfig = LEVELS[index]; colors.primary = currentConfig.color;
-    container.style.borderColor = currentConfig.color; container.style.backgroundColor = currentConfig.bg;
-    progressFill.style.backgroundColor = currentConfig.color; 
+    applyLevelColor();
     biomeUI.innerText = currentConfig.isSecret ? currentConfig.name : `LEVEL ${index+1}: ${currentConfig.name}`;
     biomeUI.style.color = currentConfig.color; centerPrompt.style.color = currentConfig.color;
     
@@ -1841,10 +2072,24 @@ window.addEventListener('keyup', e => {
     if (['Space','ArrowUp'].includes(e.code) || [' ', 'ArrowUp'].includes(e.key)) { e.preventDefault(); handleInput(false); }
 });
 
-const gameCanvasElement = document.getElementById('gameCanvas');
-gameCanvasElement.addEventListener('mousedown', () => handleInput(true));
+// The press surface is the whole window, not just the playfield: on a
+// letterboxed phone the playfield is a strip in the middle, and a tap in the
+// band below it has to count as a jump too.
+// Buttons and overlays are excluded so pressing a control only does that
+// control's job. (handleInput() already ignores presses while a menu or the
+// pause screen is open.)
+function isControlSurface(target) {
+    return target instanceof Element && !!target.closest('.interactive-btn, .overlay, button, input');
+}
+container.addEventListener('mousedown', (e) => { if (isControlSurface(e.target)) return; handleInput(true); });
 window.addEventListener('mouseup', () => handleInput(false));
-gameCanvasElement.addEventListener('touchstart', (e) => { e.preventDefault(); handleInput(true); }, {passive: false});
+container.addEventListener('touchstart', (e) => {
+    // Leave controls alone: preventing the default here would also cancel the
+    // tap that selects a level or presses a button.
+    if (isControlSurface(e.target)) return;
+    e.preventDefault();
+    handleInput(true);
+}, {passive: false});
 window.addEventListener('touchend', () => handleInput(false));
 window.addEventListener('touchcancel', () => handleInput(false));
 window.addEventListener('blur', () => handleInput(false));
@@ -1853,10 +2098,8 @@ window.addEventListener('blur', () => handleInput(false));
 currentLevelIdx = 0; 
 currentConfig = LEVELS[0];
 colors.primary = currentConfig.color;
-container.style.borderColor = currentConfig.color; 
-container.style.backgroundColor = currentConfig.bg;
-progressFill.style.backgroundColor = currentConfig.color; 
-generateLevel(); 
+applyLevelColor();
+generateLevel();
 resetGame(false);
 
 populateLevelMenu();
