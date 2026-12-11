@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lost Coin</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="container">
+        <h1>Lost Coin</h1>
+        <div id="hud">
+            <span id="room-label">Room: <strong id="room">&nbsp;</strong></span>
+            <span>Coins: <strong id="coins">0 / 0</strong></span>
+            <span>Score: <strong id="score">0</strong></span>
+            <span>Lives: <strong id="lives">3</strong></span>
+            <span>Best: <strong id="best">0</strong></span>
+            <span id="oil-gauge" title="Lamp oil">
+                Lamp
+                <span id="oil-track"><span id="oil-bar"></span></span>
+            </span>
+        </div>
+        <div id="canvas-wrapper">
+            <canvas id="canvas" width="640" height="480"></canvas>
+            <div id="overlay" class="visible">
+                <p id="overlay-title">Lost Coin</p>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub">Press Space to light the lamp and start sweeping</p>
+                <button id="btn-start">Start Game</button>
+            </div>
+        </div>
+        <p id="controls-hint">
+            &larr; &rarr; / A D to walk &nbsp;·&nbsp; Space / &uarr; / W to jump (hold for higher)
+            &nbsp;·&nbsp; P to pause &nbsp;·&nbsp; R to start the room again (costs a life)
+        </p>
+        <p class="verse">
+            &ldquo;Or what woman, having ten silver coins, if she lose one piece, doth not light a
+            candle, and sweep the house, and seek diligently till she find it?&rdquo; &mdash; Luke 15:8
+        </p>
+    </div>
+    <script src="game.js"></script>
+</body>
+</html>
