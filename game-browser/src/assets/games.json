@@ -1154,7 +1154,7 @@
   {
     "id": "temple-stones",
     "name": "Temple Stones",
-    "description": "Fit the hewn stones of Solomon's temple together - complete a course to clear it",
+    "description": "Fit the hewn stones of Solomon's temple together - clear a course, climb twenty levels",
     "category": "Puzzle",
     "dir": "TempleStones",
     "path": "games/TempleStones/index.html",
