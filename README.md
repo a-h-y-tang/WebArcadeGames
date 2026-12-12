@@ -150,6 +150,8 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Promised Land | [PromisedLand/](PromisedLand/) | Complete |
 | Lamp unto My Feet | [LampUntoMyFeet/](LampUntoMyFeet/) | Complete |
 | Fishers of Men | [FishersOfMen/](FishersOfMen/) | Complete |
+| Feast of Booths | [FeastOfBooths/](FeastOfBooths/) | Complete |
+| Land of Inheritance | [LandOfInheritance/](LandOfInheritance/) | Complete |
 
 ## Playing
 
