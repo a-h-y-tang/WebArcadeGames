@@ -20,7 +20,7 @@ async function openDialogFromBanner(page: Page) {
 test.describe('Donation appeal', () => {
   test.beforeEach(async ({ page }) => {
     // Never reach real Stripe from tests: answer any checkout with a stub page.
-    await page.route(/https:\/\/(buy|billing)\.stripe\.com\/.*/, (route) =>
+    await page.route(/https:\/\/(buy|donate|billing)\.stripe\.com\/.*/, (route) =>
       route.fulfill({ contentType: 'text/html', body: '<h1>Stripe checkout stub</h1>' })
     );
   });
