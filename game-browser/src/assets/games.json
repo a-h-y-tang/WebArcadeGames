@@ -342,6 +342,15 @@
     "thumbnail": "games/FifteenPuzzle/screenshot.png"
   },
   {
+    "id": "fishers-of-men",
+    "name": "Fishers of Men",
+    "description": "Cast your net into the shoals of Galilee and haul the catch home before the morning is gone",
+    "category": "Action",
+    "dir": "FishersOfMen",
+    "path": "games/FishersOfMen/index.html",
+    "thumbnail": "games/FishersOfMen/screenshot.png"
+  },
+  {
     "id": "flock-to-the-fold",
     "name": "Flock to the Fold",
     "description": "Guide a wandering flock of sheep safely home to the sheepfold by giving individual sheep special jobs",
@@ -565,6 +574,15 @@
     "dir": "LampUntoMyFeet",
     "path": "games/LampUntoMyFeet/index.html",
     "thumbnail": "games/LampUntoMyFeet/screenshot.png"
+  },
+  {
+    "id": "land-of-inheritance",
+    "name": "Land of Inheritance",
+    "description": "Joshua divides Canaan by lot - mark out a field of the right size around every boundary stone until no land is left over",
+    "category": "Puzzle",
+    "dir": "LandOfInheritance",
+    "path": "games/LandOfInheritance/index.html",
+    "thumbnail": "games/LandOfInheritance/screenshot.png"
   },
   {
     "id": "light-cycles",
@@ -1098,6 +1116,15 @@
     "thumbnail": "games/Solitaire/screenshot.png"
   },
   {
+    "id": "sparrows-garden",
+    "name": "Sparrow's Garden",
+    "description": "Peck every seed in the walled garden while four cats prowl - sunflowers turn them shy",
+    "category": "Action",
+    "dir": "SparrowsGarden",
+    "path": "games/SparrowsGarden/index.html",
+    "thumbnail": "games/SparrowsGarden/screenshot.png"
+  },
+  {
     "id": "split-ball",
     "name": "Split Ball",
     "description": "Grow walls to partition the arena and fence the bouncing balls in",
@@ -1154,7 +1181,7 @@
   {
     "id": "temple-stones",
     "name": "Temple Stones",
-    "description": "Fit the hewn stones of Solomon's temple together - complete a course to clear it",
+    "description": "Fit the hewn stones of Solomon's temple together - clear a course, climb twenty levels",
     "category": "Puzzle",
     "dir": "TempleStones",
     "path": "games/TempleStones/index.html",
