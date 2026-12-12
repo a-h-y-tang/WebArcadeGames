@@ -5,3 +5,18 @@
   min-height: 100vh;
   background-color: #f9fafb;
 }
+
+.footer-support {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.footer-support:hover {
+  color: #fff;
+}
