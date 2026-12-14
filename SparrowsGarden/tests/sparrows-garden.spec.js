@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
@@ -1096,6 +1097,25 @@ test.describe("Sparrow's Garden", () => {
                 expect(t.total, t.name).toBeLessThanOrEqual(215);
             }
         });
+
+        // The README and DESIGN.md both print a table of the twelve gardens and
+        // how much each holds. Keep them honest about what the code actually
+        // lays out, so the tables cannot quietly drift.
+        for (const doc of ['README.md', 'DESIGN.md']) {
+            test(`${doc} lists the twelve gardens and their real totals`, async ({ page }) => {
+                const real = await page.evaluate(() => GARDENS.map(g => ({
+                    name: g.name,
+                    total: [...g.src.join('')].filter(ch => ch === '.' || ch === 'o').length,
+                })));
+                const text = fs.readFileSync(path.resolve(__dirname, '..', doc), 'utf8');
+                for (const g of real) {
+                    expect(text, `${doc} names ${g.name}`).toContain(g.name);
+                    // The garden's name and its total on the same table row.
+                    const row = new RegExp(`\\|\\s*${g.name}\\s*\\|\\s*${g.total}\\s*\\|`);
+                    expect(row.test(text), `${doc} gives ${g.name} as ${g.total}`).toBe(true);
+                }
+            });
+        }
 
         test('starting a new game comes back to the first garden', async ({ page }) => {
             const res = await page.evaluate(() => {
