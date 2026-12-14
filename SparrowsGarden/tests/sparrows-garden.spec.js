@@ -150,7 +150,7 @@ test.describe("Sparrow's Garden", () => {
                 path: PATH,
                 start: grid[playerStart.r][playerStart.c],
                 shed: cats.map(k => grid[k.start.r][k.start.c]),
-                berrySpot: grid[BERRY_CELL.r][BERRY_CELL.c],
+                berrySpot: grid[berryCell.r][berryCell.c],
             }));
             expect(res.start).toBe(res.path);
             expect(res.shed).toEqual([res.path, res.path, res.path, res.path]);
@@ -672,10 +672,13 @@ test.describe("Sparrow's Garden", () => {
                 return {
                     level, score, seedsLeft, speedBefore, speedAfter: catSpeed(),
                     state, r: player.r, c: player.c, sr: playerStart.r, sc: playerStart.c,
+                    // What garden 2 should hold, counted from its own source.
+                    want: gardenFor(2).src.join('').split('')
+                        .filter(ch => ch === '.' || ch === 'o').length,
                 };
             });
             expect(res.level).toBe(2);
-            expect(res.seedsLeft).toBe(204);
+            expect(res.seedsLeft).toBe(res.want);
             expect(res.score).toBe(510);
             expect(res.state).toBe('playing');
             expect([res.r, res.c]).toEqual([res.sr, res.sc]);
@@ -780,6 +783,27 @@ test.describe("Sparrow's Garden", () => {
             expect(painted).toBe(true);
         });
 
+        test('the page still fits a narrow window with no sideways scrolling', async ({ page }) => {
+            for (const width of [1280, 760, 420, 360]) {
+                await page.setViewportSize({ width, height: 900 });
+                await page.waitForTimeout(120);
+                const m = await page.evaluate(() => {
+                    const r = document.querySelector('canvas').getBoundingClientRect();
+                    return {
+                        scrollWidth: document.documentElement.scrollWidth,
+                        inner: window.innerWidth,
+                        left: r.left,
+                        right: r.right,
+                    };
+                });
+                expect(m.scrollWidth, `no sideways scroll at ${width}px`)
+                    .toBeLessThanOrEqual(m.inner + 1);
+                expect(m.left, `garden starts on screen at ${width}px`).toBeGreaterThanOrEqual(-1);
+                expect(m.right, `garden ends on screen at ${width}px`)
+                    .toBeLessThanOrEqual(m.inner + 1);
+            }
+        });
+
         test('the rules mention seeds, sunflowers and the cats', async ({ page }) => {
             const text = (await page.locator('#rules').innerText()).toLowerCase();
             expect(text).toContain('seed');
@@ -787,4 +811,304 @@ test.describe("Sparrow's Garden", () => {
             expect(text).toContain('cat');
         });
     });
+
+    // -----------------------------------------------------------------------
+    // The twelve gardens
+    // -----------------------------------------------------------------------
+    test.describe('the twelve gardens', () => {
+        // Compiles a garden's source into the same tile grid the game uses, so
+        // the invariants can be checked for every garden and not just the one
+        // that happens to be laid out.
+        const compile = `(src) => src.map(row => [...row].map(ch => ch === '#' ? 0 : 1))`;
+
+        test('there are twelve named gardens', async ({ page }) => {
+            const names = await page.evaluate(() => GARDENS.map(g => g.name));
+            expect(names).toHaveLength(12);
+            expect(new Set(names).size).toBe(12);
+            for (const n of names) expect(n).toMatch(/\S/);
+            expect(names[0]).toBe('The Kitchen Garden');
+        });
+
+        test('every garden is 21 rows by 19 columns', async ({ page }) => {
+            const sizes = await page.evaluate(() => GARDENS.map(g => ({
+                name: g.name,
+                rows: g.src.length,
+                cols: Math.max(...g.src.map(r => r.length)),
+                ragged: g.src.some(r => r.length !== g.src[0].length),
+            })));
+            for (const s of sizes) {
+                expect(s, s.name).toEqual({ name: s.name, rows: 21, cols: 19, ragged: false });
+            }
+        });
+
+        test('every garden is walled in on all four sides', async ({ page }) => {
+            const leaks = await page.evaluate((src) => {
+                const compileSrc = eval(src);
+                const bad = [];
+                for (const g of GARDENS) {
+                    const grid2 = compileSrc(g.src);
+                    const R = grid2.length, C = grid2[0].length;
+                    for (let c = 0; c < C; c++) {
+                        if (grid2[0][c] !== WALL) bad.push([g.name, 'top', c]);
+                        if (grid2[R - 1][c] !== WALL) bad.push([g.name, 'bottom', c]);
+                    }
+                    for (let r = 0; r < R; r++) {
+                        if (grid2[r][0] !== WALL) bad.push([g.name, 'left', r]);
+                        if (grid2[r][C - 1] !== WALL) bad.push([g.name, 'right', r]);
+                    }
+                }
+                return bad;
+            }, compile);
+            expect(leaks).toEqual([]);
+        });
+
+        test('every garden is left-right symmetric', async ({ page }) => {
+            const asym = await page.evaluate((src) => {
+                const compileSrc = eval(src);
+                const bad = [];
+                for (const g of GARDENS) {
+                    const grid2 = compileSrc(g.src);
+                    for (let r = 0; r < grid2.length; r++) {
+                        for (let c = 0; c < grid2[0].length; c++) {
+                            const a = grid2[r][c] === WALL;
+                            const b = grid2[r][grid2[0].length - 1 - c] === WALL;
+                            if (a !== b) bad.push([g.name, r, c]);
+                        }
+                    }
+                }
+                return bad;
+            }, compile);
+            expect(asym).toEqual([]);
+        });
+
+        test('no garden has a dead end', async ({ page }) => {
+            const stubs = await page.evaluate((src) => {
+                const compileSrc = eval(src);
+                const bad = [];
+                for (const g of GARDENS) {
+                    const grid2 = compileSrc(g.src);
+                    const open = (r, c) => r >= 0 && r < grid2.length && c >= 0
+                        && c < grid2[0].length && grid2[r][c] !== WALL;
+                    for (let r = 0; r < grid2.length; r++) {
+                        for (let c = 0; c < grid2[0].length; c++) {
+                            if (!open(r, c)) continue;
+                            let exits = 0;
+                            for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+                                if (open(r + dr, c + dc)) exits++;
+                            }
+                            if (exits < 2) bad.push([g.name, r, c, exits]);
+                        }
+                    }
+                }
+                return bad;
+            }, compile);
+            expect(stubs).toEqual([]);
+        });
+
+        test('every cell of every garden is reachable from its start', async ({ page }) => {
+            const res = await page.evaluate((src) => {
+                const compileSrc = eval(src);
+                const out = [];
+                for (const g of GARDENS) {
+                    const grid2 = compileSrc(g.src);
+                    const open = (r, c) => r >= 0 && r < grid2.length && c >= 0
+                        && c < grid2[0].length && grid2[r][c] !== WALL;
+                    let total = 0, start = null;
+                    for (let r = 0; r < g.src.length; r++) {
+                        for (let c = 0; c < g.src[0].length; c++) {
+                            if (grid2[r][c] !== WALL) total++;
+                            if (g.src[r][c] === 'S') start = [r, c];
+                        }
+                    }
+                    const seen = new Set([String(start)]);
+                    const queue = [start];
+                    while (queue.length) {
+                        const [r, c] = queue.shift();
+                        for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+                            const n = [r + dr, c + dc];
+                            if (!open(n[0], n[1]) || seen.has(String(n))) continue;
+                            seen.add(String(n));
+                            queue.push(n);
+                        }
+                    }
+                    out.push({ name: g.name, total, reached: seen.size });
+                }
+                return out;
+            }, compile);
+            for (const g of res) expect(g.reached, g.name).toBe(g.total);
+        });
+
+        test('every garden marks one start, four shed places, a berry patch and four sunflowers', async ({ page }) => {
+            const marks = await page.evaluate(() => GARDENS.map(g => {
+                const flat = g.src.join('');
+                const count = (ch) => [...flat].filter(x => x === ch).length;
+                const cats = [];
+                for (let r = 0; r < g.src.length; r++) {
+                    for (let c = 0; c < g.src[0].length; c++) {
+                        if (g.src[r][c] === 'C') cats.push([r, c]);
+                    }
+                }
+                return {
+                    name: g.name,
+                    S: count('S'), C: count('C'), B: count('B'), o: count('o'),
+                    catRows: [...new Set(cats.map(k => k[0]))].length,
+                    catCols: cats.map(k => k[1]).sort((a, b) => a - b).join(','),
+                };
+            }));
+            for (const m of marks) {
+                expect(m, m.name).toEqual({
+                    name: m.name, S: 1, C: 4, B: 1, o: 4,
+                    catRows: 1, catCols: '6,8,10,12',
+                });
+            }
+        });
+
+        test("the cats' four scatter corners are open in every garden", async ({ page }) => {
+            const walled = await page.evaluate(() => {
+                const bad = [];
+                for (const g of GARDENS) {
+                    for (const look of CAT_LOOK) {
+                        if (g.src[look.corner.r][look.corner.c] === '#') {
+                            bad.push([g.name, look.name]);
+                        }
+                    }
+                }
+                return bad;
+            });
+            expect(walled).toEqual([]);
+        });
+
+        test('no garden puts a seed where the sparrow, the cats or the berry start', async ({ page }) => {
+            const clashes = await page.evaluate(() => {
+                const bad = [];
+                for (const g of GARDENS) {
+                    for (const row of g.src) {
+                        for (const ch of row) {
+                            if (!'#.oSCB'.includes(ch)) bad.push([g.name, ch]);
+                        }
+                    }
+                }
+                return bad;
+            });
+            expect(clashes).toEqual([]);
+        });
+
+        test('gardenFor walks the gardens in order and then starts again', async ({ page }) => {
+            const res = await page.evaluate(() => ({
+                first: gardenFor(1).name,
+                second: gardenFor(2).name,
+                twelfth: gardenFor(12).name,
+                thirteenth: gardenFor(13).name,
+                twentyFifth: gardenFor(25).name,
+                all: GARDENS.map(g => g.name),
+            }));
+            expect(res.first).toBe(res.all[0]);
+            expect(res.second).toBe(res.all[1]);
+            expect(res.twelfth).toBe(res.all[11]);
+            expect(res.thirteenth).toBe(res.all[0]);
+            expect(res.twentyFifth).toBe(res.all[0]);
+        });
+
+        test('the first garden laid out is the first of the twelve', async ({ page }) => {
+            const res = await page.evaluate(() => ({ name: gardenName, want: GARDENS[0].name }));
+            expect(res.name).toBe(res.want);
+        });
+
+        test('the HUD names the garden being played', async ({ page }) => {
+            await expect(page.locator('#garden-name')).toHaveText(/The Kitchen Garden/);
+        });
+
+        // Clears whatever garden is laid out, leaving one seed under the
+        // sparrow's left-hand neighbour, then hops onto it.
+        const clearGarden = () => {
+            for (let r = 0; r < grid.length; r++) {
+                for (let c = 0; c < grid[0].length; c++) {
+                    if (grid[r][c] === SEED || grid[r][c] === SUNFLOWER) grid[r][c] = PATH;
+                }
+            }
+            const r = player.r, c = player.c - 1;
+            grid[r][c] = SEED;
+            seedsLeft = 1;
+            player.want = { dr: 0, dc: -1 };
+            tick(1000 / PLAYER_SPEED);
+        };
+
+        test('clearing a garden lays out the next one, walls and all', async ({ page }) => {
+            const res = await page.evaluate((clear) => {
+                startGame(); stopLoop();
+                cats = [];
+                const before = { name: gardenName, walls: grid.map(r => r.join('')).join('|') };
+                eval('(' + clear + ')')();
+                return {
+                    before,
+                    after: { name: gardenName, walls: grid.map(r => r.join('')).join('|') },
+                    want: GARDENS[1].name,
+                    level,
+                };
+            }, clearGarden.toString());
+            expect(res.level).toBe(2);
+            expect(res.after.name).toBe(res.want);
+            expect(res.after.name).not.toBe(res.before.name);
+            expect(res.after.walls).not.toBe(res.before.walls);
+        });
+
+        test('the HUD name changes when the next garden is laid out', async ({ page }) => {
+            await page.evaluate((clear) => {
+                startGame(); stopLoop();
+                cats = [];
+                eval('(' + clear + ')')();
+            }, clearGarden.toString());
+            await expect(page.locator('#garden-name')).toHaveText(/The Walled Orchard/);
+        });
+
+        test('each garden brings its own berry patch and start cell', async ({ page }) => {
+            const res = await page.evaluate(() => {
+                const spots = [];
+                for (let lvl = 1; lvl <= GARDENS.length; lvl++) {
+                    level = lvl;
+                    buildGarden();
+                    spots.push({
+                        name: gardenName,
+                        berry: berryCell.r + ',' + berryCell.c,
+                        start: playerStart.r + ',' + playerStart.c,
+                        bare: grid[berryCell.r][berryCell.c] === PATH,
+                        startBare: grid[playerStart.r][playerStart.c] === PATH,
+                    });
+                }
+                return spots;
+            });
+            expect(res).toHaveLength(12);
+            for (const s of res) {
+                expect(s.bare, s.name + ' berry patch is bare').toBe(true);
+                expect(s.startBare, s.name + ' start cell is bare').toBe(true);
+            }
+            // The bare patch is not in the same place in every garden.
+            expect(new Set(res.map(s => s.berry)).size).toBeGreaterThan(1);
+        });
+
+        test('every garden has a sensible amount to peck', async ({ page }) => {
+            const totals = await page.evaluate(() => GARDENS.map(g => ({
+                name: g.name,
+                total: [...g.src.join('')].filter(ch => ch === '.' || ch === 'o').length,
+            })));
+            for (const t of totals) {
+                expect(t.total, t.name).toBeGreaterThanOrEqual(150);
+                expect(t.total, t.name).toBeLessThanOrEqual(215);
+            }
+        });
+
+        test('starting a new game comes back to the first garden', async ({ page }) => {
+            const res = await page.evaluate(() => {
+                level = 7;
+                buildGarden();
+                const mid = gardenName;
+                startGame(); stopLoop();
+                return { mid, after: gardenName, level, want: GARDENS[0].name };
+            });
+            expect(res.mid).not.toBe(res.want);
+            expect(res.after).toBe(res.want);
+            expect(res.level).toBe(1);
+        });
+    });
+
 });
