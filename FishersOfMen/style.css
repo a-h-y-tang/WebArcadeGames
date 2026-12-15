@@ -84,7 +84,22 @@ body {
     opacity: 0.8;
 }
 
+/* Which morning this is, and the passage it is named for. */
+.subhead .morning {
+    margin-top: 2px;
+    min-height: 0;
+    font-size: 0.76rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    opacity: 0.6;
+}
+
 .sea-wrap {
+    /* The sea keeps its 640x520 shape but never grows taller than the window
+       leaves room for, so a short or landscape screen still shows all of it
+       without scrolling. 232px is the HUD, subhead, buttons and help text. */
+    max-width: min(100%, calc((100vh - 232px) * 640 / 520));
+    margin-inline: auto;
     position: relative;
     border: 3px solid rgba(207, 234, 245, 0.3);
     border-radius: 12px;
@@ -179,4 +194,47 @@ kbd {
     border-radius: 4px;
     font-family: inherit;
     font-size: 0.8em;
+}
+
+/* ---------------------------------------------------------------------------
+   Small screens
+   -------------------------------------------------------------------------*/
+
+/* A phone is too narrow for five full-sized readouts, and a HUD that wraps to
+   a second row pushes the sea down the page. Tighten them until all five fit. */
+@media (max-width: 560px) {
+    body { padding: 14px 8px 28px; }
+
+    .stats { gap: 5px; }
+
+    .stat {
+        min-width: 0;
+        flex: 1 1 0;
+        padding: 5px 4px;
+    }
+
+    .stat .label { font-size: 0.58rem; letter-spacing: 0.06em; }
+    .stat span + span { font-size: 0.98rem; }
+
+    .subhead h2 { font-size: 0.95rem; }
+    .subhead .morning { font-size: 0.68rem; letter-spacing: 0.06em; }
+}
+
+/* A short window - a phone on its side, or a small browser - gives the sea the
+   room instead of the title and the help text. */
+@media (max-height: 620px) {
+    body { padding: 8px 12px 12px; }
+
+    .hud h1 { margin-bottom: 6px; font-size: clamp(1.05rem, 3.4vw, 1.4rem); }
+
+    .subhead { margin: 8px 0 6px; }
+    .subhead h2 { font-size: 0.95rem; }
+    .subhead p { min-height: 0; }
+
+    .controls { margin: 8px 0 2px; }
+    .controls button { padding: 7px 16px; }
+
+    .help { margin-top: 6px; font-size: 0.74rem; line-height: 1.4; }
+
+    .sea-wrap { max-width: min(100%, calc((100vh - 176px) * 640 / 520)); }
 }

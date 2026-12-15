@@ -830,3 +830,222 @@ test.describe('repository', () => {
         expect(fs.existsSync(path.join(REPO_ROOT, 'FishersOfMen/DESIGN.md'))).toBe(true);
     });
 });
+
+// ---------------------------------------------------------------------------
+// Twelve mornings
+//
+// The level table grew from five mornings to twelve. These tests pin the shape
+// of the table, the Scripture each morning is named for, and - the one that
+// matters most - that a careless player can still finish every one of them.
+// ---------------------------------------------------------------------------
+test.describe('twelve mornings', () => {
+    test('the voyage runs to twelve named mornings', async ({ page }) => {
+        const levels = await page.evaluate(() => LEVELS);
+        expect(levels.length).toBe(12);
+        expect(new Set(levels.map((l) => l.name)).size).toBe(12);
+        expect(levels[0].name).toBe('Launch Out into the Deep');
+        expect(levels[11].name).toBe('A Hundred and Fifty-Three');
+    });
+
+    test('every morning carries an accurate Scripture reference', async ({ page }) => {
+        const levels = await page.evaluate(() => LEVELS);
+        for (const l of levels) {
+            expect(l.ref, `${l.name} has a reference`).toMatch(/^(Matthew|Mark|Luke|John)\s\d+:\d+/);
+            expect(l.note.length).toBeGreaterThan(10);
+        }
+        expect(levels[0].ref).toMatch(/^Luke 5:4/);
+        expect(levels[11].ref).toMatch(/^John 21:11/);
+    });
+
+    test('each morning asks for more than the last without ever easing off', async ({ page }) => {
+        const levels = await page.evaluate(() => LEVELS);
+        for (let i = 1; i < levels.length; i++) {
+            expect(levels[i].quota).toBeGreaterThanOrEqual(levels[i - 1].quota);
+            expect(levels[i].capacity).toBeGreaterThanOrEqual(levels[i - 1].capacity);
+            expect(levels[i].snags).toBeGreaterThanOrEqual(levels[i - 1].snags);
+            expect(levels[i].seconds).toBeGreaterThanOrEqual(60);
+        }
+        // The last morning really is harder than the first.
+        expect(levels[11].quota).toBeGreaterThan(levels[0].quota);
+        expect(levels[11].snags).toBeGreaterThan(levels[0].snags);
+    });
+
+    test('every morning is stocked with enough fish to be worth casting into', async ({ page }) => {
+        for (let n = 1; n <= 12; n++) {
+            const stocked = await page.evaluate((lv) => {
+                startGame();
+                autoRun = false;
+                loadLevel(lv);
+                return { fish: fish.length, snags: snags.length, quota: LEVELS[lv - 1].quota };
+            }, n);
+            expect(stocked.fish, `level ${n} stocks fish`).toBeGreaterThan(9);
+            expect(stocked.snags, `level ${n} drifts driftwood`).toBeGreaterThan(0);
+        }
+    });
+
+    test('the HUD counts the morning out of twelve', async ({ page }) => {
+        await expect(page.locator('#level-count')).toHaveText('Morning 1 of 12');
+        await sandbox(page, 7);
+        await page.evaluate(() => draw());
+        await expect(page.locator('#level-count')).toHaveText('Morning 7 of 12');
+        await expect(page.locator('#level')).toHaveText('7');
+    });
+
+    test('the subhead names the morning and the passage it comes from', async ({ page }) => {
+        await sandbox(page, 12);
+        await expect(page.locator('#level-name')).toHaveText('A Hundred and Fifty-Three');
+        await expect(page.locator('#level-ref')).toContainText('John 21:11');
+    });
+
+    // The balance guarantee: a bot that chases the nearest fish and ploughs
+    // straight through driftwood must still land every quota with time left.
+    test('a careless player can finish all twelve mornings', async ({ page }) => {
+        test.setTimeout(60_000);
+        const runs = await page.evaluate(() => {
+            // Chase the fish nearest the net that the net can still reach.
+            function target() {
+                let best = null;
+                let bestDx = Infinity;
+                for (const f of fish) {
+                    if (f.immune > 0) continue;
+                    if (net.mode === 'down' && f.y + f.h < net.y) continue;   // already passed it
+                    const dx = Math.abs((f.x + f.w / 2) - (net.x + net.w / 2));
+                    if (dx < bestDx) { bestDx = dx; best = f; }
+                }
+                return best;
+            }
+
+            const out = [];
+            for (let lv = 1; lv <= LEVELS.length; lv++) {
+                startGame();
+                autoRun = false;
+                loadLevel(lv);
+                state = 'running';
+                let steps = 0;
+                const limit = Math.ceil(LEVELS[lv - 1].seconds * 60) + 120;
+                while (state === 'running' && steps < limit) {
+                    const t = target();
+                    if (t) {
+                        const mover = net.mode === 'stowed' ? boat : net;
+                        const want = t.x + t.w / 2 - mover.w / 2;
+                        keys.ArrowLeft = mover.x > want + 4;
+                        keys.ArrowRight = mover.x < want - 4;
+                        if (net.mode === 'stowed' && !keys.ArrowLeft && !keys.ArrowRight) castNet();
+                    }
+                    if (net.mode === 'down' && net.fish.length >= netCapacity()) haulNet();
+                    simStep();
+                    steps++;
+                }
+                keys = {};
+                out.push({ level: lv, state, landed, quota: LEVELS[lv - 1].quota, timeLeft, score });
+            }
+            return out;
+        });
+
+        for (const r of runs) {
+            expect(r.landed, `level ${r.level} (${r.quota} wanted) was landed`).toBeGreaterThanOrEqual(r.quota);
+            expect(['cleared', 'won'], `level ${r.level} ended cleared`).toContain(r.state);
+            expect(r.timeLeft, `level ${r.level} finished with time to spare`).toBeGreaterThan(5);
+        }
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Tap or drag
+//
+// On a phone the only way to steer is to drag a finger across the water, so a
+// drag must not also mean "cast" or "haul". A tap - a press that goes down and
+// comes up in the same place - still works the handle.
+// ---------------------------------------------------------------------------
+test.describe('tap or drag', () => {
+    async function pointAt(page, x, y) {
+        const box = await page.locator('#canvas').boundingBox();
+        return { x: box.x + (x / 640) * box.width, y: box.y + (y / 520) * box.height };
+    }
+
+    test('a drag across the water steers without casting the net', async ({ page }) => {
+        await sandbox(page);
+        const a = await pointAt(page, 120, 300);
+        const b = await pointAt(page, 520, 300);
+        await page.mouse.move(a.x, a.y);
+        await page.mouse.down();
+        await page.mouse.move(b.x, b.y, { steps: 10 });
+        await page.mouse.up();
+        expect((await snapshot(page)).net.mode).toBe('stowed');
+        await step(page, 60);
+        expect((await snapshot(page)).boat.x).toBeGreaterThan(100);
+    });
+
+    test('a drag while the net is down steers it without hauling it', async ({ page }) => {
+        await sandbox(page);
+        await page.evaluate(() => { castNet(); net.x = 500; });
+        const a = await pointAt(page, 500, 300);
+        const b = await pointAt(page, 80, 300);
+        await page.mouse.move(a.x, a.y);
+        await page.mouse.down();
+        await page.mouse.move(b.x, b.y, { steps: 10 });
+        await page.mouse.up();
+        expect((await snapshot(page)).net.mode).toBe('down');
+        await step(page, 60);
+        expect((await snapshot(page)).net.x).toBeLessThan(500);
+    });
+
+    test('a press that barely moves is still a tap', async ({ page }) => {
+        await sandbox(page);
+        const a = await pointAt(page, 320, 260);
+        await page.mouse.move(a.x, a.y);
+        await page.mouse.down();
+        await page.mouse.move(a.x + 2, a.y + 1);
+        await page.mouse.up();
+        expect((await snapshot(page)).net.mode).toBe('down');
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Fitting a small screen
+// ---------------------------------------------------------------------------
+test.describe('a small screen', () => {
+    test('loads the shared touch layer', () => {
+        const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+        expect(html).toContain('../shared/touch-controls.js');
+        expect(html).toMatch(/TouchControls\.init\(/);
+    });
+
+    test('a narrow window never scrolls sideways', async ({ page }) => {
+        await page.setViewportSize({ width: 360, height: 640 });
+        await page.waitForTimeout(100);
+        const m = await page.evaluate(() => {
+            const r = document.getElementById('canvas').getBoundingClientRect();
+            return {
+                scrollWidth: document.documentElement.scrollWidth,
+                innerWidth: window.innerWidth,
+                left: r.left,
+                right: r.right,
+            };
+        });
+        expect(m.scrollWidth).toBeLessThanOrEqual(m.innerWidth + 1);
+        expect(m.left).toBeGreaterThanOrEqual(-1);
+        expect(m.right).toBeLessThanOrEqual(m.innerWidth + 1);
+    });
+
+    test('the sea still fits above the fold on a short, wide window', async ({ page }) => {
+        await page.setViewportSize({ width: 740, height: 420 });
+        await page.waitForTimeout(100);
+        const m = await page.evaluate(() => {
+            const r = document.getElementById('canvas').getBoundingClientRect();
+            return { h: r.height, viewport: window.innerHeight };
+        });
+        expect(m.h).toBeLessThanOrEqual(m.viewport);
+        // and it is still the main event, not a postage stamp under the title
+        expect(m.h / m.viewport).toBeGreaterThan(0.45);
+    });
+
+    test('the five readouts stay on one row on a phone-sized screen', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.waitForTimeout(100);
+        const rows = await page.evaluate(() =>
+            [...document.querySelectorAll('.stat')].map((el) => Math.round(el.getBoundingClientRect().top)));
+        expect(rows.length).toBe(5);
+        expect(new Set(rows).size, 'all five readouts share one row').toBe(1);
+    });
+});
