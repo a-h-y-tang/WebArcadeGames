@@ -17,6 +17,7 @@ body {
 
 #container {
     text-align: center;
+    max-width: 100%;
 }
 
 h1 {
@@ -94,21 +95,23 @@ h1 {
     display: block;
     border-radius: 10px;
     max-width: 100%;
-    height: auto;
     cursor: pointer;
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
+    touch-action: manipulation;
 }
 
 #bar-row {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 14px;
+    gap: 12px;
     margin-top: 14px;
-    min-height: 40px;
+    flex-wrap: wrap;
 }
 
-#btn-roll {
+#btn-roll,
+#btn-undo,
+#btn-new {
     padding: 9px 26px;
     font-size: 1rem;
     font-weight: 700;
@@ -120,20 +123,65 @@ h1 {
     transition: transform 0.08s ease, box-shadow 0.2s ease;
 }
 
+#btn-undo,
+#btn-new {
+    padding: 9px 20px;
+    color: #e6edf3;
+    background: #27313f;
+    border: 1px solid #3b4757;
+}
+
 #btn-roll:hover:enabled {
     transform: translateY(-1px);
     box-shadow: 0 6px 20px rgba(244, 162, 97, 0.35);
 }
 
-#btn-roll:disabled {
+#btn-undo:hover:enabled,
+#btn-new:hover {
+    border-color: #6b7787;
+}
+
+#btn-roll:disabled,
+#btn-undo:disabled,
+#btn-new:disabled {
     opacity: 0.4;
     cursor: default;
 }
 
+#level-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    color: #9aa7b8;
+}
+
+#difficulty {
+    font: inherit;
+    color: #e6edf3;
+    background: #27313f;
+    border: 1px solid #3b4757;
+    border-radius: 8px;
+    padding: 5px 8px;
+    cursor: pointer;
+}
+
 #message {
+    margin-top: 10px;
     font-size: 0.9rem;
     color: #9aa7b8;
     min-height: 1.2em;
+}
+
+#rotate-hint {
+    margin-top: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #e9c46a;
+}
+
+#rotate-hint[hidden] {
+    display: none;
 }
 
 #overlay {
@@ -147,7 +195,7 @@ h1 {
     background: rgba(6, 12, 20, 0.86);
     border-radius: 10px;
     backdrop-filter: blur(3px);
-    padding: 0 40px;
+    padding: 0 6%;
     text-align: center;
 }
 
@@ -155,21 +203,28 @@ h1 {
     display: flex;
 }
 
+/* The overlay text is sized from the board, so it stays inside it at any size. */
 #overlay-title {
-    font-size: 2.1rem;
+    font-size: clamp(1.1rem, calc(var(--board-w, 900px) * 0.055), 2.1rem);
     font-weight: 800;
+    line-height: 1.15;
 }
 
 #overlay-sub {
-    font-size: 1rem;
+    font-size: clamp(0.78rem, calc(var(--board-w, 900px) * 0.026), 1rem);
     color: #9aa7b8;
     max-width: 520px;
+}
+
+#overlay-level {
+    font-size: clamp(0.72rem, calc(var(--board-w, 900px) * 0.022), 0.9rem);
+    color: #6b7787;
 }
 
 #btn-start {
     margin-top: 6px;
     padding: 12px 28px;
-    font-size: 1.05rem;
+    font-size: clamp(0.85rem, calc(var(--board-w, 900px) * 0.027), 1.05rem);
     font-weight: 700;
     color: #1b1206;
     background: linear-gradient(90deg, #e9c46a, #f4a261);
@@ -192,4 +247,112 @@ h1 {
     margin-top: 12px;
     font-size: 0.85rem;
     color: #6b7787;
+}
+
+/* A narrow screen — a phone held upright. Every line of page furniture is
+   height the board does not get, so the header, the HUD and the buttons are
+   pared back to what you actually read while playing. */
+@media (max-width: 620px) {
+    body {
+        padding: 8px 8px 10px;
+    }
+
+    h1 {
+        font-size: 1.05rem;
+        letter-spacing: 0.04em;
+        margin-bottom: 4px;
+    }
+
+    #hud {
+        gap: 8px 14px;
+        margin-bottom: 6px;
+        font-size: 0.75rem;
+    }
+
+    /* "pips" and the gap around the dot go: the numbers read well enough
+       beside the two names, and they cost a whole line of the board. */
+    .hud-item .unit {
+        display: none;
+    }
+
+    #turn-indicator {
+        min-width: 0;
+        flex-basis: 100%;
+        order: -1;
+        font-size: 0.85rem;
+    }
+
+    #bar-row {
+        margin-top: 8px;
+        gap: 8px;
+    }
+
+    #btn-roll,
+    #btn-undo,
+    #btn-new {
+        padding: 8px 16px;
+        font-size: 0.9rem;
+    }
+
+    /* The three option names say what the control is, so its label can go
+       and the whole row stays on one line. */
+    #level-pick .pick-label {
+        display: none;
+    }
+
+    #difficulty {
+        font-size: 0.8rem;
+        padding: 6px;
+    }
+
+    #message {
+        margin-top: 6px;
+        font-size: 0.8rem;
+    }
+
+    /* The touch layer rewrites the hint for a finger; on a phone the board
+       needs the room more than the reminder does. */
+    #controls-hint {
+        display: none;
+    }
+}
+
+/* A short screen — a phone held sideways — has height to spare nowhere, so the
+   page furniture shrinks out of the board's way. */
+@media (max-height: 560px) {
+    body {
+        padding: 6px 8px;
+    }
+
+    h1 {
+        font-size: 1.05rem;
+        margin-bottom: 2px;
+    }
+
+    #hud {
+        gap: 10px;
+        margin-bottom: 4px;
+        font-size: 0.72rem;
+    }
+
+    #bar-row {
+        margin-top: 6px;
+        gap: 8px;
+    }
+
+    #btn-roll,
+    #btn-undo {
+        padding: 5px 16px;
+        font-size: 0.85rem;
+    }
+
+    #message,
+    #controls-hint {
+        display: none;
+    }
+
+    #rotate-hint {
+        margin-top: 4px;
+        font-size: 0.75rem;
+    }
 }
