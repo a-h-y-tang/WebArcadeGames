@@ -362,7 +362,7 @@
   {
     "id": "flood-it",
     "name": "Flood It",
-    "description": "Flood the board with one color to win",
+    "description": "Flood the board with one colour - twelve levels, playable on a phone",
     "category": "Puzzle",
     "dir": "FloodIt",
     "path": "games/FloodIt/index.html",
