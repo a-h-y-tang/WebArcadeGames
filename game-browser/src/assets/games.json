@@ -74,7 +74,7 @@
   {
     "id": "backgammon",
     "name": "Backgammon",
-    "description": "Race your checkers home and bear them off before the computer, hitting blots along the way",
+    "description": "Race your checkers home and bear them off before the computer, hitting blots along the way, at three levels of play",
     "category": "Board Game",
     "dir": "Backgammon",
     "path": "games/Backgammon/index.html",

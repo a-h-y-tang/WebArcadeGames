@@ -5,6 +5,11 @@
 // (the player), negative is dark (the computer); the magnitude is the count.
 // White runs 24 -> 1 and bears off past point 1; dark runs 1 -> 24 and bears
 // off past point 24. White's home board is points 1-6, dark's is 19-24.
+//
+// The board is drawn at whatever size the window allows, in one of two
+// layouts: the long one, with the bar upright and the tray on the right, and
+// the upright one, with the bar lying across and the tray along the bottom.
+// Both are the same board: see the (a, c) coordinates below.
 // ---------------------------------------------------------------------------
 
 const POINTS = 24;
@@ -14,17 +19,50 @@ const WHITE = 'white';
 const BLACK = 'black';
 
 // --- Geometry ---
-const W = 900;
-const H = 560;
-const MARGIN = 16;
-const COL_W = 64;
-const BAR_W = 36;
-const TRAY_W = 64;
-const BAR_X = MARGIN + 6 * COL_W;          // 400
-const RIGHT_X = BAR_X + BAR_W;             // 436
-const TRAY_X = RIGHT_X + 6 * COL_W;        // 820
-const CHECKER_R = 24;
+// Every length on the board is a multiple of the checker radius, so the whole
+// board scales as one piece. `L` holds the pixel layout in use; fitBoard()
+// picks the radius and the orientation that suit the window.
 const MAX_STACK = 5;
+const MIN_R = 8;
+const MAX_R = 26;
+const DEFAULT_R = 24;
+// Below this the checkers are under 26px across and the board is worth turning
+// the phone for; it is only ever a hint, never a block.
+const CRAMPED_R = 13;
+
+// The board measured in checker radii: 37.5 along the twelve columns (margin,
+// twelve columns, the bar and the tray) and 23.33 across them (margin, two
+// stacks of five checkers and the gap down the middle).
+const LONG_U = 2 * (2 / 3) + 12 * (8 / 3) + 1.5 + 8 / 3;
+const ACROSS_U = 2 * (2 / 3) + 22;
+
+/** The pixel layout of a board drawn with checkers of radius r. */
+function layoutFor(r, portrait) {
+    const margin = Math.round((r * 2) / 3);
+    const colW = Math.round((r * 8) / 3);
+    const barW = Math.round(r * 1.5);
+    const trayW = colW;
+    const long = 2 * margin + 12 * colW + barW + trayW;
+    const across = 2 * margin + 22 * r;
+    return {
+        r, portrait, margin, colW, barW, trayW, long, across,
+        barA: margin + 6 * colW,
+        trayA: margin + 6 * colW + barW + 6 * colW,
+        pointLen: Math.round(r * 9.9),
+        w: portrait ? across : long,
+        h: portrait ? long : across,
+    };
+}
+
+let L = layoutFor(DEFAULT_R, false);
+
+// The board's own coordinates: `a` runs along the twelve columns from the far
+// edge to the tray, `c` runs across them from the far side to the near side.
+// The long layout lays `a` across the screen; the upright layout lays it down
+// the screen, which puts the tray along the bottom and keeps your home board
+// in the bottom right corner either way.
+const toXY = (a, c) => (L.portrait ? { x: c, y: a } : { x: a, y: c });
+const toAC = (x, y) => (L.portrait ? { a: y, c: x } : { a: x, c: y });
 
 // --- Pacing ---
 const AI_ROLL_DELAY = 520;
@@ -33,11 +71,18 @@ const AI_MOVE_DELAY = 380;
 // --- DOM ---
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
+const container = document.getElementById('container');
+const wrapper = document.getElementById('canvas-wrapper');
 const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
 const overlaySub = document.getElementById('overlay-sub');
 const btnStart = document.getElementById('btn-start');
 const btnRoll = document.getElementById('btn-roll');
+const btnUndo = document.getElementById('btn-undo');
+const btnNew = document.getElementById('btn-new');
+const difficultySel = document.getElementById('difficulty');
+const levelNameEl = document.getElementById('level-name');
+const rotateHint = document.getElementById('rotate-hint');
 const turnEl = document.getElementById('turn-indicator');
 const messageEl = document.getElementById('message');
 const hudEl = {
@@ -73,6 +118,31 @@ const CLR = {
     dieSpent: '#7a8794',
 };
 
+// --- Levels ---
+// Three levels of computer play, sharing one evaluation function. Gentle plays
+// the race and nothing else, and now and then plays a loose sequence on
+// purpose; Steady guards its blots and makes points of its own; Sharp plays
+// Steady's game but looks a roll further before choosing between its best few.
+const LEVELS = {
+    gentle: { label: 'Gentle', blot: 0, point: 0, lookahead: false, slip: 0.45 },
+    steady: { label: 'Steady', blot: 1, point: 1, lookahead: false, slip: 0 },
+    sharp: { label: 'Sharp', blot: 1, point: 1, lookahead: true, slip: 0 },
+};
+const LEVEL_KEY = 'backgammon-level';
+
+// Every distinct roll of two dice, with how many of the 36 ways it comes up.
+const ROLLS = (() => {
+    const out = [];
+    for (let a = 1; a <= 6; a++) {
+        for (let b = a; b <= 6; b++) out.push([a, b, a === b ? 1 : 2]);
+    }
+    return out;
+})();
+
+// How many of its best sequences Sharp looks at the reply to. Six is enough to
+// hold the real choices and keeps a turn to a few milliseconds.
+const LOOKAHEAD_WIDTH = 6;
+
 // --- State ---
 let pos;
 let currentPlayer = WHITE;
@@ -87,6 +157,8 @@ let aiEnabled = true;
 let diceQueue = [];             // forced die values, drained first (tests)
 let timers = [];
 let gameId = 0;
+let difficulty = 'steady';
+let history = [];               // your own moves this turn, for Undo
 
 // ---------------------------------------------------------------------------
 // Position helpers
@@ -251,6 +323,7 @@ function rollDice() {
     moves = a === b ? [a, a, a, a] : [a, b];
     spent = [];
     selected = null;
+    history = [];
     message = '';
     state = 'moving';
     sync();
@@ -308,6 +381,17 @@ function applyMove(mv) {
     );
     if (!legal) return false;
 
+    // Your own moves can be taken back until the turn ends; the computer's
+    // cannot, so only yours are remembered.
+    if (currentPlayer === WHITE) {
+        history.push({
+            pos: clonePos(pos),
+            moves: moves.slice(),
+            spent: spent.map((s) => ({ ...s })),
+            message,
+        });
+    }
+
     applyMoveTo(pos, currentPlayer, mv);
     const at = moves.indexOf(mv.die);
     if (at >= 0) moves.splice(at, 1);
@@ -320,12 +404,31 @@ function applyMove(mv) {
     return true;
 }
 
+/** Can the move just played be taken back? */
+function canUndo() {
+    return state === 'moving' && currentPlayer === WHITE && history.length > 0;
+}
+
+/** Puts the board, the dice in hand and the message back as they were. */
+function undoMove() {
+    if (!canUndo()) return false;
+    const snap = history.pop();
+    pos = snap.pos;
+    moves = snap.moves;
+    spent = snap.spent;
+    message = snap.message;
+    selected = null;
+    sync();
+    return true;
+}
+
 function checkWin() {
     if (pos.offW < CHECKERS && pos.offB < CHECKERS) return false;
     winner = pos.offW >= CHECKERS ? WHITE : BLACK;
     state = 'over';
     moves = [];
     selected = null;
+    history = [];
     clearTimers();
     overlayTitle.textContent = winner === WHITE ? 'You win!' : 'The computer wins';
     overlaySub.textContent = winMargin();
@@ -361,6 +464,7 @@ function endTurn() {
     currentPlayer = other(currentPlayer);
     moves = [];
     selected = null;
+    history = [];
     state = 'rolling';
     sync();
     if (currentPlayer === BLACK && aiEnabled) later(() => rollDice(), AI_ROLL_DELAY);
@@ -371,6 +475,7 @@ function endTurn() {
 // ---------------------------------------------------------------------------
 
 function evaluate(p, player) {
+    const lv = LEVELS[difficulty] || LEVELS.steady;
     const opp = other(player);
     let score = pipCountPos(p, opp) - pipCountPos(p, player);
     score += 14 * offOf(p, player);
@@ -383,19 +488,22 @@ function evaluate(p, player) {
         if (mine === 1) {
             // A blot deep in the enemy home board is the easiest to pick off.
             const deep = player === WHITE ? i >= 18 : i <= 5;
-            score -= deep ? 9 : 4;
+            score -= lv.blot * (deep ? 9 : 4);
         } else if (mine >= 2) {
             const useful = player === WHITE ? i <= 11 : i >= 12;
-            score += useful ? 4 : 2;
+            score += lv.point * (useful ? 4 : 2);
         }
     }
     return score;
 }
 
-// The best order in which to play the dice in hand, searched exhaustively with
-// memoisation on (position + pips still in hand).
-function bestSequence(p, player, pips) {
-    let best = null;
+/**
+ * Every order in which the dice in hand could be played, each with the position
+ * it leads to and what `evaluate` makes of it, best first. The walk is
+ * exhaustive, memoised on (position + pips still in hand).
+ */
+function rankedSequences(p, player, pips) {
+    const leaves = [];
     const seen = new Set();
 
     const walk = (cur, remaining, seq) => {
@@ -405,8 +513,9 @@ function bestSequence(p, player, pips) {
 
         const options = movesForPos(cur, player, remaining);
         if (!options.length || !remaining.length) {
-            const score = evaluate(cur, player) + seq.length * 0.5;
-            if (!best || score > best.score) best = { score, seq: seq.slice() };
+            // Playing more dice is worth a nudge, so a sequence that uses them
+            // all wins a tie against one that throws a die away.
+            leaves.push({ score: evaluate(cur, player) + seq.length * 0.5, seq: seq.slice(), pos: cur });
             return;
         }
         for (const mv of options) {
@@ -421,11 +530,81 @@ function bestSequence(p, player, pips) {
     };
 
     walk(clonePos(p), pips.slice(), []);
-    return best ? best.seq : [];
+    leaves.sort((a, b) => b.score - a.score);
+    return leaves;
+}
+
+// The best order in which to play the dice in hand, on the position alone.
+function bestSequence(p, player, pips) {
+    const ranked = rankedSequences(p, player, pips);
+    return ranked.length ? ranked[0].seq : [];
+}
+
+/**
+ * What the other side could make of a position: its best reply to each of the
+ * 21 distinct rolls, scored back from `player`'s side of the table and weighted
+ * by how often each roll comes up. This is where being hit costs real points,
+ * because the hit is in the position that comes back.
+ */
+function replyScore(p, player) {
+    // A sequence that bears the last checker off ends the game. There is no
+    // reply to weigh, and nothing else can be worth more, so say so plainly
+    // rather than let an impossible reply water the win down.
+    if (offOf(p, player) >= CHECKERS) return Infinity;
+    const opp = other(player);
+    let total = 0;
+    for (const [a, b, weight] of ROLLS) {
+        const after = clonePos(p);
+        const pips = a === b ? [a, a, a, a] : [a, b];
+        for (const mv of bestSequence(after, opp, pips)) applyMoveTo(after, opp, mv);
+        total += weight * evaluate(after, player);
+    }
+    return total / 36;
+}
+
+// Sharp's choice: take the best few sequences on the position alone, then pick
+// between them by what comes back across the table.
+function lookaheadSequence(p, player, pips) {
+    const ranked = rankedSequences(p, player, pips).slice(0, LOOKAHEAD_WIDTH);
+    if (ranked.length < 2) return ranked.length ? ranked[0].seq : [];
+    let best = null;
+    for (const cand of ranked) {
+        const score = replyScore(cand.pos, player);
+        if (!best || score > best.score) best = { score, seq: cand.seq };
+    }
+    return best.seq;
+}
+
+// A legal sequence picked at random: what Gentle plays when it slips.
+function randomSequence(p, player, pips) {
+    const cur = clonePos(p);
+    const remaining = pips.slice();
+    const seq = [];
+    while (remaining.length) {
+        const options = movesForPos(cur, player, remaining);
+        if (!options.length) break;
+        const mv = options[Math.floor(Math.random() * options.length)];
+        applyMoveTo(cur, player, mv);
+        remaining.splice(remaining.indexOf(mv.die), 1);
+        seq.push(mv);
+    }
+    return seq;
+}
+
+/** The sequence the computer plays, at the level now chosen. */
+function aiSequence(p, player, pips) {
+    const lv = LEVELS[difficulty] || LEVELS.steady;
+    if (lv.slip > 0 && Math.random() < lv.slip) {
+        const loose = randomSequence(p, player, pips);
+        if (loose.length) return loose;
+    }
+    return lv.lookahead
+        ? lookaheadSequence(p, player, pips)
+        : bestSequence(p, player, pips);
 }
 
 function scheduleAiMoves() {
-    const plan = bestSequence(pos, BLACK, moves);
+    const plan = aiSequence(pos, BLACK, moves);
     plan.forEach((mv, i) => {
         later(() => {
             if (currentPlayer !== BLACK || state !== 'moving') return;
@@ -442,14 +621,16 @@ function scheduleAiMoves() {
 
 // Point index, 'bar', 'off' or null for a canvas coordinate.
 function pointAt(x, y) {
-    if (y < MARGIN || y > H - MARGIN || x < MARGIN) return null;
-    if (x >= TRAY_X) return x <= TRAY_X + TRAY_W ? 'off' : null;
-    if (x >= BAR_X && x < RIGHT_X) return 'bar';
-    let col;
-    if (x < BAR_X) col = Math.floor((x - MARGIN) / COL_W);
-    else col = 6 + Math.floor((x - RIGHT_X) / COL_W);
+    const { a, c } = toAC(x, y);
+    if (c < L.margin || c > L.across - L.margin || a < L.margin) return null;
+    if (a >= L.trayA) return a <= L.trayA + L.trayW ? 'off' : null;
+    if (a >= L.barA && a < L.barA + L.barW) return 'bar';
+    const col = a < L.barA
+        ? Math.floor((a - L.margin) / L.colW)
+        : 6 + Math.floor((a - L.barA - L.barW) / L.colW);
     if (col < 0 || col > 11) return null;
-    const pointNumber = y < H / 2 ? col + 13 : 12 - col;
+    const far = c < L.across / 2;
+    const pointNumber = far ? col + 13 : 12 - col;
     return pointNumber - 1;
 }
 
@@ -501,8 +682,8 @@ function clickPoint(where) {
 
 canvas.addEventListener('click', (e) => {
     const rect = canvas.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * W;
-    const y = ((e.clientY - rect.top) / rect.height) * H;
+    const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+    const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
     clickPoint(pointAt(x, y));
     sync();
 });
@@ -511,12 +692,22 @@ btnRoll.addEventListener('click', () => {
     if (state === 'rolling' && currentPlayer === WHITE) rollDice();
 });
 
+btnUndo.addEventListener('click', () => undoMove());
+
+btnNew.addEventListener('click', () => startGame());
+
 btnStart.addEventListener('click', () => startGame());
+
+difficultySel.addEventListener('change', () => setDifficulty(difficultySel.value));
 
 window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     if (k === 'r') {
         startGame();
+        return;
+    }
+    if (k === 'u') {
+        undoMove();
         return;
     }
     if (k === ' ' || k === 'enter') {
@@ -525,6 +716,32 @@ window.addEventListener('keydown', (e) => {
         else if (state === 'rolling' && currentPlayer === WHITE) rollDice();
     }
 });
+
+// ---------------------------------------------------------------------------
+// Levels
+// ---------------------------------------------------------------------------
+
+function setDifficulty(name) {
+    if (!LEVELS[name]) return;
+    difficulty = name;
+    try {
+        localStorage.setItem(LEVEL_KEY, name);
+    } catch (e) {
+        /* private mode: the choice just lasts for this visit */
+    }
+    if (difficultySel.value !== name) difficultySel.value = name;
+    levelNameEl.textContent = LEVELS[name].label;
+}
+
+function loadDifficulty() {
+    let saved = null;
+    try {
+        saved = localStorage.getItem(LEVEL_KEY);
+    } catch (e) {
+        /* private mode */
+    }
+    setDifficulty(LEVELS[saved] ? saved : 'steady');
+}
 
 // ---------------------------------------------------------------------------
 // HUD
@@ -550,53 +767,159 @@ function sync() {
     }
     turnEl.classList.toggle('ai', currentPlayer === BLACK && state !== 'over');
     btnRoll.disabled = !(state === 'rolling' && currentPlayer === WHITE);
+    btnUndo.disabled = !canUndo();
+}
+
+// ---------------------------------------------------------------------------
+// Fitting the board to the window
+// ---------------------------------------------------------------------------
+
+function px(value) {
+    const n = parseFloat(value);
+    return Number.isFinite(n) ? n : 0;
+}
+
+/** Everything in the page that is not the board itself, measured not guessed. */
+function chromeHeight() {
+    const bodyStyle = getComputedStyle(document.body);
+    let total = px(bodyStyle.paddingTop) + px(bodyStyle.paddingBottom);
+    for (const el of container.children) {
+        if (el === wrapper) continue;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none') continue;
+        total += el.offsetHeight + px(cs.marginTop) + px(cs.marginBottom);
+    }
+    // A fixed bar of on-screen buttons sits over the page rather than in it.
+    const bar = document.getElementById('tc-bar');
+    if (bar) total += bar.offsetHeight + 10;
+    return total;
+}
+
+/**
+ * Picks the orientation and the checker radius that make the biggest board the
+ * window can hold, and resizes the canvas to match.
+ *
+ * Width is taken from the window, never from the container: the container is
+ * only as wide as the board already is, so measuring it would hand back the
+ * width the board has and the board could never grow again.
+ */
+function fitBoard() {
+    const bodyStyle = getComputedStyle(document.body);
+    const availW = window.innerWidth - px(bodyStyle.paddingLeft) - px(bodyStyle.paddingRight) - 2;
+    const availH = window.innerHeight - chromeHeight() - 4;
+
+    const radiusFor = (portrait) => Math.floor(Math.min(
+        availW / (portrait ? ACROSS_U : LONG_U),
+        availH / (portrait ? LONG_U : ACROSS_U)
+    ));
+    const upright = radiusFor(true);
+    const along = radiusFor(false);
+    const portrait = upright > along;
+    let r = Math.min(MAX_R, Math.max(MIN_R, portrait ? upright : along));
+
+    // The margins are rounded, so check the real numbers and give a pixel back
+    // if the rounding pushed the board over the edge.
+    let next = layoutFor(r, portrait);
+    while (r > MIN_R && (next.w > availW || next.h > availH)) {
+        r -= 1;
+        next = layoutFor(r, portrait);
+    }
+    L = next;
+
+    if (canvas.width !== L.w) canvas.width = L.w;
+    if (canvas.height !== L.h) canvas.height = L.h;
+    canvas.style.width = L.w + 'px';
+    canvas.style.height = L.h + 'px';
+    // The overlay sizes its text from the board, so it never spills out of it.
+    wrapper.style.setProperty('--board-w', L.w + 'px');
+
+    // Sideways a phone has little height to give, and the same screen upright
+    // makes a bigger board, so say so. It is a hint only: the game plays
+    // perfectly well either way round.
+    const touch = !!(window.TouchControls && window.TouchControls.enabled);
+    rotateHint.hidden = !(touch && window.innerWidth > window.innerHeight && L.r < CRAMPED_R);
 }
 
 // ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
 
-// Column, row and the x of a point's centre.
+// Which column a point stands in, how far along the board it is, and which way
+// it points. `far` is the top half in the long layout, the left when upright.
 function pointGeom(i) {
     const pointNumber = i + 1;
-    const top = pointNumber >= 13;
-    const col = top ? pointNumber - 13 : 12 - pointNumber;
-    const x = (col < 6 ? MARGIN + col * COL_W : RIGHT_X + (col - 6) * COL_W) + COL_W / 2;
-    return { col, top, x };
+    const far = pointNumber >= 13;
+    const col = far ? pointNumber - 13 : 12 - pointNumber;
+    const a = L.margin + col * L.colW + (col >= 6 ? L.barW : 0) + L.colW / 2;
+    const cBase = far ? L.margin : L.across - L.margin;
+    return { col, far, a, cBase, dir: far ? 1 : -1 };
 }
 
 // Centre of the nth checker (0 = outermost) stacked on a point.
 function stackPos(i, n) {
-    const { top, x } = pointGeom(i);
+    const g = pointGeom(i);
     const slot = Math.min(n, MAX_STACK - 1);
-    const y = top
-        ? MARGIN + CHECKER_R + slot * CHECKER_R * 2
-        : H - MARGIN - CHECKER_R - slot * CHECKER_R * 2;
-    return { x, y };
+    return toXY(g.a, g.cBase + g.dir * (L.r + slot * L.r * 2));
 }
 
+// Where a player's checkers wait on the bar.
+function barSpot(player, n = 0) {
+    const off = L.r * 2.5 + n * L.r * 0.92;
+    const c = L.across / 2 + (isWhite(player) ? off : -off);
+    return toXY(L.barA + L.barW / 2, c);
+}
+
+/** The middle of the tray, where borne-off checkers are stacked. */
+function traySpot() {
+    return toXY(L.trayA + L.trayW / 2, L.across / 2);
+}
+
+// A rectangle given in board coordinates, as the canvas wants it.
+function rectAC(a0, a1, c0, c1) {
+    const p = toXY(a0, c0);
+    const q = toXY(a1, c1);
+    return {
+        x: Math.min(p.x, q.x), y: Math.min(p.y, q.y),
+        w: Math.abs(q.x - p.x), h: Math.abs(q.y - p.y),
+    };
+}
+
+const fillAC = (a0, a1, c0, c1, colour) => {
+    const r = rectAC(a0, a1, c0, c1);
+    ctx.fillStyle = colour;
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+};
+
+const strokeAC = (a0, a1, c0, c1, colour, width) => {
+    const r = rectAC(a0, a1, c0, c1);
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = width;
+    ctx.strokeRect(r.x, r.y, r.w, r.h);
+};
+
 function drawChecker(x, y, player, label) {
+    const R = L.r;
     const [main, edge] = player === WHITE
         ? [CLR.white, CLR.whiteEdge]
         : [CLR.black, CLR.blackEdge];
-    const grad = ctx.createRadialGradient(x - 7, y - 8, 3, x, y, CHECKER_R);
+    const grad = ctx.createRadialGradient(x - R * 0.29, y - R * 0.33, R * 0.12, x, y, R);
     grad.addColorStop(0, main);
     grad.addColorStop(1, edge);
     ctx.beginPath();
-    ctx.arc(x, y, CHECKER_R - 2, 0, Math.PI * 2);
+    ctx.arc(x, y, R - 2, 0, Math.PI * 2);
     ctx.fillStyle = grad;
     ctx.fill();
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = Math.max(1, R * 0.104);
     ctx.strokeStyle = 'rgba(0,0,0,0.45)';
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(x, y, (CHECKER_R - 2) * 0.6, 0, Math.PI * 2);
+    ctx.arc(x, y, (R - 2) * 0.6, 0, Math.PI * 2);
     ctx.strokeStyle = player === WHITE ? 'rgba(120,100,60,0.3)' : 'rgba(255,255,255,0.14)';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = Math.max(1, R * 0.083);
     ctx.stroke();
     if (label) {
         ctx.fillStyle = player === WHITE ? '#3b2f17' : '#e6edf3';
-        ctx.font = 'bold 17px system-ui, sans-serif';
+        ctx.font = `bold ${Math.max(9, Math.round(R * 0.71))}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(label, x, y + 1);
@@ -604,21 +927,22 @@ function drawChecker(x, y, player, label) {
 }
 
 function trianglePath(i) {
-    const { top, x } = pointGeom(i);
-    const half = COL_W / 2 - 3;
-    const tipY = top ? H / 2 - 26 : H / 2 + 26;
-    const baseY = top ? MARGIN : H - MARGIN;
+    const g = pointGeom(i);
+    const half = L.colW / 2 - Math.max(2, L.r / 8);
+    const base0 = toXY(g.a - half, g.cBase);
+    const base1 = toXY(g.a + half, g.cBase);
+    const tip = toXY(g.a, g.cBase + g.dir * L.pointLen);
     ctx.beginPath();
-    ctx.moveTo(x - half, baseY);
-    ctx.lineTo(x + half, baseY);
-    ctx.lineTo(x, tipY);
+    ctx.moveTo(base0.x, base0.y);
+    ctx.lineTo(base1.x, base1.y);
+    ctx.lineTo(tip.x, tip.y);
     ctx.closePath();
 }
 
 function drawTriangle(i) {
-    const { col, top } = pointGeom(i);
+    const { col, far } = pointGeom(i);
     trianglePath(i);
-    ctx.fillStyle = (col + (top ? 0 : 1)) % 2 === 0 ? CLR.pointDark : CLR.pointLight;
+    ctx.fillStyle = (col + (far ? 0 : 1)) % 2 === 0 ? CLR.pointDark : CLR.pointLight;
     ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.25)';
     ctx.lineWidth = 1;
@@ -626,9 +950,9 @@ function drawTriangle(i) {
 }
 
 function drawDie(x, y, value, dead) {
-    const s = 38;
+    const s = Math.max(14, Math.round(L.r * 1.58));
     ctx.beginPath();
-    ctx.roundRect(x - s / 2, y - s / 2, s, s, 7);
+    ctx.roundRect(x - s / 2, y - s / 2, s, s, s * 0.18);
     ctx.fillStyle = dead ? CLR.dieSpent : CLR.die;
     ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.4)';
@@ -646,11 +970,12 @@ function drawDie(x, y, value, dead) {
     ctx.fillStyle = CLR.diePip;
     for (const [dx, dy] of spots) {
         ctx.beginPath();
-        ctx.arc(x + dx, y + dy, 3.4, 0, Math.PI * 2);
+        ctx.arc(x + dx, y + dy, Math.max(1.6, s * 0.09), 0, Math.PI * 2);
         ctx.fill();
     }
 }
 
+// The dice sit in the half of the board belonging to whoever is on roll.
 function drawDiceTray() {
     if (!dice.length) return;
     const shown = [
@@ -658,60 +983,79 @@ function drawDiceTray() {
         ...spent.map((s) => ({ value: s.value, dead: true })),
     ].slice(0, 4);
     if (!shown.length) return;
-    const side = currentPlayer === WHITE ? RIGHT_X + 3 * COL_W : MARGIN + 3 * COL_W;
-    const startX = side - ((shown.length - 1) * 46) / 2;
-    const plateW = shown.length * 46 + 10;
+
+    const step = Math.max(17, Math.round(L.r * 1.92));
+    const half = Math.max(11, Math.round(L.r * 1.17));
+    const side = currentPlayer === WHITE
+        ? L.barA + L.barW + 3 * L.colW
+        : L.margin + 3 * L.colW;
+    const plate = shown.length * step + 10;
+    const box = rectAC(side - plate / 2, side + plate / 2, L.across / 2 - half, L.across / 2 + half);
     ctx.beginPath();
-    ctx.roundRect(side - plateW / 2, H / 2 - 28, plateW, 56, 10);
+    ctx.roundRect(box.x, box.y, box.w, box.h, 10);
     ctx.fillStyle = 'rgba(10, 26, 21, 0.72)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.35)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
+
+    const startA = side - ((shown.length - 1) * step) / 2;
     for (let i = 0; i < shown.length; i++) {
-        drawDie(startX + i * 46, H / 2, shown[i].value, shown[i].dead);
+        const p = toXY(startA + i * step, L.across / 2);
+        drawDie(p.x, p.y, shown[i].value, shown[i].dead);
     }
 }
 
 function drawHalo(x, y, colour) {
     ctx.beginPath();
-    ctx.arc(x, y, CHECKER_R + 3, 0, Math.PI * 2);
+    ctx.arc(x, y, L.r + 3, 0, Math.PI * 2);
     ctx.strokeStyle = colour;
-    ctx.lineWidth = 4;
+    ctx.lineWidth = Math.max(2, L.r * 0.17);
     ctx.stroke();
 }
 
+// The nth borne-off checker, drawn as a slab lying flat in the tray: yours
+// stack up from your own end, the computer's from the other.
+function offSlab(player, n) {
+    const thick = Math.max(4, Math.round(L.r * 0.42));
+    const step = thick + Math.max(2, Math.round(L.r * 0.12));
+    const inset = Math.max(4, Math.round(L.r * 0.42));
+    const near = isWhite(player);
+    const c0 = near
+        ? L.across - L.margin - thick - 4 - n * step
+        : L.margin + 4 + n * step;
+    return rectAC(L.trayA + inset, L.trayA + L.trayW - inset, c0, c0 + thick);
+}
+
 function render() {
+    const { w, h } = L;
+
     // Frame and felt.
     ctx.fillStyle = CLR.frame;
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = CLR.felt;
-    ctx.fillRect(MARGIN, MARGIN, TRAY_X - MARGIN, H - 2 * MARGIN);
-    ctx.fillStyle = CLR.bar;
-    ctx.fillRect(BAR_X, MARGIN, BAR_W, H - 2 * MARGIN);
-    ctx.fillStyle = CLR.tray;
-    ctx.fillRect(TRAY_X, MARGIN, TRAY_W, H - 2 * MARGIN);
-    ctx.strokeStyle = CLR.feltEdge;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(MARGIN, MARGIN, TRAY_X - MARGIN, H - 2 * MARGIN);
-    ctx.strokeRect(TRAY_X, MARGIN, TRAY_W, H - 2 * MARGIN);
+    ctx.fillRect(0, 0, w, h);
+    fillAC(L.margin, L.trayA, L.margin, L.across - L.margin, CLR.felt);
+    fillAC(L.barA, L.barA + L.barW, L.margin, L.across - L.margin, CLR.bar);
+    fillAC(L.trayA, L.trayA + L.trayW, L.margin, L.across - L.margin, CLR.tray);
+    strokeAC(L.margin, L.trayA, L.margin, L.across - L.margin, CLR.feltEdge, 2);
+    strokeAC(L.trayA, L.trayA + L.trayW, L.margin, L.across - L.margin, CLR.feltEdge, 2);
 
     for (let i = 0; i < POINTS; i++) drawTriangle(i);
 
     // Point numbers along the middle.
     ctx.fillStyle = CLR.label;
-    ctx.font = '11px system-ui, sans-serif';
+    ctx.font = `${Math.max(8, Math.round(L.r * 0.46))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (let i = 0; i < POINTS; i++) {
-        const { top, x } = pointGeom(i);
-        ctx.fillText(String(i + 1), x, top ? H / 2 - 14 : H / 2 + 14);
+        const g = pointGeom(i);
+        const p = toXY(g.a, L.across / 2 + g.dir * -L.r * 0.58);
+        ctx.fillText(String(i + 1), p.x, p.y);
     }
 
-    // Tray labels.
-    ctx.fillStyle = CLR.label;
-    ctx.font = '10px system-ui, sans-serif';
-    ctx.fillText('OFF', TRAY_X + TRAY_W / 2, H / 2);
+    // Tray label.
+    const label = traySpot();
+    ctx.font = `${Math.max(7, Math.round(L.r * 0.42))}px system-ui, sans-serif`;
+    ctx.fillText('OFF', label.x, label.y);
 
     if (!pos) return requestAnimationFrame(render);
 
@@ -725,12 +1069,12 @@ function render() {
         ctx.fillStyle = CLR.targetFill;
         ctx.fill();
         ctx.strokeStyle = CLR.target;
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = Math.max(1.5, L.r * 0.104);
         ctx.stroke();
-        const { top, x } = pointGeom(t);
-        const y = top ? H / 2 - 40 : H / 2 + 40;
+        const g = pointGeom(t);
+        const p = toXY(g.a, L.across / 2 + g.dir * -L.r * 1.67);
         ctx.beginPath();
-        ctx.arc(x, y, 8, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, Math.max(4, L.r / 3), 0, Math.PI * 2);
         ctx.fillStyle = CLR.target;
         ctx.fill();
     }
@@ -744,8 +1088,8 @@ function render() {
         const shown = Math.min(count, MAX_STACK);
         for (let n = 0; n < shown; n++) {
             const { x, y } = stackPos(i, n);
-            const label = n === shown - 1 && count > MAX_STACK ? String(count) : '';
-            drawChecker(x, y, player, label);
+            const text = n === shown - 1 && count > MAX_STACK ? String(count) : '';
+            drawChecker(x, y, player, text);
         }
         if (selected === i) {
             const { x, y } = stackPos(i, shown - 1);
@@ -754,8 +1098,9 @@ function render() {
     }
 
     if (targetPoints.has('off')) {
+        const r = rectAC(L.trayA + 6, L.trayA + L.trayW - 6, L.margin + 6, L.across - L.margin - 6);
         ctx.beginPath();
-        ctx.roundRect(TRAY_X + 6, MARGIN + 6, TRAY_W - 12, H - 2 * MARGIN - 12, 8);
+        ctx.roundRect(r.x, r.y, r.w, r.h, 8);
         ctx.strokeStyle = CLR.target;
         ctx.lineWidth = 3;
         ctx.stroke();
@@ -763,30 +1108,34 @@ function render() {
 
     // The bar.
     for (let n = 0; n < pos.barW; n++) {
-        drawChecker(BAR_X + BAR_W / 2, H / 2 + 60 + n * 22, WHITE, '');
+        const p = barSpot(WHITE, n);
+        drawChecker(p.x, p.y, WHITE, '');
     }
     for (let n = 0; n < pos.barB; n++) {
-        drawChecker(BAR_X + BAR_W / 2, H / 2 - 60 - n * 22, BLACK, '');
+        const p = barSpot(BLACK, n);
+        drawChecker(p.x, p.y, BLACK, '');
     }
     if (selected === 'bar') {
-        drawHalo(BAR_X + BAR_W / 2, currentPlayer === WHITE ? H / 2 + 60 : H / 2 - 60, CLR.select);
+        const p = barSpot(currentPlayer);
+        drawHalo(p.x, p.y, CLR.select);
     }
 
-    // Borne-off checkers stack in the tray: white from the bottom, dark from
-    // the top.
+    // Borne-off checkers in the tray.
     for (let n = 0; n < pos.offW; n++) {
+        const r = offSlab(WHITE, n);
         ctx.fillStyle = CLR.offWhite;
-        ctx.fillRect(TRAY_X + 10, H - MARGIN - 14 - n * 13, TRAY_W - 20, 10);
+        ctx.fillRect(r.x, r.y, r.w, r.h);
         ctx.strokeStyle = CLR.whiteEdge;
         ctx.lineWidth = 1;
-        ctx.strokeRect(TRAY_X + 10, H - MARGIN - 14 - n * 13, TRAY_W - 20, 10);
+        ctx.strokeRect(r.x, r.y, r.w, r.h);
     }
     for (let n = 0; n < pos.offB; n++) {
+        const r = offSlab(BLACK, n);
         ctx.fillStyle = CLR.offBlack;
-        ctx.fillRect(TRAY_X + 10, MARGIN + 4 + n * 13, TRAY_W - 20, 10);
+        ctx.fillRect(r.x, r.y, r.w, r.h);
         ctx.strokeStyle = '#8b95a8';
         ctx.lineWidth = 1;
-        ctx.strokeRect(TRAY_X + 10, MARGIN + 4 + n * 13, TRAY_W - 20, 10);
+        ctx.strokeRect(r.x, r.y, r.w, r.h);
     }
 
     drawDiceTray();
@@ -808,6 +1157,7 @@ function startGame() {
     moves = [];
     spent = [];
     selected = null;
+    history = [];
     message = 'Roll to begin.';
     diceQueue = [];
     overlay.classList.remove('visible');
@@ -823,8 +1173,13 @@ function init() {
     moves = [];
     spent = [];
     selected = null;
+    history = [];
     message = '';
+    loadDifficulty();
+    fitBoard();
     sync();
+    window.addEventListener('resize', fitBoard);
+    window.addEventListener('orientationchange', () => setTimeout(fitBoard, 250));
     requestAnimationFrame(render);
 }
 
