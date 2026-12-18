@@ -533,7 +533,7 @@
   {
     "id": "jordan-crossing",
     "name": "Jordan Crossing",
-    "description": "Guide a little lamb across the caravan road and the River Jordan to the safety of the sheepfold",
+    "description": "Hop a little lamb over the caravan road and the River Jordan to the sheepfolds, through twelve named crossings",
     "category": "Action",
     "dir": "JordanCrossing",
     "path": "games/JordanCrossing/index.html",
