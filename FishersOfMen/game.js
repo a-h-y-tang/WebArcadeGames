@@ -41,10 +41,14 @@ function FISH_POINTS(kind) {
     return FISH_KINDS[kind].points;
 }
 
-// Each lane is a band of water stocked with one kind of fish.
+// Each lane is a band of water stocked with one kind of fish. The twelve
+// mornings are named for the Gospel fishing accounts, in the order the Gospels
+// tell them: the call by the lakeside, the catch that strained the nets, and
+// the hundred and fifty-three large fish of the morning on the shore.
 var LEVELS = [
     {
         name: 'Launch Out into the Deep',
+        ref: 'Luke 5:4',
         note: 'Lower the net, gather the shoal, haul it home.',
         quota: 8, seconds: 90, capacity: 4, snags: 1,
         lanes: [
@@ -55,42 +59,123 @@ var LEVELS = [
     },
     {
         name: 'Cast on the Right Side',
-        note: 'Deeper water, bigger fish, more to carry.',
-        quota: 12, seconds: 90, capacity: 5, snags: 2,
+        ref: 'John 21:6',
+        note: 'Try the other side of the boat - the water runs deeper there.',
+        quota: 10, seconds: 90, capacity: 4, snags: 1,
         lanes: [
-            { kind: 'sardine', top: 105, bottom: 200, count: 6, speed: 64 },
-            { kind: 'bream',   top: 225, bottom: 330, count: 4, speed: 54 },
-            { kind: 'tilapia', top: 350, bottom: 465, count: 3, speed: 46 },
+            { kind: 'sardine', top: 105, bottom: 195, count: 6, speed: 60 },
+            { kind: 'bream',   top: 225, bottom: 325, count: 3, speed: 50 },
+            { kind: 'tilapia', top: 355, bottom: 462, count: 2, speed: 44 },
         ],
     },
     {
         name: 'Shoals of Galilee',
-        note: 'The shoals are quick today - steer carefully.',
-        quota: 14, seconds: 90, capacity: 6, snags: 3,
+        ref: 'Matthew 4:18',
+        note: 'The shoals are thick this morning, and quick with it.',
+        quota: 12, seconds: 90, capacity: 5, snags: 2,
         lanes: [
-            { kind: 'sardine', top: 100, bottom: 200, count: 7, speed: 76 },
-            { kind: 'bream',   top: 220, bottom: 330, count: 5, speed: 64 },
-            { kind: 'tilapia', top: 345, bottom: 470, count: 3, speed: 54 },
+            { kind: 'sardine', top: 102, bottom: 198, count: 6, speed: 66 },
+            { kind: 'bream',   top: 222, bottom: 328, count: 4, speed: 54 },
+            { kind: 'tilapia', top: 350, bottom: 465, count: 2, speed: 46 },
         ],
     },
     {
         name: 'Mending the Nets',
-        note: 'Driftwood everywhere - a torn net loses its catch.',
+        ref: 'Mark 1:19',
+        note: 'Driftwood in the channel - mind the mesh on the way down.',
+        quota: 13, seconds: 90, capacity: 5, snags: 2,
+        lanes: [
+            { kind: 'sardine', top: 100, bottom: 200, count: 7, speed: 72 },
+            { kind: 'bream',   top: 220, bottom: 330, count: 4, speed: 60 },
+            { kind: 'tilapia', top: 348, bottom: 468, count: 3, speed: 50 },
+        ],
+    },
+    {
+        name: 'Toiled All the Night',
+        ref: 'Luke 5:5',
+        note: 'A long night and nothing taken - cast once more.',
+        quota: 14, seconds: 90, capacity: 6, snags: 3,
+        lanes: [
+            { kind: 'sardine', top: 100, bottom: 202, count: 7, speed: 76 },
+            { kind: 'bream',   top: 220, bottom: 332, count: 5, speed: 64 },
+            { kind: 'tilapia', top: 348, bottom: 470, count: 3, speed: 54 },
+        ],
+    },
+    {
+        name: 'The Other Boat',
+        ref: 'Luke 5:7',
+        note: 'More here than one net can carry - beckon the partners over.',
+        quota: 15, seconds: 90, capacity: 6, snags: 3,
+        lanes: [
+            { kind: 'sardine', top: 100, bottom: 204, count: 7, speed: 80 },
+            { kind: 'bream',   top: 220, bottom: 334, count: 5, speed: 68 },
+            { kind: 'tilapia', top: 346, bottom: 470, count: 3, speed: 56 },
+        ],
+    },
+    {
+        name: 'Nets Began to Break',
+        ref: 'Luke 5:6',
+        note: 'So great a multitude that the mesh itself is straining.',
+        quota: 16, seconds: 90, capacity: 6, snags: 4,
+        lanes: [
+            { kind: 'sardine', top: 100, bottom: 206, count: 8, speed: 84 },
+            { kind: 'bream',   top: 222, bottom: 336, count: 5, speed: 72 },
+            { kind: 'tilapia', top: 346, bottom: 472, count: 4, speed: 58 },
+        ],
+    },
+    {
+        name: 'Bethsaida Morning',
+        ref: 'John 1:44',
+        note: 'Home water for Andrew and Peter - fish it well.',
         quota: 17, seconds: 90, capacity: 7, snags: 4,
         lanes: [
-            { kind: 'sardine', top: 100, bottom: 205, count: 7, speed: 84 },
-            { kind: 'bream',   top: 220, bottom: 335, count: 6, speed: 72 },
-            { kind: 'tilapia', top: 345, bottom: 470, count: 4, speed: 60 },
+            { kind: 'sardine', top: 100, bottom: 208, count: 8, speed: 86 },
+            { kind: 'bream',   top: 222, bottom: 338, count: 6, speed: 74 },
+            { kind: 'tilapia', top: 348, bottom: 472, count: 4, speed: 60 },
+        ],
+    },
+    {
+        name: 'A Net Cast into the Sea',
+        ref: 'Matthew 13:47',
+        note: 'The dragnet gathers of every kind - take what comes.',
+        quota: 18, seconds: 90, capacity: 7, snags: 5,
+        lanes: [
+            { kind: 'sardine', top: 100, bottom: 208, count: 8, speed: 88 },
+            { kind: 'bream',   top: 224, bottom: 338, count: 6, speed: 76 },
+            { kind: 'tilapia', top: 350, bottom: 474, count: 4, speed: 62 },
+        ],
+    },
+    {
+        name: 'Breakfast on the Shore',
+        ref: 'John 21:9',
+        note: 'A fire of coals on the beach, waiting on the catch.',
+        quota: 19, seconds: 90, capacity: 8, snags: 5,
+        lanes: [
+            { kind: 'sardine', top: 100, bottom: 210, count: 8, speed: 90 },
+            { kind: 'bream',   top: 224, bottom: 340, count: 6, speed: 78 },
+            { kind: 'tilapia', top: 350, bottom: 474, count: 5, speed: 64 },
+        ],
+    },
+    {
+        name: 'They Forsook All',
+        ref: 'Luke 5:11',
+        note: 'Row for the deep water - the shallows have nothing left.',
+        quota: 20, seconds: 90, capacity: 8, snags: 6,
+        lanes: [
+            { kind: 'sardine', top: 100, bottom: 210, count: 9, speed: 92 },
+            { kind: 'bream',   top: 225, bottom: 340, count: 6, speed: 80 },
+            { kind: 'tilapia', top: 350, bottom: 475, count: 5, speed: 66 },
         ],
     },
     {
         name: 'A Hundred and Fifty-Three',
+        ref: 'John 21:11',
         note: 'One last haul, and the net held and did not break.',
-        quota: 18, seconds: 90, capacity: 8, snags: 5,
+        quota: 21, seconds: 90, capacity: 9, snags: 7,
         lanes: [
-            { kind: 'sardine', top: 100, bottom: 210, count: 8, speed: 92 },
-            { kind: 'bream',   top: 225, bottom: 340, count: 6, speed: 80 },
-            { kind: 'tilapia', top: 350, bottom: 475, count: 5, speed: 66 },
+            { kind: 'sardine', top: 100, bottom: 212, count: 9, speed: 96 },
+            { kind: 'bream',   top: 225, bottom: 342, count: 7, speed: 82 },
+            { kind: 'tilapia', top: 352, bottom: 476, count: 5, speed: 68 },
         ],
     },
 ];
@@ -224,6 +309,7 @@ function loadLevel(n) {
     srand(0x5ea + level * 7919);
     stockSea();
     document.getElementById('level-name').textContent = cfg.name;
+    document.getElementById('level-ref').textContent = cfg.ref;
     document.getElementById('message').textContent = cfg.note;
     updateHud();
 }
@@ -500,6 +586,7 @@ function setReadout(id, text) {
 
 function updateHud() {
     setReadout('level', String(level));
+    setReadout('level-count', 'Morning ' + level + ' of ' + LEVELS.length);
     setReadout('catch', landed + ' / ' + LEVELS[level - 1].quota);
     setReadout('score', String(score));
     setReadout('time', formatTime(timeLeft));
@@ -858,20 +945,47 @@ function canvasX(e) {
     return clamp(((e.clientX - rect.left) / rect.width) * W, 0, W);
 }
 
+// A press that goes down and comes up in the same place is a tap and works the
+// handle; one that travels is a drag and only steers. Without that split a
+// phone player could not reposition a finger without hauling the net.
+var TAP_SLOP = 12;     // CSS px a press may wander and still count as a tap
+var press = null;      // { x, y, moved } while a pointer is held on the sea
+
 canvas.addEventListener('pointerdown', function (e) {
     pointerX = canvasX(e);
+    press = { x: e.clientX, y: e.clientY, moved: false };
+    // Keep following a finger that wanders off the canvas mid-drag.
+    if (canvas.setPointerCapture) {
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* not captureable */ }
+    }
+    e.preventDefault();
+});
+
+canvas.addEventListener('pointermove', function (e) {
+    pointerX = canvasX(e);
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > TAP_SLOP) press.moved = true;
+});
+
+canvas.addEventListener('pointerup', function (e) {
+    var tap = !!press && !press.moved;
+    press = null;
+    if (!tap) return;
     e.preventDefault();
     // A phone has no P key, so a tap has to be able to pick the nets back up.
     if (state === 'paused') togglePause();
     else onSpace();
 });
 
-canvas.addEventListener('pointermove', function (e) {
-    pointerX = canvasX(e);
+canvas.addEventListener('pointercancel', function () {
+    press = null;
 });
 
-canvas.addEventListener('pointerleave', function () {
-    pointerX = null;
+// A cursor leaving the canvas stops steering. A finger does not "leave" - it
+// lifts, and the browser reports that as a leave too, so touches are ignored
+// here: the boat rows on to the spot the drag finished at, which is the whole
+// point of dragging it there.
+canvas.addEventListener('pointerleave', function (e) {
+    if (e.pointerType === 'mouse') pointerX = null;
 });
 
 // The overlay covers the canvas, so taps on it have to carry the same meaning:
