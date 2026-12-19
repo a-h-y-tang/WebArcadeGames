@@ -12,7 +12,7 @@ export type Frequency = 'once' | 'monthly';
 export const SUGGESTED_AMOUNTS = [3, 5, 10, 25] as const;
 export type SuggestedAmount = (typeof SUGGESTED_AMOUNTS)[number];
 
-export const DEFAULT_AMOUNT: SuggestedAmount = 10;
+export const DEFAULT_AMOUNT: SuggestedAmount = 3;
 
 export interface DonationLinks {
   once: Record<SuggestedAmount, string>;

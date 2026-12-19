@@ -69,13 +69,13 @@ test.describe('Donation appeal', () => {
     await expect(banner(page)).toBeVisible();
   });
 
-  test('dialog defaults to a one-time $10 gift', async ({ page }) => {
+  test('dialog defaults to a one-time $3 gift', async ({ page }) => {
     await page.goto('/');
     await openDialogFromBanner(page);
     await expect(dialog(page).getByRole('radio', { name: 'One-time' })).toBeChecked();
-    await expect(dialog(page).getByRole('radio', { name: '$10' })).toBeChecked();
-    await expect(giveLink(page)).toHaveText('Give $10');
-    await expect(giveLink(page)).toHaveAttribute('href', DONATION_LINKS.once[10]);
+    await expect(dialog(page).getByRole('radio', { name: '$3' })).toBeChecked();
+    await expect(giveLink(page)).toHaveText('Give $3');
+    await expect(giveLink(page)).toHaveAttribute('href', DONATION_LINKS.once[3]);
   });
 
   test('every suggested amount and frequency points at its own Stripe link', async ({ page }) => {
@@ -102,7 +102,7 @@ test.describe('Donation appeal', () => {
     // and falls back to the default amount.
     await dialog(page).getByText('Monthly', { exact: true }).click();
     await expect(dialog(page).getByRole('radio', { name: 'Other' })).toHaveCount(0);
-    await expect(giveLink(page)).toHaveText('Give $10 monthly');
+    await expect(giveLink(page)).toHaveText('Give $3 monthly');
   });
 
   test('giving goes to Stripe checkout in the same tab', async ({ page }) => {
