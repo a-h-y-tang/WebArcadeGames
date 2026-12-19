@@ -8,7 +8,7 @@ A modern, clean Angular-based game browser for WholesomeFun.org. Browse and play
 - 🔍 Real-time search functionality
 - 🏷️ Filter games by category
 - 📱 Fully responsive design (mobile, tablet, desktop)
-- ⚡ Fast static site hosting (Cloudflare Pages or Vercel)
+- ⚡ Fast static site hosting (Cloudflare Workers or Vercel)
 - 🎨 Clean, modern UI with no ads or tracking
 
 ## Tech Stack
@@ -16,7 +16,7 @@ A modern, clean Angular-based game browser for WholesomeFun.org. Browse and play
 - **Framework**: Angular 22.0+ (standalone components)
 - **Styling**: Pure CSS utilities (no build-time dependencies)
 - **Build**: Angular build system (ng build)
-- **Hosting**: Cloudflare Pages or Vercel
+- **Hosting**: Cloudflare Workers or Vercel
 
 ## Installation & Setup
 
@@ -72,17 +72,20 @@ The build output is a pure static site with:
 
 ## Deployment
 
-### Cloudflare Pages
+### Cloudflare Workers (production: wholesomefun.org)
+
+The site is served by the `game-browser` Worker as static assets. Workers Builds
+is connected to this repo: every push to `main` runs `npm run build` in
+`game-browser/` and then `npx wrangler deploy`.
+
+To deploy by hand:
 
 ```bash
-# Using Wrangler CLI
-npm install -D wrangler
-wrangler pages deploy dist/game-browser/
+npm run build
+npx wrangler deploy
 ```
 
-Or connect your Git repository to Cloudflare Pages for automatic deployments.
-
-**Configuration file**: `wrangler.toml`
+**Configuration file**: `wrangler.toml` (Workers static assets, SPA fallback, workers.dev disabled)
 
 ### Vercel
 
@@ -129,7 +132,7 @@ game-browser/
 ├── tsconfig.json                 # TypeScript configuration
 ├── package.json                  # npm dependencies
 ├── vercel.json                   # Vercel deployment config
-└── wrangler.toml                 # Cloudflare Pages config
+└── wrangler.toml                 # Cloudflare Workers config
 ```
 
 ## Data Format
