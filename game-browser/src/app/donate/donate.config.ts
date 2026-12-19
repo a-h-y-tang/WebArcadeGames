@@ -39,7 +39,7 @@ export const DONATION_LINKS: DonationLinks = {
     10: 'https://buy.stripe.com/5kQ5kwaPQ2jd9RidtR0kE06',
     25: 'https://buy.stripe.com/3cIaEQ4rsf5Z9RiahF0kE07',
   },
-  custom: 'https://donate.stripe.com/7sY5kwe22f5Zd3u89x0kE08',
+  custom: 'https://donate.stripe.com/dRmeV63nof5Z0gIgG30kE09',
   portal: 'https://billing.stripe.com/p/login/aFa14g8HI0b57Ja61p0kE00',
 };
 
