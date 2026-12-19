@@ -23,23 +23,24 @@ export interface DonationLinks {
   portal: string;
 }
 
-// TEST-MODE links (Stripe sandbox). Before going live, recreate them in live mode
-// and replace every URL here (live URLs have no "test_" in them).
+// Live Stripe Payment Links (account "Wholesome Fun"). These take real money.
+// Test-mode links (with "test_" in the URL) must never be committed here;
+// e2e/donate.spec.ts fails if one is.
 export const DONATION_LINKS: DonationLinks = {
   once: {
-    3: 'https://donate.stripe.com/test_8x28wRct28wO6h45Y21B600',
-    5: 'https://donate.stripe.com/test_fZu4gBakUdR8cFs3PU1B601',
-    10: 'https://donate.stripe.com/test_14AdRbgJifZg34Seuy1B602',
-    25: 'https://donate.stripe.com/test_00w7sN2Ss14mbBo0DI1B603',
+    3: 'https://donate.stripe.com/aFa14g8HI0b57Ja61p0kE00',
+    5: 'https://donate.stripe.com/00w4gs7DE9LF5B275t0kE01',
+    10: 'https://donate.stripe.com/9B6aEQ4rs2jde7y1L90kE02',
+    25: 'https://donate.stripe.com/7sYaEQ6zA0b5gfG75t0kE03',
   },
   monthly: {
-    3: 'https://buy.stripe.com/test_4gM28t2SscN48pc0DI1B605',
-    5: 'https://buy.stripe.com/test_6oUbJ350A9ASgVIeuy1B606',
-    10: 'https://buy.stripe.com/test_dRm14p50A5kCgVIcmq1B607',
-    25: 'https://buy.stripe.com/test_6oU8wR8cM3cubBo7261B608',
+    3: 'https://buy.stripe.com/9B6aEQ3nof5Z8NegG30kE04',
+    5: 'https://buy.stripe.com/14A3co4rs0b53sU9dB0kE05',
+    10: 'https://buy.stripe.com/5kQ5kwaPQ2jd9RidtR0kE06',
+    25: 'https://buy.stripe.com/3cIaEQ4rsf5Z9RiahF0kE07',
   },
-  custom: 'https://donate.stripe.com/test_cNicN73WwfZg48W3PU1B604',
-  portal: 'https://billing.stripe.com/p/login/test_8x28wRct28wO6h45Y21B600',
+  custom: 'https://donate.stripe.com/7sY5kwe22f5Zd3u89x0kE08',
+  portal: 'https://billing.stripe.com/p/login/aFa14g8HI0b57Ja61p0kE00',
 };
 
 /** How long "Maybe later" hides the banner. */

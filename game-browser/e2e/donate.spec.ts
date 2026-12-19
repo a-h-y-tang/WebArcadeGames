@@ -17,6 +17,19 @@ async function openDialogFromBanner(page: Page) {
   await expect(dialog(page)).toBeVisible();
 }
 
+test('donation links are live Stripe links, all distinct', () => {
+  const all = [
+    ...Object.values(DONATION_LINKS.once),
+    ...Object.values(DONATION_LINKS.monthly),
+    DONATION_LINKS.custom,
+  ];
+  for (const url of [...all, DONATION_LINKS.portal]) {
+    expect(url).toMatch(/^https:\/\/(buy|donate|billing)\.stripe\.com\//);
+    expect(url, 'test-mode link committed').not.toContain('/test_');
+  }
+  expect(new Set(all).size).toBe(all.length);
+});
+
 test.describe('Donation appeal', () => {
   test.beforeEach(async ({ page }) => {
     // Never reach real Stripe from tests: answer any checkout with a stub page.
