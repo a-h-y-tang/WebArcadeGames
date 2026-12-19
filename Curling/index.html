@@ -18,6 +18,8 @@
             </div>
         </header>
 
+        <p id="rotate-hint" class="rotate-hint" hidden>Turn your phone upright for a bigger sheet</p>
+
         <div class="board-wrap">
             <canvas id="canvas" width="400" height="700"></canvas>
             <div id="overlay" class="overlay visible">
@@ -25,13 +27,21 @@
                 <p id="overlay-score"></p>
                 <p id="overlay-sub">Press Space or click Start to play</p>
                 <button id="btn-start">Start Game</button>
+                <p class="overlay-level">Opponent: <strong id="level-name">Club</strong></p>
             </div>
         </div>
 
         <div class="controls">
-            <div class="readout"><span class="label">To throw</span><span id="turn">You</span></div>
+            <div class="readout turn"><span class="label">To throw</span><span id="turn">You</span></div>
             <div class="readout"><span class="label">Weight</span><span id="power-value">60%</span></div>
             <div class="readout"><span class="label">Handle</span><span id="handle-value">In-turn</span></div>
+            <label class="readout pick"><span class="label">Level</span>
+                <select id="level" aria-label="Level of play">
+                    <option value="novice">Novice</option>
+                    <option value="club">Club</option>
+                    <option value="championship">Championship</option>
+                </select>
+            </label>
         </div>
 
         <div class="help">
@@ -46,14 +56,32 @@
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
+        // The sheet measures the window and sizes itself, so the shared
+        // zoom-to-fit is off: letting it widen the layout viewport would only
+        // make the sheet chase the zoom and come out smaller.
         TouchControls.init({
-            pad: 'dpad',
+            fit: false,
+            // One row of aim buttons rather than a full d-pad: the bar is then
+            // 60 px tall instead of 200, and every pixel it gives back goes to
+            // the sheet, which is the tallest thing on the page.
+            pad: 'leftright',
             padRepeat: 70,
-            buttons: [{ label: 'Handle', key: 'h' }, { label: 'Throw', key: ' ' }],
+            buttons: [
+                { label: '▲', key: 'ArrowUp', aria: 'More weight', repeat: 70 },
+                { label: '▼', key: 'ArrowDown', aria: 'Less weight', repeat: 70 },
+                { label: 'Handle', key: 'h' },
+                { label: 'Throw', key: ' ' },
+            ],
+            barStyle: { fontSize: '12px' },
             drag: '#canvas',
-            hint: 'Drag on the ice or ◀ ▶ to aim · ▲ ▼ power · Throw (or tap the ice)',
+            hint: 'Drag the ice or ◀ ▶ to aim · ▲ ▼ weight · Handle · Throw',
+            help: '.help',
             say: [['Press Space or click Start to play', 'Tap Throw or Start to play'], [/Press Space/g, 'Tap Throw'], [/press Space/g, 'tap Throw'], [/mouse to aim, click to throw/g, 'drag to aim, tap to throw']],
         });
+        // The touch layer only works out whether this is a phone once the
+        // document is parsed, and it adds the button bar when it is, so the
+        // sheet is measured again after it has had its say.
+        for (const ms of [0, 60, 200, 400]) setTimeout(fitSheet, ms);
     </script>
 </body>
 </html>
