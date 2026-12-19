@@ -184,9 +184,19 @@ readouts go decides how much height it gets.
 | Narrower, shorter, or much taller than it is wide (phones) | Scoreboard above, readouts and help below | 307 units wide |
 
 The aspect-ratio part of that is what decides it on a window that is big but
-tall: a 760 × 1200 window gets a wider sheet stacked (571 units) than it would
-beside a 250 px panel (456), because height is not what it is short of. The
-panel earns its place only when height is the binding constraint.
+tall: a 760 × 1200 window stacked gets the full 560 units the cap allows, where
+a 250 px panel beside it would leave room for only 456, because height is not
+what that window is short of. The panel earns its place only when height is the
+binding constraint — which, on a desktop, it usually is:
+
+| Window | Sheet |
+|---|---|
+| 1920 × 1080 | 560 (the cap), beside the panel |
+| 1280 × 720 | 394, beside the panel |
+| 1024 × 600 | 325, beside the panel |
+| 800 × 600 | 325, beside the panel |
+| 900 × 1200 | 560 (the cap), stacked |
+| 430 × 780 | 364, stacked |
 
 Both are the same CSS grid with different `grid-template-areas`, so nothing
 moves in the markup. The stylesheet owns the decision and publishes it as the
