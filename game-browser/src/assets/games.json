@@ -72,6 +72,15 @@
     "thumbnail": "games/Asteroids/screenshot.png"
   },
   {
+    "id": "backgammon",
+    "name": "Backgammon",
+    "description": "Race your checkers home and bear them off before the computer, hitting blots along the way, at three levels of play",
+    "category": "Board Game",
+    "dir": "Backgammon",
+    "path": "games/Backgammon/index.html",
+    "thumbnail": "games/Backgammon/screenshot.png"
+  },
+  {
     "id": "barrel-climb",
     "name": "Barrel Climb",
     "description": "Climb girders and ladders to the prize while dodging rolling barrels",
@@ -333,6 +342,15 @@
     "thumbnail": "games/FifteenPuzzle/screenshot.png"
   },
   {
+    "id": "fishers-of-men",
+    "name": "Fishers of Men",
+    "description": "Cast your net into the shoals of Galilee and haul the catch home before the morning is gone",
+    "category": "Action",
+    "dir": "FishersOfMen",
+    "path": "games/FishersOfMen/index.html",
+    "thumbnail": "games/FishersOfMen/screenshot.png"
+  },
+  {
     "id": "flock-to-the-fold",
     "name": "Flock to the Fold",
     "description": "Guide a wandering flock of sheep safely home to the sheepfold by giving individual sheep special jobs",
@@ -515,7 +533,7 @@
   {
     "id": "jordan-crossing",
     "name": "Jordan Crossing",
-    "description": "Guide a little lamb across the caravan road and the River Jordan to the safety of the sheepfold",
+    "description": "Hop a little lamb over the caravan road and the River Jordan to the sheepfolds, through twelve named crossings",
     "category": "Action",
     "dir": "JordanCrossing",
     "path": "games/JordanCrossing/index.html",
@@ -1098,6 +1116,15 @@
     "thumbnail": "games/Solitaire/screenshot.png"
   },
   {
+    "id": "sparrows-garden",
+    "name": "Sparrow's Garden",
+    "description": "Peck every seed in the walled garden while four cats prowl - sunflowers turn them shy",
+    "category": "Action",
+    "dir": "SparrowsGarden",
+    "path": "games/SparrowsGarden/index.html",
+    "thumbnail": "games/SparrowsGarden/screenshot.png"
+  },
+  {
     "id": "split-ball",
     "name": "Split Ball",
     "description": "Grow walls to partition the arena and fence the bouncing balls in",
@@ -1154,7 +1181,7 @@
   {
     "id": "temple-stones",
     "name": "Temple Stones",
-    "description": "Fit the hewn stones of Solomon's temple together - complete a course to clear it",
+    "description": "Fit the hewn stones of Solomon's temple together - clear a course, climb twenty levels",
     "category": "Puzzle",
     "dir": "TempleStones",
     "path": "games/TempleStones/index.html",

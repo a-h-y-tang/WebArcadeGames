@@ -5,6 +5,10 @@
 // Top-level declarations live in the page's global scope so the Playwright
 // suite can drive and inspect the game directly (same convention as the other
 // games in this repo).
+//
+// The board is always a 13 × 13 grid of 40-unit cells in game coordinates.
+// Only the *drawing* is scaled to whatever room the screen has (see fitBoard),
+// so hops, speeds and collisions are identical on a phone and on a desktop.
 // ---------------------------------------------------------------------------
 
 const canvas = document.getElementById('canvas');
@@ -12,25 +16,40 @@ const ctx = canvas.getContext('2d');
 
 const COLS = 13;
 const ROWS = 13;
-const CELL = 40;
-const W = COLS * CELL; // 520
-const H = ROWS * CELL; // 520
+const CELL = 40;                // one cell in game units — never changes
+const W = COLS * CELL;          // 520
+const H = ROWS * CELL;          // 520
 
-const START_COL = 6;            // frog spawns in the middle column
-const BAY_COLS = [2, 4, 6, 8, 10]; // five home bays across the goal row (row 0)
+const START_COL = 6;            // the lamb spawns in the middle column
+const BAY_COLS = [2, 4, 6, 8, 10]; // five sheepfolds across the goal row (row 0)
 const START_LIVES = 3;
+
+// Drawn size limits, in screen pixels per cell.
+const MIN_CELL_PX = 18;
+const MAX_CELL_PX = 40;
+
+const BEST_KEY = 'jordan-crossing-best';
+const OLD_BEST_KEY = 'frogger-best'; // where early versions kept the best score
+
+const BANNER_MS = 1800;
 
 const scoreEl = document.getElementById('score');
 const bestEl = document.getElementById('best');
 const livesEl = document.getElementById('lives');
+const levelEl = document.getElementById('level');
+const stageEl = document.getElementById('stage');
+const containerEl = document.getElementById('container');
+const wrapperEl = document.getElementById('canvas-wrapper');
+const rotateHint = document.getElementById('rotate-hint');
 const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
+const overlayStage = document.getElementById('overlay-stage');
 const overlaySub = document.getElementById('overlay-sub');
 const btnStart = document.getElementById('btn-start');
 
 // Static lane definitions — no randomness, so the world is reproducible.
-// row, type, direction (+1 right / −1 left), base speed (px/s), count, length (cells)
+// row, type, direction (+1 right / −1 left), base speed (units/s), count, length (cells)
 const LANES = [
     { row: 1, type: 'log', dir:  1, speed: 55, count: 2, len: 3 },
     { row: 2, type: 'log', dir: -1, speed: 90, count: 3, len: 2 },
@@ -45,12 +64,41 @@ const LANES = [
     { row: 11, type: 'car', dir: -1, speed: 105, count: 3, len: 1 },
 ];
 
+// Twelve named stages, following Israel's crossing of the Jordan (Joshua 3-4)
+// with the shepherd imagery of Psalm 23 at either end. Every stage is faster
+// than the one before it; later ones also shorten the long logs and put more
+// traffic on the road.
+//
+//   speed      multiplies every lane's base speed
+//   logTrim    cells taken off logs of three cells or more (never below two)
+//   extraCars  extra single-cell beasts on the fast lanes (3 -> up to 4)
+//   extraCarts extra two-cell carts on the slow lanes (2 -> up to 3)
+//
+// The trims and the extra traffic are deliberately gentle: the tests check
+// that no lane is ever more than half blocked and that no log is ever shorter
+// than two cells, so every stage stays crossable by a patient player.
+const LEVELS = [
+    { name: 'Quiet Waters',            speed: 1.00, logTrim: 0, extraCars: 0, extraCarts: 0 },
+    { name: 'Green Pastures',          speed: 1.08, logTrim: 0, extraCars: 0, extraCarts: 0 },
+    { name: 'The Camp at Shittim',     speed: 1.16, logTrim: 0, extraCars: 0, extraCarts: 0 },
+    { name: 'Fords of the Jordan',     speed: 1.24, logTrim: 0, extraCars: 1, extraCarts: 0 },
+    { name: 'The Ark Goes Before',     speed: 1.32, logTrim: 1, extraCars: 1, extraCarts: 0 },
+    { name: 'Feet at the Brink',       speed: 1.40, logTrim: 1, extraCars: 1, extraCarts: 0 },
+    { name: 'Waters Stand in a Heap',  speed: 1.48, logTrim: 1, extraCars: 1, extraCarts: 0 },
+    { name: 'Dry Ground in the Midst', speed: 1.56, logTrim: 1, extraCars: 1, extraCarts: 1 },
+    { name: 'Twelve Stones Taken Up',  speed: 1.64, logTrim: 2, extraCars: 1, extraCarts: 1 },
+    { name: 'The Camp at Gilgal',      speed: 1.72, logTrim: 2, extraCars: 1, extraCarts: 1 },
+    { name: 'Plains of Jericho',       speed: 1.81, logTrim: 2, extraCars: 1, extraCarts: 1 },
+    { name: 'Home to the Fold',        speed: 1.90, logTrim: 2, extraCars: 1, extraCarts: 1 },
+];
+const MAX_LEVEL = LEVELS.length;
+const MAX_SPEED_FACTOR = 2.6;    // however long the run lasts, speed stops here
+
 const COLORS = {
     grass: '#3f6b2e',
     road: '#8a6d47',     // dusty caravan road
     water: '#1f6f8b',    // the River Jordan
     goal: '#2f4f23',
-    lane: '#ffffff10',
     log: '#8b5a2b',
     logDark: '#6b4423',
     bayEmpty: '#5c4630', // empty sheepfold
@@ -62,6 +110,12 @@ const COLORS = {
 
 // --- State ---
 let frog, obstacles, bays, score, best, lives, level, maxRow, state, lastTime, animId;
+let banner = { text: '', until: 0 };
+
+// How the board is drawn right now: `cell` screen pixels per game cell.
+const view = { size: W, cell: CELL, scale: 1, dpr: 1 };
+
+const now = () => (window.performance ? performance.now() : Date.now());
 
 function rowType(row) {
     if (row === 0) return 'goal';
@@ -71,17 +125,47 @@ function rowType(row) {
 }
 
 // ---------------------------------------------------------------------------
+// Levels
+// ---------------------------------------------------------------------------
+
+/** The stage entry for a level, clamped to the table. */
+function levelSpec(lvl) {
+    return LEVELS[Math.min(MAX_LEVEL, Math.max(1, lvl | 0)) - 1];
+}
+
+/** The stage's name. Past the table the last stage repeats, numbered. */
+function levelName(lvl) {
+    const spec = levelSpec(lvl);
+    return lvl > MAX_LEVEL ? `${spec.name} ${lvl - MAX_LEVEL + 1}` : spec.name;
+}
+
+/** Lane speeds are multiplied by this. It keeps climbing, but not forever. */
+function levelSpeed(lvl) {
+    if (lvl <= MAX_LEVEL) return levelSpec(lvl).speed;
+    const beyond = LEVELS[MAX_LEVEL - 1].speed * Math.pow(1.04, lvl - MAX_LEVEL);
+    return Math.min(MAX_SPEED_FACTOR, beyond);
+}
+
+// ---------------------------------------------------------------------------
 // Setup
 // ---------------------------------------------------------------------------
 
 function buildObstacles() {
+    const spec = levelSpec(level);
+    const factor = levelSpeed(level);
     obstacles = [];
     let carColor = 0;
     for (const L of LANES) {
-        const speed = L.speed * (1 + (level - 1) * 0.15);
-        const w = L.len * CELL;
-        const gap = W / L.count;
-        for (let i = 0; i < L.count; i++) {
+        const speed = L.speed * factor;
+        // Long logs get shorter as the river rises, but never below two cells.
+        const len = L.type === 'log' ? Math.max(2, L.len - (L.len >= 3 ? spec.logTrim : 0)) : L.len;
+        // Extra traffic joins the road only; the counts are chosen so that no
+        // lane is ever more than half blocked.
+        const extra = L.type !== 'car' ? 0 : (L.len === 1 ? spec.extraCars : spec.extraCarts);
+        const count = L.count + extra;
+        const w = len * CELL;
+        const gap = W / count;
+        for (let i = 0; i < count; i++) {
             obstacles.push({
                 row: L.row,
                 x: i * gap,
@@ -100,6 +184,20 @@ function resetFrog() {
     maxRow = ROWS - 1;
 }
 
+/** Lays out the current level: fresh folds, fresh traffic, and an announcement. */
+function startLevel() {
+    bays = BAY_COLS.map(() => false);
+    buildObstacles();
+    resetFrog();
+    showStage();
+    banner = { text: `Level ${level} — ${levelName(level)}`, until: now() + BANNER_MS };
+}
+
+function showStage() {
+    levelEl.textContent = level;
+    stageEl.textContent = levelName(level);
+}
+
 // ---------------------------------------------------------------------------
 // Actions
 // ---------------------------------------------------------------------------
@@ -115,10 +213,14 @@ function moveFrog(dx, dy) {
     ny = Math.min((ROWS - 1) * CELL, ny);
     if (ny < 0) ny = 0;
 
+    const row = Math.round(ny / CELL);
+    // Riding a log leaves the lamb between columns. Stepping back onto dry
+    // land lines it up again, so the sheepfolds are where they look to be.
+    if (rowType(row) !== 'water') nx = Math.round(nx / CELL) * CELL;
+
     frog.x = nx;
     frog.y = ny;
 
-    const row = Math.round(frog.y / CELL);
     if (row === 0) {
         resolveGoal();
         return;
@@ -138,11 +240,12 @@ function resolveGoal() {
         bays[bi] = true;
         score += 50;
         if (bays.every(Boolean)) {
-            // Whole set complete: bonus, next (faster) level, fresh bays.
+            // Whole set complete: bonus, then on to the next stage.
             score += 100;
             level++;
-            bays = bays.map(() => false);
-            buildObstacles();
+            scoreEl.textContent = score;
+            startLevel();
+            return;
         }
         scoreEl.textContent = score;
         resetFrog();
@@ -211,10 +314,84 @@ function update(dt) {
 }
 
 // ---------------------------------------------------------------------------
-// Rendering
+// Fitting the board to the screen
+// ---------------------------------------------------------------------------
+
+const px = (v) => parseFloat(v) || 0;
+
+/**
+ * Everything on the page that is not the board: the body's padding (which the
+ * shared touch layer also uses to reserve room for its buttons), the title,
+ * the HUD, the hint and the verse, plus the gaps between them.
+ */
+function chromeHeight() {
+    const body = getComputedStyle(document.body);
+    const cs = getComputedStyle(containerEl);
+    const gap = px(cs.rowGap);
+    let h = px(body.paddingTop) + px(body.paddingBottom) + px(cs.paddingTop) + px(cs.paddingBottom);
+    let siblings = 0;
+    for (const el of containerEl.children) {
+        if (el === wrapperEl) continue;
+        if (getComputedStyle(el).display === 'none' || !el.offsetHeight) continue;
+        h += el.offsetHeight;
+        siblings++;
+    }
+    return h + gap * siblings + 4; // 4 = the canvas's own 2px border, both sides
+}
+
+/**
+ * Picks the largest whole number of screen pixels per cell that still leaves
+ * the whole board — and everything round it — on screen, then resizes the
+ * canvas. Game coordinates are untouched: only the drawing transform changes.
+ */
+function fitBoard() {
+    const body = getComputedStyle(document.body);
+    // Width is measured from the window, never from the container: the
+    // container shrinks to fit its contents, so measuring it would hand back
+    // the width the board already has and the board could never grow again.
+    const availW = window.innerWidth - px(body.paddingLeft) - px(body.paddingRight) - 4 - 12;
+    const availH = window.innerHeight - chromeHeight();
+
+    let fitted = Math.floor(Math.min(availW, availH) / COLS);
+
+    // A phone held sideways leaves the board below its smallest useful size,
+    // because the on-screen buttons need the bottom third of the screen. Say
+    // so, and take the room the hint uses back off the board.
+    const touch = !!(window.TouchControls && window.TouchControls.enabled);
+    const sideways = touch && window.innerWidth > window.innerHeight && fitted < MIN_CELL_PX;
+    if (sideways !== !rotateHint.hidden) {
+        rotateHint.hidden = !sideways;
+        fitted = Math.floor(Math.min(availW, window.innerHeight - chromeHeight()) / COLS);
+    }
+
+    const cell = Math.max(MIN_CELL_PX, Math.min(MAX_CELL_PX, fitted));
+    const size = cell * COLS;
+    const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+
+    if (size !== view.size || dpr !== view.dpr || canvas.width !== Math.round(size * dpr)) {
+        view.size = size;
+        view.cell = cell;
+        view.dpr = dpr;
+        view.scale = size / W;
+        canvas.width = Math.round(size * dpr);
+        canvas.height = Math.round(size * dpr);
+        canvas.style.width = size + 'px';
+        canvas.style.height = size + 'px';
+        // The overlay sizes its text from the board, so it never spills out.
+        wrapperEl.style.setProperty('--board-w', size + 'px');
+    }
+    draw();
+}
+
+// ---------------------------------------------------------------------------
+// Rendering — all of it in game units; the transform does the scaling.
 // ---------------------------------------------------------------------------
 
 function draw() {
+    const k = (view.size * view.dpr) / W;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
     // Lane backgrounds
     for (let r = 0; r < ROWS; r++) {
         const t = rowType(r);
@@ -225,7 +402,7 @@ function draw() {
         ctx.fillRect(0, r * CELL, W, CELL);
     }
 
-    // Home bays on the goal row
+    // Sheepfolds on the goal row
     for (let i = 0; i < BAY_COLS.length; i++) {
         const x = BAY_COLS[i] * CELL;
         ctx.fillStyle = COLORS.bayEmpty;
@@ -256,9 +433,24 @@ function draw() {
         }
     }
 
-    // Frog
-    if (state !== 'idle') drawFrogShape(frog.x, frog.y, COLORS.frog);
-    else drawFrogShape(frog.x, frog.y, COLORS.frog);
+    drawFrogShape(frog.x, frog.y, COLORS.frog);
+    drawBanner();
+}
+
+/** The name of the stage, across the middle of the board, for a moment. */
+function drawBanner() {
+    if (!banner.text || now() > banner.until) return;
+    const h = 46;
+    const y = (H - h) / 2;
+    ctx.fillStyle = 'rgba(5, 7, 13, 0.78)';
+    ctx.fillRect(0, y, W, h);
+    ctx.fillStyle = '#fde68a';
+    ctx.font = '600 19px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(banner.text, W / 2, y + h / 2, W - 16);
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'alphabetic';
 }
 
 // The lamb: a fluffy fleece with a dark face peeking upward.
@@ -311,9 +503,7 @@ function startGame() {
     score = 0;
     lives = START_LIVES;
     level = 1;
-    bays = BAY_COLS.map(() => false);
-    buildObstacles();
-    resetFrog();
+    startLevel();
     state = 'running';
     lastTime = null;
 
@@ -330,10 +520,11 @@ function endGame() {
     if (score > best) {
         best = score;
         bestEl.textContent = best;
-        localStorage.setItem('frogger-best', best);
+        localStorage.setItem(BEST_KEY, best);
     }
     overlayTitle.textContent = 'Game Over';
     overlayScore.textContent = `${score} pts`;
+    overlayStage.textContent = `Reached level ${level} — ${levelName(level)}`;
     overlaySub.textContent = 'Press an arrow key or WASD to play again';
     btnStart.textContent = 'Play Again';
     overlay.classList.add('visible');
@@ -343,6 +534,7 @@ function pauseGame() {
     state = 'paused';
     overlayTitle.textContent = 'Paused';
     overlayScore.textContent = '';
+    overlayStage.textContent = `Level ${level} — ${levelName(level)}`;
     overlaySub.textContent = 'Press P to resume';
     btnStart.textContent = 'Resume';
     overlay.classList.add('visible');
@@ -402,12 +594,21 @@ btnStart.addEventListener('click', () => {
     else startGame();
 });
 
+// Keep the board fitted to whatever room the page has.
+window.addEventListener('resize', fitBoard);
+window.addEventListener('orientationchange', () => setTimeout(fitBoard, 250));
+window.addEventListener('load', fitBoard);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', fitBoard);
+// The shared touch layer settles its own layout shortly after load; fit again
+// once it has, so the board uses the room that is really there.
+setTimeout(fitBoard, 400);
+
 // ---------------------------------------------------------------------------
 // Init — seed a world so the idle start screen has something behind the
 // overlay, then draw one frame.
 // ---------------------------------------------------------------------------
 
-best = parseInt(localStorage.getItem('frogger-best') || '0', 10);
+best = parseInt(localStorage.getItem(BEST_KEY) || localStorage.getItem(OLD_BEST_KEY) || '0', 10);
 bestEl.textContent = best;
 
 score = 0;
@@ -416,5 +617,6 @@ level = 1;
 bays = BAY_COLS.map(() => false);
 buildObstacles();
 resetFrog();
+showStage();
 state = 'idle';
-draw();
+fitBoard();
