@@ -479,7 +479,7 @@
   {
     "id": "gopher-wood",
     "name": "Gopher Wood",
-    "description": "Help Noah chop cypress wood for the ark - chop fast from left or right and dodge the falling branches",
+    "description": "Help Noah chop cypress wood for the ark across twelve stages from Genesis - chop fast from left or right and dodge the falling branches",
     "category": "Action",
     "dir": "GopherWood",
     "path": "games/GopherWood/index.html",
