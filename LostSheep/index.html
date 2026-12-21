@@ -12,17 +12,25 @@
         <div id="hud">
             <span>Score: <strong id="score">0</strong></span>
             <span>Best: <strong id="best">0</strong></span>
+            <span>Lambs: <strong id="gathered">0 / 5</strong></span>
+            <span>Searches: <strong id="lives">3</strong></span>
+        </div>
+        <div id="subhead">
+            <h2 id="pasture-name">Green Pastures</h2>
+            <p><span id="pasture-count">Pasture 1 of 12</span> &middot; <span id="pasture-ref">Psalm 23:2</span></p>
         </div>
         <div id="canvas-wrapper">
             <canvas id="canvas" width="500" height="500"></canvas>
-            <div id="overlay" class="visible">
+            <div id="overlay" class="visible is-title">
                 <p id="overlay-title">Lost Sheep</p>
                 <p id="overlay-score"></p>
                 <p id="overlay-sub">Press an arrow key or WASD to start</p>
+                <p id="furthest">Furthest pasture reached: 1 of 12</p>
+                <p class="verse overlay-verse">&ldquo;Rejoice with me; I have found my lost sheep.&rdquo; &mdash; Luke 15:6</p>
                 <button id="btn-start">Start Game</button>
             </div>
         </div>
-        <p id="controls-hint">Arrow keys / WASD &nbsp;·&nbsp; P to pause</p>
+        <p id="controls-hint">Arrow keys / WASD &nbsp;·&nbsp; P to pause &nbsp;·&nbsp; R to start the pasture over</p>
         <p class="verse">&ldquo;Rejoice with me; I have found my lost sheep.&rdquo; &mdash; Luke 15:6</p>
     </div>
     <script src="game.js"></script>
@@ -30,11 +38,13 @@
     <script>
         TouchControls.init({
             pad: 'dpad',
-            buttons: [{ label: '\u275A\u275A', key: 'p', aria: 'Pause' }],
+            buttons: [{ label: '\u275A\u275A', key: 'p', aria: 'Pause' },
+                      { label: 'R', key: 'r', aria: 'Start the pasture over', small: true }],
             swipe: '#canvas',
-            hint: 'Swipe or use the arrows \u00B7 \u275A\u275A to pause',
+            hint: 'Swipe or use the arrows \u00B7 \u275A\u275A to pause \u00B7 R starts the pasture over',
             say: [['Press an arrow key or WASD to start', 'Tap an arrow to start'],
                   ['Press an arrow key or WASD to play again', 'Tap an arrow to play again'],
+                  ['Press an arrow key or WASD to go on', 'Tap an arrow to go on'],
                   ['Press P to resume', 'Tap \u275A\u275A to resume']],
         });
     </script>

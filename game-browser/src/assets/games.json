@@ -641,7 +641,7 @@
   {
     "id": "lost-sheep",
     "name": "Lost Sheep",
-    "description": "Lead the shepherd's flock and gather every lost lamb - the flock grows with each one",
+    "description": "Gather the lambs of twelve pastures - the flock grows behind the shepherd and the walls close in",
     "category": "Action",
     "dir": "LostSheep",
     "path": "games/LostSheep/index.html",
