@@ -785,7 +785,7 @@
   {
     "id": "nonogram",
     "name": "Nonogram",
-    "description": "Logic puzzle - fill cells based on number clues",
+    "description": "Reveal twelve hidden pictures from Scripture using the row and column clues",
     "category": "Puzzle",
     "dir": "Nonogram",
     "path": "games/Nonogram/index.html",
