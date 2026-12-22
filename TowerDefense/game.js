@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Tower Defense — build towers beside a winding road and stop ten waves of
+// Tower Defense — build towers beside a winding road and stop twenty waves of
 // creeps from walking off the far edge of the map.
 //
 // Written as a single classic (non-module) script so the game state and helpers
@@ -10,11 +10,17 @@
 // ---------------------------------------------------------------------------
 
 // --- Board geometry ---
+// The simulation always works in these logical pixels: a 640 x 480 map of
+// 32 px cells. The canvas it is drawn on is whatever size fits the window —
+// `VIEW.scale` maps logical pixels to the canvas backing store, and every
+// pointer position is mapped back the same way. No game rule depends on it.
 const CELL = 32;
 const GRID_COLS = 20;
 const GRID_ROWS = 15;
 const CANVAS_W = GRID_COLS * CELL;   // 640
 const CANVAS_H = GRID_ROWS * CELL;   // 480
+const MIN_BOARD_W = 260;             // CSS px — below this the board stops shrinking
+const MAX_BOARD_W = 960;             // CSS px — above this it stops growing
 
 // The road, as axis-aligned waypoints in grid coordinates. The first and last
 // sit off the map so creeps walk in from the left and out through the right.
@@ -29,7 +35,7 @@ const TOWER_TYPES = {
     cannon: { name: 'Cannon', cost: 45, range: 2.2, damage: 14, cooldown: 1.6, splash: 1.0, color: '#fb923c' },
     frost: { name: 'Frost', cost: 35, range: 2.4, damage: 3, cooldown: 0.9, slow: true, color: '#a5b4fc' },
 };
-const MAX_LEVEL = 3;
+const MAX_LEVEL = 5;
 const UPGRADE_DAMAGE_MULT = 1.6;   // per level above 1
 const UPGRADE_RANGE_BONUS = 0.3;   // cells per level above 1
 const PROJECTILE_SPEED = 420;      // px/s
@@ -37,22 +43,44 @@ const PROJECTILE_SPEED = 420;      // px/s
 // --- Creeps ---
 const SLOW_FACTOR = 0.45;          // speed multiplier while frozen
 const SLOW_DURATION = 1.5;         // seconds
-const SPAWN_INTERVAL = 0.7;        // seconds between creeps in a wave
-const BOSS_HP_MULT = 10;
-const BOSS_SPEED_MULT = 0.6;
-const BOSS_BOUNTY_MULT = 10;
-const BOSS_LIVES_COST = 5;
+const SPAWN_INTERVAL = 0.7;        // seconds between creeps on wave 1
+
+// Four kinds of creep, each a set of multipliers on the wave's base creep.
+const CREEP_TYPES = {
+    grunt: { name: 'Grunt', hp: 1, speed: 1, bounty: 1, lives: 1, radius: 8, color: '#facc15' },
+    runner: { name: 'Runner', hp: 0.55, speed: 1.75, bounty: 1, lives: 1, radius: 6, color: '#86efac' },
+    brute: { name: 'Brute', hp: 2.8, speed: 0.72, bounty: 2, lives: 2, radius: 11, color: '#fb7185' },
+    boss: { name: 'Captain', hp: 10, speed: 0.6, bounty: 10, lives: 5, radius: 13, color: '#f472b6' },
+};
+const BOSS_HP_MULT = CREEP_TYPES.boss.hp;
+const BOSS_SPEED_MULT = CREEP_TYPES.boss.speed;
+const BOSS_BOUNTY_MULT = CREEP_TYPES.boss.bounty;
+const BOSS_LIVES_COST = CREEP_TYPES.boss.lives;
 
 // --- Economy / campaign ---
 const START_GOLD = 100;
 const START_LIVES = 20;
-const MAX_WAVES = 10;
+const MAX_WAVES = 20;
 const LIFE_BONUS = 25;             // score per surviving life on a win
+
+// One name per wave, so the climb to wave 20 has landmarks. Waves 5, 10, 15
+// and 20 end with a boss, and their names say so.
+const WAVE_NAMES = [
+    'First Scouts', 'Stragglers', 'Swift Runners', 'Gathering Pack', "Captain's Guard",
+    'Heavy Column', 'Split Advance', 'Long March', 'Night Push', 'Siege Captain',
+    'Thunder Run', 'Iron Line', 'Shield Wall', 'Relentless Tide', 'Grand Captain',
+    'Endless Column', 'Storm Front', 'Final Muster', 'Last Charge', 'The Great Host',
+];
 
 // --- DOM ---
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
+const gameEl = document.querySelector('.game');
+const hudEl = document.querySelector('.hud');
+const paletteEl = document.querySelector('.palette');
+const boardWrap = document.querySelector('.board-wrap');
 const waveEl = document.getElementById('wave');
+const waveNameEl = document.getElementById('wave-name');
 const goldEl = document.getElementById('gold');
 const livesEl = document.getElementById('lives');
 const scoreEl = document.getElementById('score');
@@ -63,17 +91,42 @@ const overlayScore = document.getElementById('overlay-score');
 const overlaySub = document.getElementById('overlay-sub');
 const btnStart = document.getElementById('btn-start');
 const btnWave = document.getElementById('btn-wave');
+const btnSpeed = document.getElementById('btn-speed');
+const buildBar = document.getElementById('build-bar');
+const buildInfo = document.getElementById('build-info');
+const btnBuild = document.getElementById('btn-build');
+const btnCancel = document.getElementById('btn-cancel');
 const towerButtons = Array.prototype.slice.call(document.querySelectorAll('.tower-btn'));
 
 // --- State ---
 // state: 'idle' | 'running' | 'paused' | 'over' | 'won'
 let state, wave, gold, lives, score, best, waveActive, selectedType, spawnTimer;
+let speedMult = 1;                 // 1x or 2x; the whole simulation is scaled
+let selection = null;              // the aimed cell on a touch screen, or null
 const creeps = [];
 const towers = [];
 const projectiles = [];
 const spawnQueue = [];
 const sparks = [];
 const hover = { col: -1, row: -1 };
+
+// How the logical 640 x 480 map is drawn on the real canvas. `scale` is
+// backing-store pixels per logical pixel; `cssW`/`cssH` are the element's size.
+const VIEW = { scale: 1, cssW: CANVAS_W, cssH: CANVAS_H };
+
+/**
+ * True when the game should be driven by a finger: taps aim first and build
+ * second, because a cell is far smaller than a fingertip. `?touch=1` and
+ * `?touch=0` force it either way, matching the shared touch layer.
+ */
+function isCoarsePointer() {
+    const forced = /[?&]touch=([01])/.exec(location.search);
+    if (forced) return forced[1] === '1';
+    return window.matchMedia('(pointer: coarse)').matches ||
+        (window.matchMedia('(hover: none)').matches && navigator.maxTouchPoints > 0);
+}
+
+const touchBuild = isCoarsePointer();
 
 // ---------------------------------------------------------------------------
 // Path
@@ -194,10 +247,43 @@ function selectTower(type) {
 // Creeps
 // ---------------------------------------------------------------------------
 
-function creepHp(w) { return Math.round(20 * Math.pow(1.41, w - 1)); }
-function creepSpeed(w) { return 1.5 + 0.07 * (w - 1); }   // cells/s
-function creepBounty(w) { return 2 + Math.ceil(w / 2); }
+// The base creep of wave `w`, before its type's multipliers. The HP curve is
+// geometric so every one of the twenty waves is harder than the one before,
+// but gently enough that the gold the player earns can keep up.
+function creepHp(w) { return Math.round(18 * Math.pow(1.25, w - 1)); }
+function creepSpeed(w) { return 1.5 + 0.045 * (w - 1); }  // cells/s
+function creepBounty(w) { return 2 + Math.ceil(w * 0.75); }
 function creepCount(w) { return 4 + 2 * w; }
+
+// Creeps arrive closer together on later waves, so a wave of 44 is not a
+// four-minute trickle.
+function spawnInterval(w) { return Math.max(0.35, SPAWN_INTERVAL - 0.02 * (w - 1)); }
+
+/**
+ * What wave `w` sends, in order — a pure function of the wave number, so the
+ * campaign is the same every time it is played.
+ *
+ *   waves 1-2   grunts only
+ *   wave 3+     every third creep is a runner (fast, frail)
+ *   wave 6+     every fifth is a brute (slow, tough, worth two lives)
+ *   wave 12+    a second brute in every five
+ *   waves 5, 10, 15, 20 end with a boss
+ */
+function waveComposition(w) {
+    const list = [];
+    const n = creepCount(w);
+    for (let i = 0; i < n; i++) {
+        let type = 'grunt';
+        if (w >= 3 && i % 3 === 2) type = 'runner';
+        if (w >= 6 && i % 5 === 4) type = 'brute';
+        if (w >= 12 && i % 5 === 1) type = 'brute';
+        list.push({ type });
+    }
+    // A boss closes every fifth wave, and the twentieth closes with two.
+    if (w % 5 === 0) list.push({ type: 'boss', boss: true });
+    if (w === MAX_WAVES) list.push({ type: 'boss', boss: true });
+    return list;
+}
 
 function syncCreep(creep) {
     const p = pointAt(creep.dist);
@@ -207,15 +293,18 @@ function syncCreep(creep) {
 
 function spawnCreep(opts) {
     const o = opts || {};
-    const boss = !!o.boss;
-    const hp = o.hp != null ? o.hp : Math.round(creepHp(wave) * (boss ? BOSS_HP_MULT : 1));
+    const type = o.type || (o.boss ? 'boss' : 'grunt');
+    const def = CREEP_TYPES[type] || CREEP_TYPES.grunt;
+    const hp = o.hp != null ? o.hp : Math.round(creepHp(wave) * def.hp);
     const creep = {
         dist: o.dist != null ? o.dist : 0,
         hp,
         maxHp: hp,
-        speed: o.speed != null ? o.speed : creepSpeed(wave) * (boss ? BOSS_SPEED_MULT : 1),
-        bounty: o.bounty != null ? o.bounty : creepBounty(wave) * (boss ? BOSS_BOUNTY_MULT : 1),
-        boss,
+        speed: o.speed != null ? o.speed : creepSpeed(wave) * def.speed,
+        bounty: o.bounty != null ? o.bounty : creepBounty(wave) * def.bounty,
+        type,
+        livesCost: def.lives,
+        boss: type === 'boss',
         slowTimer: 0,
         dead: false,
         x: 0,
@@ -248,7 +337,7 @@ function damageCreep(creep, amount) {
 
 function leakCreep(creep) {
     removeCreep(creep);
-    lives = Math.max(0, lives - (creep.boss ? BOSS_LIVES_COST : 1));
+    lives = Math.max(0, lives - (creep.livesCost || 1));
     updateHud();
     if (lives === 0) endGame();
 }
@@ -307,7 +396,7 @@ function substep(h) {
         spawnTimer -= h;
         if (spawnTimer <= 0) {
             spawnCreep(spawnQueue.shift());
-            spawnTimer += SPAWN_INTERVAL;
+            spawnTimer += spawnInterval(wave);
         }
     }
 
@@ -363,7 +452,9 @@ function substep(h) {
 function step(dt) {
     if (state !== 'running') return;
     const SUB = 1 / 120;
-    let remaining = dt;
+    // Fast forward scales time, not the rules: every rate in the game is per
+    // second, so a 2x step is exactly two 1x steps.
+    let remaining = dt * speedMult;
     while (remaining > 1e-6) {
         const h = Math.min(SUB, remaining);
         substep(h);
@@ -381,6 +472,10 @@ function step(dt) {
 function startGame() {
     state = 'running';
     wave = 1;
+    setSpeed(1);
+    selection = null;
+    hover.col = -1;
+    hover.row = -1;
     gold = START_GOLD;
     lives = START_LIVES;
     score = 0;
@@ -400,8 +495,7 @@ function startWave() {
     waveActive = true;
     spawnTimer = 0;
     spawnQueue.length = 0;
-    for (let i = 0; i < creepCount(wave); i++) spawnQueue.push({});
-    if (wave % 5 === 0) spawnQueue.push({ boss: true });
+    for (const spec of waveComposition(wave)) spawnQueue.push(spec);
     updateHud();
 }
 
@@ -457,18 +551,101 @@ function saveBest() {
 // HUD & overlay
 // ---------------------------------------------------------------------------
 
+function setText(el, text) {
+    if (el.textContent !== text) el.textContent = text;
+}
+
 function updateHud() {
-    waveEl.textContent = wave + ' / ' + MAX_WAVES;
-    goldEl.textContent = String(gold);
-    livesEl.textContent = String(lives);
-    scoreEl.textContent = String(score);
-    bestEl.textContent = String(best);
+    setText(waveEl, wave + ' / ' + MAX_WAVES);
+    setText(waveNameEl, WAVE_NAMES[Math.min(wave, MAX_WAVES) - 1] || '');
+    setText(goldEl, String(gold));
+    setText(livesEl, String(lives));
+    setText(scoreEl, String(score));
+    setText(bestEl, String(best));
     btnWave.disabled = !(state === 'running' && !waveActive);
     for (const btn of towerButtons) {
         const type = btn.dataset.type;
         btn.classList.toggle('selected', type === selectedType);
         btn.classList.toggle('unaffordable', gold < TOWER_TYPES[type].cost);
     }
+    updateBuildBar();
+}
+
+function setSpeed(mult) {
+    speedMult = mult;
+    setText(btnSpeed, (mult === 1 ? '\u25B6 1' : '\u25B6\u25B6 2') + '\u00D7');
+    btnSpeed.classList.toggle('fast', mult !== 1);
+}
+
+function toggleSpeed() {
+    setSpeed(speedMult === 1 ? 2 : 1);
+}
+
+// --- Aim-and-confirm bar (touch screens only) ----------------------------
+
+const STARS = '\u2605';
+
+/** What tapping Build on the aimed cell would do, as a sentence and an action. */
+function buildAction() {
+    if (!selection) return null;
+    const { col, row } = selection;
+    if (!inGrid(col, row)) return null;
+    if (isOnPath(col, row)) return { text: 'Road \u2014 no building here', ok: false };
+    const tower = towerAt(col, row);
+    const def = TOWER_TYPES[tower ? tower.type : selectedType];
+    if (tower) {
+        if (tower.level >= MAX_LEVEL) {
+            return { text: def.name + ' ' + STARS.repeat(MAX_LEVEL) + ' \u2014 fully upgraded', ok: false };
+        }
+        return {
+            text: 'Upgrade ' + def.name + ' to ' + STARS.repeat(tower.level + 1) + ' \u2014 ' + def.cost + 'g',
+            ok: gold >= def.cost,
+            poor: gold < def.cost,
+        };
+    }
+    return {
+        text: 'Build ' + def.name + ' \u2014 ' + def.cost + 'g',
+        ok: gold >= def.cost,
+        poor: gold < def.cost,
+    };
+}
+
+function updateBuildBar() {
+    // The bar stays put for the whole game on a touch screen: if it appeared
+    // and vanished with the aim it would shift the board under the finger
+    // that is aiming.
+    buildBar.hidden = !(touchBuild && state === 'running');
+    if (buildBar.hidden) return;
+    const action = buildAction();
+    if (!action) {
+        setText(buildInfo, 'Tap a cell to aim');
+        btnBuild.disabled = true;
+        return;
+    }
+    setText(buildInfo, action.poor ? action.text + ' (not enough gold)' : action.text);
+    btnBuild.disabled = !action.ok;
+}
+
+/** Builds or upgrades the aimed cell, if that is possible. */
+function confirmSelection() {
+    if (!selection) return false;
+    const done = actOnCell(selection.col, selection.row);
+    updateBuildBar();
+    return done;
+}
+
+function clearSelection() {
+    selection = null;
+    hover.col = -1;
+    hover.row = -1;
+    updateBuildBar();
+}
+
+/** One click on a cell: upgrade what is there, or build what is selected. */
+function actOnCell(col, row) {
+    if (!inGrid(col, row)) return false;
+    if (towerAt(col, row)) return upgradeTower(col, row);
+    return !!placeTower(col, row, selectedType);
 }
 
 function showOverlay(title, scoreText, sub, buttonText) {
@@ -481,6 +658,95 @@ function showOverlay(title, scoreText, sub, buttonText) {
 
 function hideOverlay() {
     overlay.classList.remove('visible');
+}
+
+// ---------------------------------------------------------------------------
+// Fitting the board to the window
+// ---------------------------------------------------------------------------
+
+/** Applies a board width in CSS pixels; the height follows the 4:3 grid. */
+function applyBoardSize(cssW) {
+    const w = Math.round(Math.max(MIN_BOARD_W, Math.min(MAX_BOARD_W, cssW)));
+    const h = Math.round((w * CANVAS_H) / CANVAS_W);
+    VIEW.cssW = w;
+    VIEW.cssH = h;
+    document.documentElement.style.setProperty('--board-w', w + 'px');
+    document.documentElement.style.setProperty('--board-h', h + 'px');
+
+    // The backing store follows the screen's pixel ratio so the map stays
+    // sharp; everything is still drawn in logical 640 x 480 coordinates.
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const bw = Math.max(1, Math.round(w * dpr));
+    const bh = Math.max(1, Math.round(h * dpr));
+    if (canvas.width !== bw) canvas.width = bw;
+    if (canvas.height !== bh) canvas.height = bh;
+    VIEW.scale = canvas.width / CANVAS_W;
+}
+
+function styleSum(el, props) {
+    const cs = getComputedStyle(el);
+    let total = 0;
+    for (const prop of props) total += parseFloat(cs[prop]) || 0;
+    return total;
+}
+
+/**
+ * Picks the largest board that fits the window.
+ *
+ * Width comes from the window itself, never from the shrink-to-fit card, so
+ * the board can grow again and not only shrink. Height is measured from the
+ * real chrome around the board — HUD, wave name, build bar, palette, help and
+ * the padding the touch bar reserves at the foot of the page.
+ *
+ * In a short, wide window the stylesheet moves that chrome into a column
+ * beside the board instead of above and below it; `beside` spots that from
+ * the layout rather than re-deriving the media query here. The chrome can
+ * re-wrap as the board changes size, so the passes only ever shrink: that
+ * always lands on a size that fits, and the next call starts from the top
+ * again.
+ */
+function fitBoard() {
+    const docEl = document.documentElement;
+    // The layout viewport, which is what the page is laid out in. On a phone
+    // held sideways the shared touch layer widens it and zooms the page out so
+    // the buttons still fit; the board is then fitted to that wider viewport,
+    // which is exactly right — it is the space the game has to draw in.
+    const vw = Math.max(200, docEl.clientWidth || window.innerWidth || CANVAS_W);
+    const vh = Math.max(200, docEl.clientHeight || window.innerHeight || CANVAS_H);
+
+    const bodyX = styleSum(document.body, ['paddingLeft', 'paddingRight']);
+    const bodyY = styleSum(document.body, ['paddingTop', 'paddingBottom']);
+    const cardX = styleSum(gameEl, ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']);
+    const cardY = styleSum(gameEl, ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth']);
+
+    let w = MAX_BOARD_W;
+    for (let pass = 0; pass < 5; pass++) {
+        applyBoardSize(w);
+        const board = boardWrap.getBoundingClientRect();
+        const palette = paletteEl.getBoundingClientRect();
+        const beside = palette.left >= board.right - 1;
+        const gap = beside ? parseFloat(getComputedStyle(gameEl).columnGap) || 0 : 0;
+
+        const maxW = vw - bodyX - cardX - (beside ? palette.width + gap : 0);
+        const chromeH = beside ? cardY : gameEl.getBoundingClientRect().height - board.height;
+        const maxH = vh - bodyY - chromeH;
+
+        const next = Math.min(MAX_BOARD_W, maxW, maxH * (CANVAS_W / CANVAS_H), w);
+        if (next >= w - 0.5) break;
+        w = next;
+    }
+    applyBoardSize(w);
+    draw();
+}
+
+let fitQueued = false;
+function scheduleFit() {
+    if (fitQueued) return;
+    fitQueued = true;
+    requestAnimationFrame(() => {
+        fitQueued = false;
+        fitBoard();
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -538,6 +804,17 @@ function drawHover() {
     const existing = towerAt(hover.col, hover.row);
     const def = TOWER_TYPES[selectedType];
 
+    // On a touch screen the hovered cell is the aimed cell: mark it clearly,
+    // because a fingertip covers it.
+    if (selection && selection.col === hover.col && selection.row === hover.row) {
+        ctx.save();
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(hover.col * CELL + 1, hover.row * CELL + 1, CELL - 2, CELL - 2);
+        ctx.restore();
+    }
+
     if (existing) {
         ctx.strokeStyle = 'rgba(251,191,36,0.8)';
         ctx.beginPath();
@@ -594,7 +871,7 @@ function drawTower(t) {
         ctx.fill();
     }
 
-    // Level pips.
+    // Level pips — up to four of them, so all five levels are readable.
     for (let i = 0; i < t.level - 1; i++) {
         ctx.fillStyle = '#fbbf24';
         ctx.fillRect(x - 12 + i * 6, y + 10, 4, 3);
@@ -602,8 +879,9 @@ function drawTower(t) {
 }
 
 function drawCreep(c) {
-    const radius = c.boss ? 13 : 8;
-    ctx.fillStyle = c.slowTimer > 0 ? '#67e8f9' : (c.boss ? '#f472b6' : '#facc15');
+    const def = CREEP_TYPES[c.type] || CREEP_TYPES.grunt;
+    const radius = def.radius;
+    ctx.fillStyle = c.slowTimer > 0 ? '#67e8f9' : def.color;
     ctx.beginPath();
     ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
     ctx.fill();
@@ -619,7 +897,17 @@ function drawCreep(c) {
     ctx.fillRect(c.x - w / 2, c.y - radius - 7, w * frac, 4);
 }
 
+/** The line across the top of the board during a build phase. */
+function buildBannerText() {
+    const name = WAVE_NAMES[Math.min(wave, MAX_WAVES) - 1] || '';
+    const send = touchBuild ? 'tap Send Wave' : 'press Space to send';
+    return 'Wave ' + wave + ' of ' + MAX_WAVES + ' \u2014 ' + name + ' \u00B7 ' + send;
+}
+
 function draw() {
+    // One transform turns the logical 640 x 480 map into whatever the canvas
+    // is right now, so nothing else in the game has to know its size.
+    ctx.setTransform(VIEW.scale, 0, 0, VIEW.scale, 0, 0);
     ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
     drawMap();
     drawHover();
@@ -648,8 +936,16 @@ function draw() {
         ctx.fillStyle = '#fbbf24';
         ctx.font = '13px "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Build phase — press Space to send wave ' + wave + ' of ' + MAX_WAVES,
-            CANVAS_W / 2, 18);
+        ctx.fillText(buildBannerText(), CANVAS_W / 2, 18);
+        ctx.textAlign = 'left';
+    }
+
+    // Fast forward is easy to leave on by mistake; say so on the board.
+    if (state === 'running' && speedMult !== 1) {
+        ctx.fillStyle = 'rgba(251,191,36,0.85)';
+        ctx.font = 'bold 12px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText('\u25B6\u25B6 2\u00D7', CANVAS_W - 8, CANVAS_H - 8);
         ctx.textAlign = 'left';
     }
 }
@@ -674,6 +970,7 @@ function frame(t) {
 // Input
 // ---------------------------------------------------------------------------
 
+// Screen position -> grid cell, whatever size the board is being drawn at.
 function canvasCell(e) {
     const rect = canvas.getBoundingClientRect();
     const x = (e.clientX - rect.left) * (CANVAS_W / rect.width);
@@ -688,6 +985,11 @@ window.addEventListener('keydown', (e) => {
     }
     if (e.key === 'r' || e.key === 'R') {
         if (state !== 'idle') { startGame(); e.preventDefault(); }
+        return;
+    }
+    if (e.key === 'f' || e.key === 'F') {
+        toggleSpeed();
+        e.preventDefault();
         return;
     }
     if (e.key === '1' || e.key === '2' || e.key === '3') {
@@ -717,8 +1019,22 @@ canvas.addEventListener('click', (e) => {
     if (state !== 'running') return;
     const { col, row } = canvasCell(e);
     if (!inGrid(col, row)) return;
-    if (towerAt(col, row)) upgradeTower(col, row);
-    else placeTower(col, row, selectedType);
+
+    // With a mouse, one click does the thing. With a finger, the first tap
+    // aims at the cell — a cell is about 20 px across on a phone — and the
+    // second tap (or the Build button) commits.
+    if (!touchBuild) {
+        actOnCell(col, row);
+        return;
+    }
+    if (selection && selection.col === col && selection.row === row) {
+        confirmSelection();
+        return;
+    }
+    selection = { col, row };
+    hover.col = col;
+    hover.row = row;
+    updateBuildBar();
 });
 
 btnStart.addEventListener('click', () => {
@@ -727,6 +1043,20 @@ btnStart.addEventListener('click', () => {
 });
 
 btnWave.addEventListener('click', () => startWave());
+btnSpeed.addEventListener('click', () => toggleSpeed());
+btnBuild.addEventListener('click', () => confirmSelection());
+btnCancel.addEventListener('click', () => clearSelection());
+
+// A hidden tab means a wave marching on with nobody watching.
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden && state === 'running') togglePause();
+});
+
+window.addEventListener('resize', scheduleFit);
+window.addEventListener('orientationchange', scheduleFit);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleFit);
+// The shared touch layer adds its button bar and pads the body after load.
+if (window.ResizeObserver) new ResizeObserver(scheduleFit).observe(document.body);
 
 for (const btn of towerButtons) {
     btn.addEventListener('click', () => selectTower(btn.dataset.type));
@@ -745,5 +1075,9 @@ score = 0;
 waveActive = false;
 spawnTimer = 0;
 selectedType = 'arrow';
+setSpeed(1);
 updateHud();
+fitBoard();
+// The card's fonts and the touch bar settle a little after load.
+for (const delay of [60, 300, 800]) setTimeout(fitBoard, delay);
 requestAnimationFrame(frame);
