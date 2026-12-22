@@ -10,21 +10,30 @@
     <div id="container">
         <h1>Flood It</h1>
         <div id="hud">
-            <span>Moves: <strong id="moves">30</strong> / <strong id="max-moves">30</strong></span>
-            <span>Best: <strong id="best">—</strong></span>
+            <span>Level <strong id="level">1</strong> / <strong id="level-count">12</strong></span>
+            <span>Moves <strong id="moves">12</strong> / <strong id="max-moves">12</strong></span>
+            <span>Best level <strong id="best">&mdash;</strong></span>
         </div>
+        <p id="level-info">6 &times; 6 board &nbsp;&middot;&nbsp; 4 colours</p>
         <div id="canvas-wrapper">
-            <canvas id="canvas" width="500" height="500"></canvas>
+            <canvas id="canvas" width="240" height="240"></canvas>
             <div id="overlay" class="visible">
                 <p id="overlay-title">Flood It</p>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Pick a color to flood the board from the top-left corner</p>
+                <p id="overlay-sub">Pick a colour below, or a tile on the board, to flood it from the top-left corner</p>
                 <button id="btn-start">Start Game</button>
             </div>
         </div>
         <div id="palette"></div>
-        <p id="controls-hint">Click a color or press 1&ndash;6 &nbsp;·&nbsp; R for a new game</p>
+        <p id="controls-hint">Keys 1&ndash;6 pick a colour &nbsp;&middot;&nbsp; N next level &nbsp;&middot;&nbsp; R new run</p>
     </div>
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({
+            buttons: [{ label: 'Next', key: 'n', small: true }, { label: 'New', key: 'r', small: true }],
+            hint: 'Tap a colour below, or tap a tile on the board',
+        });
+    </script>
 </body>
 </html>

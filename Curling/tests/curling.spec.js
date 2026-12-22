@@ -23,10 +23,18 @@ test.describe('Curling', () => {
             await expect(page).toHaveTitle('Curling');
         });
 
-        test('canvas is 400x700', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '400');
-            await expect(canvas).toHaveAttribute('height', '700');
+        test('the sheet is 400 x 700 in its own units, whatever size it is drawn', async ({ page }) => {
+            const m = await page.evaluate(() => ({
+                sheetW: SHEET_W, sheetH: SHEET_H, canvasW: CANVAS_W, canvasH: CANVAS_H,
+                w: canvas.width, h: canvas.height, scale: viewScale,
+            }));
+            expect(m.sheetW).toBe(400);
+            expect(m.sheetH).toBe(700);
+            // The old fixed-canvas names still mean the sheet, so the physics read the same.
+            expect(m.canvasW).toBe(400);
+            expect(m.canvasH).toBe(700);
+            expect(m.h / m.w).toBeCloseTo(700 / 400, 1);
+            expect(m.scale).toBeCloseTo(m.w / 400, 2);
         });
 
         test('start overlay is visible and prompts the player', async ({ page }) => {
@@ -739,11 +747,265 @@ test.describe('Curling', () => {
                 requestAnimationFrame(() => requestAnimationFrame(resolve));
             }));
             const painted = await page.evaluate(() => {
-                const data = canvas.getContext('2d').getImageData(0, 0, CANVAS_W, CANVAS_H).data;
+                const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
                 for (let i = 3; i < data.length; i += 4) if (data[i] > 0) return true;
                 return false;
             });
             expect(painted).toBe(true);
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // The weight guide on the power meter
+    // -----------------------------------------------------------------------
+    test.describe('weight guide', () => {
+        test.beforeEach(async ({ page }) => openManual(page));
+
+        test('marks the band of weights that leave a stone in play', async ({ page }) => {
+            const g = await page.evaluate(() => weightGuide());
+            expect(g.min).toBeGreaterThan(0);
+            expect(g.min).toBeLessThan(g.draw);
+            expect(g.draw).toBeLessThan(g.max);
+            expect(g.max).toBeLessThanOrEqual(1);
+        });
+
+        test('draw weight puts the stone in the house', async ({ page }) => {
+            const d = await page.evaluate(() => {
+                startGame();
+                setAim(0); setHandle(1); setPower(weightGuide().draw);
+                throwStone();
+                settle();
+                return stones.length ? distanceToButton(stones[0]) : 999;
+            });
+            expect(d).toBeLessThan(await page.evaluate(() => RING_8));
+        });
+
+        test('weights below the band are swept off and weights above run through', async ({ page }) => {
+            const r = await page.evaluate(() => {
+                const played = (p) => {
+                    startGame();
+                    setAim(0); setHandle(1); setPower(p);
+                    throwStone();
+                    settle();
+                    return stones.length;
+                };
+                const g = weightGuide();
+                return { light: played(Math.max(0, g.min - 0.12)), heavy: played(Math.min(1, g.max + 0.12)) };
+            });
+            expect(r.light).toBe(0);
+            expect(r.heavy).toBe(0);
+        });
+
+        test('the guide is computed once and kept', async ({ page }) => {
+            const same = await page.evaluate(() => weightGuide() === weightGuide());
+            expect(same).toBe(true);
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // Fitting the screen
+    // -----------------------------------------------------------------------
+    test.describe('fitting the screen', () => {
+        const sizes = [
+            { name: 'a laptop', w: 1280, h: 720 },
+            { name: 'a short window', w: 1024, h: 600 },
+            { name: 'a narrow window', w: 430, h: 780 },
+            { name: 'a tall window', w: 900, h: 1200 },
+        ];
+
+        for (const s of sizes) {
+            test(`the whole sheet is in view on ${s.name} (${s.w}x${s.h})`, async ({ page }) => {
+                await page.setViewportSize({ width: s.w, height: s.h });
+                await openManual(page);
+                const m = await page.evaluate(() => ({
+                    scrollW: document.documentElement.scrollWidth,
+                    scrollH: document.documentElement.scrollHeight,
+                    innerW: window.innerWidth,
+                    innerH: window.innerHeight,
+                    rect: canvas.getBoundingClientRect().toJSON(),
+                }));
+                expect(m.scrollW, 'no sideways scrolling').toBeLessThanOrEqual(m.innerW + 1);
+                expect(m.scrollH, 'no up-and-down scrolling').toBeLessThanOrEqual(m.innerH + 1);
+                expect(m.rect.top, 'the house is on screen').toBeGreaterThanOrEqual(-1);
+                expect(m.rect.bottom, 'the hack is on screen').toBeLessThanOrEqual(m.innerH + 1);
+                expect(m.rect.width, 'the sheet is big enough to play on').toBeGreaterThanOrEqual(180);
+            });
+        }
+
+        test('the sheet grows when the window gets taller and shrinks when it gets shorter', async ({ page }) => {
+            await page.setViewportSize({ width: 1000, height: 620 });
+            await openManual(page);
+            const small = await page.evaluate(() => canvas.width);
+            await page.setViewportSize({ width: 1000, height: 1150 });
+            await expect.poll(() => page.evaluate(() => canvas.width)).toBeGreaterThan(small);
+            const big = await page.evaluate(() => canvas.width);
+            expect(big).toBeLessThanOrEqual(await page.evaluate(() => MAX_SHEET_W));
+            await page.setViewportSize({ width: 1000, height: 620 });
+            await expect.poll(() => page.evaluate(() => canvas.width)).toBe(small);
+        });
+
+        test('the sheet is never drawn wider than its cap', async ({ page }) => {
+            await page.setViewportSize({ width: 1800, height: 1600 });
+            await openManual(page);
+            const m = await page.evaluate(() => ({ w: canvas.width, cap: MAX_SHEET_W }));
+            expect(m.cap).toBeGreaterThan(400);
+            expect(m.w).toBe(m.cap);
+        });
+
+        test('the house and the hog line are painted at the scaled positions', async ({ page }) => {
+            await page.setViewportSize({ width: 1400, height: 1000 });
+            await page.goto(GAME_URL);
+            await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+            const m = await page.evaluate(() => {
+                const c = canvas.getContext('2d');
+                const at = (x, y) => Array.from(c.getImageData(Math.round(x * viewScale), Math.round(y * viewScale), 1, 1).data);
+                // Inside the button but clear of the centre line and the tee
+                // line, which are both drawn across it.
+                return { scale: viewScale, button: at(HOUSE_X + 6, HOUSE_Y + 6), hog: at(8, HOG_Y), twelve: at(HOUSE_X + 6, HOUSE_Y - 60) };
+            });
+            expect(m.scale).toBeGreaterThan(1);               // the sheet is drawn bigger than its own units
+            expect(m.button[0]).toBeGreaterThan(200);          // the button is near-white
+            expect(m.button[2]).toBeGreaterThan(200);
+            expect(m.hog[0]).toBeGreaterThan(m.hog[2]);        // the hog line is red
+            expect(m.twelve[2]).toBeGreaterThan(m.twelve[0]);  // the twelve-foot ring is blue
+        });
+
+        test('a wide window puts the scoreboard beside the sheet and makes the sheet bigger', async ({ page }) => {
+            await page.setViewportSize({ width: 1280, height: 720 });
+            await openManual(page);
+            const m = await page.evaluate(() => ({
+                w: canvas.width,
+                board: canvas.getBoundingClientRect().toJSON(),
+                hud: document.querySelector('.hud').getBoundingClientRect().toJSON(),
+                panel: px(getComputedStyle(document.documentElement).getPropertyValue('--panel-w')),
+                innerH: window.innerHeight,
+            }));
+            expect(m.panel, 'the side panel is in use').toBeGreaterThan(0);
+            expect(m.hud.left, 'the scoreboard sits beside the sheet').toBeGreaterThanOrEqual(m.board.right - 1);
+            expect(m.w, 'a laptop window gets a big sheet').toBeGreaterThanOrEqual(360);
+            expect(m.board.bottom).toBeLessThanOrEqual(m.innerH + 1);
+        });
+
+        test('a narrow window stacks the scoreboard above the sheet', async ({ page }) => {
+            await page.setViewportSize({ width: 700, height: 900 });
+            await openManual(page);
+            const m = await page.evaluate(() => ({
+                board: canvas.getBoundingClientRect().toJSON(),
+                hud: document.querySelector('.hud').getBoundingClientRect().toJSON(),
+                help: document.querySelector('.help').getBoundingClientRect().toJSON(),
+                panel: px(getComputedStyle(document.documentElement).getPropertyValue('--panel-w')),
+            }));
+            expect(m.panel, 'no side panel').toBe(0);
+            expect(m.hud.bottom, 'the scoreboard is above the sheet').toBeLessThanOrEqual(m.board.top + 1);
+            expect(m.help.top, 'the help is below the sheet').toBeGreaterThanOrEqual(m.board.bottom - 1);
+        });
+
+        test('aiming with the mouse still lines up with the sheet after a resize', async ({ page }) => {
+            await page.setViewportSize({ width: 1400, height: 1000 });
+            await openManual(page);
+            await page.evaluate(() => startGame());
+            const box = await page.locator('#canvas').boundingBox();
+            await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.6);
+            expect(await page.evaluate(() => aim)).toBeLessThan(0);
+            await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.6);
+            expect(await page.evaluate(() => aim)).toBeGreaterThan(0);
+            await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.6);
+            expect(Math.abs(await page.evaluate(() => aim))).toBeLessThan(0.01);
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // Levels of play
+    // -----------------------------------------------------------------------
+    test.describe('levels', () => {
+        test.beforeEach(async ({ page }) => openManual(page));
+
+        test('three levels of play are offered', async ({ page }) => {
+            expect(await page.evaluate(() => Object.keys(LEVELS))).toEqual(['novice', 'club', 'championship']);
+            await expect(page.locator('#level option')).toHaveCount(3);
+        });
+
+        test('a fresh visit plays the club game', async ({ page }) => {
+            expect(await page.evaluate(() => level)).toBe('club');
+            await expect(page.locator('#level')).toHaveValue('club');
+            await expect(page.locator('#level-name')).toHaveText('Club');
+        });
+
+        test('picking a level changes the opponent and names it on the overlay', async ({ page }) => {
+            await page.locator('#level').selectOption('championship');
+            expect(await page.evaluate(() => level)).toBe('championship');
+            await expect(page.locator('#level-name')).toHaveText('Championship');
+            await page.locator('#level').selectOption('novice');
+            expect(await page.evaluate(() => level)).toBe('novice');
+            await expect(page.locator('#level-name')).toHaveText('Novice');
+        });
+
+        test('the chosen level is remembered on the next visit', async ({ page }) => {
+            await page.locator('#level').selectOption('novice');
+            await page.reload();
+            await page.evaluate(() => setAutoPlay(false));
+            expect(await page.evaluate(() => level)).toBe('novice');
+            await expect(page.locator('#level')).toHaveValue('novice');
+        });
+
+        test('an unknown level is ignored', async ({ page }) => {
+            expect(await page.evaluate(() => { setLevel('nonsense'); return level; })).toBe('club');
+        });
+
+        test('each level has its own grid, execution error and think time', async ({ page }) => {
+            const l = await page.evaluate(() => LEVELS);
+            expect(l.novice.powerError).toBeGreaterThan(l.club.powerError);
+            expect(l.club.powerError).toBeGreaterThan(l.championship.powerError);
+            expect(l.novice.aimError).toBeGreaterThan(l.championship.aimError);
+            expect(l.championship.aims.length).toBeGreaterThan(l.novice.aims.length);
+            expect(l.championship.powers.length).toBeGreaterThan(l.novice.powers.length);
+            expect(l.novice.delay).toBeGreaterThan(l.championship.delay);
+            expect(l.novice.slip).toBeGreaterThan(0);
+            expect(l.championship.slip).toBe(0);
+        });
+
+        test('the think time between stones follows the level', async ({ page }) => {
+            const t = await page.evaluate(() => {
+                setLevel('championship');
+                startGame();
+                const sharp = cpuTimer;
+                setLevel('novice');
+                startGame();
+                return { sharp, gentle: cpuTimer };
+            });
+            expect(t.gentle).toBeGreaterThan(t.sharp);
+        });
+
+        test('a championship player draws closer to the button than a novice', async ({ page }) => {
+            const mean = await page.evaluate(() => {
+                const measure = (name) => {
+                    setLevel(name);
+                    const out = [];
+                    for (let seed = 1; seed <= 8; seed++) {
+                        startGame();
+                        setSeed(seed);
+                        cpuThrow();
+                        settle();
+                        const s = stones.find((x) => x.team === 'cpu');
+                        out.push(s ? distanceToButton(s) : 400);   // a swept stone counts as miles out
+                    }
+                    return out.reduce((a, b) => a + b, 0) / out.length;
+                };
+                return { novice: measure('novice'), club: measure('club'), championship: measure('championship') };
+            });
+            expect(mean.championship).toBeLessThan(mean.novice);
+            expect(mean.club).toBeLessThanOrEqual(mean.novice);
+        });
+
+        test('the level survives a new game', async ({ page }) => {
+            const after = await page.evaluate(() => {
+                setLevel('championship');
+                startGame();
+                gameOver();
+                startGame();
+                return level;
+            });
+            expect(after).toBe('championship');
         });
     });
 });

@@ -72,6 +72,15 @@
     "thumbnail": "games/Asteroids/screenshot.png"
   },
   {
+    "id": "backgammon",
+    "name": "Backgammon",
+    "description": "Race your checkers home and bear them off before the computer, hitting blots along the way, at three levels of play",
+    "category": "Board Game",
+    "dir": "Backgammon",
+    "path": "games/Backgammon/index.html",
+    "thumbnail": "games/Backgammon/screenshot.png"
+  },
+  {
     "id": "barrel-climb",
     "name": "Barrel Climb",
     "description": "Climb girders and ladders to the prize while dodging rolling barrels",
@@ -225,6 +234,15 @@
     "thumbnail": "games/Checkers/screenshot.png"
   },
   {
+    "id": "chinese-checkers",
+    "name": "Chinese Checkers",
+    "description": "Race ten pegs across the star against the computer, one step or a long chain of jumps at a time",
+    "category": "Board Game",
+    "dir": "ChineseCheckers",
+    "path": "games/ChineseCheckers/index.html",
+    "thumbnail": "games/ChineseCheckers/screenshot.png"
+  },
+  {
     "id": "columns",
     "name": "Columns",
     "description": "Match falling blocks to clear the board",
@@ -245,7 +263,7 @@
   {
     "id": "curling",
     "name": "Curling",
-    "description": "Slide stones down the ice and outscore the computer",
+    "description": "Slide stones down the ice and outscore the computer, at three levels of play",
     "category": "Sports",
     "dir": "Curling",
     "path": "games/Curling/index.html",
@@ -333,6 +351,15 @@
     "thumbnail": "games/FifteenPuzzle/screenshot.png"
   },
   {
+    "id": "fishers-of-men",
+    "name": "Fishers of Men",
+    "description": "Cast your net into the shoals of Galilee and haul the catch home before the morning is gone",
+    "category": "Action",
+    "dir": "FishersOfMen",
+    "path": "games/FishersOfMen/index.html",
+    "thumbnail": "games/FishersOfMen/screenshot.png"
+  },
+  {
     "id": "flock-to-the-fold",
     "name": "Flock to the Fold",
     "description": "Guide a wandering flock of sheep safely home to the sheepfold by giving individual sheep special jobs",
@@ -344,7 +371,7 @@
   {
     "id": "flood-it",
     "name": "Flood It",
-    "description": "Flood the board with one color to win",
+    "description": "Flood the board with one colour - twelve levels, playable on a phone",
     "category": "Puzzle",
     "dir": "FloodIt",
     "path": "games/FloodIt/index.html",
@@ -461,7 +488,7 @@
   {
     "id": "gopher-wood",
     "name": "Gopher Wood",
-    "description": "Help Noah chop cypress wood for the ark - chop fast from left or right and dodge the falling branches",
+    "description": "Help Noah chop cypress wood for the ark across twelve stages from Genesis - chop fast from left or right and dodge the falling branches",
     "category": "Action",
     "dir": "GopherWood",
     "path": "games/GopherWood/index.html",
@@ -524,7 +551,7 @@
   {
     "id": "jordan-crossing",
     "name": "Jordan Crossing",
-    "description": "Guide a little lamb across the caravan road and the River Jordan to the safety of the sheepfold",
+    "description": "Hop a little lamb over the caravan road and the River Jordan to the sheepfolds, through twelve named crossings",
     "category": "Action",
     "dir": "JordanCrossing",
     "path": "games/JordanCrossing/index.html",
@@ -632,7 +659,7 @@
   {
     "id": "lost-sheep",
     "name": "Lost Sheep",
-    "description": "Lead the shepherd's flock and gather every lost lamb - the flock grows with each one",
+    "description": "Gather the lambs of twelve pastures - the flock grows behind the shepherd and the walls close in",
     "category": "Action",
     "dir": "LostSheep",
     "path": "games/LostSheep/index.html",
@@ -776,7 +803,7 @@
   {
     "id": "nonogram",
     "name": "Nonogram",
-    "description": "Logic puzzle - fill cells based on number clues",
+    "description": "Reveal twelve hidden pictures from Scripture using the row and column clues",
     "category": "Puzzle",
     "dir": "Nonogram",
     "path": "games/Nonogram/index.html",
@@ -1107,6 +1134,15 @@
     "thumbnail": "games/Solitaire/screenshot.png"
   },
   {
+    "id": "sparrows-garden",
+    "name": "Sparrow's Garden",
+    "description": "Peck every seed in twelve walled gardens while four cats prowl - sunflowers turn them shy",
+    "category": "Action",
+    "dir": "SparrowsGarden",
+    "path": "games/SparrowsGarden/index.html",
+    "thumbnail": "games/SparrowsGarden/screenshot.png"
+  },
+  {
     "id": "split-ball",
     "name": "Split Ball",
     "description": "Grow walls to partition the arena and fence the bouncing balls in",
@@ -1163,7 +1199,7 @@
   {
     "id": "temple-stones",
     "name": "Temple Stones",
-    "description": "Fit the hewn stones of Solomon's temple together - complete a course to clear it",
+    "description": "Fit the hewn stones of Solomon's temple together - clear a course, climb twenty levels",
     "category": "Puzzle",
     "dir": "TempleStones",
     "path": "games/TempleStones/index.html",
@@ -1190,7 +1226,7 @@
   {
     "id": "tower-defense",
     "name": "Tower Defense",
-    "description": "Build and upgrade towers to stop ten waves of creeps",
+    "description": "Build and upgrade towers to stop twenty waves of creeps",
     "category": "Strategy",
     "dir": "TowerDefense",
     "path": "games/TowerDefense/index.html",

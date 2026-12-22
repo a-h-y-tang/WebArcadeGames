@@ -6,6 +6,9 @@ import { FilterComponent } from './components/filter/filter.component';
 import { GameGridComponent } from './components/game-grid/game-grid.component';
 import { GameService } from './services/game.service';
 import { Game } from './models/game';
+import { DonateBannerComponent } from './donate/donate-banner.component';
+import { DonateDialogComponent } from './donate/donate-dialog.component';
+import { DonateService } from './donate/donate.service';
 
 @Component({
   selector: 'app-root',
@@ -16,6 +19,8 @@ import { Game } from './models/game';
     SearchComponent,
     FilterComponent,
     GameGridComponent,
+    DonateBannerComponent,
+    DonateDialogComponent,
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',
@@ -27,7 +32,10 @@ export class App {
   searchQuery = '';
   selectedCategory = '';
 
-  constructor(private gameService: GameService) {
+  constructor(
+    private gameService: GameService,
+    protected donate: DonateService
+  ) {
     this.games = this.gameService.getGames();
     this.categories = this.gameService.getAllCategories();
     this.filteredGames = this.gameService.searchGames('', '');

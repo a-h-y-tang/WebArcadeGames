@@ -10,15 +10,24 @@
     <div id="container">
         <h1>Gopher Wood</h1>
         <div id="hud">
+            <span>Stage: <strong id="level">1</strong></span>
+            <span>Planks: <strong id="planks">0 / 10</strong></span>
             <span>Score: <strong id="score">0</strong></span>
             <span>Best: <strong id="best">0</strong></span>
+        </div>
+        <div id="subhead">
+            <h2 id="level-name">Gopher Wood</h2>
+            <p class="stage-line">
+                <span id="level-count">Stage 1 of 12</span> &middot; <span id="level-ref">Genesis 6:14</span>
+            </p>
+            <p id="level-note">The first timber for the ark. Chop the clear side, and keep swinging.</p>
         </div>
         <div id="canvas-wrapper">
             <canvas id="canvas" width="400" height="600"></canvas>
             <div id="overlay" class="visible">
                 <p id="overlay-title">Gopher Wood</p>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Press ← / → to chop &nbsp;·&nbsp; dodge the branches!</p>
+                <p id="overlay-sub">Press ← / → to chop &nbsp;·&nbsp; twelve stages to build the ark</p>
                 <button id="btn-start">Start Game</button>
             </div>
         </div>
@@ -26,5 +35,22 @@
         <p class="verse">&ldquo;Make yourself an ark of gopher wood.&rdquo; &mdash; Genesis 6:14 (KJV)</p>
     </div>
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        // A phone has no arrow keys, so the shared touch layer puts a chop
+        // button on each side. Tapping a half of the trunk works too - the
+        // game's own pointer handling already reads the rendered canvas box,
+        // so a CSS-scaled canvas needs nothing extra here.
+        TouchControls.init({
+            buttons: [{ label: '◀ Chop', key: 'ArrowLeft', side: 'left' }, { label: 'Chop ▶', key: 'ArrowRight' }],
+            hint: 'Tap the left or right side of the trunk to chop',
+            say: [
+                [/Press ← \/ → to chop/g, 'Tap a side to chop'],
+                [/press ← \/ → or Space to carry on/g, 'tap a chop button to carry on'],
+                [/Press ← \/ → or Space to play again/g, 'Tap a chop button to play again'],
+                [/Press ← \/ → or Space to build it again/g, 'Tap a chop button to build it again'],
+            ],
+        });
+    </script>
 </body>
 </html>

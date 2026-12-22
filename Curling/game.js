@@ -16,8 +16,17 @@
 // ---------------------------------------------------------------------------
 
 // --- Sheet geometry (a tall, narrow sheet: the house is at the top) ---
-const CANVAS_W = 400;
-const CANVAS_H = 700;
+// These are the sheet's own units, not pixels on the screen. Every position,
+// speed and radius below is in sheet units, and `fitSheet()` scales the canvas
+// to whatever room the window has, so the same numbers play the same game on a
+// laptop and on a phone.
+const SHEET_W = 400;
+const SHEET_H = 700;
+const CANVAS_W = SHEET_W;     // the old names, kept: they mean the sheet
+const CANVAS_H = SHEET_H;
+const MIN_SHEET_W = 180;      // below this the stones are too small to aim at
+const MAX_SHEET_W = 560;      // above this the sheet is just empty ice
+const CRAMPED_W = 240;        // a sheet this narrow earns the "turn upright" hint
 const HOUSE_X = 200;          // centre line
 const HOUSE_Y = 160;          // the button (tee)
 const RING_12 = 72;           // twelve-foot (outer) ring
@@ -49,6 +58,43 @@ const CPU_POWERS = [0.50, 0.56, 0.62, 0.68, 0.74, 0.80, 0.86];
 const CPU_AIMS = [-0.15, -0.10, -0.05, 0, 0.05, 0.10, 0.15];
 const CPU_POWER_ERROR = 0.035;   // execution error, +/- this much weight
 const CPU_AIM_ERROR = 0.018;     // ... and this much aim
+const CPU_DEFAULT_LEVEL = 'club';
+
+// --- Levels of play ---
+// Three opponents sharing one search and one evaluation. They differ in how
+// many deliveries they look at (`powers` x `aims` x two handles), how cleanly
+// they execute the one they pick (`powerError`, `aimError`), how often they
+// throw a loose stone on purpose (`slip`), and how long they take over it.
+const LEVELS = {
+    novice: {
+        label: 'Novice',
+        powers: [0.50, 0.62, 0.74, 0.86],
+        aims: [-0.12, -0.06, 0, 0.06, 0.12],
+        powerError: 0.075,
+        aimError: 0.040,
+        slip: 0.35,
+        delay: 1.2,
+    },
+    club: {
+        label: 'Club',
+        powers: CPU_POWERS,
+        aims: CPU_AIMS,
+        powerError: CPU_POWER_ERROR,
+        aimError: CPU_AIM_ERROR,
+        slip: 0,
+        delay: CPU_DELAY,
+    },
+    championship: {
+        label: 'Championship',
+        powers: [0.50, 0.54, 0.58, 0.62, 0.66, 0.70, 0.74, 0.80, 0.86],
+        aims: [-0.16, -0.12, -0.08, -0.04, 0, 0.04, 0.08, 0.12, 0.16],
+        powerError: 0.012,
+        aimError: 0.006,
+        slip: 0,
+        delay: 0.7,
+    },
+};
+const LEVEL_KEY = 'curling-level';
 
 // --- DOM ---
 const canvas = document.getElementById('canvas');
@@ -66,6 +112,11 @@ const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const overlaySub = document.getElementById('overlay-sub');
 const btnStart = document.getElementById('btn-start');
+const gameEl = document.querySelector('.game');
+const boardWrap = document.querySelector('.board-wrap');
+const levelSel = document.getElementById('level');
+const levelNameEl = document.getElementById('level-name');
+const rotateHint = document.getElementById('rotate-hint');
 
 // --- State ---
 // state: 'idle' | 'aiming' | 'sliding' | 'end-over' | 'over'
@@ -78,9 +129,105 @@ let power = 0.6;
 let handle = 1;               // +1 in-turn (curls right), -1 out-turn (curls left)
 let lastResult = { team: null, points: 0 };
 let autoPlay = true;
+let level = CPU_DEFAULT_LEVEL;
 let cpuTimer = CPU_DELAY;
+let viewScale = 1;            // canvas pixels per sheet unit; set by fitSheet()
 const scores = { you: 0, cpu: 0 };
 const stones = [];
+
+// ---------------------------------------------------------------------------
+// Layout
+//
+// The sheet is drawn in its own 400 x 700 units and scaled to whatever room the
+// window has. Everything that is not the sheet - body padding, the HUD, the
+// readouts, the help line and the on-screen touch buttons - is measured rather
+// than guessed, so the house is never pushed off the top of a short window and
+// the hack is never hidden behind a phone's thumb bar.
+// ---------------------------------------------------------------------------
+
+function px(v) {
+    return parseFloat(v) || 0;
+}
+
+/**
+ * Width of the column of text beside the sheet, or 0 when the page is stacked.
+ * The stylesheet owns the decision - it sets `--panel-w` in the media query
+ * that switches the layout - so there is one source of truth for both.
+ */
+function panelWidth() {
+    return px(getComputedStyle(document.documentElement).getPropertyValue('--panel-w'));
+}
+
+/** Height of everything stacked above and below the sheet. */
+function chromeHeight() {
+    const bodyStyle = getComputedStyle(document.body);
+    const gameStyle = getComputedStyle(gameEl);
+    const gap = px(gameStyle.rowGap);
+    let h = px(bodyStyle.paddingTop) + px(bodyStyle.paddingBottom)
+        + px(gameStyle.paddingTop) + px(gameStyle.paddingBottom);
+    let items = 0;
+    for (const el of gameEl.children) {
+        if (getComputedStyle(el).display === 'none') continue;
+        items += 1;
+        if (el !== boardWrap) h += el.offsetHeight;
+    }
+    if (items > 1) h += gap * (items - 1);
+    return h + 2;   // the canvas's own 1px border, top and bottom
+}
+
+/**
+ * Reserves room under the game for the shared touch bar. The bar is fixed to
+ * the bottom of the screen, so it takes no space in the layout; padding the
+ * body keeps the centred game clear of it.
+ */
+function reserveTouchBar() {
+    const bar = document.getElementById('tc-bar');
+    if (!bar) return;
+    const h = bar.getBoundingClientRect().height;
+    const want = h ? Math.ceil(h + 8) + 'px' : '';
+    if (document.body.style.paddingBottom !== want) document.body.style.paddingBottom = want;
+}
+
+/** Sizes the canvas to the biggest 400 x 700 sheet that fits the window. */
+function fitSheet() {
+    reserveTouchBar();
+
+    const bodyStyle = getComputedStyle(document.body);
+    const gameStyle = getComputedStyle(gameEl);
+    const panel = panelWidth();
+    const side = panel > 0 ? panel + px(gameStyle.columnGap) : 0;
+
+    const availW = window.innerWidth
+        - px(bodyStyle.paddingLeft) - px(bodyStyle.paddingRight) - side - 2;
+    // Stacked, the sheet gets what the scoreboard and readouts leave it; beside
+    // them, it gets the whole window height.
+    const availH = window.innerHeight
+        - (side ? px(bodyStyle.paddingTop) + px(bodyStyle.paddingBottom) + 2 : chromeHeight())
+        - 4;   // slack for rounding
+
+    const fitted = Math.floor(Math.min(availW, availH * (SHEET_W / SHEET_H)));
+    const w = Math.max(MIN_SHEET_W, Math.min(MAX_SHEET_W, fitted));
+    const h = Math.round((w * SHEET_H) / SHEET_W);
+
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    viewScale = w / SHEET_W;
+
+    // The overlay sizes its text from the sheet, so it never spills out of it.
+    boardWrap.style.setProperty('--board-w', w + 'px');
+
+    // A phone held sideways has no height to give, and the same screen upright
+    // makes a far bigger sheet, so say so. It is a hint only: the game still
+    // plays either way round.
+    if (rotateHint) {
+        const touch = !!(window.TouchControls && window.TouchControls.enabled);
+        rotateHint.hidden = !(touch && window.innerWidth > window.innerHeight && w < CRAMPED_W);
+    }
+
+    draw();
+}
 
 // ---------------------------------------------------------------------------
 // Deterministic RNG — the computer's execution error is seedable so the tests
@@ -329,7 +476,7 @@ function startGame() {
     aim = 0;
     power = 0.6;
     handle = 1;
-    cpuTimer = CPU_DELAY;
+    cpuTimer = levelConfig().delay;
     hideOverlay();
     updateHud();
 }
@@ -340,7 +487,7 @@ function endDelivery() {
     state = 'aiming';
     stonesThrown += 1;
     aim = 0;
-    cpuTimer = CPU_DELAY;
+    cpuTimer = levelConfig().delay;
     if (stonesThrown >= STONES_PER_TEAM * 2) finishEnd();
     updateHud();
 }
@@ -375,7 +522,7 @@ function nextEnd() {
     stonesThrown = 0;
     stones.length = 0;
     aim = 0;
-    cpuTimer = CPU_DELAY;
+    cpuTimer = levelConfig().delay;
     state = 'aiming';
     hideOverlay();
     updateHud();
@@ -426,11 +573,14 @@ function evaluatePosition(list) {
 }
 
 function planCpuThrow() {
+    const lv = levelConfig();
+    const candidates = [];
     let bestPlan = { power: 0.62, aim: -0.07, handle: 1 };
     let bestValue = -Infinity;
     for (const h of [1, -1]) {
-        for (const p of CPU_POWERS) {
-            for (const a of CPU_AIMS) {
+        for (const p of lv.powers) {
+            for (const a of lv.aims) {
+                candidates.push({ power: p, aim: a, handle: h });
                 const value = evaluatePosition(simulateThrow(p, a, h));
                 if (value > bestValue) {
                     bestValue = value;
@@ -439,10 +589,17 @@ function planCpuThrow() {
             }
         }
     }
+    // A novice sometimes plays a stone it had no business playing. The roll is
+    // only taken when the level slips at all, so a club or championship plan
+    // consumes the RNG exactly as it always did.
+    let plan = bestPlan;
+    if (lv.slip > 0 && rand() < lv.slip) {
+        plan = candidates[Math.min(candidates.length - 1, Math.floor(rand() * candidates.length))];
+    }
     return {
-        power: Math.max(0, Math.min(1, bestPlan.power + (rand() - 0.5) * 2 * CPU_POWER_ERROR)),
-        aim: Math.max(-MAX_AIM, Math.min(MAX_AIM, bestPlan.aim + (rand() - 0.5) * 2 * CPU_AIM_ERROR)),
-        handle: bestPlan.handle,
+        power: Math.max(0, Math.min(1, plan.power + (rand() - 0.5) * 2 * lv.powerError)),
+        aim: Math.max(-MAX_AIM, Math.min(MAX_AIM, plan.aim + (rand() - 0.5) * 2 * lv.aimError)),
+        handle: plan.handle,
     };
 }
 
@@ -455,6 +612,37 @@ function cpuThrow() {
 }
 
 // ---------------------------------------------------------------------------
+// Levels of play
+// ---------------------------------------------------------------------------
+
+function levelConfig() {
+    return LEVELS[level] || LEVELS[CPU_DEFAULT_LEVEL];
+}
+
+function setLevel(name) {
+    if (!LEVELS[name]) return level;
+    level = name;
+    try {
+        localStorage.setItem(LEVEL_KEY, name);
+    } catch (e) {
+        /* private mode: the choice just lasts for this visit */
+    }
+    if (levelSel && levelSel.value !== name) levelSel.value = name;
+    if (levelNameEl) levelNameEl.textContent = LEVELS[name].label;
+    return level;
+}
+
+function loadLevel() {
+    let saved = null;
+    try {
+        saved = localStorage.getItem(LEVEL_KEY);
+    } catch (e) {
+        /* private mode */
+    }
+    setLevel(LEVELS[saved] ? saved : CPU_DEFAULT_LEVEL);
+}
+
+// ---------------------------------------------------------------------------
 // HUD & overlay
 // ---------------------------------------------------------------------------
 
@@ -464,7 +652,12 @@ function updateHud() {
     scoreYouEl.textContent = String(scores.you);
     scoreCpuEl.textContent = String(scores.cpu);
     stonesLeftEl.textContent = String(stonesRemaining());
-    turnEl.textContent = state === 'over' ? '—' : currentTeam() === 'you' ? 'You' : 'CPU';
+    const throwing = state === 'over' ? null : currentTeam();
+    turnEl.textContent = throwing === null ? '—' : throwing === 'you' ? 'You' : 'CPU';
+    // Highlight the scoreboard of whoever is about to throw: on a phone the
+    // readout above is hidden, so this is how the turn shows.
+    scoreYouEl.parentElement.classList.toggle('active', throwing === 'you');
+    scoreCpuEl.parentElement.classList.toggle('active', throwing === 'cpu');
     powerValueEl.textContent = Math.round(power * 100) + '%';
     handleValueEl.textContent = handle === 1 ? 'In-turn' : 'Out-turn';
 }
@@ -498,6 +691,42 @@ function predictPath(p, a, h) {
     }
     if (ghost.length) pts.push({ x: ghost[0].x, y: ghost[0].y });
     return pts;
+}
+
+// ---------------------------------------------------------------------------
+// The weight guide.
+//
+// A stone thrown too light is swept off at the hog line and one thrown too
+// heavy runs out the back, so only a band of weights in the middle leaves a
+// stone in play at all. Rather than hard-code that band, work it out from the
+// physics once, the first time it is wanted, by throwing a lone stone at forty
+// weights and seeing where each one finishes. The power meter then shows the
+// band and marks draw weight - the weight that sits on the button.
+// ---------------------------------------------------------------------------
+
+let weightGuideCache = null;
+
+function weightGuide() {
+    if (weightGuideCache) return weightGuideCache;
+    let min = null;
+    let max = null;
+    let draw = 0.6;
+    let best = Infinity;
+    for (let i = 0; i <= 40; i++) {
+        const p = i / 40;
+        const v = releaseSpeed(p);
+        const list = [makeStone('you', SHEET_W / 2, RELEASE_Y, 0, -v, 1)];
+        let guard = 0;
+        while (list.length && !allStopped(list) && guard++ < 4000) advance(list, 1 / 120);
+        sweepHogged(list);
+        if (!list.length) continue;      // swept off, or through the back line
+        if (min === null) min = p;
+        max = p;
+        const d = distanceToButton(list[0]);
+        if (d < best) { best = d; draw = p; }
+    }
+    weightGuideCache = { min: min === null ? 0 : min, max: max === null ? 1 : max, draw };
+    return weightGuideCache;
 }
 
 function drawSheet() {
@@ -578,16 +807,43 @@ function drawAimGuide() {
 }
 
 function drawPowerMeter() {
-    const x = 14, y = CANVAS_H - 150, w = 12, h = 130;
+    const x = 14, y = CANVAS_H - 160, w = 14, h = 140;
+    const at = (p) => y + h * (1 - p);     // where a weight sits on the meter
+    const guide = weightGuide();
+
     ctx.fillStyle = '#c7d6e6';
     ctx.fillRect(x, y, w, h);
+
+    // The band of weights that leaves a stone on the sheet at all: below it the
+    // stone is swept off at the hog line, above it it runs out the back.
+    ctx.fillStyle = '#b7e2c1';
+    ctx.fillRect(x, at(guide.max), w, at(guide.min) - at(guide.max));
+
+    // The weight now chosen, as a narrow column so the band shows either side.
     ctx.fillStyle = '#2563eb';
-    ctx.fillRect(x, y + h * (1 - power), w, h * power);
+    ctx.fillRect(x + 4, at(power), w - 8, h * power);
+
+    // Draw weight: the one that sits on the button.
+    ctx.strokeStyle = '#15803d';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x - 4, at(guide.draw));
+    ctx.lineTo(x + w + 4, at(guide.draw));
+    ctx.stroke();
+
+    // ... and a bar at the weight now chosen, so it reads against the band.
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(x - 4, at(power) - 1.5, w + 8, 3);
+
+    ctx.lineWidth = 1;
     ctx.strokeStyle = '#64748b';
     ctx.strokeRect(x, y, w, h);
 }
 
 function draw() {
+    // One transform turns the sheet's own units into canvas pixels, so every
+    // drawing routine below is written in sheet units at any screen size.
+    ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
     drawSheet();
     drawAimGuide();
     for (const s of stones) drawStone(s);
@@ -675,9 +931,11 @@ window.addEventListener('keydown', (e) => {
 });
 
 function pointerAim(e) {
+    // The canvas is drawn at whatever size fits, so the pointer is mapped back
+    // into sheet units from the element's measured box, not from a fixed size.
     const rect = canvas.getBoundingClientRect();
-    const x = (e.clientX - rect.left) * (CANVAS_W / rect.width);
-    const y = (e.clientY - rect.top) * (CANVAS_H / rect.height);
+    const x = (e.clientX - rect.left) * (SHEET_W / rect.width);
+    const y = (e.clientY - rect.top) * (SHEET_H / rect.height);
     const dy = Math.max(40, RELEASE_Y - y);
     setAim(Math.atan2(x - CANVAS_W / 2, dy));
 }
@@ -697,9 +955,24 @@ btnStart.addEventListener('click', () => {
     else startGame();
 });
 
+if (levelSel) {
+    levelSel.addEventListener('change', () => setLevel(levelSel.value));
+}
+
+// ---------------------------------------------------------------------------
+// Keeping the sheet the right size
+// ---------------------------------------------------------------------------
+
+window.addEventListener('resize', fitSheet);
+window.addEventListener('orientationchange', () => setTimeout(fitSheet, 250));
+window.addEventListener('load', fitSheet);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', fitSheet);
+
 // ---------------------------------------------------------------------------
 // Init
 // ---------------------------------------------------------------------------
 
+loadLevel();
 updateHud();
+fitSheet();
 requestAnimationFrame(frame);
