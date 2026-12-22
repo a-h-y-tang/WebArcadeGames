@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Nonogram</title>
     <link rel="stylesheet" href="style.css">
 </head>
@@ -10,26 +10,40 @@
     <div id="container">
         <h1>Nonogram</h1>
         <div id="hud">
-            <span>Puzzle: <strong id="puzzle-name">–</strong></span>
+            <span>Puzzle <strong id="level">1</strong> / <strong id="level-total">12</strong></span>
+            <span><strong id="puzzle-name">–</strong></span>
             <span>Mistakes: <strong id="mistakes">0</strong></span>
+            <span>Solved: <strong id="solved-count">0</strong>/<strong id="solved-total">12</strong></span>
             <span>Status: <strong id="status">Ready</strong></span>
         </div>
+        <div id="picker">
+            <label for="puzzle-pick">Picture</label>
+            <select id="puzzle-pick" aria-label="Choose a picture"></select>
+        </div>
+        <p id="rotate-hint" hidden>Turn your phone upright for a bigger board</p>
         <div id="canvas-wrapper">
-            <canvas id="canvas" width="424" height="424"></canvas>
+            <canvas id="canvas" width="320" height="320"></canvas>
             <div id="overlay" class="visible">
                 <p id="overlay-title">Nonogram</p>
                 <p id="overlay-sub">Use the row &amp; column clues to fill the hidden picture. Left-click fills, right-click marks.</p>
-                <button id="btn-start">Start Game</button>
+                <p id="overlay-verse">&ldquo;Your word is a lamp to my feet and a light to my path.&rdquo; &mdash; Psalm 119:105</p>
+                <div id="overlay-buttons">
+                    <button id="btn-start">Start Game</button>
+                    <button id="btn-next-puzzle" hidden>Next puzzle</button>
+                </div>
             </div>
         </div>
         <div id="buttons">
+            <button id="btn-prev">&#9664; Previous (P)</button>
             <button id="btn-reset">Reset (R)</button>
-            <button id="btn-next">Next puzzle (N)</button>
+            <button id="btn-next">Next puzzle (N) &#9654;</button>
         </div>
         <p id="controls-hint">
-            Left-click fill &nbsp;·&nbsp; Right-click mark &nbsp;·&nbsp; Arrows / WASD move &nbsp;·&nbsp;
-            F / Space fill &nbsp;·&nbsp; X mark &nbsp;·&nbsp; R reset &nbsp;·&nbsp; N next
+            Left-click fill &nbsp;·&nbsp; drag to paint a run &nbsp;·&nbsp; right-click mark &nbsp;·&nbsp;
+            Arrows / WASD move &nbsp;·&nbsp; F / Space fill &nbsp;·&nbsp; X mark &nbsp;·&nbsp;
+            R reset &nbsp;·&nbsp; N / P change picture
         </p>
+        <p class="verse">Twelve pictures from Scripture, from the Lamp to the Rainbow.</p>
     </div>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
@@ -37,7 +51,10 @@
         TouchControls.init({
             longPress: '#canvas',
             hint: 'Tap a square to fill it · touch and hold to mark it empty',
-            say: [[/Left-click fills, right-click marks\./g, 'Tap fills, touch and hold marks.']],
+            say: [
+                [/Left-click fills, right-click marks\./g, 'Tap fills, touch and hold marks.'],
+                [/\s*\((?:R|N|P)\)/g, ''],
+            ],
         });
     </script>
 </body>
