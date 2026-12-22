@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Backgammon</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="container">
+        <h1>Backgammon</h1>
+        <div id="hud">
+            <span class="hud-item">
+                <span class="chip chip-white"></span>You
+                <strong id="white-pips">167</strong><span class="unit">pips</span>
+                <span class="sep">·</span>off <strong id="white-off">0</strong>
+                <span class="sep">·</span>bar <strong id="white-bar">0</strong>
+            </span>
+            <span class="hud-item" id="turn-indicator">Your roll</span>
+            <span class="hud-item">
+                <span class="chip chip-black"></span>Computer
+                <strong id="black-pips">167</strong><span class="unit">pips</span>
+                <span class="sep">·</span>off <strong id="black-off">0</strong>
+                <span class="sep">·</span>bar <strong id="black-bar">0</strong>
+            </span>
+        </div>
+        <div id="canvas-wrapper">
+            <canvas id="canvas" width="900" height="560"></canvas>
+            <div id="overlay" class="visible">
+                <p id="overlay-title">Backgammon</p>
+                <p id="overlay-sub">Race all fifteen checkers home and bear them off before the computer does</p>
+                <button id="btn-start">Start Game</button>
+                <p id="overlay-level">Computer: <strong id="level-name">Steady</strong></p>
+            </div>
+        </div>
+        <div id="bar-row">
+            <button id="btn-roll">Roll</button>
+            <button id="btn-undo" disabled>Undo</button>
+            <button id="btn-new">New</button>
+            <label id="level-pick"><span class="pick-label">Computer</span>
+                <select id="difficulty" aria-label="Computer level">
+                    <option value="gentle">Gentle</option>
+                    <option value="steady">Steady</option>
+                    <option value="sharp">Sharp</option>
+                </select>
+            </label>
+        </div>
+        <p id="message"></p>
+        <p id="rotate-hint" hidden>Turn your phone upright for a bigger board</p>
+        <p id="controls-hint">
+            Roll, then click a checker and a highlighted point &nbsp;·&nbsp;
+            click the tray to bear off &nbsp;·&nbsp;
+            Space rolls &nbsp;·&nbsp; U undoes &nbsp;·&nbsp; R restarts
+        </p>
+    </div>
+    <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        // Roll, Undo, New and the level sit on the page, under the board and
+        // within reach of a thumb, so no floating button bar is added. The
+        // board sizes itself to the screen, so the shared zoom-to-fit is off:
+        // letting it widen the layout viewport would only make the board chase
+        // the zoom and come out smaller.
+        TouchControls.init({
+            fit: false,
+            hint: 'Tap a checker, then a highlighted point · tap the tray to bear off',
+            say: [[/Click/g, 'Tap'], [/click/g, 'tap']],
+        });
+        // The touch layer only works out whether this is a phone once the
+        // document is parsed, and it rewrites the hint line when it is, so the
+        // board is measured again after it has had its say.
+        for (const ms of [0, 60, 200, 400]) setTimeout(fitBoard, ms);
+    </script>
+</body>
+</html>

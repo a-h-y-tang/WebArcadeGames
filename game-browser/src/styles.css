@@ -19,6 +19,14 @@ body {
   line-height: 1.6;
 }
 
+/* Angular host elements are inline by default; make layout ones block so spacing utilities apply. */
+app-header,
+app-search,
+app-filter,
+app-game-grid {
+  display: block;
+}
+
 /* Utility Classes */
 .min-h-screen {
   min-height: 100vh;

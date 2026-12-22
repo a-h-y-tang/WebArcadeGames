@@ -12,12 +12,14 @@ body {
 }
 
 #container {
-    padding: 24px 16px 40px;
+    padding: 16px 12px 20px;
     text-align: center;
+    max-width: 100%;
 }
 
 h1 {
-    margin: 8px 0 16px;
+    margin: 0 0 10px;
+    font-size: clamp(22px, 6vw, 32px);
     font-weight: 700;
     letter-spacing: 3px;
     color: #c9a6ff;
@@ -26,25 +28,57 @@ h1 {
 
 #hud {
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
-    gap: 28px;
-    margin-bottom: 14px;
-    font-size: 15px;
+    gap: 6px 18px;
+    margin-bottom: 8px;
+    font-size: 14px;
     color: #b3a9cc;
 }
 
 #hud strong { color: #f4eeff; }
 
+#picker {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    font-size: 14px;
+    color: #b3a9cc;
+}
+
+#puzzle-pick {
+    font: inherit;
+    color: #f4eeff;
+    background: #241f3d;
+    border: 1px solid #4a3f72;
+    border-radius: 6px;
+    padding: 5px 8px;
+    max-width: 60vw;
+}
+
+#rotate-hint {
+    margin: 0 0 8px;
+    font-size: 13px;
+    color: #ffd76a;
+}
+
+/* The frame lives on the wrapper, so the canvas's CSS size is exactly its
+   pixel size and a click maps straight onto a cell. */
 #canvas-wrapper {
     position: relative;
     display: inline-block;
-}
-
-canvas {
+    line-height: 0;
     background: #1a1630;
     border: 2px solid #3a3059;
     border-radius: 8px;
+    max-width: 100%;
+}
+
+canvas {
     display: block;
+    border: none;
 }
 
 #overlay {
@@ -54,17 +88,20 @@ canvas {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 12px;
-    background: rgba(14, 11, 26, 0.88);
-    border-radius: 8px;
-    padding: 20px;
+    gap: 10px;
+    /* Translucent, so the picture just revealed still shows through. */
+    background: rgba(14, 11, 26, 0.82);
+    border-radius: 6px;
+    padding: 16px;
+    line-height: 1.5;
+    text-shadow: 0 1px 6px rgba(10, 8, 20, 0.95);
 }
 
 #overlay.visible { display: flex; }
 
 #overlay-title {
     margin: 0;
-    font-size: 30px;
+    font-size: clamp(20px, 5vw, 30px);
     font-weight: 700;
     color: #c9a6ff;
 }
@@ -72,29 +109,54 @@ canvas {
 #overlay-sub {
     margin: 0;
     max-width: 340px;
-    line-height: 1.5;
+    font-size: clamp(13px, 3.4vw, 16px);
     color: #cbc2e0;
 }
 
+#overlay-verse {
+    margin: 0;
+    max-width: 340px;
+    font-size: clamp(11px, 3vw, 14px);
+    font-style: italic;
+    color: #9d93b8;
+}
+
+#overlay-buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+
 button {
     cursor: pointer;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
     color: #1a1024;
     background: #c9a6ff;
     border: none;
     border-radius: 6px;
-    padding: 10px 22px;
+    padding: 9px 16px;
     transition: transform 0.08s ease, background 0.15s ease;
 }
 
 button:hover { background: #dcc4ff; }
 button:active { transform: scale(0.96); }
 
-#buttons { margin-top: 16px; display: flex; gap: 12px; justify-content: center; }
+#buttons {
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+}
 
 #controls-hint {
-    margin-top: 14px;
+    margin: 12px auto 0;
+    max-width: 560px;
     font-size: 13px;
+    line-height: 1.6;
     color: #8f84ac;
+}
+
+.verse {
+    margin: 8px 0 0;
+    font-size: 12px;
+    font-style: italic;
+    color: #7b7196;
 }
