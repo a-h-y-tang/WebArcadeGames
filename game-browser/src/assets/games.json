@@ -254,7 +254,7 @@
   {
     "id": "curling",
     "name": "Curling",
-    "description": "Slide stones down the ice and outscore the computer",
+    "description": "Slide stones down the ice and outscore the computer, at three levels of play",
     "category": "Sports",
     "dir": "Curling",
     "path": "games/Curling/index.html",
