@@ -154,6 +154,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Backgammon | [Backgammon/](Backgammon/) | Complete |
 | Sparrow's Garden | [SparrowsGarden/](SparrowsGarden/) | Complete |
 | Land of Inheritance | [LandOfInheritance/](LandOfInheritance/) | Complete |
+| Chinese Checkers | [ChineseCheckers/](ChineseCheckers/) | Complete |
 | Geo Dash | [GeoDash/](GeoDash/) | Complete |
 
 ## Playing
