@@ -20,6 +20,8 @@
             <div class="stat"><span class="label">Left</span><strong id="seeds">204</strong></div>
         </div>
 
+        <p id="garden-name">The Kitchen Garden</p>
+
         <div id="canvas-wrapper">
             <canvas id="canvas" width="456" height="504"></canvas>
             <div id="overlay" class="visible">
@@ -35,26 +37,49 @@
         </div>
 
         <div id="rules">
-            <p>A sparrow hops the gravel paths of a walled kitchen garden,
-               gathering the <strong>seeds</strong> scattered along them. Four
-               garden <strong>cats</strong> prowl the same paths.</p>
+            <p>A sparrow hops the gravel paths of a walled garden, gathering
+               the <strong>seeds</strong> scattered along them. Four garden
+               <strong>cats</strong> prowl the same paths.</p>
             <ul>
-                <li>Peck every seed (10 each) to clear the garden. A fresh,
-                    faster garden is laid out each time.</li>
+                <li>Peck every seed (10 each) to clear the garden, then move on
+                    to the next of the <strong>twelve gardens</strong> on the
+                    estate &mdash; new paths, and quicker cats.</li>
                 <li>The four <strong>sunflower</strong> heads (50 each) turn the
                     cats shy for a few seconds &mdash; reach a shy cat and it
                     scampers home to the shed for 200, then 400, 800, 1600.</li>
-                <li>A <strong>berry</strong> (100) ripens in the middle of the
-                    garden once sixty seeds have gone.</li>
+                <li>A <strong>berry</strong> (100) ripens on the bare patch of
+                    earth once sixty seeds have gone, and stays for eight
+                    seconds.</li>
                 <li>A prowling cat that catches the sparrow startles it home.
                     Three lives, and the cats get quicker every garden.</li>
             </ul>
             <p class="hint">Arrow keys or <strong>W A S D</strong> to hop,
                <strong>P</strong> to pause. Turn early &mdash; the sparrow takes
                the turn at the next corner that allows it.</p>
+            <p class="hint">The twelve gardens, in order: the Kitchen Garden,
+               the Walled Orchard, the Olive Terrace, the Vine Rows, the Fig
+               Court, the Herb Knot, the Cedar Walk, the Lily Field, the Mustard
+               Hedge, the Wheat Furrows, the Pomegranate Walk and the Brook
+               Garden &mdash; then round again.</p>
         </div>
     </main>
 
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({
+            pad: 'dpad',
+            buttons: [{ label: '\u275A\u275A', key: 'p', aria: 'Pause', small: true }],
+            swipe: { target: '#canvas', min: 18 },
+            tap: { target: '#overlay', key: 'Enter' },
+            hint: 'Swipe the garden or use the arrows to hop \u00B7 \u275A\u275A to pause \u00B7 turn early and the sparrow takes the corner',
+            hintTarget: '#rules .hint',
+            say: [
+                [/Arrow keys or W A S D to hop, P to pause\./g, 'Tap an arrow or swipe to hop.'],
+                [/press Start to try again\./g, 'tap Start to try again.'],
+                [/Press P to carry on\./g, 'Tap \u275A\u275A to carry on.'],
+            ],
+        });
+    </script>
 </body>
 </html>

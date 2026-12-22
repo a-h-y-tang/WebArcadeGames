@@ -1118,7 +1118,7 @@
   {
     "id": "sparrows-garden",
     "name": "Sparrow's Garden",
-    "description": "Peck every seed in the walled garden while four cats prowl - sunflowers turn them shy",
+    "description": "Peck every seed in twelve walled gardens while four cats prowl - sunflowers turn them shy",
     "category": "Action",
     "dir": "SparrowsGarden",
     "path": "games/SparrowsGarden/index.html",
