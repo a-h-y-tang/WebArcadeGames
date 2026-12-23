@@ -9,22 +9,34 @@ somebody reaches 100 wins.
 
 ## How to play
 
-1. Open `index.html` in any browser.
+1. Open `index.html` in any browser — on a computer, a tablet or a phone.
 2. Press **Start Game**.
-3. At the start of most hands you pass three cards. Click three of your cards —
+3. At the start of most hands you pass three cards. Tap three of your cards —
    they lift up — then press **Pass 3 cards**.
 4. Whoever holds the two of clubs leads it. Follow the suit led if you can.
    Cards you may play stay bright; the rest are greyed out.
-5. Click a card to play it. Take as few points as you can.
+5. Tap a card to play it. Take as few points as you can.
 
 ### Controls
 
 | Input | Action |
 |---|---|
-| Click a card | Play it, or choose it for the pass |
-| Click a chosen card again | Take it back out of the pass |
+| Click or tap a card | Play it, or choose it for the pass |
+| Click or tap a chosen card again | Take it back out of the pass |
+| **Pass 3 cards** | Send the three you have chosen |
+| **New game** | Start over |
 | `Space` | Start, confirm a pass, or go on to the next hand |
 | `R` | New game |
+
+Nothing needs a keyboard: the keys are conveniences, and each of them also has
+a button on the page.
+
+## On a phone
+
+The table sizes itself to the screen rather than being shrunk to fit it. On a
+narrow screen your thirteen cards fan onto two rows of seven and six, so every
+card stays big enough to aim a finger at, and the page keeps its normal zoom so
+the text stays its usual size. Turn the phone upright for the biggest table.
 
 ## The rules used here
 
@@ -52,6 +64,15 @@ thinly guarded along with the high spades, lead low from short suits, play the
 highest card that still *loses* a trick when following, and throw the queen or
 a high heart when they are void. They see only their own cards.
 
+Pick who you are playing with the **Computer** box under the table. The choice
+is remembered, and can be changed in the middle of a hand.
+
+| Level | Plays |
+|---|---|
+| **Gentle** | Never aims points at anybody: keeps the queen of spades rather than passing her on or throwing her at you |
+| **Club** | The full heuristic above — the default, and the game as it has always played |
+| **Sharp** | Club's game, and remembers which cards have gone, so it can lead a card nothing left out there can duck under |
+
 ## Tests
 
 Playwright drives the real page. From the repository root:
@@ -63,15 +84,24 @@ npx playwright test Hearts/tests/
 The suite covers the deck and card values, the passing cycle in all four
 directions, the lead, following suit, the first-trick and hearts-broken rules,
 trick winners, scoring including shooting the moon, the hundred-point finish,
-the computer players' legality and judgement, clicking cards, and ten whole
-games played out from deal to final score.
+the three levels of computer play, clicking cards, the table fitting six
+window sizes with every card still clickable, and ten whole games played out
+from deal to final score.
+
+`tests/hearts.touch.spec.js` plays the game on an emulated iPhone 13, with no
+keyboard at all:
+
+```powershell
+npx playwright test Hearts/tests --project=iphone
+```
 
 ## Files
 
 | File | Contents |
 |---|---|
-| `index.html` | Canvas, scoreboard, overlay, pass button |
-| `style.css` | Layout and theme |
-| `game.js` | Rules, computer players, rendering, input |
+| `index.html` | Canvas, scoreboard, overlay, buttons, level picker |
+| `style.css` | Layout and theme, including the phone rules |
+| `game.js` | Rules, computer players, the fitting layout, rendering, input |
 | `DESIGN.md` | How the code works, and the assumptions behind it |
-| `tests/hearts.spec.js` | The Playwright suite |
+| `tests/hearts.spec.js` | The Playwright suite — keyboard and mouse |
+| `tests/hearts.touch.spec.js` | The Playwright suite — an iPhone 13, by touch |

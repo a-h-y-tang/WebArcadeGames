@@ -13,7 +13,7 @@ rules are the point, it stays unthemed, which the repository's content policy
 allows. There are no stakes of any kind: Hearts is scored on paper, and nothing
 is wagered.
 
-## Rules implemented
+## Mechanics — the rules implemented
 
 - A standard 52-card deck, dealt 13 each to four players.
 - **Passing.** Before each hand every player passes three cards: left on the
@@ -63,37 +63,113 @@ The key rules functions:
 | `scoreHand(taken)` | The four hand scores, moon included |
 | `pointsOf(card)` | 1 for a heart, 13 for the queen of spades, else 0 |
 
-## The computer players
+## A table that fits any screen
+
+The table was a fixed 760×600 canvas stretched by CSS, so a phone could only
+show it shrunk: thirteen cards across a 390-pixel screen left a four-pixel
+sliver of each to aim a finger at. Nothing is a fixed pixel size any more.
+
+**One number settles the table.** `layoutFor(cardW, rows)` turns a card width
+into every other size — card height (×1.42), the slice of an overlapped card
+that still shows (×0.62), the face-down cards (×0.62), the gaps around the
+trick — and reports the width and height the table then needs. `bestFit()`
+walks card widths down from 78 and returns the first that fits a given box, and
+`fitTable()` measures the window (`chromeHeight()` adds up the real heading,
+scoreboard, status line and buttons rather than guessing them), picks the
+layout and resizes the canvas to it.
+
+Width is taken from the window, never from the container: the container is only
+as wide as the table already is, so measuring it would hand back the width the
+table has and the table could never grow again. The canvas's CSS size is set to
+its pixel size, so one canvas pixel is one CSS pixel and a click or a tap lands
+exactly where it looks, at any size.
+
+**One row or two.** Thirteen cards side by side on a narrow screen leave only a
+sliver of each. When a single row would force a card under 52 pixels wide — or
+a slice under 30, which is less than a fingertip — the hand fans onto two rows
+of seven and six instead, and `fitTable()` takes that layout only if it really
+does buy a bigger card. An iPhone 13 upright ends up with cards about 60 wide
+in two rows, rather than 41 in one. `handLayout()`, `cardAt()` and
+`handCardCentre()` all work from the same row list, so hit-testing follows the
+fan automatically; the suite checks at six window sizes that the spot each card
+is clicked at comes back as that same card.
+
+**Nothing is drawn over anything else.** The middle band of the table runs from
+North's label down to `trickBottom()`, the line your own label sits on. The
+trick is centred in that band, and West's and East's columns of face-down cards
+are centred on the trick with their spacing squeezed to fit the band, so they
+never reach down into your hand however many cards are left. Their labels sit
+*above* their columns, where nothing else is ever drawn. A test at every window
+size checks that no stack, label or trick card overlaps the top of your hand.
+
+It re-fits on `resize` and `orientationchange`, and again shortly after load,
+once the shared touch layer has decided whether this is a phone and rewritten
+the hint line — which changes the page's height.
+
+## On a phone
+
+`../shared/touch-controls.js` is loaded with `fit: false`: the table already
+sizes itself, and letting the shared layer widen the layout viewport would only
+make the table chase the zoom and come out smaller. So the page keeps its
+natural scale and its text keeps its size.
+
+Every control is a real button on the page, under the table and within reach of
+a thumb — **Start**, **Pass 3 cards**, **New game** and the level — so there is
+no floating button bar costing the table height, and nothing needs a keyboard:
+`R` and `Space` are conveniences, not requirements. The hint line is rewritten
+for touch, and sideways on a phone a line appears suggesting the screen upright,
+where the table is much bigger. It is a hint only; the game plays either way.
+
+## The computer players — three levels
 
 A documented heuristic rather than a search — Hearts is a game of hidden
 information, so a deep search over unknown hands would be false precision.
+`aiChoosePass(player, level)` and `aiChoosePlay(player, level)` take the level
+as an argument and default to the one chosen on the page, which is remembered
+in `localStorage` under `hearts-level`.
 
-**Passing.** Pass the queen of spades unless it is well guarded (four or more
+| Level | Plays |
+|---|---|
+| **Gentle** | Never aims points at anybody |
+| **Club** | The full heuristic below — the default |
+| **Sharp** | Club's game, and remembers which cards have gone |
+
+**Passing.** Pass the queen of spades unless she is well guarded (four or more
 spades); pass the ace and king of spades; then fill up with the highest cards
-left, taking the one from the shorter suit when two are of equal rank.
+left, taking the one from the shorter suit when two are of equal rank. *Gentle*
+never passes the queen on at all — it would rather carry her itself.
 
 **Leading.** Lead the lowest safe card — again preferring the shorter suit when
 ranks tie — to get out of the lead cheaply. Do not lead the king or ace of
 spades while the queen is still out. Hearts are led only when nothing else is
-allowed.
+allowed. *Sharp* counts what has already been played: if it holds a card that
+every outstanding card of its suit can beat, that card is a certain way out of
+the lead whatever its rank, and shedding a high one is worth more than a low
+one, so it leads that instead.
 
 **Following.** If a lower card of the suit led is available, play the highest
 card that still loses the trick — shedding big cards without taking points.
-Otherwise, if the trick is cheap and the player is out of options, win it as
-cheaply as possible.
+Otherwise, forced to win it, win as cheaply as possible.
 
 **Discarding (void in the suit led).** Throw the queen of spades first, then
 the ace or king of spades, then the highest heart, then the highest card.
+*Gentle* instead sheds its own risk without putting points on the table: the
+highest spade it can spare, otherwise its highest harmless card, and the queen
+only when it holds nothing else.
 
-None of the computer players look at anyone else's cards.
+None of the computer players look at anyone else's cards. Sharp's counting uses
+only `cardsSeen()` — the cards face up on the table and the tricks already
+taken — which any player at the table can see too.
 
 ## Controls
 
 | Input | Action |
 |---|---|
-| Click three cards, then **Pass** | Pass at the start of a hand |
-| Click a card again | Take it back out of the pass |
-| Click a card | Play it (illegal cards do not respond) |
+| Click or tap three cards, then **Pass 3 cards** | Pass at the start of a hand |
+| Click or tap a chosen card again | Take it back out of the pass |
+| Click or tap a card | Play it (illegal cards do not respond) |
+| **New game** | Start over, keyboard or not |
+| Level picker | Gentle, Club or Sharp — changeable mid-game |
 | `Space` | Start, confirm a pass of three, or carry on to the next hand |
 | `R` | New game |
 
@@ -101,10 +177,11 @@ None of the computer players look at anyone else's cards.
 
 | File | Contents |
 |---|---|
-| `index.html` | Canvas, HUD, overlays, pass button |
-| `style.css` | Layout and theme |
-| `game.js` | Rules, computer players, rendering, input |
-| `tests/hearts.spec.js` | Playwright suite (written first) |
+| `index.html` | Canvas, HUD, overlays, buttons, level picker, touch setup |
+| `style.css` | Layout and theme, including the phone and sideways rules |
+| `game.js` | Rules, computer players, the fitting layout, rendering, input |
+| `tests/hearts.spec.js` | Playwright suite, keyboard and mouse (written first) |
+| `tests/hearts.touch.spec.js` | Playwright suite on an emulated iPhone 13 |
 
 ## Assumptions
 
@@ -119,10 +196,22 @@ Decisions taken without asking, as the task requires them to be recorded:
 4. **No "jack of diamonds" variant**, no passing of fewer than three cards, no
    doubling, and no scoring options screen. One ruleset, learnable from the
    hint line.
-5. **The computer players are heuristic**, as described above, with no card
-   counting beyond which cards have already been played in the current hand.
-   They are a fair club-level opponent, not an expert.
-6. **Tricks are collected after a short pause** so a human can see what was
-   played; the pause is the game's only timing element.
-7. Geometry is fixed at 760×600 with 62×88 cards, scaled by CSS on small
-   screens, matching the other card games in this repository.
+5. **"More levels" means levels of play, not more stages.** Hearts has no
+   stages to add — a hand is a hand — so the three levels are three strengths
+   of opponent. Club is exactly the opponent the game shipped with, so an
+   existing player's game is unchanged unless they ask for another.
+6. **Sharp counts only the current hand.** It remembers what has been played
+   since the deal, not across hands, and never infers anyone's holding from
+   what they chose to play. It is a fair club-level opponent, not an expert.
+7. **A level change takes effect immediately**, in the middle of a hand if you
+   like: it only decides how the three computer players choose, so the deal,
+   the scores and the trick on the table stay exactly as they were.
+8. **Tap to play, with no confirmation step.** A tap plays the card, exactly as
+   a click does — the controls are the same on both, as the repository asks.
+   Two rows of bigger cards are what makes that safe on a phone, rather than a
+   second "are you sure" tap.
+9. **Sideways on a phone is allowed, not blocked.** There is very little height
+   in landscape, so the table comes out small and a hint suggests turning the
+   phone upright, but nothing is disabled.
+10. **The level is remembered, the game is not.** A refresh starts a new game at
+    the level you last chose; no game state is stored.

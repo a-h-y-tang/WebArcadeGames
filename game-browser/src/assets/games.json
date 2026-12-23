@@ -506,7 +506,7 @@
   {
     "id": "hearts",
     "name": "Hearts",
-    "description": "The classic trick-avoiding card game against three computer players \u2014 dodge the hearts and the queen of spades",
+    "description": "The classic trick-avoiding card game against three computer players at three levels \u2014 dodge the hearts and the queen of spades",
     "category": "Cards & Dice",
     "dir": "Hearts",
     "path": "games/Hearts/index.html",

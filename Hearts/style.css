@@ -15,7 +15,10 @@ body {
 
 #container {
     width: 100%;
-    max-width: 760px;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
 }
 
 h1 {
@@ -30,8 +33,10 @@ h1 {
 
 #scoreboard {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(56px, 1fr));
     gap: 8px;
+    width: 100%;
+    max-width: var(--table-w, 760px);
     margin-bottom: 10px;
 }
 
@@ -72,11 +77,13 @@ h1 {
     min-height: 1.4em;
 }
 
+/* The canvas sizes itself to the window (see fitTable), and the wrapper takes
+   its size from the canvas — so one canvas pixel is always one CSS pixel and a
+   click or a tap lands exactly where it looks. */
 #canvas-wrapper {
     position: relative;
-    width: 760px;
+    display: inline-block;
     max-width: 100%;
-    aspect-ratio: 760 / 600;
     border-radius: 14px;
     overflow: hidden;
     box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
@@ -84,8 +91,6 @@ h1 {
 
 canvas {
     display: block;
-    width: 100%;
-    height: 100%;
     background: #15402f;
     touch-action: manipulation;
 }
@@ -117,7 +122,7 @@ canvas {
 
 #overlay-sub {
     margin: 0;
-    max-width: 30em;
+    max-width: min(30em, calc(var(--table-w, 760px) - 40px));
     font-size: 16px;
     line-height: 1.5;
     color: #cbd9d0;
@@ -125,7 +130,8 @@ canvas {
 }
 
 #btn-start,
-#btn-pass {
+#btn-pass,
+#btn-new {
     padding: 11px 26px;
     font-size: 16px;
     font-weight: 600;
@@ -137,13 +143,74 @@ canvas {
 }
 
 #btn-start:hover:enabled,
-#btn-pass:hover:enabled {
+#btn-pass:hover:enabled,
+#btn-new:hover:enabled {
     filter: brightness(1.07);
 }
 
 #btn-pass:disabled {
     opacity: 0.4;
     cursor: default;
+}
+
+#btn-new {
+    background: linear-gradient(#dfe8e1, #b6c6bb);
+}
+
+#overlay-level {
+    margin: 0;
+    font-size: 14px;
+    color: #9bb0a4;
+    letter-spacing: 0.04em;
+}
+
+#overlay-level strong {
+    color: #f2b8b8;
+}
+
+#button-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+#level-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    font-size: 13px;
+    color: #9bb0a4;
+}
+
+#level-pick .pick-label {
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+#difficulty {
+    padding: 4px 6px;
+    font-size: 14px;
+    color: #e9f0ea;
+    background: #1b3328;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 7px;
+}
+
+#rotate-hint {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: #f2d08a;
+}
+
+#rotate-hint[hidden] {
+    display: none;
 }
 
 #controls {
@@ -159,4 +226,83 @@ canvas {
     text-align: center;
     font-size: 13px;
     color: #8fa497;
+}
+
+/* A phone, upright: the page furniture gives the table all the height it can. */
+@media (max-width: 620px) {
+    body {
+        padding: 10px 8px 12px;
+    }
+
+    h1 {
+        margin-bottom: 8px;
+        font-size: 20px;
+        letter-spacing: 0.1em;
+    }
+
+    #scoreboard {
+        gap: 6px;
+        margin-bottom: 7px;
+    }
+
+    .score-card {
+        padding: 5px 2px;
+    }
+
+    .score-card .seat {
+        font-size: 11px;
+    }
+
+    .score-card strong {
+        font-size: 17px;
+    }
+
+    #status {
+        margin-bottom: 7px;
+        font-size: 14px;
+    }
+
+    #controls {
+        gap: 6px;
+        margin-top: 9px;
+    }
+
+    #controls-hint {
+        font-size: 12px;
+    }
+}
+
+/* A phone, sideways: there is barely any height, so trim everything further. */
+@media (max-height: 560px) {
+    body {
+        padding: 6px 8px 8px;
+    }
+
+    h1 {
+        margin-bottom: 4px;
+        font-size: 16px;
+    }
+
+    #scoreboard {
+        gap: 5px;
+        margin-bottom: 4px;
+    }
+
+    #status {
+        margin-bottom: 4px;
+        font-size: 13px;
+        min-height: 0;
+    }
+
+    #controls {
+        gap: 4px;
+        margin-top: 6px;
+    }
+
+    #btn-start,
+    #btn-pass,
+    #btn-new {
+        padding: 8px 18px;
+        font-size: 14px;
+    }
 }

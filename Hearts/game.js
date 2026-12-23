@@ -15,17 +15,46 @@ const RANK_LABEL = { 10: 'T', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
 const SEATS = ['You', 'West', 'North', 'East'];
 const TARGET_SCORE = 100;
 
-const CARD_W = 62;
-const CARD_H = 88;
-const HAND_SPACING = 46;
-const BACK_W = 40;
-const BACK_H = 58;
 const PLAY_DELAY = 520;
 const TRICK_PAUSE = 950;
+
+// --- The shape of the table ---
+// Nothing is a fixed pixel size: one card width settles everything else, and
+// fitTable() picks the biggest card width the window can hold. See layoutFor().
+const CARD_RATIO = 1.42;      // card height ÷ card width
+const FAN = 0.62;             // the slice of an overlapped card you can still see
+const MARGIN = 10;            // table edge to anything drawn on it
+const MAX_CARD_W = 78;
+const MIN_CARD_W = 20;
+const COMFORT_CARD_W = 52;    // under this, one row of thirteen is cramped
+const MAX_TABLE_W = 820;
+const MIN_TAP_SLICE = 30;     // a finger needs this much of a card to aim at
+
+// The layout in use, filled in by fitTable() before anything is drawn.
+let L = null;
+
+// --- Levels ---
+// Three levels of computer play over one set of heuristics. Gentle never aims
+// points at anybody — it keeps the queen of spades rather than passing or
+// throwing her; Club plays the full heuristic described in DESIGN.md; Sharp
+// plays Club's game and also remembers which cards have gone, so it can lead a
+// card that cannot be caught and duck when a trick is already expensive.
+const LEVELS = {
+    gentle: { label: 'Gentle', aimPoints: false, counts: false },
+    club: { label: 'Club', aimPoints: true, counts: false },
+    sharp: { label: 'Sharp', aimPoints: true, counts: true },
+};
+const LEVEL_KEY = 'hearts-level';
 
 // --- DOM ---
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
+const container = document.getElementById('container');
+const wrapper = document.getElementById('canvas-wrapper');
+const btnNew = document.getElementById('btn-new');
+const difficultySel = document.getElementById('difficulty');
+const levelNameEl = document.getElementById('level-name');
+const rotateHint = document.getElementById('rotate-hint');
 const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
 const overlaySub = document.getElementById('overlay-sub');
@@ -50,6 +79,7 @@ let selectedCards = []; // card codes chosen for the pass
 let lastTrickWinner = null;
 let aiEnabled = true;
 let timers = [];
+let difficulty = 'club';
 
 // ---------------------------------------------------------------------------
 // Cards
@@ -409,9 +439,34 @@ function isQueenOfSpades(card) {
     return card.suit === 'S' && card.rank === 12;
 }
 
+function levelOf(name) {
+    return LEVELS[name] || LEVELS[difficulty] || LEVELS.club;
+}
+
+// Every card already played this hand — what a counting player is allowed to
+// know. Only the cards face up on the table and the tricks already taken.
+function cardsSeen() {
+    return [...taken.flat(), ...trick.map((t) => t.card)];
+}
+
+// Is `card` sure to lose the trick if it is led? True when every card of its
+// suit that is still out there is higher than it.
+function cannotBeCaught(player, card) {
+    const seen = cardsSeen();
+    const mine = hands[player];
+    for (let rank = 2; rank < card.rank; rank++) {
+        const lower = { rank, suit: card.suit };
+        const gone = seen.some((c) => sameCard(c, lower)) || mine.some((c) => sameCard(c, lower));
+        if (!gone) return false;
+    }
+    return true;
+}
+
 // Pass the queen if she is thinly guarded, then the high spades, then the
-// highest cards from the shortest non-heart suit.
-function aiChoosePass(player) {
+// highest cards from the shortest non-heart suit. Gentle never passes the
+// queen on: it would rather carry her itself than hand her to somebody.
+function aiChoosePass(player, levelName) {
+    const level = levelOf(levelName);
     const hand = hands[player].slice();
     const spades = cardsOfSuit(hand, 'S');
     const chosen = [];
@@ -422,7 +477,7 @@ function aiChoosePass(player) {
     };
 
     const queen = spades.find(isQueenOfSpades);
-    if (queen && spades.length < 4) take(queen);
+    if (level.aimPoints && queen && spades.length < 4) take(queen);
     for (const rank of [14, 13]) {
         const big = spades.find((c) => c.rank === rank);
         if (big && chosen.length < 3) take(big);
@@ -430,6 +485,8 @@ function aiChoosePass(player) {
 
     const rest = hand
         .filter((c) => !chosen.some((x) => sameCard(x, c)))
+        // Gentle keeps the queen rather than passing her to anyone.
+        .filter((c) => level.aimPoints || !isQueenOfSpades(c) || hand.length <= 3)
         .sort((a, b) => {
             const suitSize = (card) => cardsOfSuit(hand, card.suit).length;
             if (b.rank !== a.rank) return b.rank - a.rank;
@@ -439,7 +496,8 @@ function aiChoosePass(player) {
     return chosen.slice(0, 3);
 }
 
-function aiChoosePlay(player) {
+function aiChoosePlay(player, levelName) {
+    const level = levelOf(levelName);
     const options = legalPlays(player);
     if (!options.length) return null;
     if (options.length === 1) return options[0];
@@ -448,13 +506,23 @@ function aiChoosePlay(player) {
     if (leading) {
         // Get out of the lead cheaply, and keep off spades while the queen is
         // still about and we hold something she could catch.
-        const queenGone =
-            taken.flat().some(isQueenOfSpades) || trick.some((t) => isQueenOfSpades(t.card));
+        const queenGone = cardsSeen().some(isQueenOfSpades);
         const risky = (card) =>
             card.suit === 'S' && !queenGone && card.rank > 12;
         const safe = options.filter((c) => !risky(c) && c.suit !== 'H');
         const pool = safe.length ? safe : options;
         const bySuitSize = (card) => cardsOfSuit(hands[player], card.suit).length;
+        if (level.counts) {
+            // Sharp remembers what has gone: a card every outstanding card of
+            // its suit can beat is a certain way out of the lead, whatever its
+            // rank, and getting rid of a high one is worth more than a low one.
+            const certain = pool.filter((c) => cannotBeCaught(player, c));
+            if (certain.length) {
+                return certain
+                    .slice()
+                    .sort((a, b) => b.rank - a.rank || bySuitSize(a) - bySuitSize(b))[0];
+            }
+        }
         return pool
             .slice()
             .sort((a, b) => a.rank - b.rank || bySuitSize(a) - bySuitSize(b))[0];
@@ -475,6 +543,20 @@ function aiChoosePlay(player) {
     }
 
     // Void in the suit led: throw the most dangerous card away.
+    if (!level.aimPoints) {
+        // Gentle sheds its own risk but will not put points on the table: the
+        // queen and the high hearts stay in its hand while it holds anything
+        // else, so nobody is handed thirteen points by a discard.
+        const harmless = options.filter((c) => pointsOf(c) === 0);
+        if (harmless.length) {
+            const bigSpade = harmless.filter((c) => c.suit === 'S' && c.rank > 12);
+            return highest(bigSpade.length ? bigSpade : harmless);
+        }
+        const onlyHearts = options.filter((c) => c.suit === 'H');
+        if (onlyHearts.length) return lowest(onlyHearts);
+        return options.find(isQueenOfSpades) || highest(options);
+    }
+
     const queen = options.find(isQueenOfSpades);
     if (queen) return queen;
     const bigSpade = options.filter((c) => c.suit === 'S' && c.rank > 12);
@@ -485,39 +567,164 @@ function aiChoosePlay(player) {
 }
 
 // ---------------------------------------------------------------------------
+// Fitting the table to the window
+// ---------------------------------------------------------------------------
+// One number — the width of a card in your hand — settles the whole table.
+// layoutFor() turns that number into every other size and says how much room
+// the table then needs; bestFit() finds the largest card width that fits a
+// given box; fitTable() measures the window and resizes the canvas to suit.
+
+function px(value) {
+    const n = parseFloat(value);
+    return Number.isFinite(n) ? n : 0;
+}
+
+/** Every size on the table for one card width and one or two rows of hand. */
+function layoutFor(cardW, rows) {
+    const cardH = Math.round(cardW * CARD_RATIO);
+    const spacing = Math.max(12, Math.round(cardW * FAN));
+    const backW = Math.round(cardW * 0.62);
+    const backH = Math.round(cardH * 0.62);
+    const topSpacing = Math.max(7, Math.round(backW * 0.55));
+    const sideSpacing = Math.max(7, Math.round(backH * 0.3));
+    const rowGap = Math.round(cardH * 0.22);
+    const trickGap = Math.round(cardW * 0.55);   // middle card to the side cards
+    const vGap = Math.round(cardH * 0.3);        // middle row to the cards above and below
+    const labelH = 16;
+    const perRow = Math.ceil(13 / rows);
+
+    const handW = (perRow - 1) * spacing + cardW;
+    const northW = 12 * topSpacing + backW;
+    // The trick sits in the middle and must clear the two side stacks.
+    const trickW = 3 * cardW + 2 * trickGap + 2 * (backW + 14);
+    const needW = Math.max(handW, northW, trickW) + 2 * MARGIN;
+
+    const handH = rows * cardH + (rows - 1) * rowGap;
+    const needH =
+        MARGIN + backH + 14 + labelH          // North's cards and their label
+        + 2 * cardH + 2 * vGap                // the trick, three cards deep
+        + labelH + 10 + handH + MARGIN;       // your label and your hand
+
+    return {
+        cardW, cardH, spacing, backW, backH, topSpacing, sideSpacing,
+        rows, perRow, rowGap, trickGap, vGap, labelH, needW, needH,
+    };
+}
+
+/** The biggest card width that fits `availW` × `availH` with `rows` of hand. */
+function bestFit(availW, availH, rows) {
+    for (let cardW = MAX_CARD_W; cardW > MIN_CARD_W; cardW--) {
+        const fit = layoutFor(cardW, rows);
+        if (fit.needW <= availW && fit.needH <= availH) return fit;
+    }
+    return layoutFor(MIN_CARD_W, rows);
+}
+
+/** Height of everything on the page that is not the table itself. */
+function chromeHeight() {
+    const bodyStyle = getComputedStyle(document.body);
+    let total = px(bodyStyle.paddingTop) + px(bodyStyle.paddingBottom);
+    for (const el of container.children) {
+        if (el === wrapper) continue;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none') continue;
+        total += el.offsetHeight + px(cs.marginTop) + px(cs.marginBottom);
+    }
+    return total;
+}
+
+/**
+ * Chooses the layout and resizes the canvas to it.
+ *
+ * Width comes from the window rather than from the container: the container is
+ * only as wide as the table already is, so measuring it would hand back the
+ * width the table has and the table could never grow again.
+ */
+function fitTable() {
+    // Sideways a phone has almost no height to give, and the same screen
+    // upright makes a much bigger table, so say so before measuring — the hint
+    // is a line of the page and costs the table its own height. It is a hint
+    // only: the game plays perfectly well either way round.
+    if (rotateHint) {
+        const touch = !!(window.TouchControls && window.TouchControls.enabled);
+        rotateHint.hidden = !(touch && window.innerWidth > window.innerHeight && window.innerHeight < 560);
+    }
+
+    const bodyStyle = getComputedStyle(document.body);
+    const availW = Math.max(
+        280,
+        Math.min(MAX_TABLE_W, window.innerWidth - px(bodyStyle.paddingLeft) - px(bodyStyle.paddingRight) - 2)
+    );
+    const availH = Math.max(260, window.innerHeight - chromeHeight() - 4);
+
+    // Thirteen cards side by side leave a narrow screen only a sliver of each
+    // to aim at. Two rows of seven are worth it when they buy a bigger card.
+    const one = bestFit(availW, availH, 1);
+    const two = bestFit(availW, availH, 2);
+    const cramped = one.cardW < COMFORT_CARD_W || one.spacing < MIN_TAP_SLICE;
+    L = cramped && two.cardW > one.cardW ? two : one;
+
+    const w = Math.max(L.needW, Math.min(availW, MAX_TABLE_W));
+    const h = Math.max(L.needH, Math.min(availH, Math.round(w * 0.78)));
+
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    // The overlay scales its text from the table, so it never spills out.
+    container.style.setProperty('--table-w', w + 'px');
+}
+
+// ---------------------------------------------------------------------------
 // Input
 // ---------------------------------------------------------------------------
 
-// Where each of your cards sits on the canvas.
+// Where each of your cards sits on the canvas. A narrow screen fans the hand
+// onto two rows so each card is big enough to aim a finger at.
 function handLayout() {
     const hand = hands[0] || [];
-    const width = hand.length ? (hand.length - 1) * HAND_SPACING + CARD_W : 0;
-    const left = (canvas.width - width) / 2;
-    const top = canvas.height - CARD_H - 18;
-    return hand.map((card, i) => ({
-        card,
-        x: left + i * HAND_SPACING,
-        y: top - (selectedCards.includes(cardName(card)) ? 16 : 0),
-    }));
+    if (!hand.length) return [];
+    const rows = [];
+    for (let i = 0; i < hand.length; i += L.perRow) rows.push(hand.slice(i, i + L.perRow));
+    const handH = rows.length * L.cardH + (rows.length - 1) * L.rowGap;
+    const top = canvas.height - MARGIN - handH;
+
+    const out = [];
+    rows.forEach((row, r) => {
+        const width = (row.length - 1) * L.spacing + L.cardW;
+        const left = Math.round((canvas.width - width) / 2);
+        row.forEach((card, i) => {
+            out.push({
+                card,
+                row: r,
+                last: i === row.length - 1,
+                x: left + i * L.spacing,
+                y: top + r * (L.cardH + L.rowGap)
+                    - (selectedCards.includes(cardName(card)) ? Math.round(L.cardH * 0.18) : 0),
+            });
+        });
+    });
+    return out;
 }
 
 function handCardCentre(code) {
     const spot = handLayout().find((entry) => cardName(entry.card) === code);
     if (!spot) return null;
-    // Overlapped cards only show their left edge; click there, except the last.
-    const isLast = cardName(handLayout()[handLayout().length - 1].card) === code;
+    // An overlapped card only shows its left slice; aim there, except at the
+    // end of a row, where the whole card is on show.
     return {
-        x: spot.x + (isLast ? CARD_W / 2 : HAND_SPACING / 2),
-        y: spot.y + CARD_H / 2,
+        x: spot.x + (spot.last ? L.cardW / 2 : L.spacing / 2),
+        y: spot.y + L.cardH / 2,
     };
 }
 
 function cardAt(x, y) {
     const layout = handLayout();
+    // Later cards are drawn over earlier ones, so test them first.
     for (let i = layout.length - 1; i >= 0; i--) {
-        const { card, x: cx, y: cy } = layout[i];
-        const width = i === layout.length - 1 ? CARD_W : HAND_SPACING;
-        if (x >= cx && x <= cx + width && y >= cy && y <= cy + CARD_H) return card;
+        const { card, x: cx, y: cy, last } = layout[i];
+        const width = last ? L.cardW : L.spacing;
+        if (x >= cx && x <= cx + width && y >= cy && y <= cy + L.cardH) return card;
     }
     return null;
 }
@@ -557,6 +764,40 @@ btnPass.addEventListener('click', (e) => {
     e.stopPropagation();
     confirmPass();
 });
+
+btnNew.addEventListener('click', (e) => {
+    e.stopPropagation();
+    startGame();
+});
+
+difficultySel.addEventListener('change', () => setDifficulty(difficultySel.value));
+
+// The level can change in the middle of a game: it only decides how the three
+// computer players choose, so the deal, the scores and the trick stay put.
+function setDifficulty(name) {
+    if (!LEVELS[name]) return;
+    difficulty = name;
+    try {
+        localStorage.setItem(LEVEL_KEY, name);
+    } catch (err) {
+        // A browser with storage switched off still plays; it just forgets.
+    }
+    if (difficultySel.value !== name) difficultySel.value = name;
+    levelNameEl.textContent = LEVELS[name].label;
+}
+
+function loadDifficulty() {
+    let saved = null;
+    try {
+        saved = localStorage.getItem(LEVEL_KEY);
+    } catch (err) {
+        saved = null;
+    }
+    setDifficulty(LEVELS[saved] ? saved : 'club');
+}
+
+window.addEventListener('resize', fitTable);
+window.addEventListener('orientationchange', () => setTimeout(fitTable, 250));
 
 document.addEventListener('keydown', (e) => {
     const key = e.key.toLowerCase();
@@ -626,17 +867,20 @@ function roundRect(x, y, w, h, r) {
     ctx.closePath();
 }
 
-function drawCardBack(x, y, w = BACK_W, h = BACK_H) {
+function drawCardBack(x, y, w = L.backW, h = L.backH) {
+    const inset = Math.max(2, Math.round(w * 0.1));
     roundRect(x, y, w, h, 6);
     ctx.fillStyle = '#7d2b3a';
     ctx.fill();
     ctx.strokeStyle = '#d6a0a8';
     ctx.lineWidth = 1.5;
-    roundRect(x + 4, y + 4, w - 8, h - 8, 4);
+    roundRect(x + inset, y + inset, w - 2 * inset, h - 2 * inset, 4);
     ctx.stroke();
 }
 
 function drawCardFace(x, y, card, options = {}) {
+    const CARD_W = L.cardW;
+    const CARD_H = L.cardH;
     roundRect(x, y, CARD_W, CARD_H, 8);
     ctx.fillStyle = options.dim ? '#d8d8d2' : '#fbfbf7';
     ctx.fill();
@@ -649,25 +893,48 @@ function drawCardFace(x, y, card, options = {}) {
     const label = RANK_LABEL[card.rank] || String(card.rank);
     const glyph = SUIT_GLYPH[card.suit];
 
+    // Every size on a card is a fraction of its width, so it reads the same
+    // whether the table is on a phone or a desktop.
+    const pad = Math.max(3, Math.round(CARD_W * 0.1));
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.font = 'bold 19px Arial, sans-serif';
-    ctx.fillText(label, x + 6, y + 6);
-    ctx.font = '16px serif';
-    ctx.fillText(glyph, x + 6, y + 26);
+    ctx.font = `bold ${Math.round(CARD_W * 0.31)}px Arial, sans-serif`;
+    ctx.fillText(label, x + pad, y + pad);
+    ctx.font = `${Math.round(CARD_W * 0.26)}px serif`;
+    ctx.fillText(glyph, x + pad, y + pad + Math.round(CARD_W * 0.33));
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '38px serif';
-    ctx.fillText(glyph, x + CARD_W / 2, y + CARD_H / 2 + 6);
+    ctx.font = `${Math.round(CARD_W * 0.61)}px serif`;
+    ctx.fillText(glyph, x + CARD_W / 2, y + CARD_H / 2 + Math.round(CARD_H * 0.07));
 }
 
-const TRICK_SPOTS = () => ({
-    0: { x: canvas.width / 2 - CARD_W / 2, y: canvas.height / 2 + 26 },
-    1: { x: canvas.width / 2 - CARD_W - 50, y: canvas.height / 2 - CARD_H / 2 },
-    2: { x: canvas.width / 2 - CARD_W / 2, y: canvas.height / 2 - CARD_H - 26 },
-    3: { x: canvas.width / 2 + 50, y: canvas.height / 2 - CARD_H / 2 },
-});
+// The middle of the table: halfway between North's label and yours, so the
+// trick never crowds either of them.
+function trickCentre() {
+    const zoneTop = MARGIN + L.backH + 14 + L.labelH;
+    return Math.round((zoneTop + trickBottom()) / 2);
+}
+
+// The line your own seat label sits on, just above your hand: the floor of the
+// middle of the table.
+function trickBottom() {
+    const handH = L.rows * L.cardH + (L.rows - 1) * L.rowGap;
+    return canvas.height - MARGIN - handH - 10 - L.labelH;
+}
+
+// Where each player's card to the current trick is laid down.
+function trickSpots() {
+    const cx = canvas.width / 2;
+    const mid = trickCentre();
+    const half = L.cardW / 2;
+    return {
+        0: { x: Math.round(cx - half), y: mid + L.vGap },
+        1: { x: Math.round(cx - half - L.trickGap - L.cardW), y: Math.round(mid - L.cardH / 2) },
+        2: { x: Math.round(cx - half), y: mid - L.vGap - L.cardH },
+        3: { x: Math.round(cx + half + L.trickGap), y: Math.round(mid - L.cardH / 2) },
+    };
+}
 
 function trickLabel(player) {
     const n = taken[player].length / 4;
@@ -675,32 +942,50 @@ function trickLabel(player) {
 }
 
 function drawSeatLabel(text, x, y, active, align = 'center') {
-    ctx.font = active ? 'bold 15px system-ui, sans-serif' : '15px system-ui, sans-serif';
+    const size = Math.max(11, Math.min(15, Math.round(L.cardW * 0.21)));
+    ctx.font = `${active ? 'bold ' : ''}${size}px system-ui, sans-serif`;
     ctx.fillStyle = active ? '#ffd479' : 'rgba(233, 240, 234, 0.75)';
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
     ctx.fillText(text, x, y);
 }
 
+/**
+ * West's and East's face-down cards: a column down each edge, centred on the
+ * trick. The spacing is squeezed so the column always stays inside the middle
+ * band of the table — it never reaches down into your hand, however many cards
+ * are still to play and however short the table is.
+ */
+function sideStack(player, count = hands[player].length) {
+    const mid = trickCentre();
+    const band = 2 * Math.min(mid - MARGIN - L.labelH, trickBottom() - mid);
+    const spacing = Math.max(3, Math.min(L.sideSpacing, Math.floor((band - L.backH) / 12)));
+    const height = Math.max(0, (count - 1) * spacing + L.backH);
+    return {
+        x: player === 1 ? MARGIN + 4 : canvas.width - MARGIN - 4 - L.backW,
+        top: Math.round(mid - height / 2),
+        spacing,
+        height,
+    };
+}
+
 function drawOpponent(player) {
     const count = hands[player].length;
     const active = state === 'playing' && turn === player;
     if (player === 2) {
-        const spacing = 22;
-        const width = Math.max(0, (count - 1) * spacing + BACK_W);
-        const left = (canvas.width - width) / 2;
-        for (let i = 0; i < count; i++) drawCardBack(left + i * spacing, 16);
-        drawSeatLabel(trickLabel(2), canvas.width / 2, 16 + BACK_H + 16, active);
+        const spacing = L.topSpacing;
+        const width = Math.max(0, (count - 1) * spacing + L.backW);
+        const left = Math.round((canvas.width - width) / 2);
+        for (let i = 0; i < count; i++) drawCardBack(left + i * spacing, MARGIN);
+        drawSeatLabel(trickLabel(2), canvas.width / 2, MARGIN + L.backH + 14 + L.labelH / 2, active);
     } else {
-        const spacing = 20;
-        const height = Math.max(0, (count - 1) * spacing + BACK_H);
-        const top = (canvas.height - height) / 2 - 40;
-        const x = player === 1 ? 18 : canvas.width - 18 - BACK_W;
+        const { x, top, spacing, height } = sideStack(player, count);
         for (let i = 0; i < count; i++) drawCardBack(x, top + i * spacing);
+        // Above the stack, where nothing else is ever drawn.
         drawSeatLabel(
             trickLabel(player),
-            player === 1 ? 18 : canvas.width - 18,
-            top + height + 18,
+            player === 1 ? MARGIN + 4 : canvas.width - MARGIN - 4,
+            Math.max(MARGIN + L.labelH / 2, top - L.labelH),
             active,
             player === 1 ? 'left' : 'right'
         );
@@ -726,7 +1011,7 @@ function render() {
     if (state !== 'ready') {
         for (const player of [1, 2, 3]) drawOpponent(player);
 
-        const spots = TRICK_SPOTS();
+        const spots = trickSpots();
         const onTable = trick.length === 0 && holdingTrick() ? lastTrick.plays : trick;
         for (const { player, card } of onTable) {
             const spot = spots[player];
@@ -749,16 +1034,18 @@ function render() {
         drawSeatLabel(
             trickLabel(0),
             canvas.width / 2,
-            canvas.height - CARD_H - 36,
+            trickBottom() + L.labelH / 2,
             state === 'playing' && turn === 0
         );
 
         if (!heartsBroken && state === 'playing') {
-            ctx.font = '13px system-ui, sans-serif';
+            ctx.font = `${Math.max(10, Math.round(L.cardW * 0.18))}px system-ui, sans-serif`;
             ctx.fillStyle = 'rgba(233, 240, 234, 0.5)';
             ctx.textAlign = 'right';
-            ctx.textBaseline = 'top';
-            ctx.fillText('hearts not broken', canvas.width - 16, canvas.height - 24);
+            ctx.textBaseline = 'middle';
+            // On the same line as your own label, which is centred, so the two
+            // never run into each other.
+            ctx.fillText('hearts not broken', canvas.width - 12, trickBottom() + L.labelH / 2);
         }
     }
 
@@ -772,6 +1059,8 @@ function render() {
 function init() {
     hands = [[], [], [], []];
     state = 'ready';
+    loadDifficulty();
+    fitTable();
     updateHud();
     showOverlay(
         'Hearts',
