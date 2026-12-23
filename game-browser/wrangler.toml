@@ -1,3 +1,14 @@
-# Cloudflare Pages: build with `npm run build`, then deploy the static output.
+# Cloudflare Workers (static assets). wholesomefun.org is served by the
+# "game-browser" Worker; Workers Builds runs `npm run build` from game-browser/
+# and then `npx wrangler deploy`, which uploads the Angular output below.
 name = "game-browser"
-pages_build_output_dir = "dist/game-browser/browser"
+compatibility_date = "2026-11-01"
+
+# Only serve the site on wholesomefun.org (custom domain set in the dashboard).
+workers_dev = false
+preview_urls = false
+
+[assets]
+directory = "./dist/game-browser/browser"
+# Unknown paths fall back to index.html so Angular routes work on refresh.
+not_found_handling = "single-page-application"
