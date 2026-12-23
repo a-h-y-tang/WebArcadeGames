@@ -22,13 +22,42 @@
                 <p id="overlay-title">Hearts</p>
                 <p id="overlay-sub">Take as few hearts as you can. The queen of spades costs thirteen.</p>
                 <button id="btn-start">Start Game</button>
+                <p id="overlay-level">Computer: <strong id="level-name">Club</strong></p>
             </div>
         </div>
         <div id="controls">
-            <button id="btn-pass" disabled>Pass 3 cards</button>
+            <div id="button-row">
+                <button id="btn-pass" disabled>Pass 3 cards</button>
+                <button id="btn-new">New game</button>
+                <label id="level-pick"><span class="pick-label">Computer</span>
+                    <select id="difficulty" aria-label="Computer level">
+                        <option value="gentle">Gentle</option>
+                        <option value="club">Club</option>
+                        <option value="sharp">Sharp</option>
+                    </select>
+                </label>
+            </div>
+            <p id="rotate-hint" hidden>Turn your phone upright for a bigger table</p>
             <p id="controls-hint">Click a card to play it &nbsp;·&nbsp; R for a new game</p>
         </div>
     </div>
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        // Start, Pass, New game and the level all sit on the page, under the
+        // table and within reach of a thumb, so no floating button bar is
+        // added. The table sizes itself to the screen, so the shared
+        // zoom-to-fit is off: letting it widen the layout viewport would only
+        // make the table chase the zoom and come out smaller.
+        TouchControls.init({
+            fit: false,
+            hint: 'Tap a card to play it · Pass sends your three',
+            say: [[/Click/g, 'Tap'], [/click/g, 'tap']],
+        });
+        // The touch layer only works out whether this is a phone once the
+        // document is parsed, and it rewrites the hint line when it does, so
+        // the table is measured again after it has had its say.
+        for (const ms of [0, 60, 200, 400]) setTimeout(fitTable, ms);
+    </script>
 </body>
 </html>
