@@ -55,6 +55,20 @@ h1 {
     font-variant-numeric: tabular-nums;
 }
 
+/* A dot of the side's own colour, so the label can say "You" rather than
+   "You (green)" and still fit one line on a phone. */
+.chip {
+    display: inline-block;
+    width: 0.62em;
+    height: 0.62em;
+    margin-right: 0.4em;
+    border-radius: 50%;
+    vertical-align: baseline;
+}
+
+.chip-green { background: #4cbb83; }
+.chip-amber { background: #dca245; }
+
 #status {
     margin: 0 0 12px;
     min-height: 1.4em;
@@ -68,7 +82,8 @@ h1 {
 canvas {
     display: block;
     margin: 0 auto;
-    max-width: 100%;
+    /* fitBoard() gives the canvas its exact CSS size in whole pixels, so a
+       click or a tap maps straight onto a hole with no scaling. */
     border-radius: 14px;
     background: #141b26;
     border: 1px solid #2c3950;
@@ -98,12 +113,55 @@ canvas:focus-visible { border-color: #6fd49a; }
 
 #controls {
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
     margin: 14px 0 0;
 }
 
-button {
+#level-pick {
+    flex: 1 1 140px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: center;
+    background: #1d2636;
+    border: 1px solid #2c3950;
+    border-radius: 9px;
+    padding: 4px 10px;
+    font-size: 0.8rem;
+    color: #8da0bb;
+}
+
+#level-pick .pick-label {
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 0.68rem;
+}
+
+#difficulty {
     flex: 1;
+    min-width: 0;
+    padding: 7px 8px;
+    font-family: inherit;
+    font-size: 0.88rem;
+    color: #0f141d;
+    background: #7fd6a4;
+    border: none;
+    border-radius: 7px;
+}
+
+#btn-stop { background: #f0c97d; }
+#btn-stop:hover { background: #f7dda2; }
+
+#rotate-hint {
+    margin: 0 0 8px;
+    text-align: center;
+    font-size: 0.82rem;
+    color: #f0c97d;
+}
+
+button {
+    flex: 1 1 110px;
     padding: 10px 12px;
     font-size: 0.92rem;
     font-family: inherit;
@@ -135,3 +193,30 @@ button:active { transform: translateY(1px); }
 #rules li { margin-bottom: 4px; }
 #rules strong { color: #e4edf8; }
 #rules .hint { margin: 0; color: #8fa2bd; font-size: 0.82rem; }
+
+/* ------------------------------------------------------------------ phones
+   The star is measured against whatever height is left over, so every row of
+   chrome above it costs board. On a touch screen the tagline (which only
+   repeats the rules panel) goes, and the heading and the page padding shrink,
+   which buys the star a good 60px of height — enough to keep the holes far
+   enough apart to aim a fingertip at one. */
+html.tc-touch body { padding: 10px 6px 12px; }
+html.tc-touch h1 { font-size: 1.45rem; margin-bottom: 2px; }
+html.tc-touch #tagline { display: none; }
+html.tc-touch #hud { margin-bottom: 8px; gap: 6px; }
+html.tc-touch .stat { padding: 5px 6px; }
+html.tc-touch .stat strong { font-size: 1rem; }
+html.tc-touch #status { margin-bottom: 8px; font-size: 0.88rem; }
+html.tc-touch #controls { margin-top: 8px; gap: 6px; flex-wrap: nowrap; }
+html.tc-touch button { flex: 1 1 84px; padding: 11px 6px; font-size: 0.86rem; }
+html.tc-touch #level-pick { flex: 1 1 104px; padding: 3px 6px; gap: 5px; }
+html.tc-touch #level-pick .pick-label { font-size: 0.6rem; }
+html.tc-touch #difficulty { padding: 6px 4px; font-size: 0.82rem; }
+html.tc-touch #rules { margin-top: 14px; }
+
+/* A short window (a phone turned sideways) has the same problem, touch or not. */
+@media (max-height: 520px) {
+    body { padding: 10px 12px 14px; }
+    h1 { font-size: 1.4rem; }
+    #tagline { display: none; }
+}

@@ -249,18 +249,14 @@ test.describe('Chinese Checkers', () => {
             expect(await page.evaluate(() => selected)).toBe(null);
         });
 
-        test('a peg can still be picked up when the canvas is scaled down', async ({ page }) => {
+        test('a peg can still be picked up on a narrow window', async ({ page }) => {
+            // The board refits itself to the new width; the click has to wait
+            // for that, or it would aim at where the hole used to be.
+            const wide = await page.evaluate(() => STEP);
             await page.setViewportSize({ width: 380, height: 760 });
+            await expect.poll(() => page.evaluate(() => STEP), { timeout: 3000 }).toBeLessThan(wide);
             const target = await id(page, 13, 1);
-            const pos = await page.evaluate((i) => {
-                const rect = canvas.getBoundingClientRect();
-                const centre = holeCentre(i);
-                return {
-                    x: (centre.x * rect.width) / canvas.width,
-                    y: (centre.y * rect.height) / canvas.height,
-                };
-            }, target);
-            await page.locator('#canvas').click({ position: pos });
+            await clickHoleId(page, target);
             expect(await page.evaluate(() => selected)).toBe(target);
         });
 
@@ -514,14 +510,43 @@ test.describe('Chinese Checkers', () => {
             expect(await snapshot(page)).toBe(opening);
         });
 
-        test('the difficulty button switches between Gentle and Keen', async ({ page }) => {
-            const label = page.locator('#btn-difficulty');
-            await expect(label).toContainText(/gentle/i);
-            await label.click();
-            await expect(label).toContainText(/keen/i);
+        test('the level picker offers Gentle, Steady and Keen', async ({ page }) => {
+            const pick = page.locator('#difficulty');
+            await expect(pick).toHaveValue('gentle');
+            const labels = await pick.locator('option').allTextContents();
+            expect(labels).toEqual(['Gentle', 'Steady', 'Keen']);
+            await pick.selectOption('steady');
+            expect(await page.evaluate(() => difficulty)).toBe('steady');
+            await pick.selectOption('keen');
             expect(await page.evaluate(() => difficulty)).toBe('keen');
-            await label.click();
-            await expect(label).toContainText(/gentle/i);
+        });
+
+        test('D cycles the three levels in turn', async ({ page }) => {
+            const level = () => page.evaluate(() => difficulty);
+            expect(await level()).toBe('gentle');
+            await page.keyboard.press('d');
+            expect(await level()).toBe('steady');
+            await page.keyboard.press('d');
+            expect(await level()).toBe('keen');
+            await page.keyboard.press('d');
+            expect(await level()).toBe('gentle');
+        });
+
+        test('the chosen level is remembered for the next visit', async ({ page }) => {
+            await page.locator('#difficulty').selectOption('keen');
+            await page.reload();
+            await page.waitForFunction(() => typeof HOLES !== 'undefined' && HOLES.length > 0);
+            expect(await page.evaluate(() => difficulty)).toBe('keen');
+            await expect(page.locator('#difficulty')).toHaveValue('keen');
+        });
+
+        test('a change of level leaves the position alone', async ({ page }) => {
+            await clickHole(page, 13, 1);
+            await clickHole(page, 12, 0);
+            await waitForPlayerTurn(page);
+            const before = await snapshot(page);
+            await page.locator('#difficulty').selectOption('keen');
+            expect(await snapshot(page)).toBe(before);
         });
 
         test('N starts a new game and U undoes', async ({ page }) => {
@@ -591,6 +616,183 @@ test.describe('Chinese Checkers', () => {
             await page.evaluate(() => setCursor(holeAt(4, 0)));
             await page.keyboard.press(' ');
             expect(await page.evaluate(() => [selected, moves])).toEqual([null, 0]);
+        });
+    });
+
+    // ------------------------------------------------------------------
+    // A star that fits whatever screen it is given
+    // ------------------------------------------------------------------
+    test.describe('fitting the screen', () => {
+        const metrics = (page) =>
+            page.evaluate(() => ({
+                step: STEP,
+                pegR: PEG_R,
+                holeR: HOLE_R,
+                width: canvas.width,
+                height: canvas.height,
+                cssWidth: canvas.getBoundingClientRect().width,
+                cssHeight: canvas.getBoundingClientRect().height,
+                inner: window.innerWidth,
+            }));
+
+        test('the canvas never reaches past the window', async ({ page }) => {
+            for (const size of [{ width: 1280, height: 900 }, { width: 760, height: 900 }, { width: 380, height: 760 }]) {
+                await page.setViewportSize(size);
+                await page.evaluate(() => fitBoard());
+                const m = await metrics(page);
+                expect(m.cssWidth, `${size.width}px wide`).toBeLessThanOrEqual(size.width);
+                const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
+                expect(scroll).toBeLessThanOrEqual(size.width + 1);
+            }
+        });
+
+        test('the canvas is drawn 1:1, so a click lands on the hole it looks like', async ({ page }) => {
+            for (const size of [{ width: 1280, height: 900 }, { width: 420, height: 820 }]) {
+                await page.setViewportSize(size);
+                await page.evaluate(() => fitBoard());
+                const m = await metrics(page);
+                expect(m.cssWidth).toBeCloseTo(m.width, 0);
+                expect(m.cssHeight).toBeCloseTo(m.height, 0);
+                expect(Number.isInteger(m.width)).toBe(true);
+                expect(Number.isInteger(m.height)).toBe(true);
+            }
+        });
+
+        test('a narrow window shrinks the star, a wide one does not blow it up', async ({ page }) => {
+            await page.setViewportSize({ width: 380, height: 760 });
+            await page.evaluate(() => fitBoard());
+            const small = await metrics(page);
+            await page.setViewportSize({ width: 1400, height: 1000 });
+            await page.evaluate(() => fitBoard());
+            const big = await metrics(page);
+            expect(small.step).toBeLessThan(big.step);
+            expect(big.step).toBeLessThanOrEqual(40);     // the original size is the ceiling
+            expect(small.step).toBeGreaterThanOrEqual(18); // and it stays playable
+        });
+
+        test('the pegs and holes scale with the lattice', async ({ page }) => {
+            for (const width of [380, 1400]) {
+                await page.setViewportSize({ width, height: 900 });
+                await page.evaluate(() => fitBoard());
+                const m = await metrics(page);
+                // A peg has to fit between two holes, and still cover its own.
+                expect(m.pegR * 2).toBeLessThanOrEqual(m.step + 1);
+                expect(m.pegR).toBeGreaterThan(m.holeR);
+            }
+        });
+
+        test('the lattice stays equilateral at every size', async ({ page }) => {
+            for (const width of [380, 700, 1400]) {
+                await page.setViewportSize({ width, height: 900 });
+                await page.evaluate(() => fitBoard());
+                const spread = await page.evaluate(() => {
+                    const lengths = [];
+                    for (const h of HOLES) {
+                        for (const n of NEIGHBOURS[h.id]) {
+                            if (n >= 0) lengths.push(Math.hypot(HOLES[n].x - h.x, HOLES[n].y - h.y));
+                        }
+                    }
+                    return { min: Math.min(...lengths), max: Math.max(...lengths), step: STEP };
+                });
+                expect(spread.max - spread.min).toBeLessThan(0.001);
+                expect(spread.min).toBeCloseTo(spread.step, 5);
+            }
+        });
+
+        test('every hole still lies inside the canvas after a resize', async ({ page }) => {
+            await page.setViewportSize({ width: 360, height: 640 });
+            await page.evaluate(() => fitBoard());
+            const outside = await page.evaluate(() =>
+                HOLES.filter((h) =>
+                    h.x < PEG_R || h.y < PEG_R ||
+                    h.x > canvas.width - PEG_R || h.y > canvas.height - PEG_R).length
+            );
+            expect(outside).toBe(0);
+        });
+
+        test('resizing the window refits the board by itself', async ({ page }) => {
+            const before = await metrics(page);
+            await page.setViewportSize({ width: 360, height: 700 });
+            await expect.poll(() => page.evaluate(() => STEP), { timeout: 3000 }).toBeLessThan(before.step);
+        });
+
+        test('a resize keeps the pegs where they were', async ({ page }) => {
+            await clickHole(page, 13, 1);
+            await clickHole(page, 12, 0);
+            await waitForPlayerTurn(page);
+            const before = await snapshot(page);
+            await page.setViewportSize({ width: 360, height: 700 });
+            await page.evaluate(() => fitBoard());
+            expect(await snapshot(page)).toBe(before);
+        });
+
+        test('a peg can be picked up after the board has been refitted', async ({ page }) => {
+            await page.setViewportSize({ width: 380, height: 760 });
+            await page.evaluate(() => fitBoard());
+            const target = await id(page, 13, 1);
+            await clickHoleId(page, target);
+            expect(await page.evaluate(() => selected)).toBe(target);
+        });
+    });
+
+    // ------------------------------------------------------------------
+    // Ending a chain of jumps without a keyboard
+    // ------------------------------------------------------------------
+    test.describe('the Stop button', () => {
+        test('appears only part-way through a chain of jumps', async ({ page }) => {
+            const stop = page.locator('#btn-stop');
+            await expect(stop).toBeHidden();
+            await setup(page, [[12, 0]], [[11, 1], [9, 1]]);
+            await clickHole(page, 12, 0);
+            await expect(stop).toBeHidden();
+            await clickHole(page, 10, 2);
+            await expect(stop).toBeVisible();
+        });
+
+        test('ends the turn where the peg stands', async ({ page }) => {
+            await setup(page, [[12, 0]], [[11, 1], [9, 1]]);
+            await clickHole(page, 12, 0);
+            await clickHole(page, 10, 2);
+            await page.locator('#btn-stop').click();
+            const state = await page.evaluate(() => ({ selected, moves, turn: winner ? 'over' : turn }));
+            expect(state.selected).toBe(null);
+            expect(state.moves).toBe(1);
+            expect(await page.evaluate(() => board[holeAt(10, 2)])).toBe('player');
+            await expect(page.locator('#btn-stop')).toBeHidden();
+        });
+    });
+
+    // ------------------------------------------------------------------
+    // Three levels of computer play
+    // ------------------------------------------------------------------
+    test.describe('levels', () => {
+        test('all three levels name themselves and play a move', async ({ page }) => {
+            for (const level of ['gentle', 'steady', 'keen']) {
+                await page.evaluate((l) => { setLevel(l); setupPosition({
+                    player: [holeAt(16, 0)], cpu: [holeAt(0, 0)], turn: 'cpu' }); }, level);
+                await expect
+                    .poll(() => page.evaluate(() => board[holeAt(0, 0)]), { timeout: 5000 })
+                    .toBe(null);
+                expect(await page.evaluate(() => LEVELS[difficulty].label)).toMatch(/^(Gentle|Steady|Keen)$/);
+            }
+        });
+
+        test('Steady and Keen take the long jump chain on offer', async ({ page }) => {
+            for (const level of ['steady', 'keen']) {
+                await page.evaluate((l) => setLevel(l), level);
+                // Stepping stones at 1,1 and 3,3 carry the amber peg at 0,0
+                // down to 4,4 in one turn — four rows for the price of one.
+                await setup(page, [[16, 0], [1, 1], [3, 3]], [[0, 0]], 'cpu');
+                await expect
+                    .poll(() => page.evaluate(() => (board[holeAt(4, 4)] === 'cpu' ? 'arrived' : 'not yet')),
+                        { timeout: 5000 })
+                    .toBe('arrived');
+            }
+        });
+
+        test('an unknown level falls back to Gentle', async ({ page }) => {
+            await page.evaluate(() => setLevel('nonsense'));
+            expect(await page.evaluate(() => difficulty)).toBe('gentle');
         });
     });
 });
