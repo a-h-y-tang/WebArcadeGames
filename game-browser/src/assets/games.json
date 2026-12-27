@@ -533,7 +533,7 @@
   {
     "id": "hnefatafl",
     "name": "Hnefatafl",
-    "description": "Ancient Norse strategy board game",
+    "description": "Ancient Norse siege game on three boards \u2014 escort your King to a corner refuge past three levels of attackers",
     "category": "Board Game",
     "dir": "Hnefatafl",
     "path": "games/Hnefatafl/index.html",
