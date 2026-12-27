@@ -155,7 +155,7 @@
   {
     "id": "breastplate-gems",
     "name": "Breastplate Gems",
-    "description": "Match the precious stones of the high priest's breastplate - ruby, topaz, emerald, sapphire and more",
+    "description": "Match the precious stones of the high priest's breastplate - twelve stages, one for each stone of Exodus 28",
     "category": "Puzzle",
     "dir": "BreastplateGems",
     "path": "games/BreastplateGems/index.html",
