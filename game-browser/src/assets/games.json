@@ -1307,7 +1307,7 @@
   {
     "id": "walls-of-jericho",
     "name": "Walls of Jericho",
-    "description": "Sound the trumpet blast against the walls of Jericho until every stone comes tumbling down",
+    "description": "Thirteen times round Jericho - bounce the trumpet blast into the wall until every stone falls, sparing Rahab's house",
     "category": "Action",
     "dir": "WallsOfJericho",
     "path": "games/WallsOfJericho/index.html",
