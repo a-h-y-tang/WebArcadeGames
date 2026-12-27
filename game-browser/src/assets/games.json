@@ -542,7 +542,7 @@
   {
     "id": "jacobs-ladder",
     "name": "Jacob's Ladder",
-    "description": "Climb the golden ladders of Jacob's dream and slip past the serpents in a race to square 100",
+    "description": "Climb golden ladders and dodge serpents in a race to square 100, across twelve boards from Bethel to Goshen",
     "category": "Board Game",
     "dir": "JacobsLadder",
     "path": "games/JacobsLadder/index.html",
