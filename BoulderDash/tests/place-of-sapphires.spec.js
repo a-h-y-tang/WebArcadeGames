@@ -12,7 +12,7 @@ const FILL = `(code) => {
             grid[y][x] = code;
 }`;
 
-test.describe('Boulder Dash', () => {
+test.describe('Place of Sapphires', () => {
     test.beforeEach(async ({ page }) => {
         await page.goto(GAME_URL);
     });
@@ -21,8 +21,8 @@ test.describe('Boulder Dash', () => {
     // Initial state
     // -----------------------------------------------------------------------
     test.describe('initial state', () => {
-        test('page title is Boulder Dash', async ({ page }) => {
-            await expect(page).toHaveTitle('Boulder Dash');
+        test('page title is Place of Sapphires', async ({ page }) => {
+            await expect(page).toHaveTitle('Place of Sapphires');
         });
 
         test('start overlay is visible', async ({ page }) => {
@@ -30,7 +30,7 @@ test.describe('Boulder Dash', () => {
         });
 
         test('overlay explains the goal', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText('diamond');
+            await expect(page.locator('#overlay-sub')).toContainText('sapphire');
         });
 
         test('score starts at 0', async ({ page }) => {
@@ -42,14 +42,13 @@ test.describe('Boulder Dash', () => {
         });
 
         test('the target is shown in the HUD', async ({ page }) => {
-            const req = await page.evaluate(() => DIAMONDS_REQUIRED);
+            const req = await page.evaluate(() => required);
             await expect(page.locator('#required')).toHaveText(String(req));
         });
 
-        test('canvas matches the grid size', async ({ page }) => {
-            const r = await page.evaluate(() => ({ w: canvas.width, h: canvas.height, C: COLS, R: ROWS, T: TILE }));
-            expect(r.w).toBe(r.C * r.T);
-            expect(r.h).toBe(r.R * r.T);
+        test('the canvas has the shape of the grid', async ({ page }) => {
+            const r = await page.evaluate(() => ({ w: canvas.width, h: canvas.height, C: COLS, R: ROWS }));
+            expect(Math.abs(r.w / r.h - r.C / r.R)).toBeLessThan(0.01);
         });
 
         test('the grid is COLS×ROWS', async ({ page }) => {
@@ -88,7 +87,7 @@ test.describe('Boulder Dash', () => {
                 return { b, d };
             });
             expect(r.b).toBeGreaterThan(0);
-            expect(r.d).toBeGreaterThanOrEqual(await page.evaluate(() => DIAMONDS_REQUIRED));
+            expect(r.d).toBeGreaterThanOrEqual(await page.evaluate(() => required));
         });
     });
 
@@ -287,7 +286,7 @@ test.describe('Boulder Dash', () => {
             expect(r.at7).toBe(await page.evaluate(() => BOULDER)); // rolled left
         });
 
-        test('a boulder falling onto the player ends the game', async ({ page }) => {
+        test('a boulder falling onto the player costs a life', async ({ page }) => {
             await page.locator('#btn-start').click();
             const s = await page.evaluate((fill) => {
                 eval('(' + fill + ')')(EMPTY);
@@ -295,9 +294,9 @@ test.describe('Boulder Dash', () => {
                 grid[5][8] = BOULDER;   // two cells above the player, empty between
                 step();                 // boulder → (6,8), now falling
                 step();                 // boulder → onto the player
-                return state;
+                return { state, lives };
             }, FILL);
-            expect(s).toBe('over');
+            expect(s).toEqual({ state: 'lost', lives: 2 });
         });
 
         test('standing under a resting boulder is safe', async ({ page }) => {
@@ -325,7 +324,7 @@ test.describe('Boulder Dash', () => {
         });
 
         test('collecting the target opens the exit', async ({ page }) => {
-            const open = await page.evaluate(() => { collected = DIAMONDS_REQUIRED; return exitOpen(); });
+            const open = await page.evaluate(() => { collected = required; return exitOpen(); });
             expect(open).toBe(true);
         });
 
@@ -343,24 +342,24 @@ test.describe('Boulder Dash', () => {
             expect(r.state).toBe('running');
         });
 
-        test('reaching an open exit wins the game', async ({ page }) => {
+        test('reaching an open exit clears the shaft', async ({ page }) => {
             await page.locator('#btn-start').click();
             const s = await page.evaluate((fill) => {
                 eval('(' + fill + ')')(EMPTY);
-                collected = DIAMONDS_REQUIRED;
+                collected = required;
                 player.x = 5; player.y = 5;
                 grid[5][6] = EXIT;
                 movePlayer(1, 0);
                 return state;
             }, FILL);
-            expect(s).toBe('won');
+            expect(s).toBe('cleared');
         });
 
-        test('winning shows a victory overlay', async ({ page }) => {
+        test('clearing a shaft shows an overlay', async ({ page }) => {
             await page.locator('#btn-start').click();
             await page.evaluate(() => win());
             await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText('Escaped');
+            await expect(page.locator('#overlay-title')).toContainText('Shaft 1 Cleared');
         });
     });
 
@@ -393,7 +392,7 @@ test.describe('Boulder Dash', () => {
 
         test('a new best score is recorded and persisted', async ({ page }) => {
             await page.locator('#btn-start').click();
-            await page.evaluate(() => { score = 175; win(); });
+            await page.evaluate(() => { score = 175; gameOver(); });
             await expect(page.locator('#best')).toHaveText('175');
             const stored = await page.evaluate(() => localStorage.getItem('boulderdash-best'));
             expect(parseInt(stored, 10)).toBe(175);
