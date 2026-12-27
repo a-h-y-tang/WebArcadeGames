@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Hnefatafl</title>
     <link rel="stylesheet" href="style.css">
 </head>
@@ -10,25 +10,67 @@
     <div id="container">
         <h1>Hnefatafl</h1>
         <div id="hud">
-            <span id="status">Attackers move first</span>
+            <span>Board <strong id="variant-name">Brandub</strong></span>
+            <span>Attackers <strong id="level-name">Huscarl</strong></span>
+            <span>Attackers lost <strong id="lost-attackers">0</strong></span>
+            <span>Defenders lost <strong id="lost-defenders">0</strong></span>
         </div>
+        <p id="status">Attackers move first</p>
         <div id="canvas-wrapper">
             <canvas id="canvas" width="560" height="560"></canvas>
             <div id="overlay" class="visible">
                 <p id="overlay-title">Hnefatafl</p>
                 <p id="overlay-sub">
-                    You are the Defenders. Guide your King to a corner —
+                    You are the Defenders. Guide your King to a corner refuge —
                     the Attackers move first.
                 </p>
                 <button id="btn-start">New Game</button>
+                <p id="overlay-note">Three boards, three levels of play</p>
             </div>
         </div>
-        <p id="controls-hint">Click a gold piece, then a highlighted square to move &nbsp;·&nbsp; get the King to any corner</p>
+        <div id="controls">
+            <div id="button-row">
+                <button id="btn-new">New game</button>
+                <button id="btn-undo" disabled>Undo</button>
+                <label class="pick"><span class="pick-label">Board</span>
+                    <select id="variant" aria-label="Board">
+                        <option value="brandub">Brandub 7×7</option>
+                        <option value="tablut">Tablut 9×9</option>
+                        <option value="hnefatafl">Hnefatafl 11×11</option>
+                    </select>
+                </label>
+                <label class="pick"><span class="pick-label">Attackers</span>
+                    <select id="difficulty" aria-label="Computer level">
+                        <option value="thrall">Thrall</option>
+                        <option value="huscarl">Huscarl</option>
+                        <option value="jarl">Jarl</option>
+                    </select>
+                </label>
+            </div>
+            <p id="rotate-hint" hidden>Turn your phone upright for a bigger board</p>
+            <p id="controls-hint">
+                Select one of your pieces, then a highlighted square to move &nbsp;·&nbsp;
+                get the gold King to any corner &nbsp;·&nbsp; N new game &nbsp;·&nbsp; U undo
+            </p>
+        </div>
     </div>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({ say: [[/Click/g, 'Tap'], [/click/g, 'tap']] });
+        // New game, Undo and both pickers sit on the page under the board,
+        // within reach of a thumb, so no floating button bar is added. The
+        // board sizes itself to the screen, so the shared zoom-to-fit is off:
+        // letting it widen the layout viewport would only make the board chase
+        // the zoom and come out smaller.
+        TouchControls.init({
+            fit: false,
+            hint: 'Tap one of your pieces, then a highlighted square · Undo takes a move back',
+            say: [[/Click/g, 'Tap'], [/click/g, 'tap'], [/Select/g, 'Tap']],
+        });
+        // The touch layer only works out whether this is a phone once the
+        // document is parsed, and it rewrites the hint line when it does, so
+        // the board is measured again after it has had its say.
+        for (const ms of [0, 60, 200, 400]) setTimeout(fitBoard, ms);
     </script>
 </body>
 </html>
