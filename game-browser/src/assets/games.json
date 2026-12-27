@@ -1118,7 +1118,7 @@
   {
     "id": "slime-volley",
     "name": "Slime Volley",
-    "description": "Physics volleyball - outjump a slime rival to 7 points",
+    "description": "Physics volleyball - climb a ladder of twelve slime rivals, each on their own beach",
     "category": "Sports",
     "dir": "SlimeVolley",
     "path": "games/SlimeVolley/index.html",
