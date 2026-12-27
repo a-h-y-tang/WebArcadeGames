@@ -524,7 +524,7 @@
   {
     "id": "hitori",
     "name": "Hitori",
-    "description": "Logic puzzle - eliminate duplicate cells",
+    "description": "Logic puzzle - shade out the repeats in twelve boards, 5×5 to 10×10, with hints that explain why",
     "category": "Puzzle",
     "dir": "Hitori",
     "path": "games/Hitori/index.html",
