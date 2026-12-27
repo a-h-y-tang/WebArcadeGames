@@ -956,7 +956,7 @@
   {
     "id": "rally-chase",
     "name": "Rally Chase",
-    "description": "Drive a scrolling maze for flags and shake pursuers with smoke",
+    "description": "Gather the banners of the twelve tribes and lose the raiders in the dust",
     "category": "Action",
     "dir": "RallyChase",
     "path": "games/RallyChase/index.html",

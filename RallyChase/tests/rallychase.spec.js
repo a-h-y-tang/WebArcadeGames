@@ -61,10 +61,10 @@ test.describe('Rally Chase', () => {
             await expect(page.locator('#overlay-sub')).toContainText(/space|start/i);
         });
 
-        test('canvas is 720x480', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '720');
-            await expect(canvas).toHaveAttribute('height', '480');
+        test('the board is 720x480 game units, whatever its size on screen', async ({ page }) => {
+            const r = await page.evaluate(() => [CANVAS_W, CANVAS_H, canvas.width / canvas.height]);
+            expect(r.slice(0, 2)).toEqual([720, 480]);
+            expect(r[2]).toBeCloseTo(1.5, 1);
         });
 
         test('the world is larger than the view on both axes', async ({ page }) => {
@@ -1042,7 +1042,7 @@ test.describe('Rally Chase', () => {
             await advance(page, 30);
             const painted = await page.evaluate(() => {
                 draw();
-                const d = ctx.getImageData(0, 0, VIEW_W, CANVAS_H).data;
+                const d = ctx.getImageData(0, 0, VIEW_W * viewScale, CANVAS_H * viewScale).data;
                 for (let i = 0; i < d.length; i += 4) {
                     if (d[i] > 30 || d[i + 1] > 30 || d[i + 2] > 30) return true;
                 }
@@ -1056,7 +1056,7 @@ test.describe('Rally Chase', () => {
             await advance(page, 30);
             const painted = await page.evaluate(() => {
                 draw();
-                const d = ctx.getImageData(VIEW_W, 0, RADAR_W, CANVAS_H).data;
+                const d = ctx.getImageData(VIEW_W * viewScale, 0, RADAR_W * viewScale, CANVAS_H * viewScale).data;
                 for (let i = 0; i < d.length; i += 4) {
                     if (d[i] > 30 || d[i + 1] > 30 || d[i + 2] > 30) return true;
                 }
@@ -1094,6 +1094,383 @@ test.describe('Rally Chase', () => {
                 draw();
             });
             expect(errors).toEqual([]);
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // Bugs fixed in the polish pass. Each of these failed on the old code.
+    // -----------------------------------------------------------------------
+    test.describe('bug fixes', () => {
+        test('reversing twice between two corners does not drive through walls', async ({ page }) => {
+            const ok = await page.evaluate(() => {
+                startGame();
+                enemies.length = 0;
+                const run = (x, y, n) => {
+                    car.want = { x, y };
+                    for (let i = 0; i < n; i++) {
+                        step(1 / 60);
+                        if (!isOpen(Math.floor(car.x / CELL), Math.floor(car.y / CELL))) return false;
+                    }
+                    return true;
+                };
+                return run(1, 0, 10) && run(-1, 0, 3) && run(1, 0, 600) && car.target === null;
+            });
+            expect(ok).toBe(true);
+        });
+
+        test('a raider caught in dust between two corners stays on the roads afterwards', async ({ page }) => {
+            const bad = await page.evaluate(() => {
+                startGame();
+                enemies.length = 0;
+                graceTimer = 0;
+                placeCar(3, 12);
+                const e = spawnEnemy(18, 3);
+                let n = 0;
+                while (Math.abs(e.x - cellCenterX(e.col)) + Math.abs(e.y - cellCenterY(e.row)) < 15 && n++ < 200) step(1 / 60);
+                smokes.push({ x: e.x, y: e.y, life: 0.1, caught: [] });
+                step(1 / 60);
+                if (e.state !== 'spun') return 'not spun';
+                placeCar(18, 12);            // now the shortest way is a different one
+                let off = 0;
+                for (let i = 0; i < 600 && state === 'running'; i++) {
+                    step(1 / 60);
+                    if (!isOpen(Math.floor(e.x / CELL), Math.floor(e.y / CELL))) off++;
+                    const dx = Math.abs(e.x % CELL - CELL / 2);
+                    const dy = Math.abs(e.y % CELL - CELL / 2);
+                    if (dx > 0.01 && dy > 0.01) off++;       // must be on a centre line
+                }
+                return off;
+            });
+            expect(bad).toBe(0);
+        });
+
+        test('one cloud scores each raider once, however long it lingers', async ({ page }) => {
+            const r = await page.evaluate(() => {
+                startGame();
+                enemies.length = 0;
+                graceTimer = 0;
+                dropSmoke();
+                spawnEnemy(12, 6);
+                step(1 / 60);
+                placeCar(18, 12);
+                for (let i = 0; i < 60 * 4.5; i++) step(1 / 60);
+                return score;
+            });
+            expect(r).toBe(200);
+        });
+
+        test('taking the last banner wins even if a raider arrives on the same step', async ({ page }) => {
+            const r = await page.evaluate(() => {
+                startGame();
+                enemies.length = 0;
+                collectAllFlagsForTest();
+                flags[0].taken = false;
+                placeCar(flags[0].col, flags[0].row);
+                spawnEnemy(flags[0].col, flags[0].row);
+                step(1 / 60);
+                return { state, lives };
+            });
+            expect(r).toEqual({ state: 'levelclear', lives: 3 });
+        });
+
+        test('holding Space raises one cloud, not a stream of them', async ({ page }) => {
+            await startQuiet(page);
+            await page.keyboard.down(' ');
+            await page.keyboard.down(' ');
+            await page.keyboard.down(' ');
+            await page.keyboard.up(' ');
+            await page.waitForTimeout(50);
+            expect(await page.evaluate(() => smokes.length)).toBe(1);
+        });
+
+        test('mashing Space does not skip the result screen', async ({ page }) => {
+            await page.evaluate(() => { startGame(); gameOver(); });
+            await page.keyboard.press('Space');
+            await page.waitForTimeout(50);
+            expect(await page.evaluate(() => state)).toBe('over');
+            await advance(page, 60);
+            await page.keyboard.press('Space');
+            await expect.poll(() => page.evaluate(() => state)).toBe('running');
+        });
+
+        test('browser shortcuts do not steer or pause', async ({ page }) => {
+            await startQuiet(page);
+            const r = await page.evaluate(() => {
+                const send = (key, mod) => {
+                    const ev = new KeyboardEvent('keydown', { key, [mod]: true, bubbles: true, cancelable: true });
+                    document.dispatchEvent(ev);
+                    return ev.defaultPrevented;
+                };
+                return [send('d', 'ctrlKey'), send('s', 'metaKey'), send('p', 'ctrlKey'), send('ArrowLeft', 'altKey'),
+                    state, car.want.x, car.want.y];
+            });
+            expect(r).toEqual([false, false, false, false, 'running', 0, 0]);
+        });
+
+        test('a direction chosen while waiting to set off again is kept', async ({ page }) => {
+            const r = await page.evaluate(() => {
+                startGame();
+                enemies.length = 0;
+                crash();
+                step(1 / 60);
+                steerCar(-1, 0);
+                for (let i = 0; i < 100; i++) step(1 / 60);
+                return { state, want: car.want.x, moved: car.x < cellCenterX(START.col) };
+            });
+            expect(r).toEqual({ state: 'running', want: -1, moved: true });
+        });
+
+        test('hiding the tab pauses the game', async ({ page }) => {
+            await startQuiet(page);
+            await page.evaluate(() => {
+                Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+                document.dispatchEvent(new Event('visibilitychange'));
+            });
+            expect(await page.evaluate(() => state)).toBe('paused');
+        });
+
+        test('a best score is kept when a stage is cleared, not only at game over', async ({ page }) => {
+            const saved = await page.evaluate(() => {
+                startGame();
+                enemies.length = 0;
+                collectAllFlagsForTest();
+                step(1 / 60);
+                return [Number(localStorage.getItem('rallychase-best')), score];
+            });
+            expect(saved[0]).toBeGreaterThan(0);
+            expect(saved[0]).toBe(saved[1]);
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // The twelve tribes
+    // -----------------------------------------------------------------------
+    test.describe('twelve tribes', () => {
+        const clearStage = () => {
+            enemies.length = 0;
+            collectAllFlagsForTest();
+            for (let i = 0; i < 130; i++) step(1 / 60);
+        };
+
+        test('there are twelve, in the marching order of Numbers 2', async ({ page }) => {
+            expect(await page.evaluate(() => STAGES.map((s) => s.name))).toEqual([
+                'Judah', 'Issachar', 'Zebulun', 'Reuben', 'Simeon', 'Gad',
+                'Ephraim', 'Manasseh', 'Benjamin', 'Dan', 'Asher', 'Naphtali',
+            ]);
+        });
+
+        test('every circuit is connected, has room to turn, and keeps its banners in reach', async ({ page }) => {
+            const report = await page.evaluate(() => {
+                const D = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+                const seenLayouts = new Set();
+                const problems = [];
+                for (let n = 1; n <= 12; n++) {
+                    buildLevel(n);
+                    seenLayouts.add(JSON.stringify(maze));
+                    const seen = new Set([START.col + ',' + START.row]);
+                    const q = [[START.col, START.row]];
+                    while (q.length) {
+                        const [c, r] = q.pop();
+                        for (const [x, y] of D) {
+                            const k = c + x + ',' + (r + y);
+                            if (isOpen(c + x, r + y) && !seen.has(k)) { seen.add(k); q.push([c + x, r + y]); }
+                        }
+                    }
+                    if (seen.size !== maze.flat().filter(Boolean).length) problems.push(n + ' cut off');
+                    if (flags.length !== 10 || !flags.every((f) => seen.has(f.col + ',' + f.row))) problems.push(n + ' banner');
+                    for (const [c, r] of ENEMY_STARTS) if (!seen.has(c + ',' + r)) problems.push(n + ' raider start');
+                    for (let c = 3; c <= 18; c += 3) for (let r = 3; r <= 12; r += 3) {
+                        const ways = D.filter(([x, y]) => c + 3 * x >= 3 && c + 3 * x <= 18 && r + 3 * y >= 3 && r + 3 * y <= 12 &&
+                            isOpen(c + x, r + y) && isOpen(c + 2 * x, r + 2 * y)).length;
+                        if (ways < 2) problems.push(n + ' trap at ' + c + ',' + r);
+                    }
+                }
+                return { problems, layouts: seenLayouts.size };
+            });
+            expect(report).toEqual({ problems: [], layouts: 12 });
+        });
+
+        test('raiders never get fewer or slower, and the last stage is the hardest', async ({ page }) => {
+            const rows = await page.evaluate(() => STAGES.map((s, i) => { level = i + 1; return [enemyCount(level), enemySpeed()]; }));
+            for (let i = 1; i < 12; i++) {
+                expect(rows[i][0]).toBeGreaterThanOrEqual(rows[i - 1][0]);
+                expect(rows[i][1]).toBeGreaterThan(rows[i - 1][1]);
+            }
+            expect(rows[11][0]).toBe(6);
+        });
+
+        test('clearing a stage opens the next tribe and saves it', async ({ page }) => {
+            await startQuiet(page);
+            await page.evaluate(clearStage);
+            expect(await page.evaluate(() => [state, level, unlocked])).toEqual(['running', 2, 2]);
+            await page.reload();
+            expect(await page.evaluate(() => [unlocked, chosen])).toEqual([2, 2]);
+            await expect(page.locator('#pick-name')).toHaveText('Issachar');
+        });
+
+        test('the picker only reaches tribes already opened', async ({ page }) => {
+            await page.evaluate(() => localStorage.setItem('rallychase-unlocked', '3'));
+            await page.reload();
+            await expect(page.locator('#pick-name')).toHaveText('Zebulun');
+            await expect(page.locator('#btn-next')).toBeDisabled();
+            await page.locator('#btn-prev').click();
+            await page.keyboard.press('ArrowLeft');
+            await expect(page.locator('#pick-name')).toHaveText('Judah');
+            await expect(page.locator('#btn-prev')).toBeDisabled();
+            await page.keyboard.press('ArrowRight');
+            await page.keyboard.press('Space');
+            await expect.poll(() => page.evaluate(() => [state, level])).toEqual(['running', 2]);
+        });
+
+        test('a damaged save is ignored', async ({ page }) => {
+            for (const [v, want] of [['banana', 1], ['99', 12], ['-4', 1], ['2.7', 2]]) {
+                await page.evaluate((x) => localStorage.setItem('rallychase-unlocked', x), v);
+                await page.reload();
+                expect(await page.evaluate(() => unlocked), v).toBe(want);
+            }
+        });
+
+        test('losing lines up the same tribe again', async ({ page }) => {
+            await page.evaluate(() => localStorage.setItem('rallychase-unlocked', '5'));
+            await page.reload();
+            await page.evaluate(() => { selectStage(4); startGame(); lives = 1; crash(); for (let i = 0; i < 200; i++) step(1 / 60); });
+            expect(await page.evaluate(() => [state, chosen])).toEqual(['over', 4]);
+        });
+
+        test('gathering the twelfth tribe finishes the journey', async ({ page }) => {
+            await page.evaluate(() => localStorage.setItem('rallychase-unlocked', '12'));
+            await page.reload();
+            await startQuiet(page);
+            await page.evaluate(clearStage);
+            expect(await page.evaluate(() => [state, chosen, unlocked])).toEqual(['won', 1, 12]);
+            await expect(page.locator('#overlay-title')).toHaveText(/all twelve/i);
+            await expect(page.locator('#overlay-sub')).toContainText('Numbers 2:34');
+            await advance(page, 60);
+            await page.keyboard.press('Enter');
+            await expect.poll(() => page.evaluate(() => [state, level])).toEqual(['running', 1]);
+        });
+
+        test('the game plays with browser storage blocked', async ({ page }) => {
+            await page.addInitScript(() => {
+                Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });
+            });
+            const errors = [];
+            page.on('pageerror', (e) => errors.push(e.message));
+            await page.reload();
+            await startQuiet(page);
+            await page.evaluate(clearStage);
+            expect(await page.evaluate(() => [state, level])).toEqual(['running', 2]);
+            expect(errors).toEqual([]);
+        });
+
+        test('from the south side on, one raider in three rides to cut the cart off', async ({ page }) => {
+            const r = await page.evaluate(() => {
+                const aim = (n) => {
+                    buildLevel(n); enemies = [];
+                    placeCar(9, 6); car.dir = { x: 1, y: 0 }; car.moving = true;
+                    return [0, 1].map(() => { const t = chaseTarget(spawnEnemy(3, 3)); return Math.round((t.x - car.x) / CELL); });
+                };
+                return [aim(1), aim(4)];
+            });
+            expect(r).toEqual([[0, 0], [0, 3]]);
+        });
+    });
+
+    test.describe('raider rhythm', () => {
+        test('the first three raiders ride at once, the rest follow one at a time', async ({ page }) => {
+            const left = await page.evaluate(() => {
+                unlocked = 12; selectStage(12); startGame();
+                placeCar(1, 9);
+                const home = enemies.map((e) => [e.x, e.y]);
+                const at = [];
+                for (let i = 0; i < 60 * 25; i++) {
+                    checkCrash = () => {};
+                    step(1 / 60);
+                    enemies.forEach((e, k) => { if (at[k] === undefined && (e.x !== home[k][0] || e.y !== home[k][1])) at[k] = i / 60; });
+                }
+                return at;
+            });
+            expect(left.length).toBe(6);
+            expect(left[2]).toBeLessThan(2);
+            for (const k of [3, 4, 5]) expect(left[k]).toBeGreaterThan(left[k - 1] + 2);
+        });
+
+        test('raiders lose the trail for a while, then pick it up again', async ({ page }) => {
+            const r = await page.evaluate(() => {
+                startGame();
+                checkCrash = () => {};
+                const e = enemies[0];
+                const seen = [];
+                for (let i = 0; i < 60 * (GRACE_TIME + HUNT_TIME + LOST_TIME + 1); i++) {
+                    step(1 / 60);
+                    const g = chaseTarget(e);
+                    const now = g.x === car.x && g.y === car.y ? 'hunt' : g.x === e.home.x && g.y === e.home.y ? 'home' : '?';
+                    if (seen[seen.length - 1] !== now) seen.push(now);
+                }
+                return seen;
+            });
+            expect(r).toEqual(['hunt', 'home', 'hunt']);
+        });
+
+        test('the hunt starts afresh after the cart is caught', async ({ page }) => {
+            const r = await page.evaluate(() => {
+                startGame();
+                huntClock = HUNT_TIME + 1;
+                const before = raidersLost();
+                crash();
+                for (let i = 0; i < 95; i++) step(1 / 60);
+                return [before, state, raidersLost()];
+            });
+            expect(r).toEqual([true, 'running', false]);
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // Pausing with the mouse
+    // -----------------------------------------------------------------------
+    test('the pause screen has a Resume button that does not restart the game', async ({ page }) => {
+        await startQuiet(page);
+        await page.evaluate(() => { score = 300; togglePause(); });
+        await expect(page.locator('#picker')).toBeHidden();
+        await page.locator('#btn-start').click();
+        expect(await page.evaluate(() => [state, score])).toEqual(['running', 300]);
+    });
+
+    // -----------------------------------------------------------------------
+    // Fitting the window
+    // -----------------------------------------------------------------------
+    test.describe('fits any window', () => {
+        for (const [w, h] of [[1920, 1080], [1280, 720], [1024, 600], [800, 1100], [500, 800], [360, 640], [700, 360]]) {
+            test(`${w}x${h}`, async ({ page }) => {
+                await page.setViewportSize({ width: w, height: h });
+                await page.waitForTimeout(100);
+                const r = await page.evaluate(() => {
+                    const b = canvas.getBoundingClientRect();
+                    const btn = document.getElementById('btn-start').getBoundingClientRect();
+                    return {
+                        sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight,
+                        left: b.left, right: b.right, w: b.width, ratio: b.width / b.height, want: CANVAS_W / CANVAS_H,
+                        area: (b.width * b.height) / (innerWidth * innerHeight),
+                        btnIn: btn.top >= b.top && btn.bottom <= b.bottom,
+                    };
+                });
+                expect(r.sw).toBeLessThanOrEqual(w);
+                expect(r.sh).toBeLessThanOrEqual(h);
+                expect(r.left).toBeGreaterThanOrEqual(0);
+                expect(r.right).toBeLessThanOrEqual(w);
+                expect(r.ratio).toBeCloseTo(r.want, 1);
+                expect(r.area).toBeGreaterThan(0.38);
+                expect(r.btnIn).toBe(true);
+            });
+        }
+
+        test('the map moves above the road in a tall window', async ({ page }) => {
+            await page.setViewportSize({ width: 420, height: 800 });
+            await page.waitForTimeout(100);
+            expect(await page.evaluate(() => [CANVAS_W, CANVAS_H > VIEW_H])).toEqual([560, true]);
+            await page.setViewportSize({ width: 1200, height: 700 });
+            await page.waitForTimeout(100);
+            expect(await page.evaluate(() => [CANVAS_W, CANVAS_H])).toEqual([720, 480]);
         });
     });
 });
