@@ -2,88 +2,84 @@
 
 *"I am the good shepherd, and know my sheep, and am known of mine."* — John 10:14 (KJV)
 
-A flock-rescue puzzle. The gate opens and a stream of cheerfully wandering sheep
-tumbles onto the hillside. They walk, they turn at walls, they fall off ledges
-and they stumble into water, and they will keep doing exactly that unless you,
-the shepherd, step in.
+A flock-rescue puzzle across twelve hillsides. The gate opens and a stream of
+cheerfully wandering sheep tumbles out. They walk, they turn at walls, they fall
+off ledges and they stumble into water, and they will keep doing exactly that
+unless you, the shepherd, step in.
 
-You never steer a sheep. You hand out a small, fixed stock of **jobs**, clicking
-one sheep at a time to turn it into a help for everyone behind it: a wall, a
-shovel, a drill, a staircase, a parachute. Bring enough of the flock home to the
-sheepfold before the clock runs out, across three hillsides.
+You never steer a sheep. You hand out a small, fixed stock of **jobs**, one sheep
+at a time, and each one becomes a help for everyone behind it: a wall, a shovel,
+a drill, a staircase. Bring enough of the flock home to the sheepfold before the
+clock runs out.
 
 ## How to play
 
-1. Press **Space** (or click **Start Game**).
-2. Pick an ability with **1**–**5** or the buttons under the cave.
-3. **Click a critter** to spend one of that ability on it.
+1. Press **Space** or the **Start** button, or pick any open hillside.
+2. Pick a job with **1**–**5** or its button.
+3. **Click or tap a sheep** (near it is close enough) to give it that job.
 
-The HUD shows the level, how many you have **Saved**, how many you **Need**,
-how many are **Out** of the hatch, the **Time** left and your **Best** run.
+| Keyboard and mouse | Phone | Action |
+|-------|--------|--------|
+| Click a sheep | Tap a sheep | Give it the selected job |
+| `1` – `5` | Job buttons | Select Blocker / Digger / Basher / Builder / Floater |
+| `Space` | Still | Hold the hillside still, or let it go on. You can give jobs while it is still |
+| `F` | Fast | Three times the speed, on and off |
+| `P` | ❚❚ | Pause and resume. The pause card also lets you change hillside |
+| `R` | ↻ | Restart this hillside, or retry it after a loss |
 
-| Input | Action |
-|-------|--------|
-| `Space` | Start the game, or move on from a result screen |
-| Click a critter | Give it the selected ability |
-| `1` – `5` | Select Blocker / Digger / Basher / Builder / Floater |
-| `P` | Pause and resume |
-| `R` | Restart the current cave |
+The board shows the level, how many are **Saved**, how many you **Need**, how
+many are **Out** of the gate, the **Time** left and your **Best** run.
 
-## The abilities
+Winning a hillside opens the next. The most sheep you have brought home on each
+one is kept in the browser and shown on the picker.
 
-| Ability | What it does |
+## The jobs
+
+| Job | What it does |
 |---------|--------------|
-| **Blocker** | The critter freezes into a wall. Anyone who walks into it turns around. Permanent — a blocker can never be given another job. |
-| **Digger** | Tunnels straight down, clearing a three-wide shaft, until it breaks into open air or hits steel. |
-| **Basher** | Tunnels straight ahead, clearing a four-cell-tall swath. Steel stops it. |
-| **Builder** | Lays up to twelve bricks as a diagonal staircase. Bricks are ordinary solid ground afterwards — diggable, climbable, standable. |
+| **Blocker** | Stands still and turns the others around. Permanent, and it does not come home. |
+| **Digger** | Tunnels straight down until it breaks into open air or hits stone. |
+| **Basher** | Walks up to twelve cells to find a wall, then tunnels straight through it. Stone stops it. |
+| **Builder** | Lays up to twelve bricks as a staircase. |
 | **Floater** | Falls at half speed and survives a drop of any height. |
 
-Everything else is physics: a drop of more than sixteen cells kills an ordinary
-critter, water kills instantly, and dirt and bricks can be dug while steel
-cannot. A digger or basher that drops into open air lands as a walker, and a
-blocker assigned in mid-air falls before it takes root.
+A drop of more than sixteen cells is too much for an ordinary sheep, and so is
+any water. Dirt and bricks can be dug; grey stone cannot.
 
-Spend carefully: a basher told to chew thin air reverts to a walker and that
-charge is gone.
+## The hillsides
 
-## The caves
-
-1. **The Long Walk** — no abilities needed at all. The critters tumble down a
-   staircase of ledges from the hatch to the exit, so you can watch how the
-   crowd behaves before you have to manage it.
-2. **Mind the Gap** — a chasm of water between the hatch and the exit. A builder
-   gets a staircase over it; blockers keep the rest of the crowd from marching
-   in while you work.
-3. **Down and Out** — the exit is in the chamber below, under a dirt floor with a
-   steel plate across the middle. Dig through the dirt, and mind the pool on the
-   lower level.
+| # | Name | Reference | What it asks for |
+|---|------|-----------|------------------|
+| 1 | A Good Pasture | Ezekiel 34:14 | Nothing: watch how sheep move |
+| 2 | Beside Still Waters | Psalm 23:2 | Blocker |
+| 3 | Isaac's Wells | Genesis 26:18 | Digger |
+| 4 | Make Straight a Highway | Isaiah 40:3 | Basher |
+| 5 | Jacob's Stair | Genesis 28:12 | Builder |
+| 6 | Under His Wings | Psalm 91:4 | Floaters |
+| 7 | Valley of the Shadow | Psalm 23:4 | Builder, basher |
+| 8 | Cave of Adullam | 1 Samuel 22:1 | Digger, well placed |
+| 9 | Until He Find It | Luke 15:4 | Every sheep home |
+| 10 | The Narrow Gate | Matthew 7:14 | Digger, basher |
+| 11 | Watch by Night | Luke 2:8 | Builder, basher, builder |
+| 12 | One Fold, One Shepherd | John 10:16 | Digger, basher, builder, digger |
 
 ## Files
 
 | File | What's in it |
 |------|--------------|
-| `index.html` | Page shell: HUD, canvas, overlay, ability bar, help text |
-| `style.css` | Presentation only |
-| `game.js` | Grid, levels, critter state machine, renderer, input |
-| `DESIGN.md` | How the simulation works, and the assumptions behind it |
-| `tests/flock-to-the-fold.spec.js` | Playwright suite — 106 tests |
+| `index.html` | Page shell, and the phone buttons |
+| `style.css` | Presentation, and the upright and sideways layouts |
+| `game.js` | Grid, hillsides, sheep, renderer, input, fitting |
+| `DESIGN.md` | How it works, bugs fixed, and the assumptions behind it |
+| `tests/flock-to-the-fold.spec.js` | The rules, one at a time |
+| `tests/hillsides.spec.js` | All twelve hillsides played through, and progress |
+| `tests/shepherding.spec.js` | Picking sheep, Still, Fast, pausing, fitting |
+| `tests/flock-to-the-fold.touch.spec.js` | Played by touch on an emulated phone |
+| `tests/solutions.js` | A walkthrough for every hillside (spoilers) |
 
-Open `index.html` in any browser; there is no build step.
+Open `index.html` in any browser; there is no build step. Tests, from the
+repository root:
 
-## Tests
-
-From the repository root:
-
-```powershell
+```
 npx playwright test FlockToTheFold/tests/
 ```
-
-The simulation is a fixed-step integer state machine with no floating point in
-it, so the tests freeze the render loop, paint the exact cave they care about,
-drop in a single critter and call `simStep()` by hand — every assertion about
-falling, digging, bashing, building and drowning is exact rather than timed.
-
-Three of the tests play a whole cave through with the ability assignments
-scripted, so all three levels are provably winnable and stay that way if the
-terrain is ever edited.
