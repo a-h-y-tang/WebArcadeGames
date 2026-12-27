@@ -1271,7 +1271,7 @@
   {
     "id": "turbo-racer",
     "name": "Turbo Racer",
-    "description": "Arcade racing game with high-speed action",
+    "description": "Weave through the traffic over twelve stages of highway",
     "category": "Action",
     "dir": "TurboRacer",
     "path": "games/TurboRacer/index.html",
