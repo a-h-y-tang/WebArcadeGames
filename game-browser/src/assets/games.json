@@ -1163,7 +1163,7 @@
   {
     "id": "stacker",
     "name": "Stacker",
-    "description": "Stack falling blocks with precision",
+    "description": "Time each drop to raise a tower through twelve storeys",
     "category": "Action",
     "dir": "Stacker",
     "path": "games/Stacker/index.html",
