@@ -12,7 +12,8 @@
         <p id="verse">&ldquo;Make a joyful noise unto the LORD, all ye lands.&rdquo; &mdash; Psalm 100:1</p>
 
         <div id="hud">
-            <div class="stat"><span class="label">Hymn</span><strong id="song-name">Amazing Grace</strong></div>
+            <div class="stat"><span class="label">Stage</span><strong id="stage">1 / 12</strong></div>
+            <div class="stat"><span class="label">Hymn</span><strong id="song-name">Doxology</strong></div>
             <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
             <div class="stat"><span class="label">Combo</span><strong id="combo">0</strong></div>
             <div class="stat"><span class="label">Accuracy</span><strong id="accuracy">100%</strong></div>
@@ -25,19 +26,21 @@
                     aria-label="Four instrument lanes with the notes of a hymn falling towards a strike line"></canvas>
             <div id="overlay">
                 <h2 id="overlay-title">Play a hymn of praise</h2>
-                <p id="overlay-sub">Four instruments, four keys: <strong>D</strong> <strong>F</strong>
-                    <strong>J</strong> <strong>K</strong>. Strike every note as it reaches the line.</p>
+                <p id="overlay-sub">Twelve hymns on four instruments of praise. Strike every note as it
+                    reaches the line.</p>
                 <button id="btn-play">Play</button>
             </div>
         </div>
 
-        <div id="songs">
-            <button class="song-btn active" data-song="0">Amazing Grace</button>
-            <button class="song-btn" data-song="1">Joyful, Joyful</button>
-            <button class="song-btn" data-song="2">Holy, Holy, Holy</button>
+        <div id="controls">
+            <button id="btn-pause" disabled>Pause</button>
+            <button id="btn-restart" disabled>Restart</button>
         </div>
 
-        <div id="speeds">
+        <!-- The twelve stage buttons are built by game.js from the hymn list. -->
+        <div id="songs" aria-label="Choose a hymn"></div>
+
+        <div id="speeds" aria-label="Choose a speed">
             <button class="speed-btn" data-speed="0">Gentle</button>
             <button class="speed-btn active" data-speed="1">Steady</button>
             <button class="speed-btn" data-speed="2">Lively</button>
@@ -53,14 +56,39 @@
                     and only just caught is <strong>Good</strong> (30).</li>
                 <li>Every note struck lengthens your <strong>combo</strong>; a note let slip ends it.</li>
                 <li>The hymn always plays to its last note &mdash; the end screen grades how much you caught.</li>
+                <li><strong>Twelve hymns</strong>, from the gentle Doxology up to a brisk
+                    <em>Rejoice, the Lord Is King</em>. Your best score on each is kept while the page is open.</li>
             </ul>
-            <p class="hint"><strong>Keys:</strong> <strong>D F J K</strong> or the arrow keys play the four
-               lanes, and you can click or tap a lane instead. <strong>Space</strong> plays,
-               <strong>R</strong> starts the hymn again, <strong>P</strong> pauses, and
-               <strong>1</strong>&ndash;<strong>3</strong> choose the hymn.</p>
+            <p class="hint" id="key-hint"><strong>Keys:</strong> <strong>D F J K</strong> or the arrow keys play
+               the four lanes, and you can click or tap a lane instead. <strong>Space</strong> plays,
+               <strong>R</strong> restarts, <strong>P</strong> pauses, <strong>1</strong>&ndash;<strong>9</strong>
+               and <strong>0</strong> choose a stage, and <strong>[</strong> <strong>]</strong> step through
+               all twelve.</p>
         </div>
     </main>
 
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        // Play, Pause, Restart, the twelve stages and the three speeds all sit
+        // on the page under the board and within reach of a thumb, and the four
+        // lanes are tapped directly, so no floating button bar is added. The
+        // board sizes itself to the screen, so the shared zoom-to-fit is off:
+        // letting it widen the layout viewport would only make the board chase
+        // the zoom and come out smaller.
+        TouchControls.init({
+            fit: false,
+            text: {
+                '#key-hint': 'Tap a lane to play its note. Play, Pause and Restart are under the board, '
+                    + 'with the twelve stages and the three speeds.',
+            },
+            say: [[/\bClick\b/g, 'Tap'], [/\bclick\b/g, 'tap'], [/\bclicking\b/g, 'tapping'],
+                  [/Press Play, or Space, to begin/g, 'Tap Play to begin']],
+        });
+        // The touch layer only works out whether this is a phone once the
+        // document is parsed, and the pads are given more room for a thumb when
+        // it is, so the board is measured again after it has had its say.
+        for (const ms of [0, 60, 200, 400]) setTimeout(fitStage, ms);
+    </script>
 </body>
 </html>

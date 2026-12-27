@@ -82,20 +82,28 @@ h1 {
     color: var(--gold);
 }
 
+/* The canvas sizes itself to the window (see fitStage in game.js) and the
+   wrapper takes its size from the canvas — so one canvas pixel is always one
+   CSS pixel and a click or a tap lands exactly where it looks. */
 #canvas-wrapper {
     position: relative;
-    width: 460px;
+    display: block;
+    width: fit-content;
+    max-width: 100%;
     margin: 0 auto;
+    border: 1px solid var(--edge);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
 }
 
+/* The border lives on the wrapper, not here: with a border of its own the
+   canvas's CSS width would cover the border too and one canvas pixel would no
+   longer be one CSS pixel, so a tap would land a little off. */
 #canvas {
     display: block;
-    width: 460px;
-    height: 620px;
-    border-radius: 14px;
-    border: 1px solid var(--edge);
+    max-width: 100%;
     background: #141b3a;
-    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
     touch-action: manipulation;
 }
 
@@ -164,6 +172,7 @@ button:active {
     background: #ffe39a;
 }
 
+#controls,
 #songs,
 #speeds {
     display: flex;
@@ -177,11 +186,63 @@ button:active {
     margin-top: 8px;
 }
 
+#controls button {
+    min-width: 96px;
+    font-size: 0.9rem;
+}
+
+#controls button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+#controls button:disabled:hover {
+    background: var(--panel);
+    border-color: var(--edge);
+}
+
+/* Twelve stages, numbered, wrapping onto as many rows as the screen needs. */
+#songs {
+    gap: 6px;
+}
+
+.song-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.78rem;
+    padding: 6px 10px;
+    min-height: 34px;
+}
+
+.song-btn .num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.35em;
+    height: 1.35em;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--dim);
+}
+
+.song-btn.played .num {
+    background: rgba(245, 212, 122, 0.25);
+    color: var(--gold);
+}
+
 .song-btn.active,
 .speed-btn.active {
     background: #34407a;
     border-color: var(--gold);
     color: var(--gold);
+}
+
+.song-btn.active .num {
+    background: var(--gold);
+    color: #241c04;
 }
 
 .speed-btn {
@@ -224,14 +285,33 @@ button:active {
     color: #8f97c2;
 }
 
-@media (max-width: 500px) {
-    #canvas-wrapper,
-    #canvas {
-        width: 100%;
+/* The board itself is sized in JavaScript, so the only thing left to do on a
+   narrow screen is give the page chrome a little less room. */
+@media (max-width: 520px) {
+    body {
+        padding: 16px 12px 36px;
     }
 
-    #canvas {
-        height: auto;
-        aspect-ratio: 460 / 620;
+    h1 {
+        font-size: 1.7rem;
+    }
+
+    #verse {
+        margin-bottom: 12px;
+        font-size: 0.8rem;
+    }
+
+    .stat {
+        flex: 1 1 86px;
+        min-width: 76px;
+        padding: 6px 8px;
+    }
+
+    .stat strong {
+        font-size: 0.95rem;
+    }
+
+    #container {
+        max-width: 100%;
     }
 }

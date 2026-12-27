@@ -90,10 +90,16 @@ test.describe('Joyful Noise', () => {
             await expect(page).toHaveTitle('Joyful Noise');
         });
 
-        test('canvas is 460x620', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '460');
-            await expect(canvas).toHaveAttribute('height', '620');
+        test('the board sizes itself in whole CSS pixels', async ({ page }) => {
+            const m = await page.evaluate(() => {
+                const r = canvas.getBoundingClientRect();
+                return { pixels: canvas.width, css: r.width, pixelsH: canvas.height, cssH: r.height };
+            });
+            // One canvas pixel is one CSS pixel, so a click lands where it looks.
+            expect(m.css).toBeCloseTo(m.pixels, 0);
+            expect(m.cssH).toBeCloseTo(m.pixelsH, 0);
+            expect(m.pixels).toBe(Math.round(m.pixels));
+            expect(m.pixelsH).toBe(Math.round(m.pixelsH));
         });
 
         test('loads with no page or console errors', async ({ page }) => {
@@ -117,9 +123,14 @@ test.describe('Joyful Noise', () => {
             await expect(page.locator('#overlay')).toBeVisible();
         });
 
-        test('offers three hymns and three speeds', async ({ page }) => {
-            await expect(page.locator('.song-btn')).toHaveCount(3);
+        test('offers twelve hymns and three speeds', async ({ page }) => {
+            await expect(page.locator('.song-btn')).toHaveCount(12);
             await expect(page.locator('.speed-btn')).toHaveCount(3);
+            expect(await page.evaluate(() => SONGS.length)).toBe(12);
+        });
+
+        test('shows which stage of the twelve is loaded', async ({ page }) => {
+            await expect(page.locator('#stage')).toHaveText('1 / 12');
         });
 
         test('names the four instrument lanes and their keys', async ({ page }) => {
@@ -136,8 +147,28 @@ test.describe('Joyful Noise', () => {
     test.describe('charts', () => {
         test('every hymn builds a non-empty chart', async ({ page }) => {
             const sizes = await page.evaluate(() => SONGS.map((s) => buildChart(s).length));
-            expect(sizes.length).toBe(3);
+            expect(sizes.length).toBe(12);
             for (const size of sizes) expect(size).toBeGreaterThan(20);
+        });
+
+        test('every hymn is named, credited and given a tempo', async ({ page }) => {
+            const bad = await page.evaluate(() =>
+                SONGS.filter((s) => !s.name || !s.credit || !(s.bpm >= 60 && s.bpm <= 180)).map((s) => s.name || '?')
+            );
+            expect(bad).toEqual([]);
+        });
+
+        test('the twelve stages run from the slowest to the quickest', async ({ page }) => {
+            const tempos = await page.evaluate(() => SONGS.map((s) => s.bpm));
+            for (let i = 1; i < tempos.length; i++) {
+                expect(tempos[i]).toBeGreaterThanOrEqual(tempos[i - 1]);
+            }
+            expect(tempos[tempos.length - 1]).toBeGreaterThan(tempos[0]);
+        });
+
+        test('no two stages are the same hymn', async ({ page }) => {
+            const names = await page.evaluate(() => SONGS.map((s) => s.name));
+            expect(new Set(names).size).toBe(names.length);
         });
 
         test('notes are ordered in time and sit in the four lanes', async ({ page }) => {
@@ -520,6 +551,45 @@ test.describe('Joyful Noise', () => {
             expect(await page.evaluate(() => chart.every((n) => n.judgement === null))).toBe(true);
         });
 
+        test('the Pause button pauses and resumes, so no key is needed', async ({ page }) => {
+            await startFrozen(page);
+            await page.evaluate(() => advanceClockTo(LEAD_IN_MS + 1000));
+            await page.locator('#btn-pause').click();
+            expect((await getState(page)).phase).toBe('paused');
+            await page.locator('#btn-pause').click();
+            expect((await getState(page)).phase).toBe('playing');
+        });
+
+        test('the Pause button names what it will do', async ({ page }) => {
+            await expect(page.locator('#btn-pause')).toBeDisabled();
+            await startFrozen(page);
+            await expect(page.locator('#btn-pause')).toBeEnabled();
+            await expect(page.locator('#btn-pause')).toHaveText('Pause');
+            await page.locator('#btn-pause').click();
+            await expect(page.locator('#btn-pause')).toHaveText('Resume');
+            await page.locator('#btn-pause').click();
+            await expect(page.locator('#btn-pause')).toHaveText('Pause');
+        });
+
+        test('the Restart button starts the hymn again', async ({ page }) => {
+            await startFrozen(page);
+            const note = await noteAt(page, 0);
+            await pressAt(page, note.time, note.lane);
+            expect((await getState(page)).score).toBe(100);
+            await page.locator('#btn-restart').click();
+            const s = await getState(page);
+            expect(s.score).toBe(0);
+            expect(s.phase).toBe('playing');
+        });
+
+        test('resuming with the key puts the Play button back to Play', async ({ page }) => {
+            await startFrozen(page);
+            await page.keyboard.press('p');
+            await expect(page.locator('#btn-play')).toHaveText('Resume');
+            await page.keyboard.press('p');
+            await expect(page.locator('#btn-play')).toHaveText('Play');
+        });
+
         test('playing again after the end resets every count', async ({ page }) => {
             await startFrozen(page);
             await page.evaluate(() => advanceClockTo(LEAD_IN_MS + chart[chart.length - 1].time + OUTRO_MS + 50));
@@ -536,7 +606,7 @@ test.describe('Joyful Noise', () => {
     // -------------------------------------------------------------------
     test.describe('hymns and speeds', () => {
         test('each hymn button loads its own chart', async ({ page }) => {
-            for (let i = 0; i < 3; i++) {
+            for (let i = 0; i < 12; i++) {
                 await page.locator('.song-btn').nth(i).click();
                 const loaded = await page.evaluate(() => ({ index: songIndex, name: SONGS[songIndex].name, notes: chart.length }));
                 expect(loaded.index).toBe(i);
@@ -573,11 +643,188 @@ test.describe('Joyful Noise', () => {
             expect(lively).toEqual(gentle);
         });
 
-        test('keys 1 to 3 choose the hymn', async ({ page }) => {
+        test('keys 1 to 9 choose the first nine stages and 0 chooses the tenth', async ({ page }) => {
             await page.keyboard.press('3');
             expect(await page.evaluate(() => songIndex)).toBe(2);
+            await page.keyboard.press('9');
+            expect(await page.evaluate(() => songIndex)).toBe(8);
+            await page.keyboard.press('0');
+            expect(await page.evaluate(() => songIndex)).toBe(9);
             await page.keyboard.press('1');
             expect(await page.evaluate(() => songIndex)).toBe(0);
+        });
+
+        test('the bracket keys step through all twelve stages', async ({ page }) => {
+            for (let i = 1; i < 12; i++) {
+                await page.keyboard.press(']');
+                expect(await page.evaluate(() => songIndex)).toBe(i);
+            }
+            // The last stage is the end of the road, not a wrap-around.
+            await page.keyboard.press(']');
+            expect(await page.evaluate(() => songIndex)).toBe(11);
+            for (let i = 10; i >= 0; i--) {
+                await page.keyboard.press('[');
+                expect(await page.evaluate(() => songIndex)).toBe(i);
+            }
+            await page.keyboard.press('[');
+            expect(await page.evaluate(() => songIndex)).toBe(0);
+        });
+
+        test('the comma and full stop keys step too', async ({ page }) => {
+            await page.keyboard.press('.');
+            expect(await page.evaluate(() => songIndex)).toBe(1);
+            await page.keyboard.press(',');
+            expect(await page.evaluate(() => songIndex)).toBe(0);
+        });
+
+        test('starting a stage directly still names it everywhere', async ({ page }) => {
+            // startSong takes an index of its own; the HUD, the board and the
+            // active button must all follow it, not the stage chosen before.
+            await startFrozen(page, 5);
+            const name = await page.evaluate(() => SONGS[5].name);
+            await expect(page.locator('#song-name')).toHaveText(name);
+            await expect(page.locator('#stage')).toHaveText('6 / 12');
+            await expect(page.locator('.song-btn').nth(5)).toHaveClass(/active/);
+            await expect(page.locator('.song-btn').nth(0)).not.toHaveClass(/active/);
+        });
+
+        test('the stage readout follows the hymn chosen', async ({ page }) => {
+            await page.locator('.song-btn').nth(6).click();
+            await expect(page.locator('#stage')).toHaveText('7 / 12');
+            await expect(page.locator('#song-name')).toHaveText(
+                await page.evaluate(() => SONGS[6].name)
+            );
+        });
+
+        test('every stage button is numbered and names its hymn', async ({ page }) => {
+            const labels = await page.locator('.song-btn').allTextContents();
+            const names = await page.evaluate(() => SONGS.map((s) => s.short || s.name));
+            labels.forEach((label, i) => {
+                expect(label).toContain(String(i + 1));
+                expect(label).toContain(names[i]);
+            });
+        });
+    });
+
+    // -------------------------------------------------------------------
+    // Best score per stage
+    // -------------------------------------------------------------------
+    test.describe('best score per stage', () => {
+        test('starts with no best score on any stage', async ({ page }) => {
+            expect(await page.evaluate(() => bests)).toEqual(new Array(12).fill(0));
+        });
+
+        test('a finished run is kept as that stage\'s best', async ({ page }) => {
+            await startFrozen(page, 4);
+            await playPerfectly(page);
+            const score = (await getState(page)).score;
+            expect(score).toBeGreaterThan(0);
+            expect(await page.evaluate(() => bests[4])).toBe(score);
+            // Only that stage's best is set.
+            expect(await page.evaluate(() => bests.filter((b) => b > 0).length)).toBe(1);
+        });
+
+        test('a weaker run does not lower the best', async ({ page }) => {
+            await startFrozen(page, 0);
+            await playPerfectly(page);
+            const best = await page.evaluate(() => bests[0]);
+            await startFrozen(page, 0);
+            await page.evaluate(() => advanceClockTo(LEAD_IN_MS + chart[chart.length - 1].time + OUTRO_MS + 50));
+            expect((await getState(page)).score).toBe(0);
+            expect(await page.evaluate(() => bests[0])).toBe(best);
+        });
+
+        test('the best is shown on the stage button and the title screen', async ({ page }) => {
+            await startFrozen(page, 1);
+            await playPerfectly(page);
+            const best = await page.evaluate(() => bests[1]);
+            await page.locator('.song-btn').nth(1).click();
+            await expect(page.locator('.song-btn').nth(1)).toHaveAttribute('title', new RegExp(String(best)));
+            await expect(page.locator('#overlay-sub')).toContainText(String(best));
+        });
+    });
+
+    // -------------------------------------------------------------------
+    // Fitting the screen
+    // -------------------------------------------------------------------
+    test.describe('fitting the screen', () => {
+        const sizes = [
+            { width: 1280, height: 900 },
+            { width: 820, height: 1180 },
+            { width: 420, height: 760 },
+            { width: 360, height: 640 },
+            { width: 700, height: 420 },
+        ];
+
+        for (const size of sizes) {
+            test(`the board fits a ${size.width}x${size.height} window`, async ({ page }) => {
+                await page.setViewportSize(size);
+                await page.waitForTimeout(200);
+                const m = await page.evaluate(() => {
+                    const r = canvas.getBoundingClientRect();
+                    return {
+                        w: canvas.width, h: canvas.height,
+                        left: r.left, right: r.right,
+                        scrollWidth: document.documentElement.scrollWidth,
+                        innerWidth: window.innerWidth,
+                        laneW: LANE_W, lanesX: LANES_X, strikeY: STRIKE_Y, padH: PAD_H,
+                    };
+                });
+                expect(m.scrollWidth).toBeLessThanOrEqual(m.innerWidth + 1);
+                expect(m.left).toBeGreaterThanOrEqual(-1);
+                expect(m.right).toBeLessThanOrEqual(m.innerWidth + 1);
+                // The four lanes sit inside the board, and the pads below the line.
+                expect(m.lanesX).toBeGreaterThanOrEqual(0);
+                expect(m.lanesX + 4 * m.laneW).toBeLessThanOrEqual(m.w);
+                expect(m.strikeY + m.padH).toBeLessThanOrEqual(m.h);
+                expect(m.strikeY).toBeGreaterThan(m.h / 2);
+                expect(m.laneW).toBeGreaterThan(40);
+            });
+        }
+
+        test('a narrow window gives a narrower board than a wide one', async ({ page }) => {
+            await page.setViewportSize({ width: 1280, height: 900 });
+            await page.waitForTimeout(200);
+            const wide = await page.evaluate(() => canvas.width);
+            await page.setViewportSize({ width: 360, height: 760 });
+            await page.waitForTimeout(200);
+            const narrow = await page.evaluate(() => canvas.width);
+            expect(narrow).toBeLessThan(wide);
+            expect(narrow).toBeGreaterThanOrEqual(300);
+        });
+
+        test('the pads stay tappable and the notes keep reaching the line after a resize', async ({ page }) => {
+            await page.setViewportSize({ width: 380, height: 700 });
+            await page.waitForTimeout(200);
+            await startFrozen(page);
+            const note = await noteAt(page, 0);
+            await page.evaluate((t) => advanceClockTo(LEAD_IN_MS + t), note.time);
+            expect(await page.evaluate(() => Math.round(noteY(chart[0])))).toBe(
+                await page.evaluate(() => Math.round(STRIKE_Y))
+            );
+            const pos = await page.evaluate((l) => padCentre(l), note.lane);
+            await page.locator('#canvas').click({ position: pos });
+            expect((await getState(page)).perfect).toBe(1);
+        });
+
+        test('a resize mid-hymn keeps the score and the song clock', async ({ page }) => {
+            await startFrozen(page);
+            const note = await noteAt(page, 0);
+            await pressAt(page, note.time, note.lane);
+            await page.setViewportSize({ width: 500, height: 800 });
+            await page.waitForTimeout(200);
+            const s = await getState(page);
+            expect(s.score).toBe(100);
+            expect(s.phase).toBe('playing');
+        });
+
+        test('a tap lands in the lane it looks like, whatever the board size', async ({ page }) => {
+            await page.setViewportSize({ width: 360, height: 740 });
+            await page.waitForTimeout(200);
+            const lanes = await page.evaluate(() =>
+                LANES.map((l, i) => laneFromX(padCentre(i).x))
+            );
+            expect(lanes).toEqual([0, 1, 2, 3]);
         });
     });
 
@@ -620,6 +867,63 @@ test.describe('Joyful Noise', () => {
                 })
             );
             expect(inside).toBe(true);
+        });
+
+        test('no pad is lit before a finger has touched one', async ({ page }) => {
+            const lit = await page.evaluate(() => {
+                freezeClock(0);
+                return [0, 1, 2, 3].map((l) => laneIsLit(l));
+            });
+            expect(lit).toEqual([false, false, false, false]);
+        });
+
+        test('a struck pad lights and then goes out', async ({ page }) => {
+            await startFrozen(page);
+            const note = await noteAt(page, 0);
+            // Through the keyboard, so the key is released again: a finger still
+            // resting on a pad is meant to keep it lit.
+            await keyPressAt(page, note.time, note.lane);
+            expect(await page.evaluate((l) => laneIsLit(l), note.lane)).toBe(true);
+            await page.evaluate(() => advanceClock(400));
+            expect(await page.evaluate((l) => laneIsLit(l), note.lane)).toBe(false);
+        });
+
+        test('a lane let go of outside the board does not stay lit', async ({ page }) => {
+            await startFrozen(page);
+            const box = await page.locator('#canvas').boundingBox();
+            const pad = await page.evaluate(() => padCentre(0));
+            await page.mouse.move(box.x + pad.x, box.y + pad.y);
+            await page.mouse.down();
+            expect(await page.evaluate(() => laneIsLit(0))).toBe(true);
+            // Drag off the board and let go there.
+            await page.mouse.move(box.x - 60, box.y - 60);
+            await page.mouse.up();
+            await page.evaluate(() => advanceClock(400));
+            expect(await page.evaluate(() => laneIsLit(0))).toBe(false);
+            expect(await page.evaluate(() => held.some(Boolean))).toBe(false);
+        });
+
+        test('a finger that slides along the pads releases the lane it started in', async ({ page }) => {
+            await startFrozen(page);
+            const box = await page.locator('#canvas').boundingBox();
+            const first = await page.evaluate(() => padCentre(0));
+            const second = await page.evaluate(() => padCentre(3));
+            await page.mouse.move(box.x + first.x, box.y + first.y);
+            await page.mouse.down();
+            await page.mouse.move(box.x + second.x, box.y + second.y);
+            await page.mouse.up();
+            expect(await page.evaluate(() => held)).toEqual([false, false, false, false]);
+        });
+
+        test('the progress bar fills as the hymn runs', async ({ page }) => {
+            await startFrozen(page);
+            expect(await page.evaluate(() => songProgress())).toBe(0);
+            await page.evaluate(() => advanceClockTo(LEAD_IN_MS + lastNoteMs() / 2));
+            const half = await page.evaluate(() => songProgress());
+            expect(half).toBeGreaterThan(0.4);
+            expect(half).toBeLessThan(0.6);
+            await page.evaluate(() => advanceClockTo(LEAD_IN_MS + lastNoteMs() + 5000));
+            expect(await page.evaluate(() => songProgress())).toBe(1);
         });
 
         test('plays a long run without errors', async ({ page }) => {

@@ -16,12 +16,25 @@
 // =========================================================================
 
 // ---------------------------------------------------------------- geometry
+// Nothing here is a fixed size. fitStage() measures the window and resizes the
+// canvas; layOutStage() turns the canvas size into every other size, so the
+// board fits a phone held upright, a tablet and a desktop window alike. The
+// board is sized in whole CSS pixels, so one canvas pixel is one CSS pixel and
+// a tap lands exactly where it looks.
 const LANE_COUNT = 4;
-const LANE_W = 100;
-const LANES_X = 30;             // left edge of the first lane
-const SPAWN_Y = -24;            // where a note enters, just above the canvas
-const STRIKE_Y = 500;           // the line the notes must be struck on
-const PAD_H = 64;               // the instrument pads below the line
+const REF_W = 460;              // the board these proportions were drawn for
+const BOARD_RATIO = 620 / 460;  // height for a given width
+const MIN_W = 280;
+const MAX_W = 520;
+const MIN_H = 430;
+const MAX_H = 680;
+
+let LANE_W = 100;               // width of one lane
+let LANES_X = 30;               // left edge of the first lane
+let SPAWN_Y = -24;              // where a note enters, just above the canvas
+let STRIKE_Y = 500;             // the line the notes must be struck on
+let PAD_H = 64;                 // the instrument pads below the line
+let scale = 1;                  // board width against REF_W, for type and notes
 
 // ------------------------------------------------------------ timing rules
 const LEAD_IN_MS = 2000;        // a count before the first note falls due
@@ -48,10 +61,30 @@ const SPEEDS = [
 
 // ----------------------------------------------------------------- hymns
 // A melody is a list of steps: p is a note name (null for a rest) and b is a
-// length in beats. Public-domain tunes, transcribed into the melody format.
+// length in beats. Twelve public-domain tunes, transcribed into the melody
+// format, and these are the twelve stages: they run in order of difficulty,
+// slowest and plainest first, quickest and busiest last. `short` is the label
+// the stage button carries.
 const SONGS = [
     {
+        name: 'Doxology',
+        short: 'Doxology',
+        credit: 'Old Hundredth, 1551 — "Praise God, from whom all blessings flow"',
+        bpm: 84,
+        melody: [
+            { p: 'G4', b: 1 }, { p: 'G4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'E4', b: 1 },
+            { p: 'D4', b: 1 }, { p: 'G4', b: 1 }, { p: 'A4', b: 1 }, { p: 'B4', b: 2 },
+            { p: 'B4', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'B4', b: 1 },
+            { p: 'C5', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'G4', b: 2 },
+            { p: 'D5', b: 1 }, { p: 'C5', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'B4', b: 1 }, { p: 'C5', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 2 },
+            { p: 'G4', b: 1 }, { p: 'A4', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'G4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'G4', b: 3 },
+        ],
+    },
+    {
         name: 'Amazing Grace',
+        short: 'Amazing Grace',
         credit: 'New Britain, 1835 — "Amazing grace, how sweet the sound"',
         bpm: 96,
         melody: [
@@ -74,7 +107,107 @@ const SONGS = [
         ],
     },
     {
+        name: 'Be Thou My Vision',
+        short: 'Be Thou My Vision',
+        credit: 'Slane, Irish traditional — "Be thou my vision, O Lord of my heart"',
+        bpm: 96,
+        melody: [
+            { p: 'D4', b: 1 }, { p: 'E4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'F#4', b: 2 },
+            { p: 'E4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'A4', b: 2 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'F#4', b: 3 },
+            { p: 'A4', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'F#4', b: 2 },
+            { p: 'E4', b: 1 }, { p: 'D4', b: 1 }, { p: 'E4', b: 2 },
+            { p: 'F#4', b: 1 }, { p: 'E4', b: 1 }, { p: 'D4', b: 3 },
+            { p: 'D4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'A4', b: 1 }, { p: 'B4', b: 2 },
+            { p: 'A4', b: 1 }, { p: 'B4', b: 1 }, { p: 'D5', b: 2 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'F#4', b: 3 },
+            { p: 'A4', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'F#4', b: 2 },
+            { p: 'E4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'E4', b: 2 }, { p: 'D4', b: 4 },
+        ],
+    },
+    {
+        name: 'Holy, Holy, Holy',
+        short: 'Holy, Holy, Holy',
+        credit: 'Nicaea, 1861 — "Holy, holy, holy, Lord God Almighty"',
+        bpm: 100,
+        melody: [
+            { p: 'D4', b: 1 }, { p: 'D4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'F#4', b: 1 },
+            { p: 'A4', b: 1 }, { p: 'A4', b: 1 }, { p: 'F#4', b: 2 },
+            { p: 'E4', b: 1 }, { p: 'E4', b: 1 }, { p: 'G4', b: 1 }, { p: 'G4', b: 1 },
+            { p: 'F#4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'D4', b: 2 },
+            { p: 'D4', b: 1 }, { p: 'D4', b: 1 }, { p: 'A4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'B4', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 2 },
+            { p: 'G4', b: 1 }, { p: 'G4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'E4', b: 1 },
+            { p: 'D4', b: 4 },
+        ],
+    },
+    {
+        name: 'For the Beauty of the Earth',
+        short: 'Beauty of the Earth',
+        credit: 'Dix, 1838 — "For the beauty of the earth, for the glory of the skies"',
+        bpm: 100,
+        melody: [
+            { p: 'G4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'E4', b: 1 }, { p: 'D4', b: 1 },
+            { p: 'E4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'G4', b: 2 },
+            { p: 'A4', b: 1 }, { p: 'G4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'E4', b: 1 },
+            { p: 'F#4', b: 1 }, { p: 'G4', b: 1 }, { p: 'A4', b: 2 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'G4', b: 1 }, { p: 'F#4', b: 1 },
+            { p: 'G4', b: 1 }, { p: 'A4', b: 1 }, { p: 'B4', b: 2 },
+            { p: 'D5', b: 1 }, { p: 'C5', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'G4', b: 3 },
+            { p: 'D5', b: 1 }, { p: 'C5', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'G4', b: 1 }, { p: 'A4', b: 1 }, { p: 'B4', b: 2 },
+            { p: 'G4', b: 1 }, { p: 'A4', b: 1 }, { p: 'B4', b: 1 }, { p: 'C5', b: 1 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'G4', b: 4 },
+        ],
+    },
+    {
+        name: 'Come Thou Fount',
+        short: 'Come Thou Fount',
+        credit: 'Nettleton, 1813 — "Come, thou Fount of every blessing"',
+        bpm: 104,
+        melody: [
+            { p: 'D4', b: 1 }, { p: 'G4', b: 1 }, { p: 'G4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'B4', b: 1.5 }, { p: 'A4', b: 0.5 }, { p: 'B4', b: 1 }, { p: 'D5', b: 2 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'G4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'G4', b: 1 }, { p: 'E4', b: 1 }, { p: 'D4', b: 2 },
+            { p: 'D4', b: 1 }, { p: 'G4', b: 1 }, { p: 'G4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'B4', b: 1.5 }, { p: 'A4', b: 0.5 }, { p: 'B4', b: 1 }, { p: 'D5', b: 2 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'G4', b: 1 }, { p: 'F#4', b: 1 },
+            { p: 'E4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'G4', b: 3 },
+            { p: 'D5', b: 1 }, { p: 'D5', b: 1 }, { p: 'B4', b: 1 }, { p: 'D5', b: 1 },
+            { p: 'D5', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 2 },
+            { p: 'G4', b: 1 }, { p: 'A4', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'G4', b: 1 }, { p: 'E4', b: 1 }, { p: 'D4', b: 4 },
+        ],
+    },
+    {
+        name: 'What a Friend We Have in Jesus',
+        short: 'What a Friend',
+        credit: 'Converse, 1868 — "What a friend we have in Jesus"',
+        bpm: 104,
+        melody: [
+            { p: 'G4', b: 1 }, { p: 'B4', b: 1 }, { p: 'D5', b: 1 }, { p: 'D5', b: 1 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'G4', b: 2 },
+            { p: 'A4', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'G4', b: 1 },
+            { p: 'E4', b: 1 }, { p: 'D4', b: 1 }, { p: 'G4', b: 2 },
+            { p: 'G4', b: 1 }, { p: 'B4', b: 1 }, { p: 'D5', b: 1 }, { p: 'D5', b: 1 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'G4', b: 2 },
+            { p: 'A4', b: 1 }, { p: 'G4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'G4', b: 3 },
+            { p: 'B4', b: 1 }, { p: 'D5', b: 1 }, { p: 'D5', b: 1 }, { p: 'B4', b: 1 },
+            { p: 'D5', b: 1 }, { p: 'D5', b: 1 }, { p: 'B4', b: 2 },
+            { p: 'A4', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'G4', b: 1 },
+            { p: 'E4', b: 1 }, { p: 'D4', b: 1 }, { p: 'G4', b: 2 },
+            { p: 'G4', b: 1 }, { p: 'B4', b: 1 }, { p: 'D5', b: 1 }, { p: 'D5', b: 1 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'G4', b: 1 }, { p: 'E4', b: 1 },
+            { p: 'A4', b: 1 }, { p: 'G4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'G4', b: 4 },
+        ],
+    },
+    {
         name: 'Joyful, Joyful',
+        short: 'Joyful, Joyful',
         credit: 'Hymn to Joy, Beethoven — "Joyful, joyful, we adore Thee"',
         bpm: 112,
         melody: [
@@ -89,18 +222,91 @@ const SONGS = [
         ],
     },
     {
-        name: 'Holy, Holy, Holy',
-        credit: 'Nicaea, 1861 — "Holy, holy, holy, Lord God Almighty"',
-        bpm: 100,
+        name: 'O Worship the King',
+        short: 'O Worship the King',
+        credit: 'Lyons, 1815 — "O worship the King, all glorious above"',
+        bpm: 112,
         melody: [
-            { p: 'D4', b: 1 }, { p: 'D4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'F#4', b: 1 },
-            { p: 'A4', b: 1 }, { p: 'A4', b: 1 }, { p: 'F#4', b: 2 },
-            { p: 'E4', b: 1 }, { p: 'E4', b: 1 }, { p: 'G4', b: 1 }, { p: 'G4', b: 1 },
-            { p: 'F#4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'D4', b: 2 },
-            { p: 'D4', b: 1 }, { p: 'D4', b: 1 }, { p: 'A4', b: 1 }, { p: 'A4', b: 1 },
-            { p: 'B4', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 2 },
-            { p: 'G4', b: 1 }, { p: 'G4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'E4', b: 1 },
-            { p: 'D4', b: 4 },
+            { p: 'D4', b: 1 }, { p: 'G4', b: 2 }, { p: 'A4', b: 1 }, { p: 'B4', b: 2 },
+            { p: 'G4', b: 1 }, { p: 'B4', b: 1 }, { p: 'D5', b: 1 }, { p: 'B4', b: 1 },
+            { p: 'A4', b: 2 },
+            { p: 'A4', b: 1 }, { p: 'D5', b: 2 }, { p: 'C5', b: 1 }, { p: 'B4', b: 2 },
+            { p: 'A4', b: 1 }, { p: 'G4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'G4', b: 1 },
+            { p: 'A4', b: 2 },
+            { p: 'B4', b: 1 }, { p: 'D5', b: 2 }, { p: 'D5', b: 1 }, { p: 'D5', b: 2 },
+            { p: 'C5', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'B4', b: 1 },
+            { p: 'C5', b: 2 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 2 }, { p: 'G4', b: 1 }, { p: 'F#4', b: 2 },
+            { p: 'E4', b: 1 }, { p: 'D4', b: 1 }, { p: 'E4', b: 1 }, { p: 'F#4', b: 1 },
+            { p: 'G4', b: 3 },
+        ],
+    },
+    {
+        name: 'Crown Him with Many Crowns',
+        short: 'Crown Him',
+        credit: 'Diademata, 1868 — "Crown him with many crowns, the Lamb upon his throne"',
+        bpm: 116,
+        melody: [
+            { p: 'D4', b: 1 }, { p: 'A4', b: 1 }, { p: 'A4', b: 1 }, { p: 'B4', b: 1 },
+            { p: 'A4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'D4', b: 2 },
+            { p: 'E4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'G4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'F#4', b: 2 },
+            { p: 'A4', b: 1 }, { p: 'B4', b: 1 }, { p: 'C#5', b: 1 }, { p: 'D5', b: 1 },
+            { p: 'C#5', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 2 },
+            { p: 'D5', b: 1 }, { p: 'C#5', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'G4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'E4', b: 1 }, { p: 'D4', b: 3 },
+            { p: 'F#4', b: 1 }, { p: 'A4', b: 1 }, { p: 'D5', b: 1 }, { p: 'C#5', b: 1 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'B4', b: 2 },
+            { p: 'A4', b: 1 }, { p: 'G4', b: 1 }, { p: 'F#4', b: 1 }, { p: 'E4', b: 1 },
+            { p: 'F#4', b: 1 }, { p: 'G4', b: 1 }, { p: 'A4', b: 2 },
+            { p: 'D5', b: 1 }, { p: 'D5', b: 1 }, { p: 'C#5', b: 1 }, { p: 'B4', b: 1 },
+            { p: 'A4', b: 1 }, { p: 'B4', b: 1 }, { p: 'C#5', b: 1 }, { p: 'D5', b: 4 },
+        ],
+    },
+    {
+        name: 'All Creatures of Our God and King',
+        short: 'All Creatures',
+        credit: 'Lasst uns erfreuen, 1623 — "All creatures of our God and King"',
+        bpm: 120,
+        melody: [
+            { p: 'G4', b: 1 }, { p: 'G4', b: 1 }, { p: 'A4', b: 1 }, { p: 'B4', b: 1 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'G4', b: 2 },
+            { p: 'B4', b: 1 }, { p: 'B4', b: 1 }, { p: 'C5', b: 1 }, { p: 'D5', b: 1 },
+            { p: 'D5', b: 1 }, { p: 'C5', b: 1 }, { p: 'B4', b: 2 },
+            { p: 'D5', b: 1 }, { p: 'C5', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'G4', b: 2 },
+            { p: 'D5', b: 1 }, { p: 'C5', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'G4', b: 2 },
+            { p: 'G4', b: 1 }, { p: 'A4', b: 1 }, { p: 'B4', b: 1 }, { p: 'C5', b: 1 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'G4', b: 1 }, { p: 'F#4', b: 1 },
+            { p: 'G4', b: 2 },
+            { p: 'B4', b: 1 }, { p: 'C5', b: 1 }, { p: 'D5', b: 1 }, { p: 'B4', b: 1 },
+            { p: 'A4', b: 1 }, { p: 'G4', b: 1 }, { p: 'A4', b: 2 },
+            { p: 'D5', b: 1 }, { p: 'D5', b: 1 }, { p: 'B4', b: 1 }, { p: 'D5', b: 1 },
+            { p: 'D5', b: 1 }, { p: 'B4', b: 1 }, { p: 'C5', b: 1 }, { p: 'B4', b: 1 },
+            { p: 'A4', b: 1 }, { p: 'G4', b: 3 },
+        ],
+    },
+    {
+        name: 'Rejoice, the Lord Is King',
+        short: 'Rejoice!',
+        credit: "Darwall's 148th, 1770 — \"Rejoice, the Lord is King! Your Lord and King adore\"",
+        bpm: 126,
+        melody: [
+            { p: 'C4', b: 1 }, { p: 'E4', b: 1 }, { p: 'G4', b: 1 }, { p: 'C5', b: 1 },
+            { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'G4', b: 2 },
+            { p: 'G4', b: 1 }, { p: 'A4', b: 1 }, { p: 'B4', b: 1 }, { p: 'C5', b: 1 },
+            { p: 'D5', b: 1 }, { p: 'C5', b: 1 }, { p: 'B4', b: 2 },
+            { p: 'C5', b: 1 }, { p: 'B4', b: 1 }, { p: 'A4', b: 1 }, { p: 'G4', b: 1 },
+            { p: 'F4', b: 1 }, { p: 'E4', b: 1 }, { p: 'D4', b: 2 },
+            { p: 'E4', b: 1 }, { p: 'F4', b: 1 }, { p: 'G4', b: 1 }, { p: 'A4', b: 1 },
+            { p: 'G4', b: 1 }, { p: 'F4', b: 1 }, { p: 'E4', b: 2 },
+            { p: 'G4', b: 0.5 }, { p: 'A4', b: 0.5 }, { p: 'B4', b: 1 }, { p: 'C5', b: 0.5 },
+            { p: 'B4', b: 0.5 }, { p: 'A4', b: 1 }, { p: 'G4', b: 2 },
+            { p: 'C5', b: 0.5 }, { p: 'B4', b: 0.5 }, { p: 'A4', b: 1 }, { p: 'G4', b: 0.5 },
+            { p: 'F4', b: 0.5 }, { p: 'E4', b: 1 }, { p: 'D4', b: 2 },
+            { p: 'C4', b: 1 }, { p: 'E4', b: 1 }, { p: 'G4', b: 1 }, { p: 'C5', b: 1 },
+            { p: 'D5', b: 1 }, { p: 'C5', b: 1 }, { p: 'B4', b: 1 }, { p: 'C5', b: 3 },
         ],
     },
 ];
@@ -127,8 +333,15 @@ let startClock = 0;       // the clock reading of the hymn's lead-in start
 let pausedTotal = 0;      // time spent paused, taken off the song clock
 let pauseStart = 0;
 let lastJudgement = null; // { text, lane, at } for the flash at the line
-let padFlash = [0, 0, 0, 0];
+// Long ago, so no pad is lit before a finger has touched one.
+const LONG_AGO = -1e9;
+let padFlash = [LONG_AGO, LONG_AGO, LONG_AGO, LONG_AGO];
 let held = [false, false, false, false];
+// The best score reached on each stage this sitting. Kept in memory rather
+// than in localStorage: a game opened straight off the disk cannot always
+// reach storage, and a score board that sometimes vanishes is worse than one
+// that plainly resets.
+let bests = new Array(SONGS.length).fill(0);
 
 function newState() {
     return {
@@ -231,6 +444,13 @@ function lastNoteMs() {
     return chart.length ? chart[chart.length - 1].time : 0;
 }
 
+// How far through the hymn we are, 0 to 1, for the bar along the top.
+function songProgress() {
+    const end = lastNoteMs();
+    if (!end) return 0;
+    return Math.max(0, Math.min(1, songTimeMs() / end));
+}
+
 // ----------------------------------------------------------------- scoring
 function judgementFor(delta) {
     const gap = Math.abs(delta);
@@ -308,28 +528,44 @@ function startSong(index) {
     startClock = nowMs();
     pausedTotal = 0;
     lastJudgement = null;
-    padFlash = [0, 0, 0, 0];
+    padFlash = [LONG_AGO, LONG_AGO, LONG_AGO, LONG_AGO];
     held = [false, false, false, false];
     setStatus('Strike each note as it crosses the line.');
+    document.getElementById('btn-play').textContent = 'Play';
+    showSongLabels();
     updateHud();
+    updateChrome();
     showOverlay(false);
     draw();
+}
+
+// The hymn's name on the HUD and the stage button that is lit. Both startSong
+// and selectSong can change which stage is loaded, so both go through here.
+function showSongLabels() {
+    document.getElementById('song-name').textContent = SONGS[songIndex].name;
+    document.querySelectorAll('.song-btn').forEach((btn, i) => {
+        btn.classList.toggle('active', i === songIndex);
+    });
 }
 
 function selectSong(index) {
     songIndex = Math.max(0, Math.min(SONGS.length - 1, index));
     chart = buildChart(SONGS[songIndex]);
     state = newState();
-    document.querySelectorAll('.song-btn').forEach((btn, i) => {
-        btn.classList.toggle('active', i === songIndex);
-    });
-    document.getElementById('song-name').textContent = SONGS[songIndex].name;
+    showSongLabels();
     document.getElementById('overlay-title').textContent = SONGS[songIndex].name;
-    document.getElementById('overlay-sub').textContent = SONGS[songIndex].credit;
+    document.getElementById('overlay-sub').textContent =
+        SONGS[songIndex].credit + (bests[songIndex] ? ` · Best so far ${bests[songIndex]}.` : '');
+    document.getElementById('btn-play').textContent = 'Play';
     setStatus('Press Play, or Space, to begin the hymn.');
     updateHud();
+    updateChrome();
     showOverlay(true);
     draw();
+}
+
+function stepSong(delta) {
+    selectSong(songIndex + delta);
 }
 
 function setSpeed(index) {
@@ -345,14 +581,16 @@ function togglePause() {
         pauseStart = nowMs();
         state.phase = 'paused';
         document.getElementById('overlay-title').textContent = 'Paused';
-        document.getElementById('overlay-sub').textContent = 'Press P to take up the hymn again.';
+        document.getElementById('overlay-sub').textContent = 'Take up the hymn again when you are ready.';
         document.getElementById('btn-play').textContent = 'Resume';
         showOverlay(true);
     } else if (state.phase === 'paused') {
         pausedTotal += nowMs() - pauseStart;
         state.phase = 'playing';
+        document.getElementById('btn-play').textContent = 'Play';
         showOverlay(false);
     }
+    updateChrome();
     draw();
 }
 
@@ -360,14 +598,18 @@ function finish() {
     state.phase = 'finished';
     const acc = accuracy();
     const grade = gradeFor(acc);
+    const beaten = state.score > bests[songIndex];
+    bests[songIndex] = Math.max(bests[songIndex], state.score);
     document.getElementById('overlay-title').textContent = grade.title;
     document.getElementById('overlay-sub').textContent =
         `${grade.sub} Score ${state.score}, ${Math.round(acc * 100)}% of ${SONGS[songIndex].name}, ` +
-        `longest combo ${state.bestCombo}.`;
+        `longest combo ${state.bestCombo}.` +
+        (beaten ? ' A new best for this stage!' : ` Your best here is ${bests[songIndex]}.`);
     document.getElementById('btn-play').textContent = 'Play again';
     setStatus(`${grade.title} — ${state.score} points.`);
     showOverlay(true);
     updateHud();
+    updateChrome();
 }
 
 // A note left unstruck is lost once the clock passes its widest window.
@@ -391,6 +633,89 @@ function frame() {
     requestAnimationFrame(frame);
 }
 
+// ------------------------------------------------------- fitting the screen
+// The board has no fixed size. fitStage() measures the window and resizes the
+// canvas; layOutStage() turns that size into every other size on the board, so
+// the four lanes always fill the width and the pads are always the bottom of
+// the board, whatever screen it is on.
+
+function px(value) {
+    const n = parseFloat(value);
+    return Number.isFinite(n) ? n : 0;
+}
+
+/** Height of everything on the page that sits above the board. */
+function spaceAboveBoard() {
+    const wrapper = document.getElementById('canvas-wrapper');
+    const container = document.getElementById('container');
+    let total = px(getComputedStyle(document.body).paddingTop);
+    for (const el of container.children) {
+        if (el === wrapper) break;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none') continue;
+        total += el.offsetHeight + px(cs.marginTop) + px(cs.marginBottom);
+    }
+    return total;
+}
+
+/** Every size on the board, derived from the canvas it has to fill. */
+function layOutStage() {
+    const w = canvas.width;
+    const h = canvas.height;
+    scale = w / REF_W;
+    const margin = Math.round(w * 0.065);
+    LANE_W = Math.floor((w - 2 * margin) / LANE_COUNT);
+    LANES_X = Math.round((w - LANE_COUNT * LANE_W) / 2);
+    // A thumb needs more pad than a mouse pointer does.
+    const touch = !!(window.TouchControls && window.TouchControls.enabled);
+    PAD_H = Math.max(touch ? 72 : 56, Math.min(96, Math.round(h * 0.115)));
+    STRIKE_Y = h - PAD_H - Math.round(h * 0.035);
+    SPAWN_Y = -Math.round(24 * scale);
+}
+
+/**
+ * Width the board may take, measured from the column it sits in.
+ *
+ * Not from `window.innerWidth`: a phone browser widens the layout viewport to
+ * let an overflowing page be scrolled sideways, so reading the window would
+ * hand back a width the board itself had caused and the board would chase its
+ * own overflow. The column is laid out against the screen, so it holds still.
+ * The 2 is the wrapper's border, which sits outside the canvas.
+ */
+function availableWidth() {
+    const container = document.getElementById('container');
+    const inner = container ? container.clientWidth : 0;
+    if (inner > 0) return inner - 2;
+    const bodyStyle = getComputedStyle(document.body);
+    return window.innerWidth - px(bodyStyle.paddingLeft) - px(bodyStyle.paddingRight) - 2;
+}
+
+/**
+ * Resizes the canvas to the largest board the window can hold.
+ *
+ * Width leads: the lanes have to be wide enough to aim at, so the board takes
+ * as much width as the page allows between MIN_W and MAX_W, and its height
+ * follows from the board's shape. The height is then held to what is left
+ * below the heading and the HUD, so the strike line stays on screen — but
+ * never squeezed below MIN_H, because a board too short to read the fall is
+ * worse than a page that scrolls.
+ */
+function fitStage() {
+    const w = Math.round(Math.max(MIN_W, Math.min(MAX_W, availableWidth())));
+    const roomBelow = window.innerHeight - spaceAboveBoard() - 16;
+    const h = Math.round(Math.max(MIN_H, Math.min(MAX_H, w * BOARD_RATIO, Math.max(MIN_H, roomBelow))));
+    if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+    }
+    // The wrapper takes its size from the canvas, so one canvas pixel is one
+    // CSS pixel and a tap lands exactly where it looks.
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+    layOutStage();
+    draw();
+}
+
 // ---------------------------------------------------------------- the view
 function laneX(lane) {
     return LANES_X + lane * LANE_W;
@@ -403,6 +728,16 @@ function laneFromX(x) {
 
 function padCentre(lane) {
     return { x: laneX(lane) + LANE_W / 2, y: STRIKE_Y + PAD_H / 2 };
+}
+
+// A lane glows while a finger rests on it and for a moment after a strike.
+function laneIsLit(lane) {
+    return held[lane] || nowMs() - padFlash[lane] < 140;
+}
+
+/** A type size for this board: the reference size scaled to the width. */
+function fs(size) {
+    return Math.max(9, Math.round(size * scale));
 }
 
 // Where a note sits right now: on the strike line exactly when it falls due.
@@ -436,7 +771,7 @@ function draw() {
     // The lanes, lit a little brighter where a hand is resting.
     for (let lane = 0; lane < LANE_COUNT; lane++) {
         const x = laneX(lane);
-        const lit = held[lane] || nowMs() - padFlash[lane] < 140;
+        const lit = laneIsLit(lane);
         ctx.fillStyle = lit ? 'rgba(255,255,255,0.10)' : lane % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.12)';
         ctx.fillRect(x, 0, LANE_W, STRIKE_Y + PAD_H);
         ctx.strokeStyle = 'rgba(255,255,255,0.12)';
@@ -457,7 +792,27 @@ function draw() {
     drawNotes();
     drawStrikeLine();
     drawPads();
+    drawProgress();      // how much of the hymn is left, along the top
     drawFlashText();     // the judgement flash reads over everything
+}
+
+// A slim bar along the top, filling as the hymn runs, so a long stage shows
+// how much of it is left.
+function drawProgress() {
+    const left = laneX(0);
+    const width = LANE_W * LANE_COUNT;
+    const barH = Math.max(3, Math.round(5 * scale));
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    roundRect(left, 4, width, barH, barH / 2);
+    ctx.fill();
+    const done = state.phase === 'ready' ? 0 : songProgress();
+    if (done > 0) {
+        ctx.fillStyle = 'rgba(245,212,122,0.8)';
+        roundRect(left, 4, Math.max(barH, width * done), barH, barH / 2);
+        ctx.fill();
+    }
+    ctx.restore();
 }
 
 // Faint lines on every beat, brighter on the first beat of each bar, falling at
@@ -490,27 +845,28 @@ function drawBeatLines() {
 function drawNotes() {
     if (!chart.length) return;
     const travelTop = SPAWN_Y - 40;
+    const inset = Math.round(LANE_W * 0.14);
+    const height = Math.max(12, Math.round(20 * scale));
     for (const note of chart) {
         if (note.judgement && note.judgement !== 'miss') continue;
         const y = noteY(note);
         if (y < travelTop || y > STRIKE_Y + 30) continue;
         const lane = LANES[note.lane];
-        const x = laneX(note.lane) + 14;
-        const width = LANE_W - 28;
-        const height = 20;
+        const x = laneX(note.lane) + inset;
+        const width = LANE_W - 2 * inset;
         ctx.save();
         if (note.judgement === 'miss') {
             ctx.globalAlpha = 0.25;
         }
         ctx.fillStyle = lane.colour;
-        roundRect(x, y - height / 2, width, height, 7);
+        roundRect(x, y - height / 2, width, height, Math.round(height / 3));
         ctx.fill();
         ctx.strokeStyle = lane.glow;
         ctx.lineWidth = 2;
         ctx.stroke();
         // A soft bar across the middle, so the note reads as a struck string.
         ctx.fillStyle = 'rgba(255,255,255,0.45)';
-        ctx.fillRect(x + 6, y - 2, width - 12, 3);
+        ctx.fillRect(x + 6, y - 1.5, width - 12, Math.max(2, Math.round(3 * scale)));
         ctx.restore();
     }
 }
@@ -535,26 +891,29 @@ function drawStrikeLine() {
 }
 
 function drawPads() {
+    const gap = Math.max(4, Math.round(8 * scale));
+    const top = STRIKE_Y + Math.round(PAD_H * 0.16);
+    const height = PAD_H - Math.round(PAD_H * 0.28);
     for (let lane = 0; lane < LANE_COUNT; lane++) {
         const info = LANES[lane];
-        const x = laneX(lane) + 8;
-        const width = LANE_W - 16;
-        const lit = held[lane] || nowMs() - padFlash[lane] < 140;
+        const x = laneX(lane) + gap;
+        const width = LANE_W - 2 * gap;
+        const lit = laneIsLit(lane);
         ctx.save();
         ctx.fillStyle = lit ? info.glow : 'rgba(255,255,255,0.09)';
-        roundRect(x, STRIKE_Y + 10, width, PAD_H - 18, 10);
+        roundRect(x, top, width, height, Math.round(10 * scale));
         ctx.fill();
         ctx.strokeStyle = info.colour;
         ctx.lineWidth = 2;
         ctx.stroke();
-        ctx.fillStyle = lit ? '#1b2142' : info.colour;
-        ctx.font = 'bold 16px "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(info.key, x + width / 2, STRIKE_Y + 28);
+        ctx.fillStyle = lit ? '#1b2142' : info.colour;
+        ctx.font = `bold ${fs(16)}px "Segoe UI", system-ui, sans-serif`;
+        ctx.fillText(info.key, x + width / 2, top + height * 0.34);
         ctx.fillStyle = lit ? '#1b2142' : 'rgba(255,255,255,0.7)';
-        ctx.font = '11px "Segoe UI", system-ui, sans-serif';
-        ctx.fillText(info.name, x + width / 2, STRIKE_Y + 44);
+        ctx.font = `${fs(11)}px "Segoe UI", system-ui, sans-serif`;
+        ctx.fillText(info.name, x + width / 2, top + height * 0.72);
         ctx.restore();
     }
 }
@@ -571,19 +930,19 @@ function drawBackdropText() {
         if (time < 0) {
             const beats = Math.ceil(-time / (LEAD_IN_MS / 4));
             ctx.fillStyle = 'rgba(255,245,200,0.9)';
-            ctx.font = 'bold 64px "Segoe UI", system-ui, sans-serif';
-            ctx.fillText(String(Math.min(4, beats)), canvas.width / 2, 200);
+            ctx.font = `bold ${fs(64)}px "Segoe UI", system-ui, sans-serif`;
+            ctx.fillText(String(Math.min(4, beats)), canvas.width / 2, STRIKE_Y * 0.4);
             ctx.fillStyle = 'rgba(255,255,255,0.6)';
-            ctx.font = '15px "Segoe UI", system-ui, sans-serif';
-            ctx.fillText('Ready…', canvas.width / 2, 250);
+            ctx.font = `${fs(15)}px "Segoe UI", system-ui, sans-serif`;
+            ctx.fillText('Ready…', canvas.width / 2, STRIKE_Y * 0.4 + fs(50));
         }
         if (state.combo >= 3) {
             ctx.fillStyle = 'rgba(255,255,255,0.13)';
-            ctx.font = 'bold 86px "Segoe UI", system-ui, sans-serif';
-            ctx.fillText(`${state.combo}`, canvas.width / 2, 300);
-            ctx.font = '15px "Segoe UI", system-ui, sans-serif';
+            ctx.font = `bold ${fs(86)}px "Segoe UI", system-ui, sans-serif`;
+            ctx.fillText(`${state.combo}`, canvas.width / 2, STRIKE_Y * 0.6);
+            ctx.font = `${fs(15)}px "Segoe UI", system-ui, sans-serif`;
             ctx.fillStyle = 'rgba(255,255,255,0.18)';
-            ctx.fillText('in a row', canvas.width / 2, 348);
+            ctx.fillText('in a row', canvas.width / 2, STRIKE_Y * 0.6 + fs(48));
         }
     }
 
@@ -604,15 +963,19 @@ function drawFlashText() {
             const colours = { perfect: '#fff3b0', great: '#b9f0c4', good: '#cfe3ff', miss: '#f0a79b' };
             ctx.globalAlpha = Math.max(0, 1 - age / 620);
             ctx.fillStyle = colours[lastJudgement.text];
-            ctx.font = 'bold 22px "Segoe UI", system-ui, sans-serif';
-            ctx.fillText(labels[lastJudgement.text], padCentre(lastJudgement.lane).x, STRIKE_Y - 56 - age / 24);
+            ctx.font = `bold ${fs(22)}px "Segoe UI", system-ui, sans-serif`;
+            ctx.fillText(labels[lastJudgement.text], padCentre(lastJudgement.lane).x, STRIKE_Y - fs(56) - age / 24);
             ctx.globalAlpha = 1;
         }
     }
 
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    ctx.font = '12px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(SONGS[songIndex].name, canvas.width / 2, canvas.height - 24);
+    ctx.font = `${fs(12)}px "Segoe UI", system-ui, sans-serif`;
+    ctx.fillText(
+        `${songIndex + 1}. ${SONGS[songIndex].name}`,
+        canvas.width / 2,
+        canvas.height - fs(9)
+    );
     ctx.restore();
 }
 
@@ -621,6 +984,37 @@ function updateHud() {
     document.getElementById('score').textContent = String(state.score);
     document.getElementById('combo').textContent = String(state.combo);
     document.getElementById('accuracy').textContent = `${Math.round(accuracy() * 100)}%`;
+    document.getElementById('stage').textContent = `${songIndex + 1} / ${SONGS.length}`;
+}
+
+// The twelve stage buttons, built from the hymn list so the numbering, the
+// labels and the best scores can never drift apart from it.
+function buildSongButtons() {
+    const row = document.getElementById('songs');
+    row.textContent = '';
+    SONGS.forEach((song, i) => {
+        const btn = document.createElement('button');
+        btn.className = 'song-btn';
+        btn.dataset.song = String(i);
+        btn.innerHTML = `<span class="num">${i + 1}</span><span class="song-name">${song.short}</span>`;
+        btn.addEventListener('click', () => selectSong(i));
+        row.appendChild(btn);
+    });
+}
+
+/** The page controls that depend on what the game is doing. */
+function updateChrome() {
+    const pause = document.getElementById('btn-pause');
+    const running = state.phase === 'playing' || state.phase === 'paused';
+    pause.disabled = !running;
+    pause.textContent = state.phase === 'paused' ? 'Resume' : 'Pause';
+    document.getElementById('btn-restart').disabled = state.phase === 'ready';
+    document.querySelectorAll('.song-btn').forEach((btn, i) => {
+        btn.title = bests[i]
+            ? `Stage ${i + 1} · ${SONGS[i].name} — best so far ${bests[i]}`
+            : `Stage ${i + 1} · ${SONGS[i].name} — not played yet`;
+        btn.classList.toggle('played', bests[i] > 0);
+    });
 }
 
 function setStatus(text) {
@@ -718,8 +1112,21 @@ document.addEventListener('keydown', (event) => {
         return;
     }
 
-    if (key >= '1' && key <= String(SONGS.length)) {
-        selectSong(Number(key) - 1);
+    // 1–9 take the first nine stages and 0 the tenth; the brackets (or the
+    // comma and full stop beside them) step through all twelve.
+    if (/^[0-9]$/.test(key)) {
+        const stage = key === '0' ? 10 : Number(key);
+        if (stage <= SONGS.length) selectSong(stage - 1);
+        return;
+    }
+
+    if (key === '[' || key === ',') {
+        stepSong(-1);
+        return;
+    }
+
+    if (key === ']' || key === '.') {
+        stepSong(1);
     }
 });
 
@@ -734,32 +1141,63 @@ function canvasLane(event) {
     return laneFromX(x);
 }
 
+// Which lane each finger (or the mouse) put itself down in, so the lane it
+// started in is the lane it lets go of — a finger that slides across the pads,
+// or lifts off the board altogether, never leaves a lane held down.
+const pointerLanes = new Map();
+
 canvas.addEventListener('pointerdown', (event) => {
     ensureAudio();
-    const lane = canvasLane(event);
-    if (lane < 0) return;
+    // Anywhere on the board starts a hymn that is waiting or finished, so a
+    // finger never has to find a small button first.
     if (state.phase === 'ready' || state.phase === 'finished') {
         playOrReplay();
         return;
     }
+    const lane = canvasLane(event);
+    if (lane < 0) return;
+    pointerLanes.set(event.pointerId, lane);
     pressLane(lane);
     draw();
 });
 
-canvas.addEventListener('pointerup', (event) => {
-    const lane = canvasLane(event);
-    if (lane >= 0) releaseLane(lane);
-});
+function liftPointer(event) {
+    const lane = pointerLanes.get(event.pointerId);
+    if (lane === undefined) return;
+    pointerLanes.delete(event.pointerId);
+    releaseLane(lane);
+    draw();
+}
+
+canvas.addEventListener('pointerup', liftPointer);
+canvas.addEventListener('pointercancel', liftPointer);
+// A mouse let go of away from the board sends its pointerup to the document.
+document.addEventListener('pointerup', liftPointer);
+document.addEventListener('pointercancel', liftPointer);
 
 document.getElementById('btn-play').addEventListener('click', playOrReplay);
-document.querySelectorAll('.song-btn').forEach((btn) => {
-    btn.addEventListener('click', () => selectSong(Number(btn.dataset.song)));
+
+// The title and end screens sit over the board, so a tap anywhere on one of
+// them starts the hymn: a finger never has to find the button.
+document.getElementById('overlay').addEventListener('pointerdown', (event) => {
+    if (event.target.closest('button')) return;   // the button speaks for itself
+    ensureAudio();
+    playOrReplay();
+});
+document.getElementById('btn-pause').addEventListener('click', togglePause);
+document.getElementById('btn-restart').addEventListener('click', () => {
+    ensureAudio();
+    startSong();
 });
 document.querySelectorAll('.speed-btn').forEach((btn) => {
     btn.addEventListener('click', () => setSpeed(Number(btn.dataset.speed)));
 });
 
 // ------------------------------------------------------------------- start
+buildSongButtons();
+fitStage();
 selectSong(0);
 setSpeed(1);
+window.addEventListener('resize', fitStage);
+window.addEventListener('orientationchange', () => setTimeout(fitStage, 250));
 requestAnimationFrame(frame);
