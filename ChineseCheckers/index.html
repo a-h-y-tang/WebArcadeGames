@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Chinese Checkers</title>
     <link rel="stylesheet" href="style.css">
 </head>
@@ -13,12 +13,14 @@
             jumps all the way over.</p>
 
         <div id="hud">
-            <div class="stat"><span class="label">You (green)</span><strong id="home-player">0 / 10</strong></div>
-            <div class="stat"><span class="label">Computer (amber)</span><strong id="home-cpu">0 / 10</strong></div>
+            <div class="stat"><span class="label"><i class="chip chip-green"></i>You</span><strong id="home-player">0 / 10</strong></div>
+            <div class="stat"><span class="label"><i class="chip chip-amber"></i>Computer</span><strong id="home-cpu">0 / 10</strong></div>
             <div class="stat"><span class="label">Your moves</span><strong id="moves">0</strong></div>
         </div>
 
         <p id="status" role="status" aria-live="polite">Your move &mdash; pick a green peg.</p>
+
+        <p id="rotate-hint" hidden>Turn your phone upright for a bigger star</p>
 
         <div id="canvas-wrapper">
             <canvas id="canvas" width="540" height="610" tabindex="0"
@@ -33,7 +35,14 @@
         <div id="controls">
             <button id="btn-new">New Game</button>
             <button id="btn-undo">Undo</button>
-            <button id="btn-difficulty">Computer: Gentle</button>
+            <button id="btn-stop" hidden>Stop here</button>
+            <label id="level-pick"><span class="pick-label">Computer</span>
+                <select id="difficulty" aria-label="Computer level">
+                    <option value="gentle">Gentle</option>
+                    <option value="steady">Steady</option>
+                    <option value="keen">Keen</option>
+                </select>
+            </label>
         </div>
 
         <div id="rules">
@@ -47,13 +56,40 @@
                     never landing twice on the same hole.</li>
                 <li>A whole chain of jumps is one move. Stop early whenever you like.</li>
             </ul>
-            <p class="hint"><strong>Mouse:</strong> click a peg, then click a ringed hole.
-                <strong>Keyboard:</strong> arrow keys move the cursor, <strong>Space</strong> picks a
-                peg or moves it, <strong>Esc</strong> deselects or ends a chain of jumps,
-                <strong>U</strong> undo, <strong>N</strong> new game.</p>
+            <p id="controls-hint" class="hint">Click a peg, then click a ringed hole. Part-way through
+                a chain of jumps, <strong>Stop here</strong> ends the turn.</p>
+            <p id="keys-hint" class="hint">Keyboard: arrow keys move the cursor, Space picks a peg or
+                moves it, Esc deselects or ends a chain of jumps, U undo, N new game, D changes the
+                computer's level.</p>
         </div>
     </main>
 
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        // New Game, Undo, Stop here and the level all sit on the page under the
+        // star, within reach of a thumb, so no floating button bar is added.
+        // The star sizes itself to the screen, so the shared zoom-to-fit is off:
+        // letting it widen the layout viewport would only make the star chase
+        // the zoom and come out smaller, with the text shrunk along with it.
+        TouchControls.init({
+            fit: false,
+            hint: 'Tap a peg, then tap a ringed hole \u00b7 Stop here ends a chain of jumps',
+            text: {
+                '#keys-hint': 'Undo, New Game and the computer\u2019s level are the buttons above the rules.',
+            },
+            say: [
+                [/\bClick\b/g, 'Tap'],
+                [/\bclick\b/g, 'tap'],
+                [/\bclicking\b/g, 'tapping'],
+                // The status line offers Esc part-way through a chain of jumps.
+                [/press Esc to stop here/g, 'tap Stop here'],
+            ],
+        });
+        // The touch layer only works out whether this is a phone once the
+        // document is parsed, and it hides the tagline and rewrites the hints
+        // when it does, so the star is measured again after it has had its say.
+        for (const ms of [0, 60, 200, 400]) setTimeout(fitBoard, ms);
+    </script>
 </body>
 </html>
