@@ -846,9 +846,9 @@
     "thumbnail": "games/Pang/screenshot.png"
   },
   {
-    "id": "paratrooper",
-    "name": "Paratrooper",
-    "description": "Defend the tower - shoot down helicopters and their paratroopers",
+    "id": "good-ground",
+    "name": "Good Ground",
+    "description": "Keep watch over a sower's field: sling stones at the birds and stop the thistles - twelve Bible fields and a top five to sign",
     "category": "Action",
     "dir": "Paratrooper",
     "path": "games/Paratrooper/index.html",

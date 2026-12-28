@@ -1,55 +1,75 @@
-# Paratrooper
+# Good Ground
 
-Defend a lone tower from an airborne invasion. Helicopters cross the night sky
-from both edges and drop paratroopers; every man who reaches the sand walks to
-your tower and joins the pile on his side. Let four stack up on the same side
-and they scale the wall — the tower goes up and so does your run.
+> But other fell into good ground, and brought forth fruit, some an hundredfold,
+> some sixtyfold, some thirtyfold.
+> — Matthew 13:8
 
-The gun cannot depress below the horizon, so a trooper who lands is a trooper
-you keep. Clear the sky or lose the tower.
+A sower has sown his field, and you keep watch from the tower with a sling. Birds
+cross the sky and let go of thistledown. Turn the birds away, and stop the down
+before it lands: four thistles rooted on one side choke the field. Twelve fields,
+from Isaac's at Gerar to Galilee, each with a verse of its own.
 
-![Paratrooper](screenshot.png)
+The fields' layouts and flocks are made up for the game. No bird is hurt: a stone
+sends it off with whatever it still carries.
 
-## Playing
+Open `index.html` in any browser. There is no build step and no server.
 
-Open `index.html` in any browser — no build step, no server.
+![Good Ground](screenshot.png)
+
+## How to play
+
+The sling cannot reach the ground, so a thistle that lands is there to stay. It
+rolls to the foot of the tower and takes root. The red mark on each side is the
+fourth place, the one that chokes the field.
+
+| Bird | From | What to know |
+|---|---|---|
+| Crow | Gerar | carries two thistles |
+| Dove | Shechem | carries nothing; let it by |
+| Swift | Goshen | small, quick and low; carries one |
+| Raven | Beth-shemesh | carries three and takes two stones |
+
+In some fields a wind carries the thistledown sideways.
 
 ## Controls
 
-| Key | Action |
-|---|---|
-| `←` / `→` (or `A` / `D`) | Swing the gun |
-| `Space` | Fire — also starts a game from the title screen |
-| `P` | Pause / resume |
-| `R` | Restart |
+| Key | Mouse or touch | Action |
+|---|---|---|
+| `←` `→` or `A` `D` | move the mouse, or ◀ ▶ | turn the sling |
+| `Space` or `Enter` | click or tap the sky, or Throw | throw; hold to keep throwing |
+| `P` | ❚❚ | pause |
+| `R` | | start this field as a new game |
+
+It plays on a phone, upright or sideways, and on any size of window.
 
 ## Scoring
 
-| Target | Points |
+| | Points |
 |---|---|
-| Helicopter destroyed | 20 |
-| Paratrooper shot in the air | 5 |
+| Thistledown in the air | 5 |
+| A crow | 20 |
+| A swift | 30 |
+| A raven | 50 |
+| A dove | 50 lost, and the streak |
+| A hundredfold harvest: no thistle rooted | 500 |
+| A sixtyfold harvest: one or two rooted | 300 |
+| A thirtyfold harvest: three or more | 150 |
+| Each sowing left after the last field | 500 |
 
-Shooting a helicopter before it empties takes its remaining troopers down with
-it, so the earlier the kill the better the trade. Your best score is kept in
-the browser's local storage.
+Every five hits in a row pay more, up to four times as much. A stone that hits
+nothing ends the streak.
 
-## Tips
+You have three sowings, and gain one after the fourth and eighth fields. A choked
+field costs one, and is sown again with the points it began with. Any field you
+have reached can be started from the menu.
 
-- Five shells may be in the air at once and there is a short cooldown between
-  shots, so lead the helicopters rather than spraying.
-- Troopers on opposite sides are counted separately — three on the left and
-  three on the right is survivable, four on either side is not.
-- The wave counter climbs every 20 seconds; each wave sends faster helicopters
-  more often.
+The best five scores are kept in the browser with the names you give them. Open
+them with **High scores** on the menu.
 
-## Under the hood
-
-See [DESIGN.md](DESIGN.md) for the mechanics, the code layout and the
-assumptions behind them. The game is one plain script (`game.js`) whose state
-and helpers are globals, which is what the Playwright suite in `tests/` drives
-directly:
+## Tests
 
 ```powershell
 npx playwright test Paratrooper/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how it works.

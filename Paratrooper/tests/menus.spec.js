@@ -36,7 +36,7 @@ test.describe('the menu', () => {
     test('any field reached can be chosen, by button or arrow key', async ({ page }) => {
         await open(page, { 'paratrooper-reached': '3' });
         await expect(page.locator('#pick-name')).toHaveText('3. Goshen');
-        await page.locator('#btn-next').click();
+        await page.locator('#btn-next').click({ force: true }); // greyed out: no more to choose
         await expect(page.locator('#pick-name')).toHaveText('3. Goshen');
         await page.keyboard.press('ArrowLeft');
         await expect(page.locator('#pick-name')).toHaveText('2. Shechem');

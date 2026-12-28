@@ -35,10 +35,11 @@ async function finish(page, points) {
 
 /**
  * Plays one field with the arrow keys the way an ordinary person might: it looks
- * again only every fifth of a second, and its aim is a little off. Runs in the
- * page: page.evaluate(playField, { n, seed }). One sowing only.
+ * again only every third of a second, misjudges by up to 35% how far ahead of a
+ * moving thing to aim, and its hand is a little off. Runs in the page:
+ * page.evaluate(playField, { n, seed }). One sowing only.
  */
-function playField({ n, seed, look = 0.2, wobble = 0.05 }) {
+function playField({ n, seed, look = 0.33, wobble = 0.12, lead = 0.35 }) {
     let s = seed;
     const chance = () => { s = (s * 48271) % 2147483647; return s / 2147483647; };
     const off = () => (chance() + chance() + chance() - 1.5) * wobble;
@@ -46,7 +47,8 @@ function playField({ n, seed, look = 0.2, wobble = 0.05 }) {
     startGame(n);
 
     // The angle that meets something moving at a steady speed, if the sling reaches it.
-    const meet = (o, vx, vy) => {
+    const meet = (o, speedX, vy) => {
+        const vx = speedX * (1 + (chance() * 2 - 1) * lead);
         let t = 0;
         for (let i = 0; i < 6; i++) t = Math.hypot(o.x + vx * t - TOWER_X, o.y + vy * t - PIVOT_Y) / STONE_SPEED;
         const x = o.x + vx * t;
