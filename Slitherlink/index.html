@@ -2,25 +2,27 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Slitherlink</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <div id="container">
-        <h1>Slitherlink</h1>
+        <div id="panel">
+            <h1>Slitherlink</h1>
 
-        <div id="hud">
-            <span>Level <strong id="level">—</strong></span>
-            <span>Clues left <strong id="remaining">0</strong></span>
-            <span>Moves <strong id="moves">0</strong></span>
-            <span>Best <strong id="best">—</strong></span>
+            <div id="hud">
+                <span class="wide">Level <strong id="level">—</strong></span>
+                <span>Clues left <strong id="remaining">0</strong></span>
+                <span>Moves <strong id="moves">0</strong></span>
+                <span>Best <strong id="best">—</strong></span>
+            </div>
+
+            <div id="levels" role="group" aria-label="Levels"></div>
         </div>
 
-        <div id="levels"></div>
-
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="560" height="560"></canvas>
+        <div id="board">
+            <canvas id="canvas"></canvas>
             <div id="overlay" class="visible">
                 <h2 id="overlay-title">Slitherlink</h2>
                 <p id="overlay-score"></p>
@@ -32,18 +34,30 @@
             </div>
         </div>
 
-        <div id="controls-hint">
-            Click an edge to draw a line · right-click to mark it blocked ·
-            <kbd>R</kbd> restart · <kbd>N</kbd> next level · <kbd>Space</kbd> start
+        <div id="foot">
+            <p id="message" role="status"></p>
+            <div id="toolbar">
+                <button id="btn-undo">Undo</button>
+                <button id="btn-hint">Hint</button>
+                <button id="btn-restart">Restart</button>
+                <button id="btn-next">Next</button>
+            </div>
+            <div id="controls-hint">
+                Click or drag to draw · right-click for ✗ ·
+                <kbd>arrows</kbd> move, <kbd>W A S D</kbd> draw · <kbd>Z</kbd> undo · <kbd>H</kbd> hint ·
+                <kbd>R</kbd> restart · <kbd>N</kbd> next
+            </div>
         </div>
     </div>
 
+    <script src="solver.js"></script>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
+        // The game sizes itself and has its own buttons, so only the wording changes.
         TouchControls.init({
-            buttons: [{ label: 'Restart', key: 'r', small: true }, { label: 'Next', key: 'n', small: true }],
-            hint: 'Tap an edge to draw a line · tap again to mark it blocked · tap a third time to clear',
+            fit: false,
+            hint: 'Tap an edge or slide along the dots · hold for ✗',
         });
     </script>
 </body>

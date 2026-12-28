@@ -1127,7 +1127,7 @@
   {
     "id": "slitherlink",
     "name": "Slitherlink",
-    "description": "Loop logic puzzle - draw one closed loop that fits every clue",
+    "description": "Twelve loop puzzles - draw one closed loop that fits every number",
     "category": "Puzzle",
     "dir": "Slitherlink",
     "path": "games/Slitherlink/index.html",
