@@ -362,7 +362,7 @@
   {
     "id": "flock-to-the-fold",
     "name": "Flock to the Fold",
-    "description": "Guide a wandering flock of sheep safely home to the sheepfold by giving individual sheep special jobs",
+    "description": "Guide a wandering flock home over twelve hillsides by giving sheep special jobs - playable on a phone",
     "category": "Puzzle",
     "dir": "FlockToTheFold",
     "path": "games/FlockToTheFold/index.html",
