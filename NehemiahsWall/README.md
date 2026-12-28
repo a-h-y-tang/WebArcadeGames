@@ -1,88 +1,71 @@
 # Nehemiah's Wall
 
 *"Those who carried materials did their work with one hand and held a weapon in
-the other."* — Nehemiah 4:17
+the other."* (Nehemiah 4:17)
 
-A siege game on an HTML5 canvas, themed on Nehemiah rebuilding the walls of
-Jerusalem while enemies tried to stop the work. You hold the towers of a city by
-the water; raiders' boats stand off the shore and bombard your walls. Between
-attacks you are handed stones in wall-piece shapes and have to close the ring
-again — because when the round ends, the enemy pours in through any gap, and a
-tower it can reach is lost.
+A siege game about rebuilding the walls of Jerusalem. Raiders come up the valley
+and throw stones at your wall; between attacks you are handed stones in
+wall-piece shapes and must close the gaps. Hold a tower through two watches to
+finish a gate, and finish all twelve to complete the wall.
 
 ![Nehemiah's Wall](screenshot.png)
 
 ## Playing
 
-Open `index.html` in any modern browser. No build step and no server required.
+Open `index.html` in any modern browser, on a computer, tablet or phone. There is
+no build step and no server.
 
 ## Controls
 
-| Input | Action |
-|---|---|
-| Mouse move | move the cursor |
-| Left click | place a catapult / fire / place a wall piece |
-| Right click | rotate the wall piece |
-| `←` `↑` `↓` `→` / `WASD` | move the cursor |
-| `Space` | act at the cursor (also starts the game when idle or after game over) |
-| `R` | rotate the wall piece |
-| `P` | pause / resume |
+| | Computer | Phone or tablet |
+|---|---|---|
+| Set a catapult or stones | click, or arrows / `WASD` and `Space` | tap, or drag and let go |
+| Throw at a wagon | click, or `Space` | tap |
+| Rotate the stones | right-click or `R` | **Rotate** |
+| Move on early | `N` or **Ready** | **Ready** |
+| Pause | `P` | **❚❚** |
+
+When you drag, the piece floats just above your finger so you can see it. Slide
+well off the board and let go to change your mind.
 
 ## How to play
 
-Every round runs through the same three phases. The clock in the HUD tells you
-which one you are in and how long it has left.
+Each gate is held for two **watches**, and each watch has three parts.
 
-**Place catapults (10 s).** The ground you enclose is tinted. Drop 2 × 2 catapults on
-it — you get two, plus one for every tower you currently hold. The cursor shows
-green where a catapult fits and red where it does not. Catapults stay on the board
-between rounds, so a quiet round builds a battery.
+1. **Set catapults (15 s).** Put them on the bright ground inside your wall. You
+   get two, one more for each tower you hold, and extra at the start of later gates.
+2. **Defend (30 s, or until the raiders are gone).** Pick a wagon and every loaded
+   catapult in range throws at that spot. Raiders only throw once they are close,
+   so meet them early. Your own stones break your own wall too.
+3. **Rebuild (25 s, shorter later on).** Place the pieces to close the wall.
+   Rubble shows where it stood. Corners may touch without a gap. A tower turns
+   gold as soon as it is walled in.
 
-**Defend (30 s).** Boats sail in from the west and anchor off the coast. Their
-guns stay quiet while they are still out at sea and open up over the last stretch
-of the run in — that approach is your window. Click a boat and *every* loaded
-catapult in range fires at that point at once; driving one off is worth 200 points. Boats
-that live long enough start shelling, and each shell blows a small crater in your
-stonework — and in any catapult it lands on.
+If no tower is walled in when the time runs out, the city falls. Any gate you have
+reached can be started again from the menu, with the score back at zero.
 
-From round 4 the raiders arrives armoured and takes more than one ball to sink, and
-the boats come thicker and faster the longer you hold out.
+| Points | |
+|---|---|
+| Wagon driven off | 200 |
+| Scout (yellow flag, fast, from gate 4) | 250 |
+| Heavy wagon (red flag, takes an extra hit, from gate 6) | 400 |
+| Each tower held at the end of a watch | 150 |
+| Gate finished | 500 |
 
-Your own shells destroy your own walls too. Firing across your ramparts at
-something just behind them will punch a hole in your own ring, so pick targets in
-open water where you can.
+The five best scores are kept in your browser with your name. See them from
+**High scores** on the menu.
 
-**Rebuild (25 s, shorter every round).** You are dealt wall pieces one at a time,
-tetromino-shaped, with the next one shown in the corner. Place them on open land
-to close the holes; the grey rubble marks show you exactly where the wall used to
-be. Pieces cannot overlap anything already standing, so a one-cell pinhole either
-waits for the single-cell piece or gets bypassed with a small bulge around it.
+## Tips
 
-**The checkpoint.** When the repair clock runs out the board floods from its
-edges. Every tower the flood cannot reach survives and pays 150 points; the
-round counter ticks up and the raiders comes back larger. If the flood reaches all
-three towers, the city has fallen.
-
-## Strategy
-
-- **Drive off boats early.** Damage you prevent is repair time you keep. The window
-  between a boat anchoring and its first shot is the most valuable few seconds in
-  the round.
-- **Shrink, don't sprawl.** A tight ring around one tower takes about sixteen
-  cells to close. If the round went badly, abandon the outer wall and draw a
-  small ring you can actually finish.
-- **Then sprawl.** Once you are comfortable, wall in a second tower: it pays a
-  bonus every round *and* grants another catapult each placement phase.
-- **Watch the water.** Enclosed sea is enclosed, but you cannot build a catapult on
-  it. A ring drawn out over a bay holds a tower but gives you nowhere to put
-  guns.
+- A small wall you can finish beats a big one you cannot.
+- Once you are steady, wall in a second tower: it scores every watch and brings
+  another catapult.
+- A piece that does not help can be put down anywhere out of the way.
 
 ## Development
-
-Tests live in `tests/` and run with Playwright from the repo root:
 
 ```powershell
 npx playwright test NehemiahsWall/tests/
 ```
 
-See [DESIGN.md](DESIGN.md) for how the code is put together.
+See [DESIGN.md](DESIGN.md) for how the code works.
