@@ -1,59 +1,68 @@
 # Lamp unto My Feet
 
-*"Your word is a lamp for my feet, a light on my path."* — Psalm 119:105
+*"Thy word is a lamp unto my feet, and a light unto my path."* — Psalm 119:105
 
-Turn the mirrors so one lamp's light reaches every oil lamp on the board — and
-keep it out of the dark pits.
+Turn the mirrors so that one light reaches every clay lamp on the board, and
+stays out of the dark pits.
 
 ![Lamp unto My Feet](screenshot.png)
 
 ## How to play
 
-The lamp on the board shines a single ray of light. Diagonal mirrors bend it 90°,
-splitters cut it into two rays, walls stop it and dark pits swallow it. Each level
-starts with the mirrors pointing the wrong way; flip them until the light runs
-through **every** lamp at once.
+The great lamp shines a single ray. Mirrors bend it, splitters (dashed blue) part
+it in two, walls stop it and pits swallow it. A board is solved when every lamp is
+lit at once and no light falls into a pit. Amber mirrors are fixed.
 
-- **Click** a mirror or splitter to flip it between `/` and `\`.
-- **Arrow keys** move the keyboard cursor, **Space** flips the device under it.
-- **R** resets the level, **N** moves on once you have solved it.
-- The level strip under the board jumps to any level you have unlocked.
+| | Keyboard and mouse | Phone |
+|---|---|---|
+| Turn a mirror | Click it, or arrow keys and Space | Tap it |
+| Hint | `H` | Hint |
+| Reset the board | `R` | Reset |
+| Next board, once solved | `N` or Enter | Next board |
+| Menu | `Esc` | Menu |
 
-Devices sitting on a faint socket can be turned. Bare ones — the amber mirrors —
-are fixed scenery, and so are walls, lamps and pits.
+## A journey
 
-## Scoring
+**Set out** walks through all sixteen boards for a score. Each board is worth 100
+points, less 10 for every turn over **par** (the fewest that can solve it) and 20
+for every hint, but never under 10. Reset puts the mirrors back, but the turns
+stay counted.
 
-Every flip is a move. Each level shows a **par**: the fewest flips that can
-possibly solve it. Matching par is the goal; your best run per level is kept in
-the browser, along with how far through the eight levels you have reached.
+The best five journeys are kept with the names you give them, under **High
+scores** on the title screen. Equal points go to the quicker journey. A journey is
+saved as you play: close the page and continue later, or end it early and keep the
+points you have.
 
-## Levels
+**Boards** plays any board you have reached by itself, without a score, as often
+as you like.
 
-| # | Name | Par | What it introduces |
+## Boards
+
+| # | Name | Par | |
 |---|---|---|---|
-| 1 | A Lamp to My Feet | 1 | One mirror, one lamp |
-| 2 | Turn Again | 2 | Two bounces to reach around |
-| 3 | The Narrow Way | 2 | Dark pits, and lamps strung along one ray |
-| 4 | Two Paths | 2 | Splitters |
-| 5 | The Winding Road | 3 | A three-bounce circuit |
-| 6 | Three Lamps | 2 | Two splitters, three lamps |
-| 7 | The Wilderness | 3 | Fixed mirrors and walls |
-| 8 | Let Your Light Shine | 3 | Everything at once, four lamps |
+| 1 | A Lamp to My Feet | 1 | Psalm 119:105 |
+| 2 | Turn Again | 2 | Psalm 80:3 |
+| 3 | The Narrow Way | 2 | Matthew 7:14 |
+| 4 | Two Paths | 2 | Psalm 1:6 |
+| 5 | The Winding Road | 3 | Isaiah 42:16 |
+| 6 | Three Lamps | 2 | Judges 7:20 |
+| 7 | The Wilderness | 3 | Nehemiah 9:19 |
+| 8 | Let Your Light Shine | 3 | Matthew 5:16 |
+| 9 | A City on a Hill | 3 | Matthew 5:14 |
+| 10 | Oil in Their Vessels | 4 | Matthew 25:4 |
+| 11 | The Lamp of God | 4 | 1 Samuel 3:3 |
+| 12 | Light in the Darkness | 4 | Psalm 112:4 |
+| 13 | The Shining Path | 5 | Proverbs 4:18 |
+| 14 | Walk in the Light | 5 | 1 John 1:7 |
+| 15 | Until the Day Dawn | 6 | 2 Peter 1:19 |
+| 16 | No Night There | 6 | Revelation 22:5 |
+
+Verses are from the King James Version.
 
 ## Running it
 
-Open `index.html` in any browser — no build step, no server.
-
-## Tests
-
-From the repository root:
+Open `index.html` in any browser. To run the tests, from the repository root:
 
 ```powershell
 npx playwright test LampUntoMyFeet/tests/
 ```
-
-The suite covers the light tracer rule by rule (reflection, splitting, walls,
-pits, loop termination), the input and HUD, and the levels themselves: for each
-level it brute-forces every mirror combination to prove the level is solvable
-and that its published par really is the minimum.

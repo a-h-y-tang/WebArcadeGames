@@ -92,7 +92,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Frostbite | [Frostbite/](Frostbite/) | Complete |
 | Calcudoku | [Calcudoku/](Calcudoku/) | Complete |
 | Pinball | [Pinball/](Pinball/) | Complete |
-| Fox and Hounds | [FoxAndHounds/](FoxAndHounds/) | Complete |
+| The Little Foxes | [FoxAndHounds/](FoxAndHounds/) | Complete |
 | Hitori | [Hitori/](Hitori/) | Complete |
 | Golf Solitaire | [GolfSolitaire/](GolfSolitaire/) | Complete |
 | Chain Reaction | [ChainReaction/](ChainReaction/) | Complete |
@@ -108,6 +108,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | TriPeaks Solitaire | [TriPeaks/](TriPeaks/) | Complete |
 | Kakuro | [Kakuro/](Kakuro/) | Complete |
 | Manna Catch | [MannaCatch/](MannaCatch/) | Complete |
+| Keeper of the Garden | [KeeperOfTheGarden/](KeeperOfTheGarden/) | Complete |
 | Ski Slalom | [SkiSlalom/](SkiSlalom/) | Complete |
 | River Raid | [RiverRaid/](RiverRaid/) | Complete |
 | Slitherlink | [Slitherlink/](Slitherlink/) | Complete |
@@ -158,7 +159,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Hearts | [Hearts/](Hearts/) | Complete |
 | Chinese Checkers | [ChineseCheckers/](ChineseCheckers/) | Complete |
 | Geo Dash | [GeoDash/](GeoDash/) | Complete |
-| Keeper of the Garden | [KeeperOfTheGarden/](KeeperOfTheGarden/) | Complete |
+| Dominoes | [Dominoes/](Dominoes/) | Complete |
 
 ## Playing
 

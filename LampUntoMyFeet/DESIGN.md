@@ -1,40 +1,30 @@
 # Lamp unto My Feet — Design
 
-Lamp unto My Feet is a Bible-themed light-routing puzzle (Psalm 119:105). The
-code keeps the genre's internal names: the `emitter` is the lamp, the `beam` is
-its light, a `target` ring is an oil lamp to be lit and a `mine` is a dark pit.
+A light-routing puzzle on Psalm 119:105. The code keeps the genre's names: the
+`emitter` is the great lamp, the `beam` its light, a `target` is a clay lamp to be
+lit and a `mine` is a dark pit.
 
 ## Concept
 
-A single laser emitter fires one beam across a 10 × 8 grid. The beam bounces off
-diagonal mirrors, splits at half-silvered splitters, is swallowed by mines and
-stopped by walls. Every level drops the player into a board where the beam goes
-somewhere useless; the puzzle is to work out which mirrors to turn so the beam
-passes through **every** target ring at once, without ever touching a mine.
-
-There is no timer and nothing to react to. The only currency is the move count,
-scored against a par that is the provably fewest rotations for that level.
+One lamp shines one ray across a 10 × 8 board, and at first it goes nowhere
+useful. The puzzle is which mirrors to turn so that it passes through every clay
+lamp at once without reaching a pit. Nothing has to be done quickly: what counts
+is the number of turns, against a par that is proven to be the fewest.
 
 ## Mechanics
 
 ### The board
 
-Each cell holds exactly one thing:
-
 | Cell | Map char | Behaviour |
 |---|---|---|
-| Empty | `.` | Beam passes through |
-| Wall | `#` | Beam stops at the wall's edge |
-| Emitter | `>` `<` `^` `v` | Fires one beam in that direction; absorbs any beam that returns to it |
-| Mirror | `/` `\` | Reflects the beam 90°; the player flips it between the two diagonals |
-| Fixed mirror | `(` `)` | Same reflection, but cannot be turned — part of the level's scenery |
-| Splitter | `A` `B` | Half-silvered: reflects *and* passes the beam through, so one beam becomes two. Also flippable |
-| Target | `T` | Lights up when a beam passes through it. The beam keeps going |
-| Mine | `*` | Swallows the beam. While any beam reaches a mine the level cannot be solved |
-
-A mirror has only two states, so "rotate" is a toggle: `/` ⇄ `\`. That keeps a
-click unambiguous (no hunting for the fourth press to get back) and keeps the
-search space small enough that every level's par can be verified exhaustively.
+| Empty | `.` | Light passes |
+| Wall | `#` | Light stops at its edge |
+| Great lamp | `>` `<` `^` `v` | Shines one ray that way; light coming back to it stops |
+| Mirror | `/` `\` | Turns the light 90°; the player flips it between the two diagonals |
+| Fixed mirror | `(` `)` | The same, but cannot be turned |
+| Splitter | `A` `B` | Turns the light aside *and* lets it through. Can be turned |
+| Clay lamp | `T` | Lit while light passes through it |
+| Dark pit | `*` | Swallows the light. The board is not solved while any light reaches one |
 
 ### Beam tracing
 
@@ -54,98 +44,118 @@ several live beams. Two details keep the trace honest:
   Four mirrors can form a closed circuit, and re-entering a cell travelling the
   same way means the beam has started repeating — the walk stops there instead
   of looping forever.
-- **Purity.** Tracing never writes to the board. Solving a level in a test (or
-  the level-editor script) can brute-force all 2ⁿ orientations by poking states
-  and re-tracing, with nothing to undo afterwards.
+- **Purity.** Tracing never writes to the board, so the solver and the tests can try
+  every setting on a copy and trace each one.
 
 Collinear cells are merged into one segment, so the renderer draws a handful of
 long rays rather than one stub per cell — no seams where the round caps overlap.
 
-### Solving
-
-A level is solved when every target is lit and no beam reaches a mine. The check
-runs after every rotation (`retrace()`), so the win fires the moment the last
-ring lights. Once solved, the board freezes: further rotations are ignored, which
-stops a stray click from undoing the finish and inflating the move count.
-
-Solving stores the best (lowest) move count for that level and unlocks the next
-one, both in `localStorage`. A later, worse run never overwrites a better one.
-
 ### Levels
 
-Eight hand-authored levels ramp from a single mirror to a four-target board with
-two splitters and a fixed mirror. Each was checked by brute-forcing every
-combination of its rotatable devices, confirming that:
+Boards 1 to 8 are the original ones, unchanged, so old best results still hold.
+Boards 9 to 16 were found by a search over random boards, which kept only those
+where:
 
-- at least one combination solves it,
-- the authored starting state is *not* already a solution, and
-- the recorded `par` equals the smallest number of flips from the start to a
-  solution.
+- there is one solution, apart from devices the light never meets,
+- no lamp is lit by the ray before it has been turned,
+- about one wrong setting in eight comes within a lamp of solving it, so there are
+  false trails but not a flood of them.
 
-The Playwright suite re-runs that brute force against the shipped engine, so a
-level map or a reflection rule can never drift away from its par unnoticed.
+The tests brute-force every board: it can be solved, it does not start solved, and
+its par is exact.
+
+### Hints
+
+`fewestTurns(board)` tries every set of devices, smallest first, from the board as
+it stands, so a hint is always on a shortest way. No board has more than ten
+devices, so this takes milliseconds. A second press before turning costs nothing.
+
+### Journeys, points and high scores
+
+A journey is all sixteen boards in order. `boardPoints()` gives 100 a board, less
+10 a turn over par and 20 a hint, with a floor of 10. On a journey, Reset keeps the
+turns already used; otherwise every board could be tried freely and then scored as
+perfect. A solved board cannot be reset, so it scores once.
+
+The list holds five scores, ranked by points, then time, then age. Time is counted
+only while a board is in play, and shown only at the end.
+
+A score that makes the list asks for a name. The journey stays saved, marked
+`over`, until the name is in, so closing the page at the form does not lose it.
+
+### Screens
+
+`state` is `title`, `playing`, `solved` or `complete`. One card (`showPanel()`)
+serves as title, solved board, board list, name form and high scores. While it is
+up, everything behind it is `inert`.
 
 ## Controls
 
 | Input | Action |
 |---|---|
-| Click a cell | Rotate the mirror or splitter in it |
-| Right-click | Same (the two orientations make direction moot) |
-| Arrow keys | Move the keyboard cursor |
-| Space / Enter | Rotate the device under the cursor |
-| `R` | Reset the level to its starting orientations |
-| `N` | Next level, once the current one is solved |
-| Level buttons | Jump to any unlocked level |
+| Click, right-click or tap a device | Turn it |
+| Arrow keys, then Space or Enter | Move the cursor, turn the device under it |
+| `H` / `R` / `N` / `Esc` | Hint / reset / next board / menu |
+
+A finger that lands just beside a device still turns it (within 0.85 of a cell),
+because a cell is only about 37px wide on a phone. A mouse has to hit the cell.
+
+## Layout
+
+`fitBoard()` makes the board as wide as the window allows once everything around
+it has been measured. In a short, wide window (a phone on its side) the rest moves
+into a column beside the board. The canvas is drawn at the screen's own resolution.
 
 ## Code layout
 
 | File | Contents |
 |---|---|
-| `index.html` | HUD, canvas, solved overlay, level strip, help text |
-| `style.css` | Dark lab styling; the canvas scales to the page width |
-| `game.js` | Level maps, beam tracer, input, HUD, canvas rendering |
-| `tests/lasermaze.spec.js` | Playwright suite (80 tests) |
+| `rules.js` | The boards, the light tracer, the solver and the points; never touches the page |
+| `scores.js` | Everything saved in the browser, checked as it is read |
+| `game.js` | State, journeys, panels, input, fitting and drawing |
+| `tests/lamp-unto-my-feet.spec.js` | The rules, every board, input and single-board play |
+| `tests/journey.spec.js` | Title, journeys, scores, hints, saves, window sizes |
+| `tests/lamp-unto-my-feet.touch.spec.js` | Play on an emulated phone |
 
-`game.js` keeps its state on the global scope (`grid`, `beam`, `level`, `moves`,
-`state`, `cursor`) and exposes `loadLevel`, `resetLevel`, `rotate`, `traceBeam`,
-`retrace`, `solved`, `step` and `draw`, matching the convention the other games
-in this repo use so the tests can drive the engine directly instead of only
-poking at pixels.
+State lives on the global scope, as in the other games here, so that the tests can
+drive the engine directly.
 
-Rendering is a plain `requestAnimationFrame` loop. `step(dt)` only advances
-`pulse`, the phase used for the beam flicker, the emitter lens and the glow
-around lit rings; nothing about the puzzle depends on time, so a test can set
-`autoStep = false` and the board stays exactly where it was put.
+### Saved in localStorage
+
+| Key | Contents |
+|---|---|
+| `lasermaze-best` | Fewest turns per board, without hints (the game's first name; kept for old saves) |
+| `lasermaze-progress` | Highest board open; one more than there are once all are solved |
+| `lampuntomyfeet-run` | The journey in hand |
+| `lampuntomyfeet-scores` | The top five |
+| `lampuntomyfeet-name` | The last name signed |
+
+If the browser refuses storage, all of this is kept in memory until the page closes.
+
+## Bugs fixed
+
+1. Reading saved progress was not guarded, so the game did not start at all in a
+   browser that blocks storage.
+2. A damaged save could put nonsense in Best, or unlock a fraction of a board.
+3. Space or Enter on a focused button turned a mirror instead, and after clicking
+   Reset the button kept the focus.
+4. Holding Space flipped a mirror over and over, each flip counted.
+5. Ctrl+R and Ctrl+Shift+N also worked the game.
+6. The solved panel covered the lit board at once.
+7. The board was a fixed 600 × 480 picture: blurred on phones and cut off in short
+   windows, with the level buttons too small for a finger.
+8. The great lamp was still drawn as a red laser.
 
 ## Assumptions
 
-These were decisions made without being able to ask, each resolved toward the
-simpler reading:
-
-- **Branch naming.** The task asked for a branch named after the game
-  (`laser-maze`), but this session is required to develop and push on its
-  designated branch. The designated branch won; no `laser-maze` branch exists.
-- **Rotation is a two-state toggle**, not a four-way rotation. With only `/` and
-  `\` diagonals available, four states would mean two of every four clicks did
-  nothing visible.
-- **Mines do not end the game.** Hitting one is a dead end, not a loss: the beam
-  is swallowed, a warning appears, and the player simply keeps rotating. The
-  alternative (lives, restarts) adds failure states to what is a thinking game.
-- **Targets are transparent.** A beam lights a ring and carries on through it,
-  so one beam can light several rings in a row. Absorbing targets would force
-  every multi-target level to use splitters.
-- **Emitters absorb.** A beam that finds its way back into the emitter stops
-  there, rather than reflecting or passing through.
-- **Par is a score to beat, not a limit.** Going over par is allowed; the HUD
-  just shows both numbers and `localStorage` keeps the best run per level.
-- **Progress is per-browser.** Levels unlock in order and the unlock point is
-  remembered in `localStorage`, so returning to the page resumes at the furthest
-  level reached. There is no reset-progress button; clearing site data does it.
-- **Two pre-existing test failures were left alone.** `game-browser/e2e/game-browser.spec.ts`
-  asserts a hard-coded card count that was already stale before this change (109
-  against 135 games). `PegPop/tests/peg-pop.spec.js` asserts that `games.json` is
-  sorted by name, which it is not — six pairs are out of order on `main`, Peg Pop
-  among them. Neither is caused by this game (Lamp unto My Feet is inserted in its
-  correct alphabetical slot, between Klotski and Light Cycles), and re-sorting the
-  catalog would shuffle unrelated entries, so both were reported rather than
-  patched over.
+- **"Home screen" is the game's title screen.** The high scores are one press away
+  there. The game browser has no place for scores, and adding one would be a change
+  to every game.
+- **Only journeys go on the list.** Single boards are for practice and keep their
+  own best number of turns.
+- **A hinted board opens the next one but sets no best.**
+- **Turning a mirror back counts as a turn**, as it always has, so there is no undo.
+- **Pits do not end the game.** The light is swallowed and the player goes on.
+- **Lamps let the light through**, so one ray can light several.
+- **Names are up to twelve characters**; a blank one becomes "Pilgrim".
+- **The difficulty of boards 9 to 16 was judged by measurement**, not by people.
