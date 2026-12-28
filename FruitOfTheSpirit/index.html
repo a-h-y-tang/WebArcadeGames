@@ -14,23 +14,36 @@
             <span>Best: <strong id="best">0</strong></span>
             <span>Moves: <strong id="moves">20</strong></span>
         </div>
+        <div id="task">
+            <p id="place"></p>
+            <div id="goals"></div>
+        </div>
         <div id="canvas-wrapper">
-            <canvas id="canvas" width="480" height="480"></canvas>
+            <canvas id="canvas" width="480" height="480" aria-label="An eight by eight board of fruit"></canvas>
             <div id="overlay" class="visible">
                 <p id="overlay-title">Fruit of the Spirit</p>
                 <p id="overlay-score"></p>
                 <p id="overlay-sub">Press Space or Start to play</p>
-                <button id="btn-start">Start Game</button>
+                <p id="overlay-note"></p>
+                <div id="picker" role="group" aria-label="Choose a garden"></div>
+                <button id="btn-start" type="button">Start Game</button>
+                <button id="btn-chase" type="button">Harvest Chase: 20 moves</button>
             </div>
         </div>
-        <p id="controls-hint">Click a fruit, then an adjacent one to swap &nbsp;·&nbsp; match 3+ &nbsp;·&nbsp; Space to start</p>
-        <p class="verse">&ldquo;The fruit of the Spirit is love, joy, peace, forbearance, kindness, goodness, faithfulness, gentleness and self-control.&rdquo; &mdash; Galatians 5:22-23</p>
+        <div id="tools">
+            <button id="btn-hint" type="button">Hint</button>
+            <p id="message" role="status"></p>
+            <button id="btn-menu" type="button">Gardens</button>
+        </div>
+        <p id="controls-hint">Click two neighbours, or drag one, to line up 3+ &nbsp;·&nbsp; Arrows and Space &nbsp;·&nbsp; H hint &nbsp;·&nbsp; Esc gardens</p>
+        <p class="verse" id="verse"></p>
     </div>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            say: [['Press Space or Start to play', 'Tap Start to play'], [/Click a fruit/g, 'Tap a fruit'], [/\s*\u00B7\s*Space to start/g, ''], [/Press Space/g, 'Tap Start']],
+            hint: 'Swipe a fruit, or tap two neighbours, to line up 3 or more',
+            say: [['Press Space or Start to play', 'Tap Start to play'], ['Press Space to', 'Tap the button to']],
         });
     </script>
 </body>

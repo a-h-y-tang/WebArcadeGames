@@ -21,6 +21,7 @@
 
         <div class="subhead">
             <h2 id="level-name">Launch Out into the Deep</h2>
+            <p class="morning"><span id="level-count">Morning 1 of 12</span> &middot; <span id="level-ref">Luke 5:4</span></p>
             <p id="message">Lower the net, gather the shoal, haul it home.</p>
         </div>
 
@@ -48,5 +49,29 @@
         </div>
     </main>
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        // A phone has no arrow keys and no Space bar, so the shared touch layer
+        // puts them on screen. Dragging the water to steer and tapping it to
+        // cast work as well, and the game's own pointer handling tells the two
+        // apart, so nothing here needs to fake a mouse.
+        TouchControls.init({
+            pad: 'leftright',
+            buttons: [
+                { label: 'Cast', key: ' ' },
+                { label: '\u275A\u275A', key: 'p', aria: 'Pause', small: true },
+            ],
+            hint: '\u25C0 \u25B6 row the boat \u00B7 Cast drops the net and hauls it back \u00B7 \u275A\u275A pause ' +
+                '\u2014 or drag the sea to steer and tap it to cast',
+            help: '.help',
+            say: [
+                [/Press Space to put out from shore/g, 'Tap Cast to put out from shore'],
+                [/Press Space to sail on/g, 'Tap to sail on'],
+                [/Press P to pick up the nets again/g, 'Tap the sea to pick the nets back up'],
+                [/Press Space/g, 'Tap Cast'],
+                [/Press P/g, 'Tap \u275A\u275A'],
+            ],
+        });
+    </script>
 </body>
 </html>

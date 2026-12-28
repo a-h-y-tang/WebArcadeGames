@@ -20,36 +20,344 @@ const PATH = 1;
 const SEED = 2;
 const SUNFLOWER = 3;
 
-// --- The garden. '#' hedge, '.' seed, 'o' sunflower, 'S' sparrow start,
-// --- 'C' a cat's place in the shed, 'B' the berry spot (bare earth). ---
-const MAZE_SRC = [
-    '###################',
-    '#........#........#',
-    '#.##.###.#.###.##.#',
-    '#o...............o#',
-    '#.##.#.#####.#.##.#',
-    '#....#...#...#....#',
-    '####.#.#.#.#.#.####',
-    '#....#.......#....#',
-    '#.##.#.#####.#.##.#',
-    '#.....C.C.C.C.....#',
-    '#.##.#.#####.#.##.#',
-    '#....#...B...#....#',
-    '####.#.#.#.#.#.####',
-    '#....#...#...#....#',
-    '#.##.#.#####.#.##.#',
-    '#o...............o#',
-    '#.##.###.#.###.##.#',
-    '#........#........#',
-    '#.###.#######.###.#',
-    '#........S........#',
-    '###################',
+// --- The twelve gardens on the estate. Each is the same 19 x 21 plot:
+// --- '#' hedge, '.' seed, 'o' sunflower, 'S' sparrow start, 'C' a cat's
+// --- place in the shed, 'B' the bare patch where a berry ripens. Every
+// --- garden is walled in, left-right symmetric, free of dead ends and
+// --- reachable throughout — the test suite asserts all four for all twelve.
+const GARDENS = [
+    {
+        // 1. the first garden: long outer walks and a sheltered middle (204 to clear).
+        name: 'The Kitchen Garden',
+        src: [
+            '###################',
+            '#........#........#',
+            '#.##.###.#.###.##.#',
+            '#o...............o#',
+            '#.##.#.#####.#.##.#',
+            '#....#...#...#....#',
+            '####.#.#.#.#.#.####',
+            '#....#.......#....#',
+            '#.##.#.#####.#.##.#',
+            '#.....C.C.C.C.....#',
+            '#.##.#.#####.#.##.#',
+            '#....#...B...#....#',
+            '####.#.#.#.#.#.####',
+            '#....#...#...#....#',
+            '#.##.#.#####.#.##.#',
+            '#o...............o#',
+            '#.##.###.#.###.##.#',
+            '#........#........#',
+            '#.###.#######.###.#',
+            '#........S........#',
+            '###################',
+        ],
+    },
+    {
+        // 2. short hedges in rows, with a clear lap round the wall (189 to clear).
+        name: 'The Walled Orchard',
+        src: [
+            '###################',
+            '#o...#.......#...o#',
+            '#....#.#####.#....#',
+            '#.................#',
+            '#.##.#########.##.#',
+            '#.................#',
+            '#.##.#.#####.#.##.#',
+            '#.##...........##.#',
+            '#....#########....#',
+            '#.....C.C.C.C.....#',
+            '####.#.#####.#.####',
+            '####.#.#####.#.####',
+            '#........B........#',
+            '#.####.#####.####.#',
+            '#.####.#####.####.#',
+            '#....#.......#....#',
+            '#.##.#.#####.#.##.#',
+            '#.##...........##.#',
+            '#.##.#########.##.#',
+            '#o.......S.......o#',
+            '###################',
+        ],
+    },
+    {
+        // 3. stepped beds, easy to lose a cat on the turn (191 to clear).
+        name: 'The Olive Terrace',
+        src: [
+            '###################',
+            '#o...............o#',
+            '#...##.#####.##...#',
+            '#...##.#####.##...#',
+            '#.................#',
+            '####.#.#####.#.####',
+            '#.................#',
+            '#.##.#.#####.#.##.#',
+            '#.##.#.#####.#.##.#',
+            '#.##..C.C.C.C..##.#',
+            '#.##.#.#####.#.##.#',
+            '#........B........#',
+            '#.####.#####.####.#',
+            '#.####.#####.####.#',
+            '#.................#',
+            '#.##.#.#####.#.##.#',
+            '#.##.#.#####.#.##.#',
+            '#....#.......#....#',
+            '#.##.##.....##.##.#',
+            '#o.......S.......o#',
+            '###################',
+        ],
+    },
+    {
+        // 4. narrow rows running down the plot (185 to clear).
+        name: 'The Vine Rows',
+        src: [
+            '###################',
+            '#o...............o#',
+            '#.####.##.##.####.#',
+            '#.####.##.##.####.#',
+            '#....#.......#....#',
+            '####.#.##.##.#.####',
+            '####.#.##.##.#.####',
+            '#....#.##.##.#....#',
+            '#.##...........##.#',
+            '#.##..C.C.C.C..##.#',
+            '#.###.###.###.###.#',
+            '#.###.###B###.###.#',
+            '#.................#',
+            '#.##.##.....##.##.#',
+            '#.................#',
+            '#.###..#####..###.#',
+            '#.###..#####..###.#',
+            '#.##...........##.#',
+            '#.##.#.##.##.#.##.#',
+            '#o.......S.......o#',
+            '###################',
+        ],
+    },
+    {
+        // 5. an open court with small clipped squares (210 to clear).
+        name: 'The Fig Court',
+        src: [
+            '###################',
+            '#o...##.....##...o#',
+            '#.##.##.###.##.##.#',
+            '#.................#',
+            '####.##.###.##.####',
+            '#.................#',
+            '#....##.###.##....#',
+            '#.................#',
+            '#.##.##.###.##.##.#',
+            '#.....C.C.C.C.....#',
+            '#...#...###...#...#',
+            '#....##..B..##....#',
+            '####.##.###.##.####',
+            '#.................#',
+            '#.##.##.###.##.##.#',
+            '#.##...........##.#',
+            '#....##.###.##....#',
+            '#.##...........##.#',
+            '#.##.#########.##.#',
+            '#o.......S.......o#',
+            '###################',
+        ],
+    },
+    {
+        // 6. a knot garden: many small beds and many junctions (194 to clear).
+        name: 'The Herb Knot',
+        src: [
+            '###################',
+            '#o...............o#',
+            '#.#.##.##.##.##.#.#',
+            '#.#.##.##.##.##.#.#',
+            '#.#.............#.#',
+            '#...#####.#####...#',
+            '#.................#',
+            '######.##.##.######',
+            '######.##.##.######',
+            '#.....C.C.C.C.....#',
+            '#.##...##.##...##.#',
+            '#........B........#',
+            '#.#.##.#####.##.#.#',
+            '#...##.......##...#',
+            '#.#....##.##....#.#',
+            '#.#....##.##....#.#',
+            '#...##.......##...#',
+            '#.#.#####.#####.#.#',
+            '#.#.#####.#####.#.#',
+            '#o.......S.......o#',
+            '###################',
+        ],
+    },
+    {
+        // 7. two long walks either side of a central bed (194 to clear).
+        name: 'The Cedar Walk',
+        src: [
+            '###################',
+            '#o...............o#',
+            '#.##.####.####.##.#',
+            '#.##.####.####.##.#',
+            '#.##...........##.#',
+            '#.####.#####.####.#',
+            '#.................#',
+            '#.##...##.##...##.#',
+            '#.##...##.##...##.#',
+            '#.....C.C.C.C.....#',
+            '#.##.##.....##.##.#',
+            '#.##.##..B..##.##.#',
+            '#....#.......#....#',
+            '#.####.##.##.####.#',
+            '#.................#',
+            '#########.#########',
+            '#.................#',
+            '#.##..###.###..##.#',
+            '#.##..###.###..##.#',
+            '#o.......S.......o#',
+            '###################',
+        ],
+    },
+    {
+        // 8. wide beds with a gap through the middle (200 to clear).
+        name: 'The Lily Field',
+        src: [
+            '###################',
+            '#o...#.......#...o#',
+            '#.##.#.##.##.#.##.#',
+            '#......##.##......#',
+            '##..#####.#####..##',
+            '#.................#',
+            '#.##..###.###..##.#',
+            '#.................#',
+            '#.##.#.##.##.#.##.#',
+            '#....#C.C.C.C#....#',
+            '#.#######.#######.#',
+            '#........B........#',
+            '#.####.##.##.####.#',
+            '#.####.##.##.####.#',
+            '#.................#',
+            '####...##.##...####',
+            '####...##.##...####',
+            '#.................#',
+            '#.##...#####...##.#',
+            '#o.......S.......o#',
+            '###################',
+        ],
+    },
+    {
+        // 9. one big hedge in the centre to hide behind (201 to clear).
+        name: 'The Mustard Hedge',
+        src: [
+            '###################',
+            '#o...............o#',
+            '#.#.##.#####.##.#.#',
+            '#.#.##.#####.##.#.#',
+            '#.#.............#.#',
+            '#.####.#####.####.#',
+            '#.................#',
+            '#.#.##.......##.#.#',
+            '#.#.##.......##.#.#',
+            '#.....C.C.C.C.....#',
+            '#######.....#######',
+            '#........B........#',
+            '#.####.#####.####.#',
+            '#...##.#####.##...#',
+            '###.##.......##.###',
+            '#......#####......#',
+            '#.#.##.#####.##.#.#',
+            '#.................#',
+            '#.##...#####...##.#',
+            '#o.......S.......o#',
+            '###################',
+        ],
+    },
+    {
+        // 10. straight furrows top to bottom (189 to clear).
+        name: 'The Wheat Furrows',
+        src: [
+            '###################',
+            '#o...............o#',
+            '#.#####.###.#####.#',
+            '#.#####.###.#####.#',
+            '#.................#',
+            '####.##.###.##.####',
+            '####.##.###.##.####',
+            '#.................#',
+            '#.##.#########.##.#',
+            '#.....C.C.C.C.....#',
+            '##...##.###.##...##',
+            '##...##.###.##...##',
+            '#........B........#',
+            '#.##.##.###.##.##.#',
+            '#....##.....##....#',
+            '#.##.##.###.##.##.#',
+            '#.##.##.###.##.##.#',
+            '#....##.....##....#',
+            '#....##.....##....#',
+            '#o.......S.......o#',
+            '###################',
+        ],
+    },
+    {
+        // 11. a ring of beds around the shed (194 to clear).
+        name: 'The Pomegranate Walk',
+        src: [
+            '###################',
+            '#o...............o#',
+            '#.#.##.##.##.##.#.#',
+            '#...##.......##...#',
+            '#..#...##.##...#..#',
+            '#..#...##.##...#..#',
+            '#......##.##......#',
+            '#.#.##.##.##.##.#.#',
+            '#.#.##.##.##.##.#.#',
+            '#.....C.C.C.C.....#',
+            '#.#.#####.#####.#.#',
+            '#.#.#####B#####.#.#',
+            '#.................#',
+            '#.#....#####....#.#',
+            '#.................#',
+            '###.##.##.##.##.###',
+            '###.##.##.##.##.###',
+            '#...##.......##...#',
+            '#.#.##.##.##.##.#.#',
+            '#o..##...S...##..o#',
+            '###################',
+        ],
+    },
+    {
+        // 12. a channel down the centre with beds either side (194 to clear).
+        name: 'The Brook Garden',
+        src: [
+            '###################',
+            '#o...............o#',
+            '#.#####.###.#####.#',
+            '#.#####.###.#####.#',
+            '#.................#',
+            '#.##.##.###.##.##.#',
+            '#.##.##.###.##.##.#',
+            '#....##.###.##....#',
+            '##...##.###.##...##',
+            '#.....C.C.C.C.....#',
+            '#.##.##.###.##.##.#',
+            '#.##.##.###.##.##.#',
+            '#........B........#',
+            '#.##.#########.##.#',
+            '#.................#',
+            '#.##....###....##.#',
+            '#.##....###....##.#',
+            '#.......###.......#',
+            '#.##....###....##.#',
+            '#o.......S.......o#',
+            '###################',
+        ],
+    },
 ];
 
-const ROWS = MAZE_SRC.length;        // 21
-const COLS = MAZE_SRC[0].length;     // 19
-const W = COLS * CELL;               // 456
-const H = ROWS * CELL;               // 504
+// Every garden is the same size, so the canvas, the scatter corners and all
+// the drawing stay fixed from garden to garden; only the walls move.
+const ROWS = GARDENS[0].src.length;      // 21
+const COLS = GARDENS[0].src[0].length;   // 19
+const W = COLS * CELL;                   // 456
+const H = ROWS * CELL;                   // 504
 
 // --- Scoring ---
 const SEED_POINTS = 10;
@@ -82,7 +390,6 @@ const PHASES = [
 
 // --- Other rules ---
 const BERRY_AT = 60;                        // seeds eaten before a berry ripens
-const BERRY_CELL = { r: 11, c: 9 };
 const SNOWY_RANGE = 8;                      // cells; outside it Snowy goes home
 const CATCH_RADIUS = 0.5;                   // cells, on each axis
 const BEST_KEY = 'sparrows-garden-best';
@@ -109,6 +416,7 @@ const bestEl = document.getElementById('best');
 const livesEl = document.getElementById('lives');
 const levelEl = document.getElementById('level');
 const seedsEl = document.getElementById('seeds');
+const gardenNameEl = document.getElementById('garden-name');
 const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
 const overlaySub = document.getElementById('overlay-sub');
@@ -117,7 +425,7 @@ const btnPause = document.getElementById('btn-pause');
 const btnRestart = document.getElementById('btn-restart');
 
 // --- State (var/globals so the tests can read and assign them) ---
-var grid, player, cats, playerStart, catStarts;
+var grid, player, cats, playerStart, catStarts, berryCell, gardenName;
 var score, best, lives, level, state;
 var seedsLeft, seedsEaten, berry, sunflowerTimer, shooStreak;
 var phaseTimer, animId, lastFrame, pulse, looping;
@@ -125,21 +433,33 @@ var phaseTimer, animId, lastFrame, pulse, looping;
 // ---------------------------------------------------------------------------
 // Building the garden
 // ---------------------------------------------------------------------------
+// The garden for a given level. The twelve are walked in order and then from
+// the top again, by which time the cats are quick enough that the same paths
+// play quite differently.
+function gardenFor(lvl) {
+    const i = ((lvl - 1) % GARDENS.length + GARDENS.length) % GARDENS.length;
+    return GARDENS[i];
+}
+
 function buildGarden() {
+    const garden = gardenFor(level);
+    gardenName = garden.name;
     grid = [];
     catStarts = [];
     playerStart = { r: ROWS - 2, c: (COLS - 1) / 2 };
+    berryCell = { r: (ROWS - 1) / 2, c: (COLS - 1) / 2 };
     seedsLeft = 0;
 
     for (let r = 0; r < ROWS; r++) {
         const row = [];
         for (let c = 0; c < COLS; c++) {
-            const ch = MAZE_SRC[r][c];
+            const ch = garden.src[r][c];
             if (ch === '#') { row.push(WALL); continue; }
             if (ch === '.') { row.push(SEED); seedsLeft++; continue; }
             if (ch === 'o') { row.push(SUNFLOWER); seedsLeft++; continue; }
             if (ch === 'S') playerStart = { r, c };
             if (ch === 'C') catStarts.push({ r, c });
+            if (ch === 'B') berryCell = { r, c };
             row.push(PATH);
         }
         grid.push(row);
@@ -352,7 +672,7 @@ function collectAt(r, c) {
 }
 
 function spawnBerry() {
-    berry = { r: BERRY_CELL.r, c: BERRY_CELL.c, ms: BERRY_MS };
+    berry = { r: berryCell.r, c: berryCell.c, ms: BERRY_MS };
 }
 
 function makeCatsShy() {
@@ -564,6 +884,7 @@ function updateHud() {
     livesEl.textContent = String(lives);
     levelEl.textContent = String(level);
     seedsEl.textContent = String(Math.max(0, seedsLeft));
+    if (gardenNameEl) gardenNameEl.textContent = gardenName;
 }
 
 // ---------------------------------------------------------------------------
@@ -710,8 +1031,8 @@ function drawShed() {
 // as deliberate.
 function drawBerryPatch() {
     if (berry) return;
-    const x = BERRY_CELL.c * CELL + CELL / 2;
-    const y = BERRY_CELL.r * CELL + CELL / 2;
+    const x = berryCell.c * CELL + CELL / 2;
+    const y = berryCell.r * CELL + CELL / 2;
     ctx.strokeStyle = 'rgba(150, 120, 80, 0.35)';
     ctx.lineWidth = 1;
     ctx.setLineDash([2, 3]);
@@ -902,7 +1223,7 @@ function init() {
     resetPositions();
     updateHud();
     draw();
-    showOverlay("Sparrow's Garden", 'Peck every seed in the garden — mind the cats.');
+    showOverlay("Sparrow's Garden", 'Peck every seed in ' + gardenName + ' — mind the cats.');
 }
 
 init();

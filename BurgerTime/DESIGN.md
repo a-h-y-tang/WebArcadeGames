@@ -1,183 +1,120 @@
-# BurgerTime — Design
+# Joseph's Storehouse: Design
 
-## Game concept
+## Concept
 
-A single-screen, ladder-and-platform arcade game. You are a short-order chef
-trapped inside a giant burger kitchen. Three burgers hang in pieces on a lattice
-of floors and ladders. Walking the full width of an ingredient knocks it loose so
-it falls to the floor below — or onto the next ingredient, which chains the whole
-stack downward. Assemble all three burgers on the plates at the bottom to clear
-the level, while four kinds of food-monster (hot dog, pickle, egg, sausage) hunt
-you across the girders. You carry a shaker of pepper: a spray stuns anything in
-front of you for a few seconds. Dropping an ingredient on a monster squashes it
-for big points.
+A single-screen ladder-and-platform game. A steward walks the full width of a load to
+knock it loose; it falls to the loft below and knocks on whatever it lands on. When
+every load is on its cart, the year is done. The setting is Genesis 41 to 47: seven
+years of plenty, when food is laid up, then seven of famine, when it is sent out.
 
-The game is a fresh implementation of the *BurgerTime* arcade formula — nothing
-else in this repo uses the "trip a platform segment to make it fall" mechanic, so
-it is a genuinely new shape of play alongside the existing maze, shooter and
-puzzle titles.
+It began as *BurgerTime*. That is a trademarked arcade title, so it was renamed and
+rethemed. The rules and controls are the same.
 
-## World geometry
+| Then | Now |
+|---|---|
+| chef, burger pieces, plates | steward, loads, carts |
+| hot dog, pickle, egg, sausage | goat, weevil, mouse, crow |
+| pepper | chaff |
+| squashed | shooed off (it scampers away unhurt) |
 
-Everything is derived from a tile grid so the layout is easy to reason about and
-to assert on in tests.
+## World
+
+All logic is in a fixed 560 × 460 world, so sizes on screen never affect play.
 
 | Constant | Value | Meaning |
 |---|---|---|
-| `TILE_W` | 28 px | one grid column |
-| `COLS` | 20 | grid columns (canvas is `COLS * TILE_W` = 560 px wide) |
-| `CANVAS_H` | 460 px | canvas height |
-| `FLOOR_COUNT` | 5 | walkable floors, index 0 (top) … 4 (plate floor) |
-| `FLOOR_Y` | 56, 138, 220, 302, 384 | y of each floor's walking line |
-| `ING_TILES` | 4 | an ingredient spans 4 columns (112 px) |
+| `TILE_W`, `COLS` | 28, 20 | grid columns |
+| `FLOOR_Y` | 66, 146, 226, 306, 386 | walking line of each floor; the last is the cart floor |
+| `LOAD_TILES` | 4 | a load is four columns wide |
 
-Three burger stacks occupy columns 2–5, 8–11 and 14–17. The remaining columns
-(0–1, 6–7, 12–13, 18–19) carry the ladders:
-
-| Ladder column | Spans floors |
-|---|---|
-| 0 | 0 → 4 (full height, left edge) |
-| 6 | 0 → 2 |
-| 7 | 2 → 4 |
-| 12 | 0 → 2 |
-| 13 | 2 → 4 |
-| 19 | 0 → 4 (full height, right edge) |
-
-Because the middle ladders are half-height and offset, crossing the board
-vertically forces you to walk along a floor between climbs — that is what makes
-the monsters dangerous.
+`YEARS` holds all fourteen years: name, verse, stack columns, ladders, starting ladder
+and pest roster. `loadYear(n)` turns one into `LADDERS`, `STACK_LEFT`, `loads` and
+`carts`. From every floor there must be a ladder up and a ladder down, or pests could be
+stranded. A test checks this for every year, and another plays every year to the end.
 
 ## Mechanics
 
-### Chef movement
+### Steward
 
-The chef is always in one of three modes:
+Three modes: `floor`, `ladder` and `riding`. If a side key and an up/down key are both
+held, the later one wins as soon as it can be obeyed (`lastAxis`). That lets a player
+ask for a turn early. A side key alone, partway up a ladder, carries on to the nearest
+floor and steps off.
 
-- `floor` — pinned to a floor's y, free to move left/right, clamped to the canvas.
-- `ladder` — pinned to a ladder's x, free to move up/down between the floors that
-  ladder spans. Pressing up/down while standing on a floor within
-  `SNAP` (8 px) of a ladder that continues in that direction snaps the chef onto
-  it. Arriving exactly at a floor line releases the chef back to `floor` mode.
-- `riding` — carried down by a falling ingredient (see below). No input is
-  accepted and the chef cannot be caught.
+### Loads
 
-Speed is `CHEF_SPEED` = 120 px/s, expressed per second and integrated in
-`step(dt)` so tests can advance the simulation deterministically.
+A load with all four `steps` pressed falls at `FALL_SPEED` to the next floor. There:
 
-### Tripping ingredients
+- on the cart floor, it is stored;
+- on a resting load, it knocks that one loose and follows it down one floor more, with
+  the chain one longer;
+- otherwise it rests.
 
-Each ingredient tracks `steps[4]`, one flag per tile of its width. While the chef
-walks along the floor an ingredient rests on, the tile under the chef's centre is
-flagged (and drawn pressed down). When all four flags are set the ingredient
-falls.
+So dropping the top load of a full stack stores the lowest two and leaves the others on
+the lofts. (The old README said the whole stack reached the plate. It never did.)
 
-### Falling and chaining
+### Pests
 
-A falling ingredient descends at `FALL_SPEED` = 260 px/s toward the next floor.
-On arrival:
+A pest level with the steward walks at them; otherwise it takes the nearest ladder that
+leads their way. If the steward is on a ladder it can get onto, it uses that one.
+`PEST_KINDS` scales walking and climbing separately, and both are capped below the
+steward's speeds.
 
-- If that floor already holds a resting ingredient in the same stack, that
-  ingredient is knocked loose too (its `steps` reset) and the falling ingredient
-  keeps going to the floor after that. Each link raises the drop's chain
-  multiplier, so a full four-piece cascade is worth far more than four separate
-  drops.
-- If that floor is the plate floor (4) the ingredient lands on the plate, stacking
-  visually on whatever is already there.
-- Otherwise it comes to rest on that floor.
+New pests take the next corner in turn, passing over any within 150 px of the steward.
+They flicker for 0.8 s, still and harmless, before they set off.
 
-Scoring for a drop is `DROP_POINTS` (50) × chain length.
+### Years and lives
 
-### Riding
+Pace, spawn rate and the number of pests rise each year. Finishing a year gives a life
+back, up to five. Losing one keeps the stored loads. After year 14 the game is won.
+The furthest year reached is saved as `josephs-storehouse-unlocked`.
 
-The chef is standing on the ingredient at the moment its fourth tile is pressed,
-so the chef rides it down — through every link of a cascade — and is released on
-the landing floor. Riding is a safe state; it is the game's escape hatch.
+### Fitting the screen
 
-### Monsters
+`fitBoard()` sizes the board to the room left by the heading and touch buttons. The
+buttons go below the board upright and beside it sideways. The canvas is backed with
+real device pixels. `maybeFit()` checks each frame, because touch buttons and phone
+address bars change the space without a resize event.
 
-Monsters spawn on a timer from the two bottom corners and, from level 3 onward,
-the two top corners as well. They use the same floor/ladder movement model as the
-chef and re-decide direction whenever they reach a junction (a ladder column, a
-floor line, or a wall): they take whichever legal move most reduces the distance
-to the chef, with a small random chance of choosing otherwise so they do not
-move in lockstep. Base speed is `ENEMY_SPEED` (52 px/s) plus 6 px/s per level,
-capped below the chef's speed.
+## Bugs fixed
 
-- Touching an active monster costs a life.
-- A falling ingredient squashes any monster inside its column span, worth
-  `SQUASH_POINTS` (500) × chain length.
-- A stunned monster is harmless and stationary; the chef can walk straight past.
+1. Hanging halfway up a ladder was completely safe: pests gathered at the foot of it
+   and waited.
+2. Stepping off a ladder partway needed the key released within 2.5 px of the floor.
+   Side keys did nothing there.
+3. A pest could appear on top of the steward, costing a life with no warning.
+4. Holding Space emptied the whole pepper shaker through key repeat, and holding P
+   flickered the pause.
+5. Shift or Caps Lock could leave a letter key stuck.
+6. Ctrl+S, Ctrl+D and Ctrl+P were taken by the game.
+7. Clicking away or hiding the tab neither paused nor released held keys.
+8. A mashed key skipped the game over screen.
+9. Space did nothing when paused.
+10. The best score was lost if the page was closed mid-run.
+11. The board was a fixed 560 px: small on a monitor, blurred on a phone.
+12. Every level used the same layout, and there was no ending.
 
-### Pepper
+## Balance
 
-`Space` sprays a cloud one tile ahead of the chef for 0.35 s. Any monster inside
-the cloud is stunned for `STUN_TIME` (4 s). You get `PEPPER_START` (5) shakes per
-level and cannot spray with none left.
-
-### Lives, levels, game over
-
-Three lives. Losing one freezes play for `DEATH_PAUSE` (1.4 s), then respawns the
-chef at the start position and clears the monsters — ingredient progress is kept.
-Clearing every ingredient onto the plates pauses for `CLEAR_PAUSE` (1.8 s), then
-starts the next level with fresh ingredients, a full pepper shaker and faster,
-more frequent monsters. The best score is persisted in `localStorage` under
-`burgertime-best`.
-
-## Controls
-
-| Input | Action |
-|---|---|
-| `←` `→` / `A` `D` | walk along a floor |
-| `↑` `↓` / `W` `S` | climb a ladder |
-| `Space` | spray pepper (starts the game when idle or after game over) |
-| `Enter` | start / restart |
-| `P` | pause / resume |
-| Start button | start, restart, or resume from pause |
+Checked with a simulated pilot that looks 1.5 seconds ahead. It could finish every year,
+losing on average under one life in year 1 and up to about five in the hardest later
+years. Years 3, 5, 7, 11 and 13 were re-laid after early runs showed spikes. It has not
+been tuned with human players.
 
 ## Code structure
 
-A single classic (non-module) script, `game.js`, matching the rest of the repo so
-that state and helpers are reachable from Playwright as plain globals:
-
-- **Layout** — `FLOOR_Y`, `LADDERS`, `STACK_LEFT`, and the pure helpers
-  `ladderAt(x)`, `ladderSpans(l, floor, dir)`, `stackOfX(x)`.
-- **State** — `state` (`idle` | `running` | `paused` | `dying` | `levelclear` |
-  `over`), `score`, `best`, `lives`, `level`, `peppers`, `chef`, `enemies`,
-  `ingredients`, `plates`.
-- **Simulation** — `step(dt)` advances the chef, ingredients, monsters, pepper
-  clouds and timers. `requestAnimationFrame` only supplies `dt` and calls `draw()`,
-  so no game logic depends on wall-clock timing.
-- **Test seams** — `startGame()`, `togglePause()`, `spray()`, `placeChef(x, floor)`,
-  `spawnEnemy(type, x, floor)`, `ingredientsOnPlates()`.
+One classic script, `game.js`, so tests can reach state and helpers as globals. All
+motion goes through `step(dt)`. Test seams: `placeSteward`, `spawnPest`, `spawnEnabled`,
+`storeEverythingForTest`, and `frozen` on a pest.
 
 ## Assumptions
 
-These were resolved without being able to ask; the simpler reading was taken each
-time.
-
-1. **Branch name.** The task asked for a branch named after the game
-   (`burger-time`), but this session's standing instructions pin all development
-   to `claude/loving-euler-5sk4lm` and forbid pushing elsewhere. The pinned branch
-   wins; no `burger-time` branch was created.
-2. **Not a clone.** Sprites, exact layout, monster roster, timings and scoring are
-   original; only the genre mechanics are borrowed. No original arcade assets are
-   used — everything is drawn with canvas primitives, in keeping with the rest of
-   the repo.
-3. **Layout is fixed.** Every level uses the same girder/ladder layout; difficulty
-   comes from monster speed, spawn rate and spawn points rather than new maps. That
-   keeps levels testable and the code small.
-4. **Three burgers of four pieces.** Twelve ingredients total (top bun, lettuce,
-   patty, bottom bun per stack), one per floor per stack, which makes the initial
-   layout and the cascade behaviour fall out naturally.
-5. **Squashed, not buried.** In the original, monsters ride a falling ingredient
-   down and are buried in the stack. Here a monster caught by a falling ingredient
-   is simply squashed and removed after a short flatten animation.
-6. **No bonus items or level-specific enemy mixes.** The classic pepper/ice-cream
-   bonus pickups and per-level enemy rosters are omitted; the monster type is
-   chosen round-robin from the four kinds.
-7. **`Space` is overloaded.** It sprays pepper while playing and starts the game
-   when idle or after a game over. `Enter` always starts, so nothing is
-   unreachable.
-8. **Riding is invulnerable.** Being carried by a falling ingredient makes the chef
-   untouchable, which is the simplest consistent rule and matches how the original
-   feels.
+1. **Theme.** The repository asks for original names and a Christian theme where one
+   fits, so polishing included a rename. The player is a steward, not Joseph himself.
+2. **Folder, catalogue id and `burgertime-best` are unchanged**, so links and scores
+   survive. Old scores came from an endless game and still count as the best.
+3. **Year names** follow the order of the story in Genesis. The Bible does not tie the
+   events of chapter 47 to particular years, so the numbering of years 9 to 14 is ours.
+4. **The game ends** after year 14 rather than looping.
+5. **Starting later** begins from zero points, so it is never a shortcut to a best score.
+6. **Riding is safe**, as before.

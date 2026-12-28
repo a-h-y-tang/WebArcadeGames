@@ -14,9 +14,8 @@ clicking an individual critter to turn it into a tool for the rest of the crowd:
 a wall, a shovel, a drill, a staircase, a parachute.
 
 Each level asks for a quota: save *N* of *M* critters before the clock runs out.
-Three levels of rising difficulty, then a win screen. The puzzle is deciding
-*which* critter to convert and *when* — an ability spent on the wrong critter is
-gone for good.
+There are twelve hillsides, then a win screen. The puzzle is deciding *which*
+critter to convert and *when*: a job spent on the wrong critter is gone for good.
 
 This is the repo's first game where the player edits the *world and the agents*
 rather than piloting an avatar, which is why it was picked: nothing else in the
@@ -26,8 +25,8 @@ collection has an autonomous-crowd mechanic.
 
 ### Grid world
 
-The level is a cell grid, `COLS × ROWS = 80 × 60`, drawn at `CELL = 8` px on a
-640×480 canvas. Every cell is one of:
+The level is a cell grid, `COLS × ROWS = 80 × 60`, `CELL = 8` world units to a
+cell, so 640×480 units in all. Every cell is one of:
 
 | Value | Name    | Solid? | Diggable? | Notes                                |
 |-------|---------|--------|-----------|--------------------------------------|
@@ -48,7 +47,9 @@ also occupies `(x, y - 1)`, and it stands on `(x, y + 1)`. It carries a facing
 `dir` of `+1`/`-1`, an `ability`, a `fallDist` counter and a `bricks` budget.
 
 The simulation is a fixed-step integer state machine — `simStep()` advances the
-whole world exactly one tick, and the render loop calls it 20 times a second.
+whole world exactly one tick, and the render loop calls it 10 times a second (30
+on Fast). Sheep are drawn part-way between their last two cells, so the slow tick
+still looks smooth.
 Nothing in the simulation reads the clock or a float delta, so a test can call
 `simStep()` by hand and get the same answer every time.
 
@@ -66,14 +67,15 @@ Each tick, for every live, unsaved critter:
 3. **Working** (standing on solid ground), by ability:
    - **digger** — clears the three cells below it (`x-1 … x+1`) and sinks one
      cell. Steel below it cannot be removed, so the digger reverts to a walker.
-   - **basher** — clears a four-cell-tall swath in the cell ahead and steps into
-     it. If there is nothing diggable ahead, or the swath is steel, it reverts
-     to a walker.
+   - **basher** — walks up to `BASH_REACH = 12` cells looking for a wall, then
+     clears a four-cell-tall swath in the cell ahead and steps into it. Once
+     through, or at steel, or having found nothing, it reverts to a walker.
    - **builder** — lays a `BRICK` in the cell ahead and steps up onto it,
      spending one of `BUILDER_BRICKS = 12`. A ceiling in the way turns it
      around; running out of bricks reverts it to a walker.
    - **walker / floater** — moves one cell forward. A blocker (or another
-     critter's blocker body) in the way reverses it. A ledge one or two cells
+     critter's blocker body) in the way, up to two cells higher or lower,
+     reverses it. A ledge one or two cells
      high is climbed; anything taller, or a blocked body cell, reverses it.
 4. **Hazards and goal**: entering a `WATER` cell drowns it; reaching the 2×2
    exit footprint saves it and bumps the level's `saved` tally.
@@ -82,13 +84,36 @@ Each tick, for every live, unsaved critter:
 
 A level carries terrain, a hatch, an exit, `total` critters, a `required`
 quota, a per-ability inventory and a tick budget. The hatch releases one critter
-every `SPAWN_INTERVAL = 20` ticks (once a second). The level resolves when the
-clock expires, or when every critter has been released and none is still
-walking: quota met → next level (or the win screen after level 3), quota missed
-→ level failed, and `R` restarts it.
+every `SPAWN_INTERVAL = 20` ticks (every two seconds). The level resolves when
+the clock expires, or when every critter has been released and only settled
+blockers are left: quota met → next level (or the win screen after level 12),
+quota missed → level failed, and `R`, Space or the button retries it with the
+run's score put back to what it was (`scoreAtStart`).
 
 `score` counts critters saved across the run; the best run is kept in
-`localStorage` under `burrowbrigade-best`.
+`localStorage` under `burrowbrigade-best`. The most sheep brought home on each
+hillside, wins only, is kept under `flocktothefold-progress`; a hillside is open
+once the one before it has been won. Unreadable or out-of-range saved values are
+dropped.
+
+### The twelve hillsides
+
+One is a demonstration, two to six teach one job each, and seven to twelve
+combine them (see the table in the README). Seven and eight are the old second
+and third levels, terrain unchanged. Each has a scripture reference, a one-line
+`tip`, and sometimes `posts`: painted signposts marking a good spot for a job.
+The job a hillside stocks most is selected when it begins.
+
+`tests/solutions.js` holds a walkthrough for all twelve. The suite plays each
+one as written and again with every job a cell early and a cell late, and checks
+that hillsides two to twelve are lost if nobody helps.
+
+### Still and Fast
+
+**Still** stops the simulation without leaving the `running` state or covering
+the board, so jobs can be given at leisure. It is what makes a game of moving,
+sheep-sized targets fair on a phone. **Fast** runs three ticks where one would
+run. Both reset when a hillside begins.
 
 ### Abilities
 
@@ -107,25 +132,68 @@ while stock remains. Blockers are permanent — there is no "un-block".
 
 ## Controls
 
-| Input | Action |
-|-------|--------|
-| `Space` | Start the game / dismiss a result screen |
-| Mouse click on a critter | Assign the selected ability |
-| `1` – `5`, or click an ability button | Select the ability to assign |
-| `P` | Pause / resume |
-| `R` | Restart the current level |
+| Input | Phone | Action |
+|-------|-------|--------|
+| `Space` | Still | Start / continue; while playing, hold still or go on |
+| Click a sheep | Tap | Assign the selected ability |
+| `1` – `5`, or an ability button | Button | Select the ability to assign |
+| `F` | Fast | Triple speed on / off |
+| `P` | ❚❚ | Pause / resume (the card includes the hillside picker) |
+| `R` | ↻ | Restart, or retry after a loss |
+
+`pickCritter()` takes the nearest sheep that could accept a job, within 14 px of
+a mouse pointer or 28 px of a fingertip. Hiding the tab pauses the game.
+
+## Fitting any screen
+
+`fitBoard()` measures the window, subtracts what stands around the board, and
+gives the canvas the largest size left, in whole device pixels per cell so the
+terrain has no seams. Upright, the panels stack; when the window is at least 5:4
+they stand either side of the board. The shared touch layer runs with
+`fit: false`, so it never zooms the page out; `fitBoard()` reserves room for its
+buttons, which `style.css` stands on end at the right when the phone is sideways.
+It is re-checked a few times a second, since rewrapped text and sliding address
+bars fire no resize event.
+
+## Bugs found and fixed
+
+1. **`R` did nothing after a loss**, though the card said it would retry. Space
+   threw the player back to level one. Both now retry the same hillside.
+2. **The button on the pause card was dead**: it read "Start Game" and did
+   nothing. It now says and does what comes next in every state.
+3. **One blocker made every level run out its whole clock**, because a blocker
+   counts as alive. Settled blockers no longer hold a level open.
+4. **Giving a sheep the job it already had wasted a charge**, easily done with a
+   double tap.
+5. **Diggers and bashers chosen in mid-air lost the job on landing.** They now
+   start it when they land.
+6. **A basher had to be chosen on the one tick it touched the wall**, or the
+   charge was lost. It now walks on to find one.
+7. **Walkers strolled through a blocker standing on a two-cell step.**
+8. **A blocker could steal the click** meant for a sheep beside it, and the
+   target on a phone was about 13 px wide.
+9. **The canvas border shifted every click by two pixels.** The border is now on
+   the wrapper.
+10. **The HUD was rewritten every frame**, waking the touch layer's text watcher
+    sixty times a second. It is written only on change.
+11. **Clocks ran while paused**, so the level banner vanished behind the card.
+12. **The board was a fixed 640×480**, taller than a laptop window with its
+    panels and zoomed out on a phone.
 
 ## Assumptions
 
 Decisions made without being able to ask; the simpler reading was taken each
 time, as instructed.
 
-- **Branch naming.** The scheduled prompt asks for a branch named after the game
-  (`burrow-brigade`), while the session's standing git instructions pin all
-  development and pushes to `claude/compassionate-ramanujan-vck99b`. The standing
-  instruction wins, since pushing elsewhere is explicitly forbidden;
-  `burrow-brigade` exists locally as the game's namesake branch, and the work
-  lands on the designated branch.
+- **Branch naming.** The scheduled prompt asks for a branch named after the game,
+  so this pass is on `flock-to-the-fold`, as earlier polish passes were.
+- **Half the old pace.** Sheep crossed 20 cells a second, too quick to tap. The
+  tick rate is halved and the level clocks doubled, so the puzzles are unchanged.
+- **Blockers do not come home**, as in the genre; quotas allow for them.
+- **"Best" is still the best run.** Starting from a later hillside starts a new
+  run at zero; the per-hillside tallies are the record for those.
+- **Ability names stay plain.** "Digger" says what it does; the theme is in the
+  hillsides, not in renamed controls.
 - **"DESIGN.md in the game's folder."** The repo's own README asks for a
   lowercase `design.md`; every existing game actually ships `DESIGN.md`, and the
   prompt says `DESIGN.md`, so `DESIGN.md` it is.
@@ -139,14 +207,9 @@ time, as instructed.
 - **Fall speed stands in for fall animation.** Rather than animate a fall, a
   falling critter moves two cells a tick and a floater one. "Floats slowly" is
   therefore literally true, and the splat threshold is a plain cell count.
-- **Three levels.** Enough to teach every ability and show difficulty rising,
-  without turning the task into level authoring. Cave 1 is a tiered descent
-  that can be cleared with no abilities at all, cave 2 needs a builder and a
-  basher, cave 3 needs a digger and a blocker. Each is held to that standard by
-  a test that plays it through: `simStep()` is called in a loop with the
-  ability assignments scripted, and the quota must actually be met.
-- **An ability spent badly is spent.** A basher told to bash thin air reverts to
-  a walker and the charge is gone. That is the genre's bargain, so levels carry
+- **Twelve levels**, to match the other polished games in the collection.
+- **An ability spent badly is spent.** A basher that finds no wall reverts
+  to a walker and the charge is gone. That is the genre's bargain, so levels carry
   a spare of anything a mistimed click can waste rather than becoming
   unwinnable on one bad click.
 - **No nuke button.** Classic crowd games offer "destroy everyone" as an escape
