@@ -1027,8 +1027,8 @@
   },
   {
     "id": "same-game",
-    "name": "Same Game",
-    "description": "Clear same-colored groups of stones",
+    "name": "Harvest Heaps",
+    "description": "Gather touching crops in heaps through twelve Bible harvests, and leave nothing in the field",
     "category": "Puzzle",
     "dir": "SameGame",
     "path": "games/SameGame/index.html",
