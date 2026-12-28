@@ -124,7 +124,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Slime Volley | [SlimeVolley/](SlimeVolley/) | Complete |
 | Marble Spiral | [MarbleSpiral/](MarbleSpiral/) | Complete |
 | Barrel Climb | [BarrelClimb/](BarrelClimb/) | Complete |
-| BurgerTime | [BurgerTime/](BurgerTime/) | Complete |
+| Joseph's Storehouse | [BurgerTime/](BurgerTime/) | Complete |
 | Peg Pop | [PegPop/](PegPop/) | Complete |
 | Nehemiah's Wall | [NehemiahsWall/](NehemiahsWall/) | Complete |
 | Shepherd's Sling | [ShepherdsSling/](ShepherdsSling/) | Complete |
