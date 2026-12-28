@@ -60,6 +60,7 @@ function playCity({ n, seed, seconds = 400 }) {
     const toward = (x) => set(x < player.x ? 'left' : 'right');
 
     let leaveAt = 0;
+    let left = lives;
     let t = 0;
     for (; t < seconds * 60 && state === 'playing'; t++) {
         const to = goal();
@@ -73,7 +74,11 @@ function playCity({ n, seed, seconds = 400 }) {
             if (Math.abs(gap) > SNAP) set(gap > 0 ? 'down' : 'up');
             else toward(leaveAt === to.floor ? to.x : shafts[nextRide(leaveAt, to.floor)[0][0]].x + 26);
         } else if ((foe || net) && shaftAt(player.x, player.floor) >= 0) {
-            toward(player.x < 360 ? 720 : 0); // no room to crouch here: walk out of it
+            // There is no crouching here. Throw first if there is time; if not, back away.
+            const side = foe ? Math.sign(foe.x - player.x) || 1 : player.facing;
+            if (net || !foe || foe.windup > 0) toward(player.x - side);
+            else if (player.facing !== side) toward(foe.x);
+            else { set(null); throwSack(); }
         } else if (net || (foe && foe.windup > 0)) {
             set('down');
         } else if (foe) {
@@ -90,9 +95,10 @@ function playCity({ n, seed, seconds = 400 }) {
             else set(floor < player.floor ? 'up' : 'down');
         }
         step(1 / 60);
+        if (state === 'playing') left = lives; // clearing a city can change it
     }
     set(null);
-    return { cleared: state === 'cleared' || won, caught: 99 - lives, seconds: Math.round(t / 60), score };
+    return { cleared: state === 'cleared' || won, caught: 99 - left, seconds: Math.round(t / 60), score };
 }
 
 module.exports = { GAME_URL, SETTLE, open, start, finish, playCity };

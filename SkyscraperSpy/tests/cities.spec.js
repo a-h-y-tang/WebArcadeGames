@@ -84,7 +84,7 @@ test.describe('the twelve cities', () => {
         await page.evaluate(() => { startGame(); clearCity(); });
         await page.reload();
         await expect(page.locator('#pick-name')).toHaveText('2. Jerusalem');
-        await page.locator('#btn-next').click(); // no further than reached
+        await page.locator('#btn-next').click({ force: true }); // no further than reached
         await expect(page.locator('#pick-name')).toHaveText('2. Jerusalem');
         await page.locator('#btn-start').click();
         expect(await page.evaluate(() => [state, level])).toEqual(['playing', 2]);

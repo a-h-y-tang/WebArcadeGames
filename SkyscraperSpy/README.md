@@ -1,74 +1,70 @@
-# Skyscraper Spy
+# Down in a Basket
 
-A top-to-bottom infiltration of a sixteen storey building, inspired by
-classic lift-riding arcade games. Take the secret documents from behind every red door,
-ride the lifts down to the basement, and walk out of the getaway exit before the
-building's agents gun you down.
+> Then the disciples took him by night, and let him down by the wall in a basket.
+> — Acts 9:25
 
-Open `index.html` in any browser — no build step, no server.
+Friends of Paul carry his scrolls from city to city, past the night watch. Take
+every scroll in the tower, ride the baskets down the wall, and leave by the gate
+before dawn. Twelve cities, from Damascus to Rome, each with its own tower and a
+verse from Acts or the letters.
 
-![Skyscraper Spy](screenshot.png)
+The scrolls, towers and guards are made up for the game; the cities are ones Paul
+went to.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Down in a Basket](screenshot.png)
 
 ## How to play
 
-You drop onto the roof. Somewhere below you, behind the **red doors**, are the
-documents you came for — walk into one and it opens. The **blue doors** are
-where the agents come from.
+You start on top of the wall. Scrolls are in the **lit rooms**: walk in and the
+scroll is yours. Guards come out of the **barred rooms**. When you have every
+scroll, the **gate** at the foot of the wall opens, on the left.
 
-There are no stairs. The only way down is the three lifts, and none of them runs
-the whole height of the building, so every trip to the basement means
-transferring:
+There are no stairs. Stand in a shaft and hold up or down: the basket comes to
+you, and the same key then works it. Left or right steps out; between floors the
+basket first comes level with the nearest one. No basket goes everywhere, so look
+for the next rope. The bar on the right edge shows where the scrolls, the baskets
+and you are.
 
-| Shaft | Floors it serves |
-|---|---|
-| left | roof to 7 |
-| middle | 4 to 11 |
-| right | 8 to basement |
+Guards throw nets. A net that lands sends you back to the top, but you keep your
+scrolls. You throw sacks of flour, and a guard who gets one gives up. He gives up,
+too, when a moving basket sweeps him up, for three times the points.
 
-Stand inside a shaft and hold `↑` or `↓`: the car comes to you, stops level with
-you, and the same key then drives it. Press `←` or `→` to step out — but only
-when the deck is level with a floor. A car parked between floors is a dead end,
-and also the safest spot in the building, because every bullet in the game flies
-at standing height.
-
-Which is the other half of the game. An agent's shot goes clean over a crouching
-spy, so `↓` on a floor is a dodge; it just roots you to the spot while you hold
-it. Your own shot from a crouch stays low and still hits a standing agent, so
-crouching costs you nothing but mobility.
-
-The lifts are a weapon too. Drive a car into an agent standing in the shaft and
-it is flattened, for three times what a bullet is worth.
-
-The basement exit stays shut until the last document is in your pocket. Take all
-of them, get to the bottom, head left, and you are out.
+| Guard | From | What to know |
+|---|---|---|
+| Watchman, red | Damascus | Lifts his arm, with a **!**, just before he throws. Crouch: nets fly over you. |
+| Runner, orange | Tarsus | Throws nothing and runs right at you. |
+| Shield bearer, purple | Philippi | His shield stops a sack thrown from a crouch. Stand up to throw, or use a basket. |
 
 ## Controls
 
-| Input | Action |
-|---|---|
-| `←` `→` or `A` `D` | walk; step off a car that is level with a floor |
-| `↑` `↓` or `W` `S` | call and drive the lift in the shaft you are standing in |
-| `↓` or `S` | crouch, on a floor away from a lift you could call |
-| `Space`, `Z` or `X` | fire |
-| `Space` / `Enter` | start, or restart after game over |
-| `P` | pause |
+| Key | Touch | Action |
+|---|---|---|
+| `←` `→` or `A` `D` | ◀ ▶ | walk; step out of a basket |
+| `↑` `↓` or `W` `S` | ▲ ▼ | call the basket and work it |
+| `↓` or `S` | ▼ | crouch, when not in a shaft |
+| `Space`, `Enter`, `Z` or `X` | Throw | throw a sack |
+| `P` | ❚❚ | pause |
+
+It plays on a phone, upright or sideways, and on any size of window.
 
 ## Scoring
 
-| Event | Points |
+| | Points |
 |---|---|
-| Secret document | 500 |
-| Agent shot | 100 |
-| Agent crushed by a lift | 300 |
-| Escaping the building | 1000 |
+| A scroll | 500 |
+| A guard, with a sack | 100 |
+| A guard, with a basket | 300 |
+| Leaving by the gate | 1000 |
+| Each second left of the three-minute night | 5 |
 
-Three buildings, each with more documents and faster agents than the last.
-Clear the third and you have won. Your best score is kept in the browser.
+Only the first twelve guards in a city pay. You have three lives, and gain one
+after the fourth and eighth cities. Any city you have reached can be started from
+the menu.
 
-## How the code works
-
-See [DESIGN.md](DESIGN.md) for the world model, the mechanics and the
-assumptions behind them.
+The best five scores are kept in the browser with the names you give them. Open
+them with **High scores** on the menu.
 
 ## Tests
 
@@ -76,8 +72,4 @@ assumptions behind them.
 npx playwright test SkyscraperSpy/tests/
 ```
 
-117 Playwright specs cover the building layout, walking and crouching, calling
-and driving the lifts, documents and the exit, shooting, the agents and their
-AI, getting hit, crushing, scoring and rendering. The whole simulation runs
-through `step(dt)` with the animation loop switched off, so every spec is
-deterministic.
+[DESIGN.md](DESIGN.md) explains how it works.

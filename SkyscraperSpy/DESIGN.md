@@ -1,168 +1,113 @@
-# Skyscraper Spy — Design
+# Down in a Basket: design
 
 ## Concept
 
-A top-to-bottom infiltration game on a single HTML5 canvas, inspired by classic
-lift-riding arcade games. You are a spy who drops onto the roof of a sixteen
-storey building. Somewhere inside, behind the red doors, are the secret
-documents. Collect every one of them, ride the elevators down to the basement
-and walk out of the getaway exit before the building's agents gun you down.
+A descent through a sixteen-floor tower in a city wall. Take every scroll, work
+the baskets down their ropes, leave by the gate. The puzzle is the route, because
+no basket serves every floor; the pressure is the night watch.
 
-The building is taller than the viewport, so the camera scrolls vertically to
-follow the player. Vertical movement is only possible by elevator: there are no
-stairs, so each elevator's limited shaft range is the real puzzle of the level.
+The game was Skyscraper Spy: a spy with a gun, three buildings, one saved score.
+The rules and controls are the same. The theme, the cities, two kinds of guard,
+the menus and the high scores are new. The folder and the `skyscraperspy-` storage
+keys keep the old name, so links and saved best scores still work.
 
-## World model
+## Files
 
-The building is a stack of `FLOORS = 16` floors, each `FLOOR_H = 60` px tall, in
-a world `BUILDING_W = 720` px wide and `FLOORS * FLOOR_H = 960` px tall. The
-canvas is `720 x 480`, so eight floors are on screen at a time.
+| File | What it holds |
+|---|---|
+| `cities.js` | the twelve cities: name, verse, shafts, doors, difficulty |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules: `step(dt)` and all state |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | HUD, menus, input, fitting the screen, the frame loop |
 
-Everything that stands on a floor is positioned by its **feet**: a floor's
-walking surface is `floorY(f) = (f + 1) * FLOOR_H - SLAB_H`. An actor occupies
-`x - w/2 .. x + w/2` horizontally and `y - h .. y` vertically, which makes all
-collision tests plain rectangle/point maths with no tile grid to maintain.
-
-- **Floor 0** is the roof entry; the player starts there on the right.
-- **Floor 15** is the basement. Its left end (`x <= EXIT_X`) is the getaway exit.
-- **Doors** sit in four fixed slots per floor (`DOOR_SLOTS = [60, 240, 440, 640]`,
-  each `DOOR_W = 44` wide). A slot is empty, a **red door** (one secret
-  document) or a **blue door** (an agent spawn point). Each level is literally
-  sixteen four character strings, one per floor, so the layout is data and the
-  tests can assert against it.
-- **Elevators** run in three shafts whose x positions never overlap a door slot.
-  Each shaft covers a limited band of floors, which forces the player to
-  transfer part way down:
-
-  | Shaft | x | floors |
-  |---|---|---|
-  | A | 150 | 0 – 7 |
-  | B | 360 | 4 – 11 |
-  | C | 570 | 8 – 15 |
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `showScreen`, `hideOverlay` and `updateHud` in `ui.js`.
 
 ## Mechanics
 
-### Elevators — summon and ride
+**World.** 720 units wide, 16 floors of 60. `y` is always the line somebody stands
+on. Doors sit in four fixed slots a floor, and shafts go between them. Floors are
+solid across a shaft: nobody falls.
 
-One rule covers both calling an elevator and driving it. While the player is
-standing inside a shaft's x span and the shaft reaches the player's floor,
-holding `↑` / `↓`:
+**Baskets.** Up or down in a shaft moves its basket towards the player at
+`CALL_SPEED`. Within `SNAP` of level the player is aboard, and the key works it at
+`BASKET_SPEED`. Left or right steps out when level, or glides to the nearest floor
+first. Walking wins over the basket on a floor, so holding down and right together
+steps out instead of out and straight back in.
 
-- moves the car **towards the player** at `CALL_SPEED` if the car's deck is more
-  than `SNAP` px away (summoning it), and
-- once the deck is level with the player (`|car.y - player.y| <= SNAP`), the
-  player boards and the same key drives the car in the pressed direction at
-  `CAR_SPEED`, clamped to the shaft's floor range.
+**Height.** Nets fly at 22, over a crouching player (18 tall). A sack thrown from a
+crouch flies at 10. A shield covers a guard from the front up to 16. So crouching
+beats a watchman and standing beats a shield bearer.
 
-A summoned car never crushes the player — it stops level with them. Pressing
-`←` / `→` while riding steps the player off, but only when the deck is within
-`SNAP` of some floor; park the car between floors and the player is stuck there,
-which is also the safest place in the building because every bullet flies at
-floor height.
+**Guards.** One comes out every `spawnInterval` seconds, up to `guards` at once,
+from a room within two floors of the player and never within 70 units. On the
+player's floor he walks up to 90 units away and, within 260, lifts his arm for
+0.4 s and throws. Runners do not stop or throw. On other floors guards pace.
 
-### Documents
+**Points.** Guards never stop coming, so only the first twelve in a city pay.
+Otherwise the best score would go to whoever waited longest.
 
-Walking over a red door opens it and takes the document inside: `docsLeft`
-drops by one. The exit in the basement is inert until `docsLeft === 0`, so a
-premature trip to the bottom is wasted. Doors already taken stay open and score
-nothing.
+**A step**, in order: the player, scrolls, new guards, guards, sacks and nets,
+baskets sweeping up guards, being caught, the gate. Baskets come before being
+caught, so landing on a guard counts for the player.
 
-### Agents, shooting and crouching
+**States.** `idle`, `playing`, `paused`, `cleared` (the card between cities) and
+`over`, with `won` for Rome.
 
-Agents emerge from blue doors. A spawner picks a blue door on a floor near the
-player every `spawnInterval` seconds, up to `maxEnemies` alive at once, and
-never one within `SPAWN_CLEARANCE` of the player themselves — walking past a
-blue door should not be an unavoidable death. An agent walks towards the
-player's x on its own floor, stopping at `ENEMY_STANDOFF`, and fires on a
-cooldown once the player is on its line and within `ENEMY_RANGE`. A player
-stopped between floors is on nobody's line, so a parked car is cover.
+## Screen
 
-Bullets are points that travel horizontally and are tested against actor
-rectangles, so **height is the whole combat system**:
+The board always shows the tower's full width. `fitBoard()` makes it as wide as
+fits, then gives spare height to more floors (`viewH`, 480 to 960). Upright phones
+have the touch buttons below the board, and sideways ones have them either side.
+The canvas uses real device pixels, up to three per CSS pixel.
 
-- a standing actor is `PLAYER_H = 34` tall and fires from `feet - 22`;
-- a crouching player is `CROUCH_H = 18` tall, so a bullet aimed at `feet - 22`
-  passes clean over them;
-- a crouching player fires from `feet - 10`, which is still inside a standing
-  agent's box.
+## Saves
 
-Crouching (`↓` while standing on a floor) is therefore strictly safer but roots
-the player in place. Agents never crouch.
-
-The second way to kill an agent is the elevator: a moving car whose body
-vertically overlaps an agent standing in its shaft crushes it, worth more than a
-bullet.
-
-### Lives and scoring
-
-The player has `3` lives. A hit clears the floor of agents and puts the player
-back at the roof entry; documents already collected stay collected. Running out
-of lives ends the game.
-
-| Event | Points |
+| Key | Value |
 |---|---|
-| Secret document | 500 |
-| Agent shot | 100 |
-| Agent crushed by an elevator | 300 |
-| Escape through the basement exit | 1000 |
+| `skyscraperspy-best` | best score, from before the list existed |
+| `skyscraperspy-scores` | the top five: `[{ name, score, city }]` |
+| `skyscraperspy-reached` | how many cities are open |
+| `skyscraperspy-name` | the last name used |
 
-Three levels add agents, speed and documents. Clearing the third wins the game.
-The best score is kept in `localStorage` under `skyscraperspy-best`.
+If the browser blocks storage they last as long as the page. A top five score
+nobody signs, or a game left halfway, is kept under the last name used.
 
-## Controls
+## Tests
 
-| Input | Action |
-|---|---|
-| `←` `→` or `A` `D` | walk; step off a car that is level with a floor |
-| `↑` `↓` or `W` `S` | summon / drive the elevator in the shaft you are standing in |
-| `↓` or `S` | crouch, when you are on a floor and not in a shaft with a reachable car |
-| `Space`, `Z` or `X` | fire |
-| `Space` / `Enter` | start, or restart after game over |
-| `P` | pause |
+`down-in-a-basket.spec.js` has the original rules, `cities.spec.js` everything
+new, and `down-in-a-basket.touch.spec.js` the phone. Tests turn `autoStep` off and
+call `step()` themselves.
 
-## Code structure
+`playCity` in `helpers.js` plays a whole city as a careful person might. Each city
+must be cleared with three seeds, at least two of them within three lives, so a
+change that makes a city unfair or impossible fails.
 
-`game.js` is a single classic (non-module) script, matching Gold Runner,
-BurgerTime, Snake and the rest of the repo: every piece of state (`state`,
-`player`, `enemies`, `bullets`, `elevators`, `doors`, `docsLeft`, `keys`) and
-every helper (`step`, `startGame`, `shoot`, `spawnEnemyAt`, `floorY`) is a plain
-global, so the Playwright specs can reach in and drive the simulation.
+## Bugs fixed
 
-All motion is expressed per second and applied by `step(dt)`. The
-`requestAnimationFrame` loop only calls `step` when the `autoStep` flag is on,
-so a spec can switch it off and advance exactly the frames it wants — the whole
-suite is deterministic and never waits on wall clock timing.
-
-Order inside `step(dt)`: player input, which covers walking, crouching and the
-elevator → door pickups → the agent spawner → agent movement and firing →
-bullets → the elevator crush → agent contact → the basement exit → camera and
-HUD. The crush is settled before contact so that a car running an agent down
-resolves as a kill rather than as a collision with the rider standing on its
-deck.
+- Holding fire when the last life went restarted the game before the result could
+  be read.
+- Stepping out while still holding down put the player straight back in.
+- A basket stopped between floors could not be left without inching it level, which
+  was very hard by touch.
+- Nets were thrown with no warning, from too near to dodge.
+- Guards paid without limit, so waiting by a door beat playing on.
+- A basket held against the end of its rope still counted as moving.
+- Switching window with a key down left the player walking, and the game running.
+- The game did not start when the browser blocked storage.
+- The best score was saved only when a game ended.
 
 ## Assumptions
 
-Decisions made without a human to ask, kept to the simpler reading each time:
-
-1. **Branch name.** The game was developed on the session's designated branch
-   `claude/compassionate-ramanujan-7dzrq7`; the game name lives in the folder.
-2. **Floors are continuous.** The original leaves open hoistways you can fall
-   into. Here the slab runs unbroken across a shaft, so walking is never blocked
-   and nobody falls. This is what makes agents crushable (they wander across
-   shafts) and it removes a whole class of edge cases around a player standing
-   in mid-air.
-3. **Agents do not use elevators.** They patrol the floor they were born on.
-   Vertical pursuit would need a second elevator controller fighting the
-   player's own input for the same car.
-4. **No escalators, no ceiling lamps.** The original's escalators and
-   shoot-the-lights-out gimmick are dropped; the elevator crush covers the same
-   "kill without a bullet" role.
-5. **Documents are taken on contact,** not by pressing a key at the door. One
-   fewer control, and nobody can walk past a document by accident.
-6. **A death respawns at the roof** rather than resetting the level. Losing
-   already collected documents on every hit made the game punishing to no
-   obvious end.
-7. **Three levels** is treated as "a complete game". Clearing level 3 is a win
-   rather than looping forever at rising difficulty.
-8. **`Space` does double duty** — it starts the game from the idle/over screen
-   and fires while playing. Harmless overlap, one fewer key to explain.
+1. **The player is one of Paul's friends, not Paul,** so nobody throws anything at a
+   biblical figure. Flour and nets replace guns, and nobody is hurt.
+2. **Verses are from the King James Version,** which can be quoted freely. The one
+   for Rome is shortened, and says so with an ellipsis.
+3. **Being caught sends the player to the top** with the scrolls kept, as before.
+4. **Guards do not ride baskets.** They would fight the player for them.
+5. **A game over offers the same city again** with the score back at zero.
+6. **Starting from a later city is allowed to reach the high scores.** It means
+   fewer cities to score in, so it is no advantage.
+7. **`Space` starts, goes on and throws.** Presses in the half second after a game
+   stops are ignored, as is a key held from before.

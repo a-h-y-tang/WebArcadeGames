@@ -155,7 +155,7 @@ test.describe('Down in a Basket', () => {
 
         test('each level has at least three scrolls, rising with difficulty', async ({ page }) => {
             const counts = await page.evaluate(() =>
-                CITIES.map((l) => l.doors.join('').split('').filter((c) => c === 'R').length),
+                CITIES.map((l) => l.doors.join('').split('').filter((c) => c === 'S').length),
             );
             expect(counts[0]).toBeGreaterThanOrEqual(3);
             for (let i = 1; i < counts.length; i++) expect(counts[i]).toBeGreaterThanOrEqual(counts[i - 1]);
@@ -170,8 +170,8 @@ test.describe('Down in a Basket', () => {
                 const out = [];
                 CITIES[0].doors.forEach((row, f) => {
                     row.split('').forEach((c, i) => {
-                        if (c === 'R') out.push([f, DOOR_SLOTS[i], 'scroll']);
-                        if (c === 'B') out.push([f, DOOR_SLOTS[i], 'guard']);
+                        if (c === 'S') out.push([f, DOOR_SLOTS[i], 'scroll']);
+                        if (c === 'G') out.push([f, DOOR_SLOTS[i], 'guard']);
                     });
                 });
                 return out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -1027,7 +1027,7 @@ test.describe('Down in a Basket', () => {
     // Getting hit
     // -----------------------------------------------------------------------
     test.describe('getting hit', () => {
-        test('a guard's net costs the player a try', async ({ page }) => {
+        test('a net costs the player a try', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
             await page.evaluate(() => {
@@ -1063,7 +1063,7 @@ test.describe('Down in a Basket', () => {
             expect(await page.evaluate(() => scrollsLeft)).toBe(1);
         });
 
-        test('crouching ducks under a guard's net', async ({ page }) => {
+        test('crouching ducks under a net', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
             await page.evaluate(() => {
@@ -1075,7 +1075,7 @@ test.describe('Down in a Basket', () => {
             expect(await page.evaluate(() => lives)).toBe(3);
         });
 
-        test('a guard's net on another floor misses', async ({ page }) => {
+        test('a net on another floor misses', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
             await page.evaluate(() => {
@@ -1143,7 +1143,7 @@ test.describe('Down in a Basket', () => {
     });
 
     // -----------------------------------------------------------------------
-    // Covering guards with a car
+    // Covering guards with a basket
     // -----------------------------------------------------------------------
     test.describe('covering', () => {
         test('a basket driven down onto a guard covers it', async ({ page }) => {
