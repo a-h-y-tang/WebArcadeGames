@@ -299,7 +299,7 @@
   {
     "id": "dino-run",
     "name": "Dino Run",
-    "description": "Guide a dinosaur through obstacles and escape",
+    "description": "Jump and duck through the twelve landscapes of Psalm 104, from First Light to the Great Wide Sea",
     "category": "Action",
     "dir": "DinoRun",
     "path": "games/DinoRun/index.html",
