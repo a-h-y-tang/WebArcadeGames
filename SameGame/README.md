@@ -1,49 +1,52 @@
-# SameGame
+# Harvest Heaps
 
-A browser build of the classic tile-clearing puzzle **SameGame** (a.k.a. *Chain
-Shot!*), in plain HTML5 canvas and JavaScript. No build step or server — just
-open `index.html`.
+*"Honour the LORD with thy substance, and with the firstfruits of all thine
+increase."* — Proverbs 3:9 (KJV)
 
-![SameGame screenshot](screenshot.png)
+Gather the field in heaps, and leave as little behind as you can.
+
+![Harvest Heaps](screenshot.png)
 
 ## How to play
 
-The board is packed with coloured tiles. **Click any group of two or more
-touching tiles of the same colour** (touching up/down/left/right) and the whole
-group disappears. Tiles above the gap fall down, and any column that becomes
-completely empty closes up as the columns to its right slide left.
+Open `index.html` in any modern browser. There is nothing to build or install.
 
-Bigger groups are worth far more, so the game is about *ordering*: merge little
-blobs into big ones before you clear them. The game ends when no group of two or
-more is left — and clearing the **entire board** earns a **1000-point bonus**.
+Pick a heap of **two or more touching crops of the same kind** and it is gathered
+in. The crops above fall into the gap, and an empty column closes up. A crop left
+on its own cannot be picked, so the order matters.
 
-Hover a group to highlight it and preview how many points it would score (shown
-under **Group** in the header).
+There are **twelve harvests**, from *The Garden* (Genesis 2:9) to *The Tree of
+Life* (Revelation 22:2). Every one can be cleared completely. Leave no more than
+the **Goal** and the next one opens. Your progress is saved in the browser.
+
+| Stars | For |
+|---|---|
+| ★★★ | Leaving nothing |
+| ★★☆ | Leaving up to half the goal, or nothing with a hint |
+| ★☆☆ | Meeting the goal |
+
+A heap of `n` crops scores `n × (n − 1)`, so one heap of six (30) beats three
+pairs (6). Leaving nothing adds 1000.
 
 ### Controls
 
-| Input | Action |
-|---|---|
-| Hover a tile | Highlight its group and preview the score |
-| Click a group of 2+ | Clear it |
-| Start button / any key | Begin a new game |
-| Play Again | Deal a fresh board after the game ends |
+| Action | Mouse / touch | Keyboard |
+|---|---|---|
+| Pick a heap | Click or tap it | Arrows, then Enter or Space |
+| Undo a pick, as far back as you like | Undo | U |
+| Show a good heap to pick | Hint | H |
+| Start the field again | Reset | R |
+| Deal another field | New | N |
+| Choose a harvest | List | L |
 
-### Scoring
-
-Removing a group of `n` tiles scores `n × (n − 1)` points — 2 tiles → 2,
-3 → 6, 4 → 12, 5 → 20, 10 → 90 — so a single big group beats several small ones.
-Clearing every tile adds a 1000-point bonus. Your best score is saved in the
-browser.
+The field sizes itself to the window. On a phone turned sideways, the buttons move
+beside it.
 
 ## Development
 
-See [`DESIGN.md`](DESIGN.md) for how the code is organised. The logic lives in
-`game.js` and is exposed as globals so the Playwright suite in `tests/` can drive
-and inspect it deterministically.
-
-Run the tests from the repository root:
+See [DESIGN.md](DESIGN.md) for how it works. From the repository root:
 
 ```bash
+npm install
 npx playwright test SameGame/tests/
 ```

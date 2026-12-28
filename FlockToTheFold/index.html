@@ -2,23 +2,24 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Flock to the Fold</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <main class="game">
-        <header class="hud">
-            <h1>FLOCK TO THE FOLD</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Level</span><span id="level">1</span></div>
-                <div class="stat"><span class="label">Saved</span><span id="saved">0</span></div>
-                <div class="stat"><span class="label">Needed</span><span id="required">0</span></div>
-                <div class="stat"><span class="label">Out</span><span id="out">0</span></div>
-                <div class="stat"><span class="label">Time</span><span id="time">0</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-            </div>
-        </header>
+        <h1>FLOCK TO THE FOLD</h1>
+
+        <div class="stats">
+            <div class="stat"><span class="label">Level</span><span id="level">1</span></div>
+            <div class="stat"><span class="label">Saved</span><span id="saved">0</span></div>
+            <div class="stat"><span class="label">Needed</span><span id="required">0</span></div>
+            <div class="stat"><span class="label">Out</span><span id="out">0</span></div>
+            <div class="stat"><span class="label">Time</span><span id="time">0</span></div>
+            <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
+        </div>
+
+        <p id="hill"><strong id="hill-name"></strong> <span id="hill-ref"></span></p>
 
         <div class="board-wrap">
             <canvas id="canvas" width="640" height="480"></canvas>
@@ -27,6 +28,7 @@
                 <p id="overlay-score"></p>
                 <p id="overlay-sub">Press Space or click Start to play</p>
                 <button id="btn-start">Start Game</button>
+                <div id="picker" role="group" aria-label="Choose a hillside"></div>
             </div>
         </div>
 
@@ -48,11 +50,12 @@
             </button>
         </div>
 
+        <p id="tip"></p>
+
         <div class="help">
             <p>Pick an ability with <kbd>1</kbd>&ndash;<kbd>5</kbd> or the buttons, then <strong>click a sheep</strong> to spend it.</p>
-            <p><kbd>P</kbd> pause &middot; <kbd>R</kbd> restart level &middot; <kbd>Space</kbd> start / continue</p>
-            <p>Sheep never think for themselves &mdash; dig, bash, build and block a path to the sheepfold.</p>
-        <p class="verse">&ldquo;I am the good shepherd, and know my sheep.&rdquo; &mdash; John 10:14 (KJV)</p>
+            <p class="keys"><kbd>Space</kbd> hold still / go on &middot; <kbd>F</kbd> fast &middot; <kbd>P</kbd> pause &middot; <kbd>R</kbd> restart</p>
+            <p class="verse">&ldquo;I am the good shepherd, and know my sheep.&rdquo; John 10:14 (KJV)</p>
         </div>
     </main>
 
@@ -60,11 +63,22 @@
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            buttons: [{ label: 'Restart', key: 'r', small: true }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Pick an ability, then tap a sheep · ❚❚ pause · Restart the level',
-            hintTarget: '.zz-none',
-            say: [['Press Space or click Start to play', 'Tap Start to play'], [/Pick an ability with 1–5 or the buttons, then click a sheep/g, 'Pick an ability with the buttons, then tap a sheep'],
-                  [/P pause · R restart level · Space start \/ continue/g, '❚❚ pause · Restart restarts the level'], [/, or R to retry/g, ', or Restart to retry'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚'], [/click/g, 'tap']],
+            // game.js sizes the board itself, so the page is never zoomed out.
+            fit: false,
+            buttons: [
+                { label: 'Still', key: ' ', small: true, side: 'left' },
+                { label: 'Fast', key: 'f', small: true, side: 'left' },
+                { label: '↻', key: 'r', aria: 'Restart', small: true },
+                { label: '❚❚', key: 'p', aria: 'Pause', small: true },
+            ],
+            hide: '.keys',
+            say: [
+                ['Press Space or click Start to play', 'Pick a hillside, or tap Start'],
+                ['Press P to get back to work', 'Carry on, or pick a hillside'],
+                ['Press Space or R to try this hillside again', 'The hillside is ready when you are'],
+                ['Press Space to lead the flock again', 'Lead them again, or pick a hillside'],
+                [/^click a sheep/g, 'tap a sheep'],
+            ],
         });
     </script>
 </body>

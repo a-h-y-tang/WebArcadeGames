@@ -3,43 +3,57 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lights Out</title>
+    <title>Lamps Burning</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div class="wrap">
+    <main class="wrap" id="wrap">
         <header class="hud">
-            <div class="stat"><span class="label">MOVES</span><span id="moves">0</span></div>
-            <div class="stat"><span class="label">LEVEL</span><span id="level">1</span></div>
-            <div class="stat"><span class="label">BEST</span><span id="best">—</span></div>
+            <div class="stat"><span class="label">Board</span><span id="level">1 / 12</span></div>
+            <div class="stat"><span class="label">Presses</span><span id="moves">0</span></div>
+            <div class="stat"><span class="label">Par</span><span id="par">1</span></div>
+            <div class="stat"><span class="label">Best</span><span id="best">—</span></div>
         </header>
 
-        <div class="stage">
-            <canvas id="canvas" width="400" height="400"></canvas>
+        <p id="board-name"></p>
+
+        <div class="stage" id="stage">
+            <canvas id="canvas" role="img" aria-label="The board of lamps"></canvas>
 
             <div id="overlay" class="overlay visible">
-                <h1 id="overlay-title">LIGHTS OUT</h1>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Tap a tile to flip it and its neighbours — turn every light off</p>
-                <button id="btn-start">Start</button>
+                <h1 id="overlay-title">Lamps Burning</h1>
+                <p id="overlay-stars"></p>
+                <p id="overlay-score">“Be dressed ready for service and keep your lamps burning.” — Luke 12:35 (NIV)</p>
+                <p id="overlay-sub">Press a lamp and it changes, along with its neighbours above, below, left and right. Light every lamp on the board.</p>
+                <button id="btn-start" type="button">Begin</button>
+                <div id="levels" hidden></div>
+                <button id="btn-close" type="button" hidden>Back</button>
             </div>
         </div>
 
+        <div class="tools">
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-hint" type="button">Hint</button>
+            <button id="btn-reset" type="button">Reset</button>
+            <button id="btn-new" type="button">New</button>
+            <button id="btn-boards" type="button">Boards</button>
+        </div>
+
         <footer class="help">
-            <span><kbd>Click</kbd> flip</span>
-            <span><kbd>N</kbd> new board</span>
+            <span><kbd>↑↓←→</kbd> <kbd>Enter</kbd> press a lamp</span>
+            <span><kbd>U</kbd> undo</span>
+            <span><kbd>H</kbd> hint</span>
             <span><kbd>R</kbd> reset</span>
+            <span><kbd>N</kbd> new</span>
+            <span><kbd>L</kbd> boards</span>
         </footer>
-    </div>
+        <div id="announce" aria-live="polite"></div>
+    </main>
 
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            buttons: [{ label: 'New', key: 'n', small: true }, { label: 'Reset', key: 'r', small: true }],
-            hide: ['footer.help span:nth-child(2)', 'footer.help span:nth-child(3)'],
-            say: [[/Press any key or the button/g, 'Tap the button'], [/^Click$/, 'Tap'], [/Click/g, 'Tap'], [/click/g, 'tap']],
-        });
+        TouchControls.init({ hide: '.help' });
     </script>
 </body>
 </html>
