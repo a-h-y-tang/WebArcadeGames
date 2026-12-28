@@ -803,7 +803,7 @@
   {
     "id": "noahs-dove",
     "name": "Noah's Dove",
-    "description": "Fly Noah's dove between the mountain peaks over the flood waters, searching for dry land",
+    "description": "Guide Noah's dove through twelve flights over the flood, gathering olive leaves on the way to dry land",
     "category": "Action",
     "dir": "NoahsDove",
     "path": "games/NoahsDove/index.html",
