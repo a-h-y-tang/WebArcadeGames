@@ -4,157 +4,170 @@
     padding: 0;
 }
 
+:root { --gold: #d8b25a; }
+
 body {
     background: #0d1117;
     color: #e6edf3;
     font-family: 'Segoe UI', system-ui, sans-serif;
     display: flex;
     justify-content: center;
-    align-items: center;
     min-height: 100vh;
-    padding: 16px;
+    min-height: 100dvh;
+    padding: 8px;
 }
 
 #container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 14px;
+    --board: 420px;             /* set by fitBoard() */
+    width: 100%;
+    display: grid;
+    grid-template-columns: 100%;
+    justify-items: center;
+    align-content: center;
+    row-gap: 10px;
 }
 
 h1 {
-    font-size: 2.4rem;
+    font-size: 1.8rem;
+    line-height: 1.2;
     font-weight: 800;
     letter-spacing: 0.14em;
-    color: #d8b25a;
+    color: var(--gold);
     text-transform: uppercase;
-    text-shadow: 0 0 20px #d8b25a66;
 }
+
+button {
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    min-height: 44px;
+    border: none;
+    border-radius: 8px;
+    background: #21262d;
+    color: #e6edf3;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+button:hover { background: #30363d; }
+button:active { transform: scale(0.97); }
+button:disabled { opacity: 0.4; cursor: default; background: #21262d; transform: none; }
+button:focus-visible, summary:focus-visible { outline: 3px solid #3b82f6; outline-offset: 2px; }
 
 #hud {
     display: flex;
-    gap: 32px;
-    font-size: 1rem;
-    color: #8b949e;
-    align-items: flex-start;
+    align-items: center;
+    gap: 12px;
 }
 
-#hud .stat {
+#hud button { width: 44px; }
+
+#puzzle {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
+    width: 9.5em;
 }
 
-#hud .label {
-    font-size: 0.72rem;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
+#puzzle-note { font-size: 0.85rem; color: #9da7b3; }
+
+/* A fixed height, so the board stays put however long the message is. */
+#status {
+    width: min(100%, 520px);
+    height: 2.7em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    line-height: 1.35;
+    text-align: center;
+    color: #c9d1d9;
 }
 
-#hud strong {
-    color: #e6edf3;
-    font-size: 1.05rem;
-    font-weight: 600;
-}
-
-#status.solved {
-    color: #3fb950;
-}
+#status.solved { color: #3fb950; font-weight: 700; }
 
 #canvas-wrapper {
     position: relative;
-    line-height: 0;
+    width: var(--board);
+    height: var(--board);
 }
 
 #canvas {
     display: block;
-    border: 2px solid #21262d;
-    border-radius: 6px;
-    background: #0d1117;
+    width: 100%;
+    height: 100%;
     cursor: pointer;
+    outline: none;              /* the cell cursor shows where the keyboard is */
 }
 
 #overlay {
     position: absolute;
     inset: 0;
-    background: rgba(13, 17, 23, 0.82);
+    background: rgba(13, 17, 23, 0.92);
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     border-radius: 6px;
+    text-align: center;
+    visibility: hidden;
     opacity: 0;
-    pointer-events: none;
     transition: opacity 0.25s;
 }
 
-#overlay.visible {
-    opacity: 1;
-    pointer-events: auto;
-}
+#overlay.visible { visibility: visible; opacity: 1; }
+#overlay-title { font-size: 2rem; font-weight: 800; color: #3fb950; }
+#overlay-sub { color: #c9d1d9; padding: 0 16px; }
 
-#overlay-title {
-    font-size: 2.4rem;
-    font-weight: 800;
-    color: #3fb950;
-    text-shadow: 0 0 24px #3fb95066;
-}
-
-#overlay-sub {
-    font-size: 0.95rem;
-    color: #c9d1d9;
-    text-align: center;
-    padding: 0 20px;
-}
+#btn-new { padding: 0 24px; background: var(--gold); color: #0d1117; }
+#btn-new:hover { background: #c99f45; }
 
 #controls {
-    display: flex;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    width: min(100%, 420px);
 }
 
-#controls button {
-    font-family: inherit;
-    font-weight: 600;
-    font-size: 0.95rem;
-    padding: 9px 22px;
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
-    background: #21262d;
-    color: #e6edf3;
-    transition: background 0.15s, transform 0.1s;
-}
-
-#controls button:hover {
-    background: #30363d;
-}
-
-#controls button:active {
-    transform: scale(0.97);
-}
-
-#btn-new {
-    background: #d8b25a;
-    color: #0d1117;
-}
-
-#btn-new:hover {
-    background: #c99f45;
-}
+#btn-circle[aria-pressed="true"] { background: #2f7d4f; color: #fff; }
 
 #rules {
-    max-width: 420px;
-    font-size: 0.82rem;
-    color: #8b949e;
-    text-align: center;
-    line-height: 1.5;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+    width: min(100%, 460px);
+    font-size: 0.9rem;
+    line-height: 1.45;
+    color: #9da7b3;
 }
 
-#rules strong {
-    color: #c9d1d9;
+#rules summary { padding: 4px; text-align: center; cursor: pointer; }
+#rules ul { padding: 4px 0 8px 1.3em; }
+
+.touch { display: none; }
+.tc-touch .touch { display: inline; }
+
+#panel-width { display: none; }
+
+@media (max-width: 480px) {
+    #container { row-gap: 7px; }
+    h1 { font-size: 1.4rem; }
+    #status { font-size: 0.85rem; height: 4.05em; }
 }
+
+/* A short, wide window: the board on the left, everything else beside it. */
+.wide#container {
+    width: auto;
+    grid-template-columns: var(--board) 240px;
+    grid-template-rows: auto auto auto auto 1fr;
+    column-gap: 12px;
+    row-gap: 6px;
+}
+
+.wide #canvas-wrapper { grid-column: 1; grid-row: 1 / -1; }
+.wide > :not(#canvas-wrapper):not(#panel-width) { grid-column: 2; width: 100%; }
+.wide #panel-width { display: block; position: absolute; width: 252px; visibility: hidden; }
+.wide h1 { font-size: 1.2rem; text-align: center; }
+.wide #hud { justify-content: center; }
+.wide #puzzle { width: auto; flex: 1; }
+.wide #status { font-size: 0.85rem; height: 5.4em; }
+.wide #controls { grid-template-columns: 1fr 1fr; }
+.wide #rules { overflow-y: auto; min-height: 0; }
