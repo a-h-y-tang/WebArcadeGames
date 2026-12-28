@@ -54,6 +54,7 @@ test.describe("Nehemiah's Wall on a phone", () => {
         }
         const hud = await page.locator('#score').boundingBox();
         expect(hud.y).toBeGreaterThanOrEqual(0);
+        expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
     });
 
     test('tapping inside the walls places a catapult', async ({ page }) => {
@@ -82,6 +83,17 @@ test.describe("Nehemiah's Wall on a phone", () => {
         expect(during.next).toBe('dot');     // nothing set down yet
         await s.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await expect.poll(() => page.evaluate(([c, r]) => structures[r][c], [during.col, during.row])).toBe(1);
+    });
+
+    test('turning a piece in mid-carry keeps it clear of the finger', async ({ page }) => {
+        await begin(page);
+        await page.evaluate(() => { endPhase(); endPhase(); currentPiece = makePiece('I'); });
+        await T.touchDown(page, canvas(page));
+        await page.waitForTimeout(300);
+        await page.evaluate(() => TouchControls.pressKey('r'));
+        // The finger is on row 11; the upright piece is four rows tall.
+        expect(await page.evaluate(() => cursor.row + 3)).toBeLessThan(11);
+        await T.touchUp(page);
     });
 
     test('a finger still down when the raiders come does not throw a stone', async ({ page }) => {

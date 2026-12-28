@@ -90,7 +90,6 @@ let best = loadBest();
 let reached = loadReached();
 let runSeed = DEFAULT_SEED;
 let cannonsLeft = 0;
-let shipsSunk = 0;
 let shipTimer = 0;
 let shipsSpawned = 0;
 let currentPiece = null;
@@ -277,11 +276,13 @@ function isEnclosed(castle) {
 function heldCastles() { return castles.filter(isEnclosed).length; }
 
 // Enclosed, empty land — the ground a cannon may stand on.
+const isTerritory = (c, r) => !outside[r][c] && terrain[r][c] === LAND && structures[r][c] === EMPTY;
+
 function countTerritory() {
     let n = 0;
     for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
-            if (!outside[r][c] && terrain[r][c] === LAND && structures[r][c] === EMPTY) n++;
+            if (isTerritory(c, r)) n++;
         }
     }
     return n;
@@ -339,6 +340,14 @@ function destroyCannonAt(col, row) {
         }
     }
     cannons.splice(index, 1);
+}
+
+/** Whether any cannon, loaded or not, could throw as far as this point. */
+function canReach(x, y) {
+    return cannons.some((cannon) => {
+        const from = cannonCenter(cannon);
+        return Math.hypot(x - from.x, y - from.y) <= CANNON_RANGE;
+    });
 }
 
 // Every loaded cannon in range answers the call — a volley.
@@ -421,7 +430,6 @@ function explode(x, y, side) {
             ship.flash = 1;
             if (ship.hp <= 0) {
                 ships.splice(i, 1);
-                shipsSunk++;
                 addPoints(RAIDERS[ship.kind].points);
             }
         }
@@ -694,6 +702,8 @@ function canReady() {
 }
 
 function ready() {
+    // A second press just after a repair belongs to the repair.
+    if (phase === 'place' && watchOf(round) > 1 && phaseTime > PLACE_TIME - 0.4) return;
     if (canReady()) endPhase();
     else if (state === 'running' && phase === 'repair') showBanner('CLOSE A WALL FIRST');
 }
@@ -739,7 +749,6 @@ function startGame(index = 0, seed = DEFAULT_SEED) {
     keepUnsignedScore();
     runSeed = seed;
     score = 0;
-    shipsSunk = 0;
     openGate(index);
 }
 

@@ -101,7 +101,7 @@ button {
     touch-action: manipulation;
 }
 button:hover:not(:disabled) { filter: brightness(1.15); }
-button:disabled { opacity: 0.4; cursor: default; }
+button:disabled, button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #2a1d08; }
 #btn-ready { min-height: 36px; padding: 4px 14px; flex: none; }
@@ -178,6 +178,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .tc-touch #btn-ready { display: none; }
 [data-ready="0"] #tc-bar [data-key="n"], [data-turn="0"] #tc-bar [data-key="r"] { opacity: 0.35; }
 .tc-touch .under { min-height: 0; }
+#tip { min-height: 1.4em; line-height: 1.4; } /* keeps its line while empty */
 
 /* Small screens: the board first. */
 @media (max-width: 620px), (max-height: 480px) {
@@ -195,7 +196,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 }
 @media (max-height: 480px) {
     .under { padding-top: 3px; }
-    #tip { font-size: 12px; white-space: nowrap; }
+    #tip { font-size: 12px; }
     .card { padding: 12px 16px; gap: 6px; width: min(560px, 100%); }
     .card .verse { display: none; }
 }

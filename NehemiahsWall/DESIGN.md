@@ -25,6 +25,8 @@ dedication (12:39). Each has its own map and is held for two watches.
   every loaded catapult within `CANNON_RANGE`. Stones are timed, not simulated:
   each lands where it was aimed. `explode()` is the only thing that does damage.
   Either side's stones break walls; only raiders' stones break catapults.
+- **Range** — the ghost shows a dashed ring as far as it would throw, and the sights
+  turn red where no catapult reaches.
 - **Repair** (25 s falling to 15 s) — pieces come from a shuffled bag of the seven
   tetrominoes and a single stone.
 - **Checkpoint** — no tower held ends the run. Otherwise 150 per tower, and 500
@@ -44,7 +46,8 @@ far off the board, does nothing. A tap for a catapult also accepts any free
 
 ## State machine
 
-`idle → running ⇄ paused`, `running → gate → running`, `running → over | won → running`
+`idle → running ⇄ paused`, `running → gate → running`, `running → over | won → running`,
+and every state but `running` can go back to `idle` (the menu).
 
 ## Files
 
@@ -52,7 +55,7 @@ far off the board, does nothing. A tap for a catapult also accepts any free
 |---|---|
 | `gates.js` | the twelve maps, as data |
 | `scores.js` | everything in `localStorage`, checked as it is read |
-| `game.js` | the rules: no drawing and no page elements |
+| `game.js` | the rules; it only calls out to the banner, HUD and menus |
 | `draw.js` | the board, drawn in 560 × 440 units and scaled to the real pixels |
 | `ui.js` | HUD, menus, input, `fitBoard()` and the main loop |
 
@@ -90,6 +93,7 @@ last name used. If storage is blocked, scores last until the page is closed.
 - A press left over from play could skip the end screen.
 - The best score was saved only on losing.
 - The game failed to start when the browser blocked storage.
+- Keys held when the city fell were typed into the name box.
 - There was no ending, and no way to move on once the work was done.
 - The raiders came by sea, but Jerusalem has no coast. They now come up the valley.
 

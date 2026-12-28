@@ -365,6 +365,76 @@ test.describe('high scores', () => {
     });
 });
 
+test.describe('small slips', () => {
+    test('a key still held when the city falls is not typed as a name', async ({ page }) => {
+        await quiet(page);
+        await page.keyboard.down('d');
+        await page.evaluate(() => { score = 700; gameOver(); });
+        await page.keyboard.down('d');
+        await settle(page);
+        await page.keyboard.down('d'); // still held: a repeat
+        await page.keyboard.up('d');
+        await expect(page.locator('#name-input')).toHaveValue('');
+        await page.keyboard.type('Dan');
+        await expect(page.locator('#name-input')).toHaveValue('Dan');
+    });
+
+    test('stepping to the first gate with Space does not start the game', async ({ page }) => {
+        await save(page, { [REACHED]: '3' });
+        await page.locator('#btn-prev').focus();
+        for (let i = 0; i < 3; i++) {
+            await page.keyboard.press('Space');
+            await page.waitForTimeout(100);
+        }
+        await expect(page.locator('#pick-name')).toContainText('Sheep Gate');
+        expect(await page.evaluate(() => state)).toBe('idle');
+    });
+
+    test('pressing Ready twice does not skip setting catapults', async ({ page }) => {
+        await quiet(page);
+        await page.evaluate(() => { endPhase(); endPhase(); ready(); ready(); });
+        expect(await page.evaluate(() => [phase, round])).toEqual(['place', 2]);
+        await page.evaluate(() => { for (let i = 0; i < 30; i++) step(1 / 60); ready(); });
+        expect(await page.evaluate(() => phase)).toBe('battle');
+    });
+
+    test('the menu offers the gate just opened', async ({ page }) => {
+        await quiet(page);
+        await page.evaluate(() => { for (let i = 0; i < 6; i++) endPhase(); });
+        await settle(page);
+        await page.locator('#btn-home').click();
+        await expect(page.locator('#pick-name')).toContainText('Fish Gate');
+    });
+
+    test('Ctrl-click, a right-click on a Mac, does not build', async ({ page }) => {
+        await quiet(page);
+        const box = await page.locator('#canvas').boundingBox();
+        await page.keyboard.down('Control');
+        await page.mouse.click(box.x + (11.5 / 28) * box.width, box.y + (7.5 / 22) * box.height);
+        await page.keyboard.up('Control');
+        expect(await page.evaluate(() => cannons.length)).toBe(0);
+    });
+
+    test('the sights show when nothing can reach', async ({ page }) => {
+        await quiet(page);
+        const got = await page.evaluate(() => {
+            placeCannon(RING.left + 1, RING.top + 1);
+            endPhase();
+            return [canReach(60, 120), canReach(CANVAS_W - 1, CANVAS_H - 1)];
+        });
+        expect(got).toEqual([true, false]);
+    });
+
+    test('screen readers hear about a pause and the end', async ({ page }) => {
+        await quiet(page);
+        await page.keyboard.press('p');
+        await expect(page.locator('#live')).toContainText('Paused');
+        await page.keyboard.press('p');
+        await page.evaluate(() => gameOver());
+        await expect(page.locator('#live')).toContainText('The city has fallen');
+    });
+});
+
 test.describe('fitting the window', () => {
     for (const [w, h] of [[1280, 720], [1024, 600], [768, 1024], [1920, 1080]]) {
         test(`no scrolling at ${w} by ${h}`, async ({ page }) => {

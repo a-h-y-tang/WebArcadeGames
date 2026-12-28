@@ -303,7 +303,7 @@ function drawTerritoryTint() {
     ctx.fillStyle = 'rgba(190, 255, 170, 0.22)';
     for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
-            if (!outside[r][c] && terrain[r][c] === LAND && structures[r][c] === EMPTY) {
+            if (isTerritory(c, r)) {
                 ctx.fillRect(c * CELL, r * CELL, CELL, CELL);
             }
         }
@@ -321,6 +321,15 @@ function drawCursor() {
         ctx.strokeStyle = ok ? '#7ce696' : '#e2584a';
         ctx.lineWidth = 1.5;
         ctx.strokeRect(cursor.col * CELL + 0.5, cursor.row * CELL + 0.5, CELL * 2 - 1, CELL * 2 - 1);
+        if (ok) {
+            // How far a catapult set here would throw.
+            const { x, y } = cannonCenter(cursor);
+            ctx.strokeStyle = 'rgba(255, 220, 140, 0.55)';
+            ctx.setLineDash([6, 6]);
+            circle(x, y, CANNON_RANGE);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
         return;
     }
 
@@ -336,7 +345,7 @@ function drawCursor() {
     // Battle: where the stones will be thrown.
     const x = cellCenter(cursor.col);
     const y = cellCenter(cursor.row);
-    ctx.strokeStyle = 'rgba(255, 220, 140, 0.8)';
+    ctx.strokeStyle = canReach(x, y) ? 'rgba(255, 220, 140, 0.8)' : 'rgba(230, 100, 90, 0.9)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.arc(x, y, 8, 0, Math.PI * 2);

@@ -656,10 +656,9 @@ test.describe("Nehemiah's Wall", () => {
                 const ship = spawnShip(6);
                 ship.x = 40;
                 explode(ship.x + SHIP_W / 2, cellCenter(ship.row), 'player');
-                return { ships: ships.length, sunk: shipsSunk, score };
+                return { ships: ships.length, score };
             });
             expect(result.ships).toBe(0);
-            expect(result.sunk).toBe(1);
             expect(result.score).toBe(200);
         });
 

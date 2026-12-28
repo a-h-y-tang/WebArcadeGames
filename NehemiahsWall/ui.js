@@ -24,7 +24,11 @@ function setText(id, value) {
 }
 
 /** Tells a screen reader; sighted players see the banner. */
-function announce(text) { setText('live', text); }
+function announce(text) {
+    const live = byId('live');
+    // The same words twice running are only read out again if the text differs.
+    live.textContent = live.textContent === text ? `${text}\u00A0` : text;
+}
 
 // ---------------------------------------------------------------------------
 // HUD
@@ -38,7 +42,7 @@ function tipText() {
         return cannonsLeft > 0 ? 'Set catapults on the bright ground inside your wall' : 'All set. Ready when you are';
     }
     if (phase === 'battle') {
-        return cannons.length ? 'Click a wagon: every loaded catapult throws at once' : 'No catapults left! Hold on until you can rebuild';
+        return cannons.length ? 'Click a wagon: all loaded catapults in range throw' : 'No catapults left! Hold on until you can rebuild';
     }
     return heldCastles() ? 'A gold tower is walled in. Mend more, or be ready' : 'Close the wall round a tower. Corners may touch';
 }
@@ -69,6 +73,7 @@ function updateHud() {
 let pick = 0;             // the gate chosen on the menu, from 0
 let screen = 'menu';
 let shownAt = -Infinity;  // when a run last stopped by itself
+let typing = false;       // a key has been pressed afresh in the name box
 let signing = false;      // a top five score is waiting for a name
 
 // A run can end between a player's click and the click landing. Presses in the
@@ -107,10 +112,12 @@ function showScreen(name) {
     if (ended || name === 'gate') shownAt = performance.now();
     signing = ended && rankOf(score) >= 0;
     nameForm.hidden = !signing;
+    typing = false;
     showScores(name === 'scores' || (ended && !signing));
 
     overlay.classList.add('visible');
     overlay.scrollTop = 0;
+    announce([title, line, sub].filter(Boolean).join('. '));
     if (signing) {
         nameInput.value = store.get(NAME_KEY) ? cleanName(store.get(NAME_KEY)) : '';
         // On a phone this would throw the keyboard over the result.
@@ -127,8 +134,9 @@ function showPick() {
     pick = clamp(pick, 0, reached - 1);
     byId('pick-name').textContent = `${pick + 1}. ${GATES[pick].name}`;
     byId('pick-note').textContent = GATES[pick].ref;
-    btnPrev.disabled = pick === 0;
-    btnNext.disabled = pick >= reached - 1;
+    // Not `disabled`: that would drop the focus, and Space would start the game.
+    btnPrev.setAttribute('aria-disabled', pick === 0);
+    btnNext.setAttribute('aria-disabled', pick >= reached - 1);
     if (state === 'idle') {
         // The board behind the menu shows the gate chosen.
         round = pick * WATCHES + 1;
@@ -169,7 +177,8 @@ function keepAbandonedScore() {
 function goHome() {
     keepUnsignedScore();
     keepAbandonedScore();
-    if (state !== 'idle') pick = gateIndex(round);
+    if (state !== 'idle') pick = gateIndex(round) + (state === 'gate' ? 1 : 0);
+    banner.t = 0;
     state = 'idle';
     phase = 'place';
     phaseTime = PLACE_TIME;
@@ -231,6 +240,12 @@ const MOVES = {
     ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1],
 };
 
+nameInput.addEventListener('keydown', (e) => {
+    // Keys still held from play when the run ended are not part of a name.
+    if (settling() || (e.repeat && !typing)) e.preventDefault();
+    else typing = true;
+});
+
 window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target === nameInput) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -246,7 +261,7 @@ window.addEventListener('keydown', (e) => {
         setCursor(cursor.col + MOVES[key][0], cursor.row + MOVES[key][1]);
     } else if (!e.repeat) {
         if (key === 'p') togglePause();
-        else if (key === 'r') rotatePiece();
+        else if (key === 'r') turnPiece();
         else if (key === 'n') ready();
     }
 });
@@ -279,6 +294,11 @@ function carry() {
     setCursor(clamp(col, 0, COLS - w), clamp(row, 0, ROWS - h));
 }
 
+function turnPiece() {
+    rotatePiece();
+    if (touch && touch.lifted) carry(); // its new shape must clear the finger too
+}
+
 function lift() {
     if (!touch || touch.lifted) return;
     touch.lifted = true;
@@ -302,7 +322,7 @@ function endTouch() {
 }
 
 canvas.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || state !== 'running') return;
+    if (e.button !== 0 || e.ctrlKey || state !== 'running') return; // Ctrl-click is a Mac's right-click
     const p = canvasPoint(e);
     if (e.pointerType !== 'touch' || phase === 'battle') {
         pointAt(p);
@@ -337,7 +357,7 @@ canvas.addEventListener('pointerup', (e) => {
     }
     endTouch();
 });
-canvas.addEventListener('pointercancel', endTouch);
+canvas.addEventListener('pointercancel', (e) => { if (touch && touch.id === e.pointerId) endTouch(); });
 
 canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
