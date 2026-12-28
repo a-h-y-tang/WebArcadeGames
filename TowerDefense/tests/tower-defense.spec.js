@@ -55,6 +55,13 @@ const HELPERS = `
         return { spot, tower, creep };
     }
     function run(seconds) { for (let i = 0; i < Math.round(seconds / 0.016); i++) step(0.016); }
+    // Where a cell sits inside the canvas element, in its own CSS pixels. The
+    // board is responsive, so a cell is no longer 32 CSS pixels wide.
+    function cellPos(col, row) {
+        const rect = canvas.getBoundingClientRect();
+        const k = rect.width / CANVAS_W;
+        return { x: (col * CELL + CELL / 2) * k, y: (row * CELL + CELL / 2) * k };
+    }
 `;
 
 // Evaluate a body of statements in the page with HELPERS in scope.
@@ -73,10 +80,12 @@ test.describe('Tower Defense', () => {
             await expect(page).toHaveTitle('Tower Defense');
         });
 
-        test('canvas is 640x480', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '640');
-            await expect(canvas).toHaveAttribute('height', '480');
+        test('the board keeps the 4:3 shape of the 20x15 grid', async ({ page }) => {
+            const m = await page.evaluate(() => {
+                const r = canvas.getBoundingClientRect();
+                return { w: r.width, h: r.height, grid: GRID_COLS / GRID_ROWS };
+            });
+            expect(m.w / m.h).toBeCloseTo(m.grid, 1);
         });
 
         test('start overlay is visible and prompts the player', async ({ page }) => {
@@ -87,7 +96,7 @@ test.describe('Tower Defense', () => {
         test('HUD shows the starting gold, lives, wave and score', async ({ page }) => {
             await expect(page.locator('#gold')).toHaveText('100');
             await expect(page.locator('#lives')).toHaveText('20');
-            await expect(page.locator('#wave')).toHaveText('1 / 10');
+            await expect(page.locator('#wave')).toHaveText('1 / 20');
             await expect(page.locator('#score')).toHaveText('0');
         });
 
@@ -280,9 +289,8 @@ test.describe('Tower Defense', () => {
         test('clicking the canvas builds the selected tower there', async ({ page }) => {
             await page.keyboard.press('Space');
             const spot = await page.evaluate(inPage('return findBuildSpot();'));
-            await page.locator('#canvas').click({
-                position: { x: spot.col * 32 + 16, y: spot.row * 32 + 16 },
-            });
+            const at = await page.evaluate(inPage(`return cellPos(${spot.col}, ${spot.row});`));
+            await page.locator('#canvas').click({ position: at });
             const r = await page.evaluate(([c, rw]) => {
                 const t = towerAt(c, rw);
                 return { count: towers.length, type: t && t.type };
@@ -293,9 +301,8 @@ test.describe('Tower Defense', () => {
         test('clicking the road builds nothing', async ({ page }) => {
             await page.keyboard.press('Space');
             const road = await page.evaluate(inPage('return findRoadCell();'));
-            await page.locator('#canvas').click({
-                position: { x: road.col * 32 + 16, y: road.row * 32 + 16 },
-            });
+            const at = await page.evaluate(inPage(`return cellPos(${road.col}, ${road.row});`));
+            await page.locator('#canvas').click({ position: at });
             expect(await page.evaluate(() => towers.length)).toBe(0);
         });
     });
@@ -333,14 +340,13 @@ test.describe('Tower Defense', () => {
                 prep();
                 const spot = findBuildSpot();
                 placeTower(spot.col, spot.row, 'arrow');
-                upgradeTower(spot.col, spot.row);
-                upgradeTower(spot.col, spot.row);
-                const fourth = upgradeTower(spot.col, spot.row);
-                return { level: towerAt(spot.col, spot.row).level, fourth, max: MAX_LEVEL };
+                for (let i = 0; i < MAX_LEVEL - 1; i++) upgradeTower(spot.col, spot.row);
+                const extra = upgradeTower(spot.col, spot.row);
+                return { level: towerAt(spot.col, spot.row).level, extra, max: MAX_LEVEL };
             `));
-            expect(r.level).toBe(3);
-            expect(r.max).toBe(3);
-            expect(r.fourth).toBe(false);
+            expect(r.max).toBe(5);
+            expect(r.level).toBe(5);
+            expect(r.extra).toBe(false);
         });
 
         test('upgrading without gold fails', async ({ page }) => {
@@ -357,7 +363,7 @@ test.describe('Tower Defense', () => {
         test('clicking an existing tower upgrades it', async ({ page }) => {
             await page.keyboard.press('Space');
             const spot = await page.evaluate(inPage('return findBuildSpot();'));
-            const at = { x: spot.col * 32 + 16, y: spot.row * 32 + 16 };
+            const at = await page.evaluate(inPage(`return cellPos(${spot.col}, ${spot.row});`));
             await page.locator('#canvas').click({ position: at });
             await page.locator('#canvas').click({ position: at });
             const r = await page.evaluate(([c, rw]) => ({ level: towerAt(c, rw).level, towers: towers.length }),
@@ -694,7 +700,7 @@ test.describe('Tower Defense', () => {
                 return { state, wave };
             `));
             expect(r.state).toBe('won');
-            expect(r.wave).toBe(10);
+            expect(r.wave).toBe(20);
             await expect(page.locator('#overlay-title')).toContainText(/victor|win|won/i);
         });
 
@@ -817,7 +823,7 @@ test.describe('Tower Defense', () => {
                 creeps.length = 0;
                 step(0.016);
             `));
-            await expect(page.locator('#wave')).toHaveText('2 / 10');
+            await expect(page.locator('#wave')).toHaveText('2 / 20');
         });
 
         test('the Send Wave button is disabled while a wave is running', async ({ page }) => {
@@ -855,9 +861,467 @@ test.describe('Tower Defense', () => {
 
         test('hovering the canvas records the hovered cell', async ({ page }) => {
             await page.keyboard.press('Space');
-            await page.locator('#canvas').hover({ position: { x: 100, y: 200 } });
+            const at = await page.evaluate(inPage('return cellPos(3, 6);'));
+            await page.locator('#canvas').hover({ position: at });
             const h = await page.evaluate(() => ({ col: hover.col, row: hover.row }));
             expect(h).toEqual({ col: 3, row: 6 });
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // A board that fits the window it is in
+    // -----------------------------------------------------------------------
+    test.describe('a board that fits the window', () => {
+        const board = (page) => page.evaluate(() => {
+            const r = canvas.getBoundingClientRect();
+            return {
+                left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+                w: r.width, h: r.height,
+                backingW: canvas.width, backingH: canvas.height,
+                scale: VIEW.scale, dpr: window.devicePixelRatio,
+                innerW: window.innerWidth, innerH: window.innerHeight,
+                scrollW: document.documentElement.scrollWidth,
+            };
+        });
+
+        test('a roomy window gets a board bigger than the old fixed 640', async ({ page }) => {
+            await page.setViewportSize({ width: 1280, height: 800 });
+            await page.waitForTimeout(120);
+            const b = await board(page);
+            expect(b.w).toBeGreaterThanOrEqual(640);
+            expect(b.bottom).toBeLessThanOrEqual(b.innerH + 1);
+        });
+
+        test('a narrow window gets a board that still fits across', async ({ page }) => {
+            await page.setViewportSize({ width: 420, height: 760 });
+            await page.waitForTimeout(120);
+            const b = await board(page);
+            expect(b.w).toBeLessThanOrEqual(420);
+            expect(b.left).toBeGreaterThanOrEqual(-1);
+            expect(b.right).toBeLessThanOrEqual(b.innerW + 1);
+            expect(b.scrollW).toBeLessThanOrEqual(b.innerW + 1);
+        });
+
+        test('a short window gets a board that still fits down the page', async ({ page }) => {
+            await page.setViewportSize({ width: 1000, height: 430 });
+            await page.waitForTimeout(120);
+            const b = await board(page);
+            expect(b.bottom).toBeLessThanOrEqual(b.innerH + 1);
+            expect(b.h).toBeGreaterThan(150);
+        });
+
+        test('the backing store follows the device pixel ratio', async ({ page }) => {
+            const b = await board(page);
+            expect(b.backingW).toBeCloseTo(b.w * b.dpr, 0);
+            expect(b.backingH).toBeCloseTo(b.h * b.dpr, 0);
+            expect(b.scale).toBeCloseTo(b.backingW / 640, 2);
+        });
+
+        test('resizing the window refits the board', async ({ page }) => {
+            await page.setViewportSize({ width: 1280, height: 800 });
+            await page.waitForTimeout(120);
+            const big = await board(page);
+            await page.setViewportSize({ width: 500, height: 760 });
+            await page.waitForTimeout(150);
+            const small = await board(page);
+            expect(small.w).toBeLessThan(big.w);
+            await page.setViewportSize({ width: 1280, height: 800 });
+            await page.waitForTimeout(150);
+            const again = await board(page);
+            expect(again.w).toBeCloseTo(big.w, 0);
+        });
+
+        test('a click lands on the right cell after a resize', async ({ page }) => {
+            await page.setViewportSize({ width: 520, height: 780 });
+            await page.waitForTimeout(150);
+            await page.keyboard.press('Space');
+            const spot = await page.evaluate(inPage('return findBuildSpot();'));
+            const at = await page.evaluate(inPage(`return cellPos(${spot.col}, ${spot.row});`));
+            await page.locator('#canvas').click({ position: at });
+            const built = await page.evaluate(([c, r]) => !!towerAt(c, r), [spot.col, spot.row]);
+            expect(built).toBe(true);
+        });
+
+        test('the overlay text scales with the board', async ({ page }) => {
+            await page.setViewportSize({ width: 1280, height: 800 });
+            await page.waitForTimeout(150);
+            const big = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#overlay-title')).fontSize));
+            await page.setViewportSize({ width: 420, height: 760 });
+            await page.waitForTimeout(150);
+            const small = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#overlay-title')).fontSize));
+            expect(small).toBeLessThan(big);
+            const fits = await page.evaluate(() => {
+                const o = document.querySelector('#overlay').getBoundingClientRect();
+                const t = document.querySelector('#overlay-title').getBoundingClientRect();
+                return t.left >= o.left - 1 && t.right <= o.right + 1;
+            });
+            expect(fits).toBe(true);
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // Twenty waves
+    // -----------------------------------------------------------------------
+    test.describe('twenty waves', () => {
+        test('the campaign runs to twenty named waves', async ({ page }) => {
+            const r = await page.evaluate(() => ({
+                max: MAX_WAVES,
+                names: WAVE_NAMES.length,
+                blank: WAVE_NAMES.filter((n) => !n || !n.trim()).length,
+                unique: new Set(WAVE_NAMES).size,
+            }));
+            expect(r).toEqual({ max: 20, names: 20, blank: 0, unique: 20 });
+        });
+
+        test('the HUD names the wave being fought', async ({ page }) => {
+            await page.keyboard.press('Space');
+            await expect(page.locator('#wave')).toHaveText('1 / 20');
+            await expect(page.locator('#wave-name')).toHaveText(await page.evaluate(() => WAVE_NAMES[0]));
+            await page.evaluate(() => { wave = 7; updateHud(); });
+            await expect(page.locator('#wave-name')).toHaveText(await page.evaluate(() => WAVE_NAMES[6]));
+        });
+
+        test('creeps get tougher on every one of the twenty waves', async ({ page }) => {
+            const hp = await page.evaluate(() => Array.from({ length: 20 }, (_, i) => creepHp(i + 1)));
+            for (let i = 1; i < hp.length; i++) expect(hp[i]).toBeGreaterThan(hp[i - 1]);
+            expect(hp[19]).toBeGreaterThan(hp[9] * 2);
+        });
+
+        test('bosses arrive on waves 5, 10, 15 and 20, and the last wave sends two', async ({ page }) => {
+            const bosses = await page.evaluate(() =>
+                Array.from({ length: 20 }, (_, i) => waveComposition(i + 1).filter((c) => c.boss).length));
+            expect(bosses).toEqual([0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2]);
+        });
+
+        test('wave 1 is all grunts; runners join from wave 3 and brutes from wave 6', async ({ page }) => {
+            const r = await page.evaluate(() => {
+                const kinds = (w) => new Set(waveComposition(w).map((c) => c.type));
+                return {
+                    w1: [...kinds(1)],
+                    w2runner: kinds(2).has('runner'),
+                    w3runner: kinds(3).has('runner'),
+                    w5brute: kinds(5).has('brute'),
+                    w6brute: kinds(6).has('brute'),
+                };
+            });
+            expect(r.w1).toEqual(['grunt']);
+            expect(r.w2runner).toBe(false);
+            expect(r.w3runner).toBe(true);
+            expect(r.w5brute).toBe(false);
+            expect(r.w6brute).toBe(true);
+        });
+
+        test('late waves are bigger and arrive faster', async ({ page }) => {
+            const r = await page.evaluate(() => ({
+                n1: waveComposition(1).length, n20: waveComposition(20).length,
+                gap1: spawnInterval(1), gap20: spawnInterval(20),
+            }));
+            expect(r.n20).toBeGreaterThan(r.n1);
+            expect(r.gap20).toBeLessThan(r.gap1);
+        });
+
+        test('startWave queues exactly the wave composition', async ({ page }) => {
+            const r = await page.evaluate(inPage(`
+                prep();
+                wave = 12;
+                startWave();
+                return { queued: spawnQueue.length, composed: waveComposition(12).length };
+            `));
+            expect(r.queued).toBe(r.composed);
+        });
+
+        test('the build banner names the wave ahead', async ({ page }) => {
+            const text = await page.evaluate(inPage(`
+                startGame();
+                wave = 4;
+                return buildBannerText();
+            `));
+            expect(text).toContain('4');
+            expect(text).toContain('20');
+            expect(text).toContain(await page.evaluate(() => WAVE_NAMES[3]));
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // Creep types
+    // -----------------------------------------------------------------------
+    test.describe('creep types', () => {
+        test('a runner is faster and weaker than a grunt of the same wave', async ({ page }) => {
+            const r = await page.evaluate(inPage(`
+                prep();
+                wave = 8;
+                const g = spawnCreep({ type: 'grunt' });
+                const n = spawnCreep({ type: 'runner' });
+                return { gHp: g.maxHp, nHp: n.maxHp, gSp: g.speed, nSp: n.speed };
+            `));
+            expect(r.nHp).toBeLessThan(r.gHp);
+            expect(r.nSp).toBeGreaterThan(r.gSp);
+        });
+
+        test('a brute is slower, tougher and pays more', async ({ page }) => {
+            const r = await page.evaluate(inPage(`
+                prep();
+                wave = 8;
+                const g = spawnCreep({ type: 'grunt' });
+                const b = spawnCreep({ type: 'brute' });
+                return { gHp: g.maxHp, bHp: b.maxHp, gSp: g.speed, bSp: b.speed, gB: g.bounty, bB: b.bounty };
+            `));
+            expect(r.bHp).toBeGreaterThan(r.gHp);
+            expect(r.bSp).toBeLessThan(r.gSp);
+            expect(r.bB).toBeGreaterThan(r.gB);
+        });
+
+        test('a brute that leaks costs two lives', async ({ page }) => {
+            const r = await page.evaluate(inPage(`
+                prep();
+                const before = lives;
+                const b = spawnCreep({ type: 'brute' });
+                leakCreep(b);
+                return before - lives;
+            `));
+            expect(r).toBe(2);
+        });
+
+        test('each type is drawn in its own colour and size', async ({ page }) => {
+            const r = await page.evaluate(() => {
+                const kinds = ['grunt', 'runner', 'brute', 'boss'];
+                return {
+                    colours: new Set(kinds.map((k) => CREEP_TYPES[k].color)).size,
+                    radii: kinds.map((k) => CREEP_TYPES[k].radius),
+                };
+            });
+            expect(r.colours).toBe(4);
+            expect(r.radii[1]).toBeLessThan(r.radii[0]);
+            expect(r.radii[2]).toBeGreaterThan(r.radii[0]);
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // Fast forward and auto-pause
+    // -----------------------------------------------------------------------
+    test.describe('fast forward', () => {
+        test('F doubles the speed and F again halves it back', async ({ page }) => {
+            await page.keyboard.press('Space');
+            expect(await page.evaluate(() => speedMult)).toBe(1);
+            await page.keyboard.press('f');
+            expect(await page.evaluate(() => speedMult)).toBe(2);
+            await expect(page.locator('#btn-speed')).toHaveText(/2/);
+            await page.keyboard.press('f');
+            expect(await page.evaluate(() => speedMult)).toBe(1);
+        });
+
+        test('the speed button toggles it too', async ({ page }) => {
+            await page.keyboard.press('Space');
+            await page.locator('#btn-speed').click();
+            expect(await page.evaluate(() => speedMult)).toBe(2);
+        });
+
+        test('at double speed creeps travel twice as far', async ({ page }) => {
+            const r = await page.evaluate(inPage(`
+                prep();
+                const a = spawnCreep({ hp: 9999, speed: 2 });
+                run(1);
+                const slow = a.dist;
+                prep();
+                speedMult = 2;
+                const b = spawnCreep({ hp: 9999, speed: 2 });
+                run(1);
+                return { slow, fast: b.dist };
+            `));
+            expect(r.fast).toBeCloseTo(r.slow * 2, 0);
+        });
+
+        test('restarting puts the speed back to normal', async ({ page }) => {
+            await page.keyboard.press('Space');
+            await page.keyboard.press('f');
+            await page.keyboard.press('r');
+            expect(await page.evaluate(() => speedMult)).toBe(1);
+        });
+
+        test('hiding the tab pauses a running game', async ({ page }) => {
+            await page.keyboard.press('Space');
+            const after = await page.evaluate(() => {
+                Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+                document.dispatchEvent(new Event('visibilitychange'));
+                return state;
+            });
+            expect(after).toBe('paused');
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // Building with a finger: tap to aim, tap again to build
+    // -----------------------------------------------------------------------
+    test.describe('building by tapping', () => {
+        test.beforeEach(async ({ page }) => {
+            await page.goto(GAME_URL + '?touch=1');
+            await page.waitForTimeout(80);
+        });
+
+        test('the first tap aims at a cell instead of building', async ({ page }) => {
+            await page.keyboard.press('Space');
+            const spot = await page.evaluate(inPage('return findBuildSpot();'));
+            const at = await page.evaluate(inPage(`return cellPos(${spot.col}, ${spot.row});`));
+            await page.locator('#canvas').click({ position: at });
+            const r = await page.evaluate(() => ({ towers: towers.length, sel: selection && { ...selection } }));
+            expect(r.towers).toBe(0);
+            expect(r.sel).toEqual({ col: spot.col, row: spot.row });
+            await expect(page.locator('#build-bar')).toBeVisible();
+            await expect(page.locator('#build-info')).toContainText(/arrow/i);
+            await expect(page.locator('#build-info')).toContainText('20');
+        });
+
+        test('a second tap on the same cell builds there', async ({ page }) => {
+            await page.keyboard.press('Space');
+            const spot = await page.evaluate(inPage('return findBuildSpot();'));
+            const at = await page.evaluate(inPage(`return cellPos(${spot.col}, ${spot.row});`));
+            await page.locator('#canvas').click({ position: at });
+            await page.locator('#canvas').click({ position: at });
+            const r = await page.evaluate(([c, rw]) => ({ towers: towers.length, level: towerAt(c, rw) && towerAt(c, rw).level }),
+                [spot.col, spot.row]);
+            expect(r).toEqual({ towers: 1, level: 1 });
+            await expect(page.locator('#build-info')).toContainText(/upgrade/i);
+        });
+
+        test('the Build button builds the aimed cell', async ({ page }) => {
+            await page.keyboard.press('Space');
+            const spot = await page.evaluate(inPage('return findBuildSpot();'));
+            const at = await page.evaluate(inPage(`return cellPos(${spot.col}, ${spot.row});`));
+            await page.locator('#canvas').click({ position: at });
+            await page.locator('#btn-build').click();
+            expect(await page.evaluate(() => towers.length)).toBe(1);
+        });
+
+        test('aiming at the road says so and offers no build', async ({ page }) => {
+            await page.keyboard.press('Space');
+            const road = await page.evaluate(inPage('return findRoadCell();'));
+            const at = await page.evaluate(inPage(`return cellPos(${road.col}, ${road.row});`));
+            await page.locator('#canvas').click({ position: at });
+            await expect(page.locator('#build-info')).toContainText(/road/i);
+            await expect(page.locator('#btn-build')).toBeDisabled();
+            expect(await page.evaluate(() => towers.length)).toBe(0);
+        });
+
+        test('the aim clears when the cell is built and cancelled', async ({ page }) => {
+            await page.keyboard.press('Space');
+            const spot = await page.evaluate(inPage('return findBuildSpot();'));
+            const at = await page.evaluate(inPage(`return cellPos(${spot.col}, ${spot.row});`));
+            await page.locator('#canvas').click({ position: at });
+            await page.locator('#btn-cancel').click();
+            expect(await page.evaluate(() => selection)).toBe(null);
+            await expect(page.locator('#build-info')).toContainText(/tap a cell/i);
+            await expect(page.locator('#btn-build')).toBeDisabled();
+        });
+
+        test('with a mouse one click still builds straight away', async ({ page }) => {
+            await page.goto(GAME_URL + '?touch=0');
+            await page.keyboard.press('Space');
+            const spot = await page.evaluate(inPage('return findBuildSpot();'));
+            const at = await page.evaluate(inPage(`return cellPos(${spot.col}, ${spot.row});`));
+            await page.locator('#canvas').click({ position: at });
+            expect(await page.evaluate(() => towers.length)).toBe(1);
+            await expect(page.locator('#build-bar')).toBeHidden();
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // Balance: the twenty waves have to be winnable, but not for free
+    // -----------------------------------------------------------------------
+    test.describe('balance', () => {
+        // Two scripted playthroughs. Both are slow: they simulate the whole
+        // campaign at 1/120 s steps.
+        const STRATEGY = `
+            // How much of the road a tower on this cell would cover.
+            function coverage(col, row) {
+                const c = cellCenter(col, row);
+                const range = 2.6 * CELL;
+                let hits = 0;
+                for (let d = 0; d <= pathLength; d += 8) {
+                    const p = pointAt(d);
+                    if (Math.hypot(p.x - c.x, p.y - c.y) <= range) hits++;
+                }
+                return hits;
+            }
+            function rankedSpots() {
+                const out = [];
+                for (let r = 0; r < GRID_ROWS; r++) {
+                    for (let c = 0; c < GRID_COLS; c++) {
+                        if (isOnPath(c, r)) continue;
+                        const cov = coverage(c, r);
+                        if (cov > 0) out.push({ col: c, row: r, cov });
+                    }
+                }
+                out.sort((a, b) => b.cov - a.cov);
+                return out;
+            }
+            // Runs the campaign; spender(spots) is called in each build phase.
+            function playCampaign(spender) {
+                const spots = rankedSpots();
+                startGame();
+                const t0 = Date.now();
+                let guard = 0;
+                while (state === 'running' && guard++ < 200000) {
+                    if (!waveActive) {
+                        spender(spots);
+                        startWave();
+                    }
+                    step(0.02);
+                    if (Date.now() - t0 > 60000) break;
+                }
+                return { state, wave, lives, score, towers: towers.length, gold };
+            }
+        `;
+
+        test('a careful player clears all twenty waves', async ({ page }) => {
+            test.setTimeout(120_000);
+            const r = await page.evaluate(inPage(STRATEGY + `
+                // Concentrate on the best-covered cells and keep upgrading them.
+                function spend(spots) {
+                    for (let guard = 0; guard < 400; guard++) {
+                        const best = towers.filter((t) => t.level < MAX_LEVEL)
+                            .sort((a, b) => coverage(b.col, b.row) - coverage(a.col, a.row))[0];
+                        const next = spots.find((s) => isBuildable(s.col, s.row));
+                        const type = towers.length % 4 === 1 ? 'cannon' : towers.length % 7 === 3 ? 'frost' : 'arrow';
+                        if (next && towers.length < 10 && gold >= TOWER_TYPES[type].cost) {
+                            placeTower(next.col, next.row, type);
+                            continue;
+                        }
+                        if (best && gold >= TOWER_TYPES[best.type].cost * 2) {
+                            upgradeTower(best.col, best.row);
+                            continue;
+                        }
+                        if (next && gold >= TOWER_TYPES[type].cost && towers.length < 45) {
+                            placeTower(next.col, next.row, type);
+                            continue;
+                        }
+                        break;
+                    }
+                }
+                return playCampaign(spend);
+            `));
+            expect(r.state).toBe('won');
+            expect(r.wave).toBe(20);
+            expect(r.lives).toBeGreaterThan(0);
+        });
+
+        test('a careless player does not', async ({ page }) => {
+            test.setTimeout(120_000);
+            const r = await page.evaluate(inPage(STRATEGY + `
+                // Six cheap towers in scan order, never upgraded.
+                function spend() {
+                    if (towers.length >= 6) return;
+                    for (let row = 0; row < GRID_ROWS && towers.length < 6; row++) {
+                        for (let col = 0; col < GRID_COLS && towers.length < 6; col++) {
+                            if (isBuildable(col, row) && gold >= TOWER_TYPES.arrow.cost) {
+                                placeTower(col, row, 'arrow');
+                            }
+                        }
+                    }
+                }
+                return playCampaign(spend);
+            `));
+            expect(r.state).toBe('over');
+            expect(r.wave).toBeLessThan(20);
         });
     });
 });

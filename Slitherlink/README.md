@@ -20,41 +20,56 @@ so there is always a single right answer to work towards.
 
 ## How to play
 
-- **Click an edge** to draw a line on it. Click again to mark it with an ✗
-  (a "definitely not part of the loop" note), and once more to clear it.
-- **Right-click** an edge to go the other way round: ✗ first, then line.
-- Numbers turn **green** when they are exactly satisfied and **red** when you
-  have drawn too many sides around them — so you always know where you stand.
-- The moment the loop closes with every clue satisfied, the puzzle is solved and
-  the enclosed area lights up.
+- **Click or tap an edge** to draw a line. Again marks it ✗ ("not part of the
+  loop"), and once more clears it.
+- **Drag along the dots** to draw several lines at once. Slide back to take the
+  last piece off. Dragging along a line that is already there rubs it out.
+- **Right-click, or hold a finger on an edge,** to mark ✗ straight away.
+- Numbers turn **green** when they are exactly right and **bold red** when they
+  have too many lines. A dot where three lines meet turns red.
+- **Hint** makes one mark and says why it must be right. If you have made a
+  mistake, it rubs that out first.
+- When the loop closes with every number right, the puzzle is solved.
 
 ### Controls
 
-| Input | Action |
-|---|---|
-| Left-click edge | Cycle empty → line → ✗ → empty |
-| Right-click edge | Cycle empty → ✗ → line → empty |
-| Tap | Same as left-click |
-| **R** | Restart the current level |
-| **N** | Next level |
-| **Space** | Start / continue |
-| Level buttons | Jump to any level |
+| Mouse / touch | Keyboard | Action |
+|---|---|---|
+| Click or tap an edge | **W A S D** from the ringed dot | Line → ✗ → empty |
+| Drag along the dots | | Draw or rub out several |
+| Right-click or hold | | Mark ✗ |
+| | **Arrow keys** | Move the ringed dot |
+| Undo | **Z**, **U** or **Ctrl+Z** | Take back the last mark, drag, hint or restart |
+| Hint | **H** | One sure mark, with the reason |
+| Restart | **R** | Empty the board (can be undone) |
+| Next | **N** | Next level |
+| Start / Next level | **Space** or **Enter** | Carry on from the panel |
 
 ## Levels
 
-| Level | Size |
-|---|---|
-| Warm-up | 4 × 4 |
-| Stroll | 5 × 5 |
-| Ramble | 6 × 6 |
-| Winding | 7 × 7 |
-| Labyrinth | 8 × 8 |
+| | Level | Size (rows × columns) |
+|---|---|---|
+| 1 | First Steps | 4 × 4 |
+| 2 | Garden Path | 5 × 5 |
+| 3 | Stepping Stones | 6 × 5 |
+| 4 | Hedgerow | 6 × 6 |
+| 5 | Winding Lane | 7 × 6 |
+| 6 | Millstream | 7 × 7 |
+| 7 | Orchard Wall | 8 × 7 |
+| 8 | Long Meadow | 8 × 8 |
+| 9 | Switchback | 9 × 8 |
+| 10 | Hill Fort | 9 × 9 |
+| 11 | Old Town Walls | 10 × 9 |
+| 12 | Labyrinth | 10 × 10 |
+
+All are open from the start. Each needs more reasoning than the one before, and
+none needs a blind guess.
 
 ## Scoring
 
-The HUD tracks how many clues are still unsatisfied and how many moves you have
-made — one edge change is one move. Solving a level in fewer moves is better,
-and your best per level is kept in your browser's `localStorage`.
+Each edge you change is one move, and fewer is better. Your best for each level is
+kept in your browser, along with ticks for solved levels and any half-done
+boards. A solve that used a hint earns the tick but not a best.
 
 ## Tips
 

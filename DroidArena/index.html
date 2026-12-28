@@ -2,42 +2,62 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Droid Arena</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>The Lion and the Bear</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <main class="game">
         <header class="hud">
-            <h1>DROID ARENA</h1>
+            <h1>The Lion and the Bear</h1>
             <div class="stats">
                 <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
                 <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-                <div class="stat"><span class="label">Wave</span><span id="wave">1</span></div>
+                <div class="stat"><span class="label">Night</span><span id="night">1/12</span></div>
+                <div class="stat"><span class="label">Lambs</span><span id="lambs">0/3</span></div>
                 <div class="stat"><span class="label">Lives</span><span id="lives">3</span></div>
-                <div class="stat"><span class="label">Rescue</span><span id="rescue">1000</span></div>
+                <button id="btn-pause" aria-label="Pause" disabled>❚❚</button>
             </div>
         </header>
 
         <div class="board-wrap">
-            <canvas id="canvas" width="640" height="480"></canvas>
+            <canvas id="canvas" width="640" height="480" aria-label="David's field at night"></canvas>
             <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">DROID ARENA</h2>
-                <p id="overlay-score"></p>
+                <h2 id="overlay-title">THE LION AND THE BEAR</h2>
+                <p id="overlay-score">Keep the flock through the night · 1 Samuel 17:34-37</p>
                 <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Run</button>
+                <div id="picker" class="picker">
+                    <button id="btn-prev" aria-label="Previous night">◀</button>
+                    <div class="pick" aria-live="polite">
+                        <strong id="pick-name"></strong>
+                        <span id="pick-note"></span>
+                    </div>
+                    <button id="btn-next" aria-label="Next night">▶</button>
+                </div>
+                <button id="btn-start">Start</button>
             </div>
         </div>
 
         <div class="help">
             <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</p>
-            <p><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> shoot</p>
+            <p><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> or hold the mouse: sling</p>
             <p><kbd>P</kbd> pause</p>
-            <p>Clear every droid to advance</p>
-            <p>Grey hulks cannot be destroyed</p>
+            <p>Drive off every raider · walk to the lambs · make the bear drop its lamb</p>
         </div>
     </main>
 
+    <div id="stick-move" class="stick" aria-hidden="true"><i>move</i></div>
+    <div id="stick-aim" class="stick" aria-hidden="true"><i>sling</i></div>
+
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({
+            fit: false,                     // the game sizes its own field: see fitField()
+            hint: 'Left thumb moves · right thumb slings · drive off every raider',
+            help: '.help',
+            say: [['Press Space or click Start to play', 'Tap Start to play'], ['Press Space to try again', 'Tap Try Again'], ['Press P to resume', 'Tap Resume to go on']],
+        });
+    </script>
 </body>
 </html>
