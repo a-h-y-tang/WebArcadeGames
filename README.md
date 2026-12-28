@@ -128,7 +128,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Peg Pop | [PegPop/](PegPop/) | Complete |
 | Nehemiah's Wall | [NehemiahsWall/](NehemiahsWall/) | Complete |
 | Shepherd's Sling | [ShepherdsSling/](ShepherdsSling/) | Complete |
-| Cavern Raider | [CavernRaider/](CavernRaider/) | Complete |
+| Hezekiah's Tunnel | [CavernRaider/](CavernRaider/) | Complete |
 | The Lion and the Bear | [DroidArena/](DroidArena/) | Complete |
 | Paratrooper | [Paratrooper/](Paratrooper/) | Complete |
 | Rally Chase | [RallyChase/](RallyChase/) | Complete |

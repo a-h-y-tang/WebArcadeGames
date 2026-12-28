@@ -199,8 +199,8 @@
   },
   {
     "id": "cavern-raider",
-    "name": "Cavern Raider",
-    "description": "Fly a scout ship through a winding cave, bombing fuel tanks and missile bases",
+    "name": "Hezekiah's Tunnel",
+    "description": "Carry a lamp down the tunnel from the Gihon Spring to the Pool of Siloam, lighting the way for oil",
     "category": "Action",
     "dir": "CavernRaider",
     "path": "games/CavernRaider/index.html",

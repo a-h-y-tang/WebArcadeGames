@@ -2,53 +2,61 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cavern Raider</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Hezekiah's Tunnel</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <main class="game">
         <header class="hud">
-            <h1>CAVERN RAIDER</h1>
+            <h1>Hezekiah's Tunnel</h1>
             <div class="stats">
                 <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-                <div class="stat"><span class="label">Ships</span><span id="lives">3</span></div>
-                <div class="stat"><span class="label">Depth</span><span id="level">1</span></div>
+                <div class="stat stat-best"><span class="label">Best</span><span id="best">0</span></div>
+                <div class="stat"><span class="label">Lamps</span><span id="lives">3</span></div>
+                <div class="stat"><span class="label">Stretch</span><span id="level">1</span></div>
+                <div class="stat"><span class="label">Cubits</span><span id="cubits">0</span></div>
                 <div class="stat fuel">
-                    <span class="label">Fuel</span>
+                    <span class="label">Oil</span>
                     <span class="gauge"><span id="fuel-bar" style="width: 100.0%"></span></span>
                 </div>
             </div>
         </header>
 
-        <div class="board-wrap">
-            <canvas id="canvas" width="720" height="440"></canvas>
+        <div id="board-wrap" class="board-wrap">
+            <canvas id="canvas" width="720" height="440" aria-label="A dove carrying a lamp through a rock tunnel"></canvas>
             <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">CAVERN RAIDER</h2>
+                <h2 id="overlay-title">Hezekiah's Tunnel</h2>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Launch to fly</p>
-                <button id="btn-start">Launch</button>
+                <p id="overlay-sub">Carry the light from the spring to the pool. Press Space to fly.</p>
+                <div id="picker">
+                    <button id="btn-prev" aria-label="Previous stretch">◀</button>
+                    <div class="pick" aria-live="polite">
+                        <strong id="pick-name"></strong>
+                        <span id="pick-note"></span>
+                    </div>
+                    <button id="btn-next" aria-label="Next stretch">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start">Fly</button>
+                    <button id="btn-quit" hidden>Choose a Stretch</button>
+                </div>
             </div>
         </div>
 
-        <div class="help">
-            <p><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> fly</p>
-            <p><kbd>Space</kbd> laser</p>
-            <p><kbd>X</kbd> bomb</p>
-            <p><kbd>P</kbd> pause</p>
-            <p>Shoot fuel tanks to top up the tank</p>
-        </div>
+        <p id="caption"><strong id="caption-name"></strong> <span id="caption-note"></span></p>
+        <p id="controls-hint">Arrows or W A S D fly &middot; Space beam &middot; X spark &middot; P pause &middot; light the floor lamps for oil</p>
     </main>
 
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false,                     // the game sizes its own board: see fitBoard()
             pad: 'dpad',
-            buttons: [{ label: 'Bomb', key: 'x' }, { label: 'Laser', key: ' ' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Arrows fly · Laser · Bomb · ❚❚ pause',
-            say: [['Press Space or click Launch to fly', 'Tap Laser or Launch to fly'], [/Press Space/g, 'Tap Laser'], [/Press P/g, 'Tap ❚❚']],
+            buttons: [{ label: 'Spark', key: 'x' }, { label: 'Beam', key: ' ' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
+            hint: 'Pad or a finger on the board flies · light the floor lamps for oil',
+            say: [['Press Space to fly', 'Tap Beam or Fly to fly'], ['Press P to resume', 'Tap ❚❚ to resume']],
         });
     </script>
 </body>
