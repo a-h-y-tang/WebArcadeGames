@@ -8,12 +8,19 @@
     --arrow: #7dd3fc;
     --cannon: #fb923c;
     --frost: #a5b4fc;
+
+    /* Set by fitBoard() in game.js: the board's size in CSS pixels. */
+    --board-w: 640px;
+    --board-h: 480px;
+    --card-pad: 20px;
+    --body-pad: 10px;
 }
 
 * { box-sizing: border-box; }
 
 body {
     margin: 0;
+    padding: var(--body-pad);
     min-height: 100vh;
     display: flex;
     align-items: center;
@@ -25,10 +32,12 @@ body {
 
 .game {
     background: var(--panel);
-    padding: 20px;
+    padding: var(--card-pad);
     border-radius: 16px;
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
     border: 1px solid #1f3630;
+    width: max-content;
+    max-width: 100%;
 }
 
 .hud {
@@ -36,17 +45,23 @@ body {
     align-items: baseline;
     justify-content: space-between;
     gap: 24px;
-    margin-bottom: 14px;
+    margin-bottom: 8px;
+    width: var(--board-w);
+    max-width: 100%;
 }
 
 .hud h1 {
     margin: 0;
-    font-size: 20px;
+    font-size: clamp(13px, calc(var(--board-w) * 0.031), 20px);
     letter-spacing: 4px;
     color: var(--accent);
+    white-space: nowrap;
 }
 
-.stats { display: flex; gap: 18px; }
+.stats {
+    display: flex;
+    gap: clamp(8px, calc(var(--board-w) * 0.028), 18px);
+}
 
 .stat {
     display: flex;
@@ -63,22 +78,36 @@ body {
 }
 
 .stat span:last-child {
-    font-size: 19px;
+    font-size: clamp(14px, calc(var(--board-w) * 0.03), 19px);
     font-variant-numeric: tabular-nums;
     font-weight: 700;
 }
 
+.wave-name {
+    margin: 0 0 6px;
+    width: var(--board-w);
+    max-width: 100%;
+    font-size: clamp(11px, calc(var(--board-w) * 0.022), 14px);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
 .board-wrap {
     position: relative;
-    width: 640px;
-    height: 480px;
+    width: var(--board-w);
+    height: var(--board-h);
+    max-width: 100%;
 }
 
 canvas {
     display: block;
+    width: var(--board-w);
+    height: var(--board-h);
     border-radius: 10px;
     background: var(--grass);
     cursor: crosshair;
+    touch-action: manipulation;
 }
 
 .overlay {
@@ -89,6 +118,7 @@ canvas {
     align-items: center;
     justify-content: center;
     gap: 8px;
+    padding: 10px;
     text-align: center;
     background: rgba(6, 12, 10, 0.84);
     border-radius: 10px;
@@ -99,18 +129,27 @@ canvas {
 
 .overlay h2 {
     margin: 0;
-    font-size: 30px;
+    font-size: clamp(17px, calc(var(--board-w) * 0.047), 30px);
     letter-spacing: 3px;
     color: var(--accent);
 }
 
-.overlay p { margin: 0; color: var(--muted); }
-#overlay-score { color: var(--ink); font-size: 16px; font-weight: 600; }
+.overlay p {
+    margin: 0;
+    color: var(--muted);
+    font-size: clamp(11px, calc(var(--board-w) * 0.022), 14px);
+}
+
+#overlay-score {
+    color: var(--ink);
+    font-size: clamp(12px, calc(var(--board-w) * 0.025), 16px);
+    font-weight: 600;
+}
 
 .overlay button {
     margin-top: 10px;
     padding: 10px 22px;
-    font-size: 15px;
+    font-size: clamp(13px, calc(var(--board-w) * 0.023), 15px);
     font-weight: 700;
     color: #23200a;
     background: var(--accent);
@@ -123,15 +162,68 @@ canvas {
 .overlay button:hover { filter: brightness(1.1); }
 .overlay button:active { transform: translateY(1px); }
 
+/* The aim-and-confirm bar used on touch screens. */
+.build-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: var(--board-w);
+    max-width: 100%;
+    margin-top: 10px;
+    padding: 8px 10px;
+    border: 1px solid #2c4739;
+    border-radius: 10px;
+    background: #16261f;
+    font-size: 14px;
+}
+
+.build-bar[hidden] { display: none; }
+
+#build-info {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.build-btn,
+.cancel-btn {
+    flex: none;
+    padding: 10px 18px;
+    min-height: 44px;
+    font: inherit;
+    font-weight: 700;
+    color: #23200a;
+    background: var(--accent);
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.build-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.cancel-btn {
+    padding: 10px 14px;
+    color: var(--ink);
+    background: #22372e;
+}
+
 .palette {
     display: flex;
     gap: 10px;
-    margin-top: 14px;
+    margin-top: 12px;
+    width: var(--board-w);
+    max-width: 100%;
     flex-wrap: wrap;
 }
 
 .tower-btn,
-.wave-btn {
+.wave-btn,
+.speed-btn {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -147,6 +239,7 @@ canvas {
 }
 
 .tower-btn:hover,
+.speed-btn:hover,
 .wave-btn:hover:not(:disabled) { background: #1d3229; }
 
 .tower-btn.selected {
@@ -161,6 +254,16 @@ canvas {
 }
 
 .tower-btn.unaffordable { opacity: 0.5; }
+
+.speed-btn {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+}
+
+.speed-btn.fast {
+    border-color: var(--accent);
+    color: var(--accent);
+}
 
 .pip {
     width: 14px;
@@ -188,7 +291,9 @@ canvas {
     display: flex;
     gap: 16px;
     justify-content: center;
-    margin-top: 14px;
+    margin-top: 12px;
+    width: var(--board-w);
+    max-width: 100%;
     color: var(--muted);
     font-size: 12px;
     flex-wrap: wrap;
@@ -205,4 +310,101 @@ kbd {
     font-family: inherit;
     font-size: 11px;
     color: var(--ink);
+}
+
+/* --- Small screens ------------------------------------------------------ */
+
+/* A narrow window: tighter card, bigger finger targets, no title. */
+@media (max-width: 640px) {
+    :root {
+        --card-pad: 10px;
+        --body-pad: 6px;
+    }
+
+    .hud { gap: 10px; }
+    .hud h1 { display: none; }
+    .stats { width: 100%; justify-content: space-between; }
+
+    .palette { gap: 6px; }
+
+    /* The three towers share one row, the speed and Send Wave buttons the
+       next, so the chrome under the board stays two rows deep. */
+    .tower-btn,
+    .wave-btn,
+    .speed-btn {
+        justify-content: center;
+        min-height: 44px;
+        padding: 6px 4px;
+        gap: 5px;
+        font-size: 12px;
+    }
+
+    .tower-btn {
+        flex: 1 1 28%;
+        min-width: 0;
+        overflow: hidden;
+        font-size: 11px;
+    }
+
+    .tower-btn kbd { display: none; }
+    .tower-btn .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tower-btn .cost { flex: none; }
+    .speed-btn { flex: 0 0 auto; padding: 6px 10px; }
+    .wave-btn { margin-left: 0; flex: 1 1 55%; }
+    .pip { flex: none; width: 11px; height: 11px; }
+
+    .build-bar { margin-top: 8px; padding: 5px 8px; gap: 6px; font-size: 13px; }
+    .build-btn, .cancel-btn { padding: 8px 14px; }
+}
+
+/* A short window: the help text is the first thing to go. */
+@media (max-height: 560px) {
+    .help { display: none; }
+    .wave-name { margin-bottom: 4px; }
+    .hud { margin-bottom: 4px; }
+}
+
+/*
+ * A short, wide window — a phone held sideways. Stacked chrome would leave the
+ * board a letterbox strip, so the HUD, the aim bar and the palette move into a
+ * column beside it and the board gets the whole height.
+ */
+@media (max-height: 560px) and (min-width: 620px) {
+    :root { --card-pad: 8px; }
+
+    .game {
+        display: grid;
+        grid-template-columns: auto minmax(190px, 220px);
+        grid-template-rows: auto auto auto 1fr;
+        grid-template-areas:
+            "board hud"
+            "board name"
+            "board build"
+            "board palette";
+        gap: 4px 10px;
+        align-items: start;
+    }
+
+    .hud { grid-area: hud; margin: 0; flex-direction: column; align-items: stretch; gap: 4px; }
+    .hud h1 { display: none; }
+    .wave-name { grid-area: name; margin: 0; }
+    .board-wrap { grid-area: board; }
+    .build-bar { grid-area: build; margin: 0; flex-wrap: wrap; }
+    .palette { grid-area: palette; margin: 0; flex-direction: column; }
+
+    .hud,
+    .wave-name,
+    .build-bar,
+    .palette { width: auto; }
+
+    .stats { width: 100%; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
+    .stat { align-items: center; }
+    .stat .label { font-size: 9px; letter-spacing: 1px; }
+    .stat span:last-child { font-size: 14px; white-space: nowrap; }
+    #build-info { flex: 1 0 100%; }
+    .tower-btn,
+    .wave-btn,
+    .speed-btn { flex: 0 0 auto; width: 100%; justify-content: flex-start; min-height: 40px; }
+    .wave-btn { margin-left: 0; }
+    #build-info { white-space: normal; }
 }

@@ -7,31 +7,51 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
+    <main id="container">
         <h1>Turbo Racer</h1>
+
         <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Stage</span><strong id="stage">1</strong></div>
         </div>
+
+        <p id="stage-name">Morning Mist</p>
+
         <div id="canvas-wrapper">
             <canvas id="canvas" width="400" height="600"></canvas>
             <div id="overlay" class="visible">
                 <p id="overlay-title">Turbo Racer</p>
-                <p id="overlay-score"></p>
+                <p id="overlay-score">Twelve stages &middot; three lives</p>
                 <p id="overlay-sub">Press Space or an arrow key to start</p>
                 <button id="btn-start">Start Game</button>
             </div>
         </div>
-        <p id="controls-hint">← → / A D to steer &nbsp;·&nbsp; dodge the traffic &nbsp;·&nbsp; P to pause</p>
-    </div>
+
+        <div id="controls">
+            <button id="btn-pause">Pause</button>
+            <button id="btn-restart">Restart</button>
+        </div>
+
+        <p id="controls-hint">← → / A D or drag to steer &nbsp;·&nbsp; 12 stages, 3 lives &nbsp;·&nbsp; P pauses</p>
+    </main>
+
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
             pad: 'leftright',
             buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: '◀ ▶ steer · dodge the traffic · ❚❚ pause',
-            say: [['Press Space or an arrow key to start', 'Tap Start or an arrow'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            hint: '◀ ▶ or drag the road to steer · 12 stages, 3 lives · ❚❚ pauses',
+            say: [
+                [/Press Space or an arrow key to start/g, 'Tap Start or an arrow to begin'],
+                [/Press Space to drive it again/g, 'Tap Start to drive again'],
+                [/Press Space to race again/g, 'Tap Start to race again'],
+                [/Press P to resume/g, 'Tap ❚❚ to resume'],
+                [/Press P to pause/g, 'Tap ❚❚ to pause'],
+                [/Press Space/g, 'Tap Start'],
+            ],
         });
     </script>
 </body>

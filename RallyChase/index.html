@@ -12,27 +12,35 @@
             <h1>RALLY CHASE</h1>
             <div class="stats">
                 <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Level</span><span id="level">1</span></div>
+                <div class="stat"><span class="label">Tribe</span><span id="level">1</span></div>
                 <div class="stat"><span class="label">Lives</span><span id="lives">3</span></div>
-                <div class="stat"><span class="label">Flags</span><span id="flags">10</span></div>
-                <div class="stat"><span class="label">Fuel</span><span id="fuel">100</span></div>
+                <div class="stat"><span class="label">Banners</span><span id="flags">10</span></div>
+                <div class="stat"><span class="label">Water</span><span id="fuel">100</span></div>
                 <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
             </div>
         </header>
 
         <div class="board-wrap">
-            <canvas id="canvas" width="720" height="480"></canvas>
+            <canvas id="canvas" width="720" height="480" aria-label="The road and the map"></canvas>
             <div id="overlay" class="overlay visible">
                 <h2 id="overlay-title">RALLY CHASE</h2>
-                <p id="overlay-score"></p>
+                <p id="overlay-score">Gather the banners of the twelve tribes</p>
                 <p id="overlay-sub">Press Space or click Start to play</p>
+                <div id="picker" class="picker">
+                    <button id="btn-prev" aria-label="Previous tribe">◀</button>
+                    <div class="pick" aria-live="polite">
+                        <strong id="pick-name"></strong>
+                        <span id="pick-note"></span>
+                    </div>
+                    <button id="btn-next" aria-label="Next tribe">▶</button>
+                </div>
                 <button id="btn-start">Start Game</button>
             </div>
         </div>
 
         <div class="help">
             <p><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> steer</p>
-            <p><kbd>Space</kbd> smoke screen</p>
+            <p><kbd>Space</kbd> raise dust</p>
             <p><kbd>P</kbd> pause</p>
         </div>
     </main>
@@ -41,12 +49,13 @@
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false,                     // the game sizes its own board: see fitBoard()
             pad: 'dpad',
-            swipe: { target: '#canvas', min: 20 },
-            buttons: [{ label: 'Smoke', key: ' ' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Swipe or use the arrows to steer · Smoke lays a smoke screen · ❚❚ pause',
+            swipe: { target: '#canvas', min: 20, continuous: true },
+            buttons: [{ label: 'Dust', key: ' ' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
+            hint: 'Swipe or use the pad to steer · Dust hides you',
             help: '.help',
-            say: [['Press Space or click Start to play', 'Tap Smoke or Start to play'], [/Press (Space|Enter)/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            say: [['Press Space or click Start to play', 'Tap Start to play'], [/Press Space/g, 'Tap the button'], [/Press P/g, 'Tap ❚❚']],
         });
     </script>
 </body>
