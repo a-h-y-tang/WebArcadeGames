@@ -123,6 +123,25 @@ test.describe('home screen', () => {
         await expect(text(page, 'points')).toHaveText('0');
     });
 
+    test('the page behind the title shows the first field', async ({ page }) => {
+        await open(page);
+        await expect(text(page, 'remaining')).toHaveText('61');
+        await expect(text(page, 'arrows')).toHaveText('12');
+    });
+
+    test('Tab stays among the buttons of an open panel', async ({ page }) => {
+        await open(page);
+        const seen = [];
+        for (let i = 0; i < 8; i++) {
+            await page.keyboard.press('Tab');
+            seen.push(await page.evaluate(() => Boolean(document.activeElement.closest('#play'))));
+        }
+        expect(seen).not.toContain(true);
+        await page.evaluate(() => startRun(0));
+        await text(page, 'btn-shoot').focus();
+        await expect(text(page, 'btn-shoot')).toBeFocused();
+    });
+
     test('fields open as they are reached', async ({ page }) => {
         await open(page, { 'darts-field': '4' });
         await text(page, 'btn-fields').click();
@@ -333,6 +352,19 @@ test.describe('a run', () => {
         await text(page, 'btn-end').click();
         await expect(text(page, 'overlay-points')).toContainText('200');
         await expect(text(page, 'name-form')).toBeVisible();
+    });
+
+    test('the line waits a moment after a pause', async ({ page }) => {
+        const moved = await page.evaluate(() => {
+            startRun(0);
+            step(1000);
+            const before = aimX;
+            pause();
+            resume();
+            step(100);
+            return aimX - before;
+        });
+        expect(moved).toBe(0);
     });
 
     test('a finished field cannot be left behind by a late menu press', async ({ page }) => {

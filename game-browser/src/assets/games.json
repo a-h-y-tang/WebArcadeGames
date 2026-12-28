@@ -271,8 +271,8 @@
   },
   {
     "id": "darts",
-    "name": "Darts",
-    "description": "Aim and throw darts at the board",
+    "name": "Jonathan's Arrows",
+    "description": "Shoot three arrows a turn and bring the count to nothing, through wind and stone (1 Samuel 20)",
     "category": "Sports",
     "dir": "Darts",
     "path": "games/Darts/index.html",

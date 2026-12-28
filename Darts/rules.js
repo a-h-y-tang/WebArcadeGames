@@ -46,7 +46,7 @@ const FIELDS = [
     { name: 'The Cave of Adullam', start: 181, arrows: 15, speed: 260, size: 1, wind: 0, stones: [19, 7, 16, 8],
         ref: 'Psalm 57:1', verse: 'In the shadow of thy wings will I make my refuge.' },
     { name: 'The Wood of Ziph', start: 201, arrows: 18, speed: 270, size: 1, wind: 18, stones: [20, 5],
-        ref: '1 Samuel 23:16', verse: 'And Jonathan arose, and went to David into the wood, and strengthened his hand in God.' },
+        ref: '1 Samuel 23:16', verse: 'And Jonathan Saul’s son arose, and went to David into the wood, and strengthened his hand in God.' },
     { name: 'The Rocks of En-gedi', start: 241, arrows: 24, speed: 290, size: 0.9, wind: 0, stones: [20, 18, 19, 17],
         ref: 'Psalm 18:2', verse: 'The LORD is my rock, and my fortress, and my deliverer.' },
     { name: 'The Song of the Bow', start: 301, arrows: 27, speed: 300, size: 0.85, wind: 14, stones: [],

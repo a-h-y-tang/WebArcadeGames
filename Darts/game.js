@@ -1,354 +1,489 @@
-// --- Board geometry ---
-const CANVAS_W = 500;
-const CANVAS_H = 500;
-const CX = 250;                 // board centre x
-const CY = 250;                 // board centre y
-const R = 210;                  // outer radius of the double ring (normalized 1.0)
+// Jonathan's Arrows: the state of the game, the panels and the controls.
+// The rules are in rules.js, saving in scores.js and drawing in view.js.
 
-// Ring radii as fractions of R (from real board measurements, board R = 170mm)
-const BULL_R = 6.35 / 170;      // 0.0374  -> 50
-const OUTER_BULL_R = 15.9 / 170;// 0.0935  -> 25
-const TRIPLE_IN = 99 / 170;     // 0.582
-const TRIPLE_OUT = 107 / 170;   // 0.629
-const DOUBLE_IN = 162 / 170;    // 0.953
+const $ = (id) => document.getElementById(id);
 
-// Sector numbers clockwise from the top
-const ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+const REST = 250;                // ms the line waits before it moves; presses are ignored
+const MAX_FRAME = 50;            // ms; a longer gap (a hidden tab) is not caught up
+const LAST_LOOK = 900;           // ms to see the last arrow before the panel opens
+const MIN_WIDTH = 160;
+const MAX_WIDTH = 720;
+const MARGIN = 16;
+const GAP = 8;                   // between the parts of the page, as in style.css
+const SIDE_COLUMN = 254;         // the column beside the target on a phone on its side
 
-const SWEEP_SPEED = 360;        // px/second for the aim sweep
-const START_SCORE = 501;
-
-// --- DOM ---
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const remainingEl = document.getElementById('remaining');
-const dartsEl = document.getElementById('darts');
-const bestEl = document.getElementById('best');
-const turnDartsEl = document.getElementById('turn-darts');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-
-// --- State (script-level so Playwright can read/drive it) ---
-let remaining = START_SCORE;
-let turnStart = START_SCORE;
-let dartsThisTurn = 0;
-let totalDarts = 0;
-let state = 'idle';             // idle | running | over
-let phase = 'x';               // x (aim horizontal) | y (aim vertical)
-let aimX = CX;
-let aimY = CY;
-let sweepDirX = 1;
-let sweepDirY = 1;
-let best = null;               // fewest darts to finish
-let turnMarks = [];            // dart markers for the current turn { x, y, label }
+// --- State -------------------------------------------------------------------
+let state = 'idle';              // idle | running | paused | over (the field has ended)
+let run = null;                  // { field, points, quivers, classic }
+let remaining = 0;
+let turnStart = 0;               // what a bust goes back to
+let turns = 0;                   // turns finished on this field; the wind depends on it
+let arrowsShot = 0;
+let turnMarks = [];              // arrows standing in the target: { x, y, label, age }
+let turnDone = false;            // the marks belong to a finished turn
+let phase = 'x';                 // which line is moving
+let travel = 0;                  // how far it has moved, in pixels
+let resting = 0;
+let aimX = 0;
+let aimY = 0;
+let panelTimer = 0;
+let frame = 0;
 let lastTime = null;
-let animId = null;
+let pending = null;              // a high score waiting for its name: { score, field }
 
-// --- Pure scoring ---
-function scoreDart(x, y) {
-    const dx = x - CX;
-    const dy = y - CY;
-    const r = Math.hypot(dx, dy) / R;
+const fieldIndex = () => (run ? run.field : 0);   // before the first run, the first field shows
+const rules = () => (run && run.classic ? CLASSIC : FIELDS[fieldIndex()]);
+const currentWind = () => windFor(rules(), turns);
+const aimRange = () => R * rules().size + 30; // room to aim off for the wind
+const adviceNow = () => adviceFor(rules().stones)[remaining].bed;
 
-    if (r > 1.0) return { value: 0, mult: 0, label: 'Miss' };
-    if (r <= BULL_R) return { value: 50, mult: 1, label: 'Bull' };
-    if (r <= OUTER_BULL_R) return { value: 25, mult: 1, label: '25' };
-
-    // angle clockwise from straight up, in degrees 0..360
-    let deg = Math.atan2(dx, -dy) * 180 / Math.PI;
-    if (deg < 0) deg += 360;
-    const idx = Math.floor(((deg + 9) % 360) / 18);
-    const num = ORDER[idx];
-
-    if (r >= TRIPLE_IN && r <= TRIPLE_OUT) return { value: num * 3, mult: 3, label: 'T' + num };
-    if (r >= DOUBLE_IN) return { value: num * 2, mult: 2, label: 'D' + num };
-    return { value: num, mult: 1, label: '' + num };
+// --- Words -------------------------------------------------------------------
+function bedName(label) {
+    const names = { Bull: 'the bullseye', 25: 'the outer bull' };
+    return names[label] || label.replace('D', 'double ').replace('T', 'treble ');
 }
 
-// --- HUD ---
-function updateHUD() {
-    remainingEl.textContent = remaining;
-    dartsEl.textContent = totalDarts;
-    bestEl.textContent = best == null ? '—' : best;
-    if (state === 'running') {
-        turnDartsEl.textContent = turnMarks.length
-            ? turnMarks.map(m => m.label).join('  ')
-            : '—';
+function shotName(shot) {
+    if (shot.label === 'Miss') return 'Missed';
+    if (shot.label === 'Stone') return 'Struck stone';
+    const name = bedName(shot.label);
+    return name[0].toUpperCase() + name.slice(1);
+}
+
+const adviceText = () => `Aim for ${bedName(adviceNow().label)}.`;
+
+function openingText() {
+    if (run.field === 0 || run.classic) {
+        return `Press Space or click to set the line, then again to shoot. ${adviceText()}`;
     }
+    const { wind, stones, size } = rules();
+    const notes = [];
+    if (stones.length) notes.push('Grey numbers are stone and count nothing.');
+    if (size < 1) notes.push('The target is farther off.');
+    if (wind) notes.push('Wind carries the arrow: aim against it.');
+    return [...notes, adviceText()].join(' ');
 }
 
-// --- Throwing ---
+function windText({ x, y }) {
+    if (!x && !y) return '';
+    const parts = [y < 0 ? 'up' : y > 0 ? 'down' : '', x < 0 ? 'left' : x > 0 ? 'right' : ''];
+    return `Wind blows ${parts.filter(Boolean).join(' and ')}`;
+}
+
+// --- The page ------------------------------------------------------------------
+function updateHUD() {
+    const classic = Boolean(run && run.classic);
+    $('remaining').textContent = remaining;
+    $('arrows-label').textContent = classic ? 'Arrows shot' : 'Arrows left';
+    $('arrows').textContent = classic ? arrowsShot : rules().arrows - arrowsShot;
+    $('quivers-stat').hidden = classic;
+    $('points-stat').hidden = classic;
+    $('quivers').textContent = run ? run.quivers : QUIVERS;
+    $('points').textContent = run ? run.points : 0;
+    $('field-name').textContent = classic ? 'Classic 501' : `${fieldIndex() + 1}. ${rules().name}`;
+    $('wind').textContent = windText(currentWind());
+    $('btn-shoot').textContent = phase === 'x' ? 'Set the line' : 'Shoot';
+}
+
+function draw() {
+    const { size, stones } = rules();
+    const aiming = state === 'running' || state === 'paused';
+    drawScene({
+        field: fieldIndex(),
+        size,
+        stones,
+        advice: aiming ? adviceNow() : null,
+        arrows: turnMarks,
+        aim: aiming ? { phase, x: aimX, y: aimY, range: aimRange() } : null,
+        wind: currentWind(),
+    });
+}
+
+let lastFit = '';
+
+/** Makes the target as large as the window allows. */
+function fitBoard() {
+    const play = $('play');
+    const side = innerWidth > innerHeight * 1.2 && innerHeight < 480;
+    play.classList.toggle('side', side);
+    let availW = innerWidth - MARGIN;
+    let availH = innerHeight - MARGIN;
+    if (side) {
+        availW -= SIDE_COLUMN;
+    } else {
+        for (const child of play.children) {
+            if (child !== canvas && child.offsetHeight) availH -= child.offsetHeight + GAP;
+        }
+    }
+    const width = Math.floor(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, availW, availH)));
+    const dpr = window.devicePixelRatio || 1;
+    const fit = `${width} ${dpr}`;
+    if (fit === lastFit) return;
+    lastFit = fit;
+    document.documentElement.style.setProperty('--w', `${width}px`);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = canvas.width;
+    draw();
+}
+
+// --- Aiming ---------------------------------------------------------------------
+/** Sends a line off from its starting edge, after a short rest. */
+function restLine(next) {
+    phase = next;
+    travel = 0;
+    resting = REST;
+    if (next === 'x') aimX = CX - aimRange();
+    aimY = CY - aimRange();
+}
+
+/** Moves the line. Working from the distance covered keeps every frame rate alike. */
+function step(ms) {
+    if (state !== 'running') return;
+    const waited = Math.min(resting, ms);
+    resting -= waited;
+    const range = aimRange();
+    travel += rules().speed * (ms - waited) / 1000;
+    const along = travel % (4 * range);
+    const offset = (along < 2 * range ? along : 4 * range - along) - range;
+    if (phase === 'x') aimX = CX + offset;
+    else aimY = CY + offset;
+}
+
+function loop(time) {
+    const ms = lastTime === null ? 0 : Math.min(MAX_FRAME, time - lastTime);
+    lastTime = time;
+    step(ms);
+    turnMarks.forEach((mark) => { mark.age += ms; });
+    draw();
+    frame = state === 'running' || state === 'over' ? requestAnimationFrame(loop) : 0;
+}
+
+function startLoop() {
+    cancelAnimationFrame(frame);
+    lastTime = null;
+    frame = requestAnimationFrame(loop);
+}
+
+/** The one control: sets the first line, then shoots. */
+function press() {
+    if (state !== 'running' || resting > 0) return;
+    if (phase === 'x') {
+        if (turnDone) {
+            turnMarks = [];
+            turnDone = false;
+        }
+        restLine('y');
+        updateHUD();
+        return;
+    }
+    const { x, y } = landing(aimX, aimY, rules().size, currentWind());
+    throwDart(x, y);
+}
+
+// --- Shooting -------------------------------------------------------------------
+/** An arrow lands at a point of the full-sized target. */
 function throwDart(x, y) {
     if (state !== 'running') return;
+    if (turnDone) turnMarks = [];
+    const shot = scoreDart(x, y, rules().stones);
+    arrowsShot += 1;
+    turnMarks.push({ x, y, label: shot.label, age: 0 });
+    const result = outcome(remaining, shot);
 
-    const s = scoreDart(x, y);
-    totalDarts += 1;
-    dartsThisTurn += 1;
-    turnMarks.push({ x, y, label: s.label });
-
-    const after = remaining - s.value;
-    const finishesOnDouble = s.mult === 2 || s.value === 50;
-
-    if (after < 0 || after === 1 || (after === 0 && !finishesOnDouble)) {
-        // Bust: void the whole turn
-        remaining = turnStart;
-        dartsThisTurn = 0;
-        turnMarks = [];
-        phase = 'x';
-        aimY = CY;
-        updateHUD();
+    remaining = result === 'bust' ? turnStart : remaining - shot.value;
+    turnDone = result !== 'on' || turnMarks.length === TURN;
+    if (result === 'out') {
+        $('message').textContent = `${shotName(shot)}. Finished!`;
+        winField();
         return;
     }
-
-    remaining = after;
-
-    if (remaining === 0) {
-        updateHUD();
-        winGame();
-        return;
-    }
-
-    if (dartsThisTurn >= 3) {
-        dartsThisTurn = 0;
+    if (turnDone) {
         turnStart = remaining;
-        turnMarks = [];
+        turns += 1;
     }
-    phase = 'x';
-    aimY = CY;
+    if (arrowsShot >= rules().arrows) {
+        $('message').textContent = `${shotName(shot)}. The quiver is empty.`;
+        loseField();
+        return;
+    }
+    const news = result === 'bust' ? `${shotName(shot)} is a bust: back to ${remaining}.` : `${shotName(shot)}.`;
+    $('message').textContent = `${news} ${adviceText()}`;
+    restLine('x');
     updateHUD();
 }
 
-// --- Lifecycle ---
-function startGame() {
-    remaining = START_SCORE;
-    turnStart = START_SCORE;
-    dartsThisTurn = 0;
-    totalDarts = 0;
-    turnMarks = [];
-    state = 'running';
-    phase = 'x';
-    aimX = CX;
-    aimY = CY;
-    sweepDirX = 1;
-    sweepDirY = 1;
-    lastTime = null;
-
-    updateHUD();
-    overlay.classList.remove('visible');
-
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
-}
-
-function winGame() {
+/** Ends the field, and opens the panel once the last arrow has been seen. */
+function closeField(openPanel) {
     state = 'over';
-    if (best == null || totalDarts < best) {
-        best = totalDarts;
-        localStorage.setItem('darts-best', best);
-    }
-    overlayTitle.textContent = 'You won! 🎯';
-    overlayScore.textContent = `Finished in ${totalDarts} darts`;
-    overlaySub.textContent = 'Press Space to play again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
     updateHUD();
+    panelTimer = setTimeout(openPanel, LAST_LOOK);
 }
 
-// --- Aim sweep + render loop ---
-function loop(ts) {
+function winField() {
+    if (run.classic) {
+        const isBest = saveBest(arrowsShot);
+        closeField(() => showClassicEnd(isBest));
+        return;
+    }
+    const left = rules().arrows - arrowsShot;
+    const earned = fieldPoints(left);
+    run.points += earned;
+    if (run.field === FIELDS.length - 1) {
+        closeField(() => endRun('won'));
+        return;
+    }
+    saveReached(run.field + 2);
+    closeField(() => showCleared(earned, left));
+}
+
+function loseField() {
+    run.quivers -= 1;
+    closeField(run.quivers > 0 ? showEmpty : () => endRun('lost'));
+}
+
+// --- Runs -------------------------------------------------------------------------
+function beginField() {
+    clearTimeout(panelTimer);
+    remaining = rules().start;
+    turnStart = remaining;
+    turns = 0;
+    arrowsShot = 0;
+    turnMarks = [];
+    turnDone = false;
+    state = 'running';
+    restLine('x');
+    hidePanel();
+    $('message').textContent = openingText();
+    updateHUD();
+    fitBoard();
+    startLoop();
+}
+
+function startRun(field) {
+    run = { field, points: 0, quivers: QUIVERS, classic: false };
+    beginField();
+}
+
+function startClassic() {
+    run = { field: 0, points: 0, quivers: 1, classic: true };
+    beginField();
+}
+
+function nextField() {
+    run.field += 1;
+    beginField();
+}
+
+const retryField = beginField;
+
+function pause() {
     if (state !== 'running') return;
+    state = 'paused';
+    showPanel({
+        title: 'Paused',
+        sub: run.classic ? `${remaining} to go, ${arrowsShot} arrows shot.` : `${rules().name}: ${remaining} to go.`,
+        buttons: { 'btn-resume': null, 'btn-end': run.classic ? 'Give up' : 'End the run' },
+    });
+}
 
-    if (lastTime == null) lastTime = ts;
-    let dt = ts - lastTime;
-    lastTime = ts;
-    if (dt > 50) dt = 50;
-    const sec = dt / 1000;
+function resume() {
+    if (state !== 'paused') return;
+    state = 'running';
+    resting = REST;
+    hidePanel();
+    startLoop();
+}
 
-    if (phase === 'x') {
-        aimX += sweepDirX * SWEEP_SPEED * sec;
-        if (aimX <= CX - R) { aimX = CX - R; sweepDirX = 1; }
-        else if (aimX >= CX + R) { aimX = CX + R; sweepDirX = -1; }
+/** how: 'won', 'lost', or nothing when the player ended it. */
+function endRun(how) {
+    clearTimeout(panelTimer);
+    state = 'idle';
+    const ranks = rankOf(run.points) >= 0;
+    pending = ranks ? { score: run.points, field: run.field + 1 } : null;
+    const endings = {
+        won: ['The king’s table', 'All twelve fields are finished.', FIELDS[FIELDS.length - 1]],
+        lost: ['The last quiver is empty', `You came as far as ${rules().name}.`, null],
+    };
+    const [title, sub, verse] = endings[how] || ['The run is over', `You came as far as ${rules().name}.`, null];
+    showPanel({
+        title,
+        sub,
+        points: `${run.points} points${ranks ? ': one of the five best!' : ''}`,
+        verse,
+        name: ranks,
+        buttons: { 'btn-start': 'New run', 'btn-scores': null, 'btn-home': null },
+    });
+}
+
+/** Puts a waiting score on the list. Returns its place, or -1. */
+function signScore() {
+    if (!pending) return -1;
+    const { score, field } = pending;
+    pending = null;
+    return addScore($('name-input').value, score, field);
+}
+
+// --- Panels --------------------------------------------------------------------------
+/** buttons: { id: its words, or null to leave them as they are }, the first in focus. */
+function showPanel({ title, sub = '', points = '', verse = null, name = false, buttons }) {
+    $('overlay-title').textContent = title;
+    $('overlay-sub').textContent = sub;
+    $('overlay-points').textContent = points;
+    $('overlay-verse').replaceChildren();
+    if (verse) {
+        const cite = document.createElement('cite');
+        cite.textContent = verse.ref;
+        $('overlay-verse').append(`“${verse.verse}”`, cite);
+    }
+    $('name-form').hidden = !name;
+    $('scores').hidden = true;
+    $('field-select').hidden = true;
+    for (const button of document.querySelectorAll('.buttons button')) {
+        button.hidden = !(button.id in buttons);
+        if (buttons[button.id]) button.textContent = buttons[button.id];
+    }
+    $('overlay').hidden = false;
+    $('play').inert = true;      // Tab stays in the panel
+    $('overlay').scrollTop = 0;
+    if (name) {
+        $('name-input').value = loadName();
+        // On a phone, focus would bring the keyboard up over the result.
+        if (matchMedia('(pointer: fine)').matches) $('name-input').select();
     } else {
-        aimY += sweepDirY * SWEEP_SPEED * sec;
-        if (aimY <= CY - R) { aimY = CY - R; sweepDirY = 1; }
-        else if (aimY >= CY + R) { aimY = CY + R; sweepDirY = -1; }
-    }
-
-    draw();
-
-    if (state === 'running') animId = requestAnimationFrame(loop);
-}
-
-// --- Rendering ---
-function draw() {
-    ctx.fillStyle = '#0a0e14';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    drawBoard();
-    drawMarks();
-    if (state === 'running') drawAim();
-}
-
-function drawBoard() {
-    // Outer black rim
-    ctx.fillStyle = '#161b22';
-    ctx.beginPath();
-    ctx.arc(CX, CY, R + 12, 0, Math.PI * 2);
-    ctx.fill();
-
-    const singleA = '#1c2530';
-    const singleB = '#e8e2cf';
-    const dbl = '#ef4444';
-    const trp = '#22c55e';
-
-    // 20 sectors, each 18° wide, centred so sector 0 (index) is centred at top.
-    for (let i = 0; i < 20; i++) {
-        const start = (-90 - 9 + i * 18) * Math.PI / 180;
-        const end = start + 18 * Math.PI / 180;
-        const base = (i % 2 === 0) ? singleB : singleA;
-        const dblColor = (i % 2 === 0) ? dbl : trp;   // alternate accent per wedge for contrast
-        const trpColor = (i % 2 === 0) ? trp : dbl;
-
-        // single body
-        wedge(start, end, DOUBLE_IN * R, base);
-        wedge(start, end, TRIPLE_OUT * R, base);
-        // triple ring
-        ring(start, end, TRIPLE_IN * R, TRIPLE_OUT * R, trpColor);
-        // outer single (between triple and double) already base via wedge; redraw base to be safe
-        ringBase(start, end, TRIPLE_OUT * R, DOUBLE_IN * R, base);
-        // double ring
-        ring(start, end, DOUBLE_IN * R, R, dblColor);
-    }
-
-    // Bull
-    ctx.fillStyle = '#22c55e';
-    ctx.beginPath();
-    ctx.arc(CX, CY, OUTER_BULL_R * R, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.arc(CX, CY, BULL_R * R, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Numbers
-    ctx.fillStyle = '#e6edf3';
-    ctx.font = 'bold 16px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (let i = 0; i < 20; i++) {
-        const ang = (-90 + i * 18) * Math.PI / 180;
-        const nx = CX + Math.cos(ang) * (R + 2);
-        const ny = CY + Math.sin(ang) * (R + 2);
-        ctx.fillText(ORDER[i], nx, ny);
+        $(Object.keys(buttons)[0]).focus();
     }
 }
 
-function wedge(start, end, radius, color) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(CX, CY);
-    ctx.arc(CX, CY, radius, start, end);
-    ctx.closePath();
-    ctx.fill();
+function hidePanel() {
+    $('overlay').hidden = true;
+    $('play').inert = false;
+    if (document.activeElement) document.activeElement.blur();
 }
 
-function ring(start, end, r0, r1, color) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(CX, CY, r1, start, end);
-    ctx.arc(CX, CY, r0, end, start, true);
-    ctx.closePath();
-    ctx.fill();
+function showHome() {
+    signScore();
+    state = 'idle';
+    const best = loadBest();
+    showPanel({
+        title: 'Jonathan’s Arrows',
+        sub: 'Bring the count down to exactly nothing, three arrows to a turn. The last arrow must land in the outer ring (a double) or the bullseye.',
+        verse: { ref: '1 Samuel 20:20', verse: 'And I will shoot three arrows on the side thereof, as though I shot at a mark.' },
+        buttons: {
+            'btn-start': 'Set out',
+            'btn-fields': null,
+            'btn-scores': null,
+            'btn-classic': best === null ? 'Classic 501' : `Classic 501 (best ${best} arrows)`,
+        },
+    });
 }
 
-function ringBase(start, end, r0, r1, color) {
-    ring(start, end, r0, r1, color);
+function showFields() {
+    const reached = loadReached();
+    showPanel({
+        title: 'Fields',
+        sub: 'Start a run from any field you have reached.',
+        buttons: { 'btn-home': null },
+    });
+    $('field-select').replaceChildren(...FIELDS.map((field, i) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.disabled = i >= reached;
+        const name = document.createElement('small');
+        name.textContent = field.name;
+        button.append(`${i + 1}`, name);
+        button.addEventListener('click', () => startRun(i));
+        return button;
+    }));
+    $('field-select').hidden = false;
 }
 
-function drawMarks() {
-    for (const m of turnMarks) {
-        ctx.fillStyle = '#fde047';
-        ctx.strokeStyle = '#0a0e14';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(m.x, m.y, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-    }
+/** mine: the place of the score just signed, to pick it out. */
+function showScores(mine = -1) {
+    const list = loadScores();
+    showPanel({
+        title: 'High scores',
+        sub: list.length ? '' : 'No scores yet. Set out and be the first.',
+        buttons: { 'btn-home': null, 'btn-start': 'New run' },
+    });
+    $('scores').tBodies[0].replaceChildren(...list.map((s, i) => {
+        const row = document.createElement('tr');
+        row.classList.toggle('mine', i === mine);
+        for (const cell of [i + 1, s.name, s.score, s.field]) row.insertCell().textContent = cell;
+        return row;
+    }));
+    $('scores').hidden = !list.length;
 }
 
-function drawAim() {
-    ctx.strokeStyle = '#4ade80cc';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 6]);
-    ctx.beginPath();
-    if (phase === 'x') {
-        ctx.moveTo(aimX, CY - R);
-        ctx.lineTo(aimX, CY + R);
-    } else {
-        // horizontal sweep line + locked vertical line
-        ctx.moveTo(aimX, CY - R);
-        ctx.lineTo(aimX, CY + R);
-        ctx.moveTo(CX - R, aimY);
-        ctx.lineTo(CX + R, aimY);
-    }
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // crosshair dot at current aim (in phase y show the intersection)
-    if (phase === 'y') {
-        ctx.fillStyle = '#4ade80';
-        ctx.beginPath();
-        ctx.arc(aimX, aimY, 5, 0, Math.PI * 2);
-        ctx.fill();
-    }
+function showCleared(earned, left) {
+    showPanel({
+        title: rules().name,
+        sub: `Finished with ${left} ${left === 1 ? 'arrow' : 'arrows'} to spare.`,
+        points: `+${earned} points`,
+        verse: rules(),
+        buttons: { 'btn-next': `Next: ${FIELDS[run.field + 1].name}` },
+    });
 }
 
-// --- Input ---
-function pressAction() {
-    if (state !== 'running') {
-        startGame();
-        return;
-    }
-    if (phase === 'x') {
-        phase = 'y';
-        aimY = CY - R;
-        sweepDirY = 1;
-    } else {
-        throwDart(aimX, aimY);
-    }
+function showEmpty() {
+    showPanel({
+        title: 'The quiver is empty',
+        sub: `${run.quivers} ${run.quivers === 1 ? 'quiver' : 'quivers'} left. ${rules().name} starts again from ${rules().start}.`,
+        buttons: { 'btn-next': 'Try again' },
+    });
 }
 
-document.addEventListener('keydown', e => {
-    if (e.code === 'Space' || e.key === ' ') {
-        e.preventDefault();
-        pressAction();
+function showClassicEnd(isBest) {
+    showPanel({
+        title: 'Finished!',
+        sub: isBest ? 'That is your best yet.' : `Your best is ${loadBest()} arrows.`,
+        points: `501 in ${arrowsShot} arrows`,
+        buttons: { 'btn-classic': 'Classic 501 again', 'btn-home': null },
+    });
+}
+
+// --- Controls ---------------------------------------------------------------------------
+const isShootKey = (e) => (e.code === 'Space' && e.target !== $('btn-menu'))
+    || (e.key === 'Enter' && e.target === $('btn-shoot'));
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.repeat) {
+        if (state === 'paused') resume();
+        else pause();
+    } else if (isShootKey(e) && $('overlay').hidden) {
+        e.preventDefault();      // no scrolling, and no click from the button as well
+        if (!e.repeat) press();
     }
 });
-
-canvas.addEventListener('click', e => {
-    if (state !== 'running') {
-        startGame();
-        return;
-    }
-    const rect = canvas.getBoundingClientRect();
-    const sx = CANVAS_W / rect.width;
-    const sy = CANVAS_H / rect.height;
-    const x = (e.clientX - rect.left) * sx;
-    const y = (e.clientY - rect.top) * sy;
-    throwDart(x, y);
+document.addEventListener('keyup', (e) => {
+    if (isShootKey(e) && $('overlay').hidden) e.preventDefault(); // some browsers click here
 });
 
-btnStart.addEventListener('click', e => {
-    e.stopPropagation();
-    startGame();
+// On the way down, not on the click that follows: the timing is the game.
+for (const el of [canvas, $('btn-shoot')]) {
+    el.addEventListener('pointerdown', (e) => { if (e.isPrimary && e.button === 0) press(); });
+}
+// A click with no pointer behind it comes from a screen reader or a switch.
+$('btn-shoot').addEventListener('click', (e) => { if (e.detail === 0) press(); });
+
+$('btn-menu').addEventListener('click', pause);
+$('btn-resume').addEventListener('click', resume);
+$('btn-next').addEventListener('click', () => (remaining === 0 ? nextField() : retryField()));
+$('btn-start').addEventListener('click', () => { signScore(); startRun(0); });
+$('btn-end').addEventListener('click', () => (run.classic ? showHome() : endRun()));
+$('btn-classic').addEventListener('click', startClassic);
+$('btn-fields').addEventListener('click', showFields);
+$('btn-scores').addEventListener('click', () => showScores(signScore()));
+$('btn-home').addEventListener('click', showHome);
+$('name-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    showScores(signScore());
 });
 
-// --- Init ---
-const storedBest = localStorage.getItem('darts-best');
-best = storedBest == null ? null : parseInt(storedBest, 10);
+window.addEventListener('resize', fitBoard);
+window.addEventListener('pagehide', signScore);
+
+// --- Start ------------------------------------------------------------------------------
+remaining = rules().start;
 updateHUD();
-draw();
+fitBoard();
+showHome();
