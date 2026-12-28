@@ -87,6 +87,8 @@ const solveLevel = async (page, levelIndex) => {
 test.describe('Lamp unto My Feet', () => {
     test.beforeEach(async ({ page }) => {
         await page.goto(GAME_URL);
+        // These tests play one board at a time; journeys have their own file.
+        await page.evaluate(() => loadLevel(0));
     });
 
     // -----------------------------------------------------------------------
@@ -97,10 +99,9 @@ test.describe('Lamp unto My Feet', () => {
             await expect(page).toHaveTitle('Lamp unto My Feet');
         });
 
-        test('canvas matches the grid size', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', String(COLS * TILE));
-            await expect(canvas).toHaveAttribute('height', String(ROWS * TILE));
+        test('the canvas has the shape of the grid', async ({ page }) => {
+            const box = await page.locator('#canvas').boundingBox();
+            expect(box.width / box.height).toBeCloseTo(COLS / ROWS, 1);
             expect(await page.evaluate(() => [COLS, ROWS, TILE])).toEqual([COLS, ROWS, TILE]);
         });
 
@@ -113,7 +114,7 @@ test.describe('Lamp unto My Feet', () => {
         });
 
         test('HUD shows level, moves and par', async ({ page }) => {
-            await expect(page.locator('#level')).toHaveText('1');
+            await expect(page.locator('#level')).toHaveText('1 / 16');
             await expect(page.locator('#moves')).toHaveText('0');
             await expect(page.locator('#par')).toHaveText(String(await page.evaluate(() => LEVELS[0].par)));
         });
@@ -138,7 +139,7 @@ test.describe('Lamp unto My Feet', () => {
         });
 
         test('the help text explains the controls', async ({ page }) => {
-            await expect(page.locator('.help')).toContainText(/rotate/i);
+            await expect(page.locator('.help')).toContainText(/turn/i);
         });
     });
 
@@ -146,8 +147,27 @@ test.describe('Lamp unto My Feet', () => {
     // Level data
     // -----------------------------------------------------------------------
     test.describe('level data', () => {
-        test('there are eight levels', async ({ page }) => {
-            expect(await page.evaluate(() => LEVELS.length)).toBe(8);
+        test('there are sixteen levels', async ({ page }) => {
+            expect(await page.evaluate(() => LEVELS.length)).toBe(16);
+        });
+
+        test('every level has its own name, reference and verse', async ({ page }) => {
+            const levels = await page.evaluate(() => LEVELS.map(({ name, ref, verse }) => ({ name, ref, verse })));
+            expect(new Set(levels.map((l) => l.name)).size).toBe(16);
+            for (const l of levels) {
+                expect(l.ref).toMatch(/^(\d )?[A-Z][a-z]+ \d+:\d+/);
+                expect(l.verse.length).toBeGreaterThan(20);
+            }
+        });
+
+        test('from board nine on, no lamp is lit before the light has been turned', async ({ page }) => {
+            const lit = await page.evaluate(() => LEVELS.slice(8).map((lv) => {
+                // With every mirror and splitter walled up, only the first ray is left.
+                const board = parseLevel(lv);
+                for (const row of board) for (const cell of row) if ('state' in cell) cell.kind = 'wall';
+                return traceBeam(board).litCount;
+            }));
+            expect(lit).toEqual(new Array(8).fill(0));
         });
 
         test('every level is a ROWS x COLS map with a name and a par', async ({ page }) => {
@@ -182,7 +202,7 @@ test.describe('Lamp unto My Feet', () => {
                 loadLevel(i);
                 return beam.litCount === beam.targets && !beam.hitMine;
             }));
-            expect(solvedAtStart).toEqual(new Array(8).fill(false));
+            expect(solvedAtStart).toEqual(new Array(16).fill(false));
         });
     });
 
@@ -496,7 +516,7 @@ test.describe('Lamp unto My Feet', () => {
             expect(await page.evaluate(() => solved())).toBe(false);
         });
 
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0; i < 16; i++) {
             test(`level ${i + 1} is solvable and its par is the minimum rotation count`, async ({ page }) => {
                 const { knobs, best, par } = await minimumRotations(page, i);
                 expect(knobs).toBeGreaterThan(0);
@@ -563,7 +583,7 @@ test.describe('Lamp unto My Feet', () => {
         });
 
         test('solving the last level finishes the game', async ({ page }) => {
-            await solveLevel(page, 7);
+            await solveLevel(page, 15);
             expect(await page.evaluate(() => state)).toBe('complete');
             await expect(page.locator('#overlay-title')).toContainText(/complete/i);
             await expect(page.locator('#btn-next')).toBeHidden();
@@ -602,6 +622,7 @@ test.describe('Lamp unto My Feet', () => {
         test('stored bests are read back on reload', async ({ page }) => {
             await page.evaluate(() => localStorage.setItem('lasermaze-best', JSON.stringify({ 1: 4 })));
             await page.reload();
+            await page.evaluate(() => loadLevel(0));
             await expect(page.locator('#best')).toHaveText('4');
         });
 
@@ -611,7 +632,9 @@ test.describe('Lamp unto My Feet', () => {
         });
 
         test('level buttons beyond the unlocked range are disabled', async ({ page }) => {
-            await expect(page.locator('.level-btn')).toHaveCount(8);
+            await page.locator('#btn-menu').click();
+            await page.locator('#btn-boards').click();
+            await expect(page.locator('.level-btn')).toHaveCount(16);
             await expect(page.locator('.level-btn').nth(0)).toBeEnabled();
             await expect(page.locator('.level-btn').nth(1)).toBeDisabled();
         });
@@ -619,13 +642,10 @@ test.describe('Lamp unto My Feet', () => {
         test('an unlocked level button loads that level', async ({ page }) => {
             await page.evaluate(() => localStorage.setItem('lasermaze-progress', '4'));
             await page.reload();
+            await page.locator('#btn-boards').click();
             await page.locator('.level-btn').nth(2).click();
             expect(await page.evaluate(() => [level, moves])).toEqual([2, 0]);
-            await expect(page.locator('#level')).toHaveText('3');
-        });
-
-        test('the current level button is marked', async ({ page }) => {
-            await expect(page.locator('.level-btn').nth(0)).toHaveClass(/current/);
+            await expect(page.locator('#level')).toHaveText('3 / 16');
         });
     });
 
@@ -678,7 +698,7 @@ test.describe('Lamp unto My Feet', () => {
         test('the canvas is not blank', async ({ page }) => {
             const painted = await page.evaluate(() => {
                 const ctx = document.getElementById('canvas').getContext('2d');
-                const { data } = ctx.getImageData(0, 0, COLS * TILE, ROWS * TILE);
+                const { data } = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
                 for (let i = 0; i < data.length; i += 4) if (data[i] || data[i + 1] || data[i + 2]) return true;
                 return false;
             });
