@@ -42,7 +42,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Skeet Shooter | [SkeetShooter/](SkeetShooter/) | Complete |
 | Fruit Slice | [FruitSlice/](FruitSlice/) | Complete |
 | Artillery Duel | [ArtilleryDuel/](ArtilleryDuel/) | Complete |
-| Noah's Ark Pairs | [NoahsArkPairs/](NoahsArkPairs/) | Complete |
+| Noah's Ark Pairs | [NoahsArkPairs/](NoahsArkPairs/) | In Progress |
 | Stacker | [Stacker/](Stacker/) | Complete |
 | Road Rush | [RoadRush/](RoadRush/) | Complete |
 | Place of Sapphires | [BoulderDash/](BoulderDash/) | Complete |
