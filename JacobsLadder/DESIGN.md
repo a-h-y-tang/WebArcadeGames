@@ -6,82 +6,119 @@ ladders and `SNAKES` are the serpents.
 
 ## Game concept
 
-A race-to-100 board game on an HTML5 canvas. You (a blue token)
-race a computer opponent (a red token) up a 10×10 boustrophedon board
-numbered 1–100. Roll a die, advance, and hope to land on the foot of a
-**ladder** (climb up) while dodging the head of a **snake** (slide down).
-First token to land *exactly* on square 100 wins.
+A race-to-100 board game on an HTML5 canvas. You (a blue token) race a computer
+opponent (a red token) up a 10×10 board numbered 1–100. Roll a die, advance,
+and hope to land on the foot of a **ladder** (climb up) while dodging the head
+of a **serpent** (slide down). First to land *exactly* on square 100 wins.
 
-It is a game of pure luck — no decisions — which makes it a compact,
-self-contained showcase of clean, fully deterministic game logic that the
-Playwright suite can drive without any randomness or timing dependence.
+There are twelve boards, which follow Jacob's life from his dream at Bethel to
+his reunion with Joseph in Goshen. Winning on one opens the next.
+
+It is a game of pure luck, with no decisions, as the classic is.
 
 ## Mechanics
 
-- **Board:** squares 1–100 in boustrophedon ("ox-turning") order — square 1
-  is bottom-left, the first row runs left→right, the next row right→left,
-  and so on up to square 100 at the top-left.
-- **Turn:** the current player rolls one six-sided die and advances that
-  many squares from their current position (both players start on square 0,
-  just off the board).
-- **Overshoot rule:** you must land *exactly* on 100. If a roll would take
-  you past 100 you don't move at all and forfeit the turn.
-- **Ladders** (foot → top) move you *up*; **snakes** (head → tail) move you
-  *down*. A jump is applied once, on the square you land on.
-- **Win:** landing exactly on square 100 wins immediately.
-- Play alternates You → Computer → You … The computer plays automatically
-  after a short delay.
+- **Board:** squares 1–100 in boustrophedon ("ox-turning") order: square 1 is
+  bottom-left, the first row runs left→right, the next right→left, up to square
+  100 at the top-left. Below it is a **start strip**, "square 0", where both
+  tokens wait to set out.
+- **Turn:** the current player rolls one six-sided die and advances that many.
+- **Overshoot rule:** you must land *exactly* on 100. A roll that would take you
+  past it does not move you, and the turn passes.
+- **Ladders** (foot → top) move you *up*; **serpents** (head → tail) move you
+  *down*. Applied once, on the square you land on.
+- **Angel squares** (boards 4 to 12) give whoever lands on one another roll. An
+  overshooting roll made *from* an angel square does not count as landing on it.
+- **Win:** landing on 100, by die or by ladder, wins at once.
 
-### Board layout (standard Milton-Bradley)
+### The boards
 
-Ladders: 1→38, 4→14, 9→31, 21→42, 28→84, 36→44, 51→67, 71→91, 80→100.
+`STAGES` holds each board's name, reference, layout and colours.
 
-Snakes: 16→6, 47→26, 49→11, 56→53, 62→19, 64→60, 87→24, 93→73, 95→75,
-98→78.
+| # | Board | Reference | Ladders | Serpents | Angels | Turns to finish alone |
+|---|---|---|---|---|---|---|
+| 1 | Bethel (the classic layout) | Genesis 28:12 | 9 | 10 | 0 | 39 |
+| 2 | The Well at Haran | Genesis 29:10 | 8 | 5 | 0 | 27 |
+| 3 | Seven Years | Genesis 29:20 | 8 | 6 | 0 | 27 |
+| 4 | Speckled Flocks | Genesis 30:32 | 8 | 6 | 3 | 27 |
+| 5 | The Heap of Stones | Genesis 31:46 | 8 | 7 | 3 | 27 |
+| 6 | Mahanaim | Genesis 32:1 | 7 | 6 | 5 | 27 |
+| 7 | Peniel | Genesis 32:30 | 7 | 8 | 3 | 29 |
+| 8 | Esau's Welcome | Genesis 33:4 | 8 | 8 | 4 | 33 |
+| 9 | Succoth | Genesis 33:17 | 7 | 8 | 4 | 33 |
+| 10 | Bethel Again | Genesis 35:7 | 7 | 9 | 4 | 35 |
+| 11 | Mamre | Genesis 35:27 | 6 | 9 | 5 | 35 |
+| 12 | Goshen | Genesis 46:29 | 7 | 10 | 5 | 36 |
+
+The last column is the exact mean for one player, counting an angel's extra roll
+as part of the same turn. A race ends sooner, when the first of the two arrives.
+
+Boards 2–12 came from a throwaway random search that kept only layouts in which
+no ladder or serpent crosses another or runs through another's end square, then
+picked for length. The layouts are fixed data; nothing is generated in the game.
+The tests check every board: no chained jumps, no shared squares, no angel on a
+ladder or serpent, and never six serpent heads in a row (which could not be
+passed).
 
 ## Controls
 
-- **Roll** button, or **Space** / **Enter** — roll the die on your turn.
-- The computer takes its own turn automatically.
-- After the game ends, the same button / keys start a new game.
+- **Roll Die**, or **Space** / **Enter**: roll on your turn; start or carry on
+  from the menu and the result.
+- **◀ ▶** on the menu, or the left and right arrow keys: choose among the boards
+  opened so far.
+- **Boards**: leave the game for the menu.
+- On a phone everything is a button on the page, so no touch bar is needed.
 
-The number of games you have won is persisted in `localStorage` under
-`snakes-and-ladders-wins` and shown as "Best".
+Saved in `localStorage`: games won (`snakes-and-ladders-wins`, the original key,
+so old totals are kept) and the furthest board opened (`jacobs-ladder-unlocked`).
 
 ## Code structure
 
-`game.js` is a single classic (non-module) script so its state and logic
-are reachable as plain globals from Playwright's `page.evaluate`, matching
-the repo's other games.
+`game.js` is a single classic (non-module) script so its state and logic are
+reachable as plain globals from Playwright's `page.evaluate`.
 
-- **Pure logic (unit-testable, no DOM):**
-  - `LADDERS`, `SNAKES` — the board maps; `JUMPS` merges both.
-  - `applyJump(pos)` → the square you end on after any ladder/snake on
-    `pos` (returns `pos` unchanged if there is none).
-  - `computeMove(pos, roll)` → the final square after moving `roll` from
-    `pos`, encoding the exact-landing overshoot rule and the jump.
-- **Game state:** `positions` (`[you, cpu]`), `currentPlayer` (0/1),
-  `phase` (`idle` | `playing` | `over`), `winner` (`null` | 0 | 1),
-  `lastRoll`.
-- **Flow:** `rollDie()`, `takeTurn()` (one full turn for the current
-  player — roll, move, resolve, check win, switch), `startGame()`.
-- **Determinism seam for tests:** a global `forcedRolls` queue; when
-  non-empty, `rollDie()` shifts the next value from it instead of using
-  `Math.random`, letting tests script exact games.
-- **Rendering:** `draw()` paints the board, square numbers, ladders (lines)
-  and snakes (curves), and both tokens, offset so they never fully overlap.
+- **Pure logic:** `applyJump(pos)`, `computeMove(pos, roll)`, `rollDie()`.
+- **State:** `stage`, `positions`, `currentPlayer`, `phase` (`idle` | `playing` |
+  `over`), `winner`, `lastRoll`, `unlocked`, `wins`.
+- **A turn** is worked out at once by `takeTurn()`, which then queues `anim`, a
+  list of segments that only *show* it: the die, a hop per square, the ladder or
+  serpent, a short rest. The HUD, message and result follow the animation, so
+  they never give the outcome away early.
+- **Time** all goes through `advance(ms)`, called from `requestAnimationFrame`.
+  That includes the computer's pause before rolling (`cpuWait`). Frames run only
+  while something is moving. A hidden tab gets no frames, so the game waits.
+- **Test seams:** `forcedRolls` scripts the die; `advance(ms)` and `settle()`
+  move the animation without waiting for real time.
+- **Size:** everything is drawn in a fixed 500×536 world. `fitBoard()` finds the
+  largest board that leaves room for the text and buttons, below it on an upright
+  screen and beside it on a wide one, and backs the canvas with device pixels.
+  The still parts are painted once per size into `boardArt`.
+- **Reduced motion:** with `prefers-reduced-motion`, tokens go straight to where
+  they end up.
+
+## Bugs fixed
+
+1. Holding Space rolled on every key repeat, and pressing it as the winning roll
+   landed skipped the result. Repeats are ignored, nothing can be pressed while
+   a token is moving, and keys wait half a second after a result.
+2. The game did not start at all when the browser blocked storage.
+3. Tokens that had not set out were drawn on square 1.
+4. On a phone the status line still said "press Roll (or Space)".
+5. Tokens jumped straight to their final square, so a ladder, a serpent or a
+   wasted roll near 100 went unexplained. Moves are now shown and described.
+6. The board was a fixed 500×500 image: blurred and hard to read on a phone, and
+   taller than a small laptop window.
+7. A corrupt saved total showed as `NaN`.
 
 ## Assumptions
 
-Following the "pick the simpler interpretation" guidance:
-
-- **Two players only:** one human vs one computer (no 3–4 player mode).
-- **No bonus turn on a six** — rolling a 6 does not grant a re-roll; every
-  turn is exactly one roll. This keeps turn flow trivially deterministic.
-- **Single jump per landing** — the standard board never chains a ladder
-  into a snake, so `applyJump` resolves only the square landed on.
-- The computer has no strategy to apply (the game has no choices); it simply
-  rolls, so "AI" is just an automatic roll on its turn.
-- "Best" tracks total games won, since a single match has no numeric score.
-- Canvas is a fixed 500×500 board scaled by CSS; no responsive re-layout
-  beyond CSS scaling.
+- **Two players only:** one human against one computer.
+- **No bonus turn on a six.** Only angel squares give another roll.
+- **No difficulty levels.** With no choices to make, the computer cannot play
+  better or worse, so later boards differ in length and danger, equally for both.
+  Opening a board is therefore partly luck; you can try again as often as you like.
+- **The first board stays the classic one**, for returning players, though it is
+  longer than those after it.
+- The notes under each board's name are short paraphrases, not quotations.
+- The angel squares are an addition to the classic rules, prompted by Genesis
+  28:12 and 32:1.

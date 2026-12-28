@@ -2,40 +2,48 @@
 
 *"Then mount four rows of precious stones on it."* — Exodus 28:17
 
-A match-three puzzle built with HTML5 Canvas, set with the precious stones of
-the high priest's breastplate: carnelian, topaz, emerald, sapphire, amethyst and
-agate, each in a gold setting. Swap neighbouring stones to line up three or more
-of the same kind.
+A match-three puzzle set with the precious stones of the high priest's
+breastplate. Each of the twelve stages sets one stone, in the order Exodus
+28:17-20 lists them: carnelian, chrysolite, beryl; turquoise, lapis lazuli,
+emerald; jacinth, agate, amethyst; topaz, onyx, jasper.
+
+![Breastplate Gems](screenshot.png)
 
 ## How to Play
 
-Open `index.html` in any modern browser — no build step, no dependencies.
+Open `index.html` in any modern browser, on a computer, tablet or phone. There is
+no build step and nothing to install.
 
-| Input | Action |
-|---|---|
-| Click a gem | Select it (click again to deselect) |
-| Click an adjacent gem | Swap the two |
-| Arrow keys | Move the keyboard cursor |
-| Space / Enter | Select the cursor's gem, then a neighbour to swap |
-| Button | Start / restart |
+| Computer | Phone | Action |
+|---|---|---|
+| Click a gem, then a neighbour | Tap a gem, then a neighbour | Swap the two |
+| Drag a gem | Swipe a gem | Swap it that way |
+| Arrow keys, then Space / Enter | | Move the cursor; choose a gem |
+| `H` or **Hint** | **Hint** | Point out a good swap (free) |
+| `Esc` or **Menu** | **Menu** | Pause, restart or pick a stage |
 
-**Objective:** Swap two adjacent gems to line up **three or more** of the same
-colour. Matched gems clear, the gems above fall to fill the gaps, and new gems
-drop in from the top. You have **25 moves** — build the highest score you can.
+Line up **three or more** of the same stone, across or down. They clear, the
+stones above fall, and new ones drop in. A swap that makes no line springs back
+and costs nothing.
 
-**Cascades:** When falling gems form new matches, they clear too, automatically,
-chaining into a **cascade**. Each step of a cascade is worth progressively more,
-so setting up a chain is the route to a big score. Newly dropped-in gems never
-match on arrival, so cascades reward *your* setups rather than luck.
+**Goals.** The row above the board shows what is left to do before the moves run out:
 
-**Scoring:** Each cleared gem is worth `10 × cascade-depth` points — bigger
-matches and longer chains score more.
+- **a stone and a number:** clear that many of it;
+- **a gold square and a number:** clear a line over each gold setting. A bright,
+  double-edged one needs two;
+- **points:** reach that score.
 
-**No dead ends:** A swap that makes no match snaps back and costs you nothing,
-and if the board ever runs out of legal moves it is reshuffled so you are never
-stuck.
+**Lines of four or more** do not cost a move.
 
-**Best score:** Your highest score is saved in `localStorage` and shown in the
-HUD, so your personal best persists between sessions.
+**Chains.** When falling stones make another line, it clears by itself and each
+stone is worth more: `10 × step` points. Spare moves are worth 50 points each
+when you finish a stage.
 
-See [design.md](design.md) for how the code works.
+**Stages.** Finishing a stage sets its stone and opens the next. Out of moves?
+Try it again; nothing is lost. Choose any stone already set to play it again.
+
+**Free Play** is the original game: 25 moves, no goals, the highest score you can.
+
+Progress and best scores are saved in the browser.
+
+See [DESIGN.md](DESIGN.md) for how the code works.
