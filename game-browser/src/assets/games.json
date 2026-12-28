@@ -388,8 +388,8 @@
   },
   {
     "id": "fox-and-hounds",
-    "name": "Fox and Hounds",
-    "description": "Abstract strategy game - chase or escape",
+    "name": "The Little Foxes",
+    "description": "Fox and Hounds in the vineyard - close in the fox, or slip past the pack",
     "category": "Board Game",
     "dir": "FoxAndHounds",
     "path": "games/FoxAndHounds/index.html",
