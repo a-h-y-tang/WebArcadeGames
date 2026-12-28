@@ -231,12 +231,23 @@ test.describe('the end of a journey', () => {
         expect(order).toEqual(['Quick', 'Later', 'Slow']);
     });
 
-    test('a journey without a point is let go without a form', async ({ page }) => {
+    test('a journey without a point can be started again, without a form', async ({ page }) => {
         await open(page, { [RUN]: runAt(0, 0, { moves: 3 }) });
+        await expect(page.locator('#btn-end')).toHaveText('Start again');
         await page.locator('#btn-end').click();
-        await expect(page.locator('#name-form')).toBeHidden();
-        expect(await stored(page, RUN)).toBeNull();
-        await expect(page.locator('#overlay-title')).toHaveText('Lamp unto My Feet');
+        await expect(page.locator('#overlay')).toBeHidden();
+        expect(await page.evaluate(() => [state, level, moves, run.points])).toEqual(['playing', 0, 0, 0]);
+    });
+
+    test('signing does not take a journey begun meanwhile in another tab', async ({ page }) => {
+        await open(page, { [RUN]: runAt(5, 480) });
+        await page.locator('#btn-end').click();
+        // The other tab signs the score and sets out again.
+        await page.evaluate((r) => localStorage.setItem('lampuntomyfeet-run', JSON.stringify(r)), runAt(2, 170));
+        await page.locator('#name-input').fill('Ruth');
+        await page.keyboard.press('Enter');
+        expect(await stored(page, RUN)).toMatchObject({ level: 2, points: 170 });
+        expect(await stored(page, SCORES)).toBeNull();
     });
 
     test('closing the page at the name form does not lose the score', async ({ page }) => {
@@ -457,4 +468,30 @@ test.describe('fits any window', () => {
         expect(Math.abs(px - css * 3)).toBeLessThanOrEqual(2);
         await page.close();
     });
+});
+
+test('random keys and clicks never break the game or the saves', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await open(page);
+    const broken = await page.evaluate(() => {
+        let seed = 7;
+        const pick = (list) => list[(seed = (seed * 48271) % 2147483647) % list.length];
+        const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Enter', 'r', 'n', 'h', 'Escape'];
+        for (let i = 0; i < 4000; i++) {
+            const what = pick(['key', 'key', 'solve', 'turn', 'button']);
+            if (what === 'key') document.body.dispatchEvent(new KeyboardEvent('keydown', { key: pick(keys), bubbles: true }));
+            if (what === 'solve' && state === 'playing') fewestTurns(grid).forEach(([c, r]) => rotate(c, r));
+            if (what === 'turn') rotate(...pick(devicesOf(grid)));
+            if (what === 'button') pick([...document.querySelectorAll('button')].filter((b) => b.offsetParent && !b.closest('[inert]') && !b.disabled)).click();
+            const saved = localStorage.getItem('lampuntomyfeet-run');
+            const scores = loadScores();
+            if (saved && !loadRun()) return `step ${i}: unreadable journey ${saved}`;
+            if (scores.length > 5 || scores.some((x) => x.score > 1600)) return `step ${i}: bad scores`;
+            if ((state === 'title') === $('overlay').hidden) return `step ${i}: ${state} with the wrong panel`;
+        }
+        return loadScores().length ? '' : 'no journey was ever signed';
+    });
+    expect(broken).toBe('');
+    expect(errors).toEqual([]);
 });

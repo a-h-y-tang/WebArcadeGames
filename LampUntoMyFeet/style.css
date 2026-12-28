@@ -144,6 +144,7 @@ kbd {
     border: 1px solid var(--edge);
     border-radius: 16px;
 }
+.card:focus { outline: none; }
 .card > * { margin: 0; }
 .card > :empty { display: none; }
 #overlay-title { font-size: 30px; line-height: 1.15; color: var(--gold); }

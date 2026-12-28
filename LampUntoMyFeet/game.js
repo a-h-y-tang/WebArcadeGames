@@ -195,9 +195,8 @@ function continueJourney(saved) {
 function endJourney() {
     const ended = run || loadRun();
     run = null;
-    if (!ended || !ended.points) {
-        clearRun();
-        showHome();
+    if (!ended || !ended.points) {  // nothing to count: the button says "Start again"
+        startJourney();
         return;
     }
     // Kept until the name is in, in case the page closes at the form.
@@ -222,7 +221,10 @@ function showResult(ended) {
 
 function signScore() {
     const ended = loadRun();
-    if (!ended) { showScores(); return; }   // already signed, perhaps in another tab
+    if (!ended || !ended.over) {    // signed in another tab, which may be on a new journey
+        showScores();
+        return;
+    }
     const name = cleanName($('name-input').value);
     store.set(NAME_KEY, name);
     const place = addScore(name, ended.points, ended.ms);
@@ -256,10 +258,10 @@ function showPanel({ title, sub = '', points = '', verse = null, form = false, s
     $('overlay').hidden = false;
     $('play').inert = true;
     const first = form ? $('name-input') : document.querySelector('.buttons button:not([hidden])');
-    // Not with a finger: it would only draw a ring and bring up the keyboard.
-    if (window.matchMedia('(pointer: coarse)').matches) return;
-    first.focus({ preventScroll: true });
-    if (form) first.select();
+    // On a phone the card itself: a field there would bring up the keyboard.
+    const finger = window.matchMedia('(pointer: coarse)').matches;
+    (finger ? document.querySelector('.card') : first).focus({ preventScroll: true });
+    if (form && !finger) first.select();
 }
 
 function hidePanel() {

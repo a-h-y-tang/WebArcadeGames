@@ -71,6 +71,12 @@ test.describe('Lamp unto My Feet on a phone', () => {
         expect(css[1]).toBeGreaterThanOrEqual(16);
     });
 
+    test('focus moves into the panel without bringing up the keyboard', async ({ page }) => {
+        expect(await page.evaluate(() => document.activeElement.className)).toBe('card');
+        await page.evaluate(() => { startJourney(); run.points = 100; endJourney(); });
+        expect(await page.evaluate(() => document.activeElement.className)).toBe('card');
+    });
+
     test('works with the phone on its side', async ({ page }) => {
         await page.setViewportSize({ width: 750, height: 342 });
         await page.waitForTimeout(400);
