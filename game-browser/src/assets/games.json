@@ -1108,8 +1108,8 @@
   },
   {
     "id": "skyscraper-spy",
-    "name": "Skyscraper Spy",
-    "description": "Infiltrate a 16 storey building - take the secret documents, ride the lifts, escape",
+    "name": "Down in a Basket",
+    "description": "Carry Paul's scrolls past the night watch, by basket and rope, through twelve cities of Acts",
     "category": "Action",
     "dir": "SkyscraperSpy",
     "path": "games/SkyscraperSpy/index.html",

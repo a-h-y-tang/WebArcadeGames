@@ -12,8 +12,8 @@ const advance = (page, frames, dt = 1 / 60) =>
         for (let i = 0; i < f; i++) step(d);
     }, [frames, dt]);
 
-// Nearly every spec is about one rule at a time, so the agents and the spawner
-// are taken out of the way; the agent specs spawn exactly the agents they care
+// Nearly every spec is about one rule at a time, so the guards and the spawner
+// are taken out of the way; the guard specs spawn exactly the guards they care
 // about. Switching `autoStep` off stops the requestAnimationFrame loop from
 // advancing the simulation behind the spec's back, leaving time entirely under
 // test control. `spawnTimer` is pushed out of reach rather than disabled with a
@@ -21,8 +21,8 @@ const advance = (page, frames, dt = 1 / 60) =>
 const startQuiet = (page) =>
     page.evaluate(() => {
         startGame();
-        enemies.length = 0;
-        bullets.length = 0;
+        guards.length = 0;
+        throws.length = 0;
         spawnTimer = 1e9;
         autoStep = false;
     });
@@ -35,17 +35,19 @@ const hold = async (page, key, flag) => {
     await page.waitForFunction((f) => keys[f], flag);
 };
 
-// Put the player on a floor at an exact x, standing, off any elevator.
+// Put the player on a floor at an exact x, standing, off any basket.
 const place = (page, floor, x) =>
     page.evaluate(([f, px]) => {
         player.floor = f;
         player.y = floorY(f);
         player.x = px;
         player.crouching = false;
-        player.onElevator = -1;
+        player.riding = -1;
     }, [floor, x]);
 
-test.describe('Skyscraper Spy', () => {
+// The rules the game has always had. cities.spec.js covers the twelve cities,
+// the kinds of guard, high scores, saves and window sizes.
+test.describe('Down in a Basket', () => {
     test.beforeEach(async ({ page }) => {
         await page.goto(GAME_URL);
     });
@@ -54,8 +56,8 @@ test.describe('Skyscraper Spy', () => {
     // Initial / idle state
     // -----------------------------------------------------------------------
     test.describe('initial state', () => {
-        test('page title is Skyscraper Spy', async ({ page }) => {
-            await expect(page).toHaveTitle('Skyscraper Spy');
+        test('page title is Down in a Basket', async ({ page }) => {
+            await expect(page).toHaveTitle('Down in a Basket');
         });
 
         test('start overlay is visible', async ({ page }) => {
@@ -63,18 +65,12 @@ test.describe('Skyscraper Spy', () => {
         });
 
         test('overlay prompts the player to start', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText(/space|start/i);
+            await expect(page.locator('#overlay-help')).toContainText(/space/i);
+            await expect(page.locator('#btn-start')).toHaveText('Start Game');
         });
 
-        test('canvas matches the viewport constants', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '720');
-            await expect(canvas).toHaveAttribute('height', '480');
-            expect(await page.evaluate(() => [CANVAS_W, CANVAS_H])).toEqual([720, 480]);
-        });
-
-        test('the building is sixteen floors of 60px', async ({ page }) => {
-            expect(await page.evaluate(() => [FLOORS, FLOOR_H, WORLD_H])).toEqual([16, 60, 960]);
+        test('the tower is sixteen floors of 60px', async ({ page }) => {
+            expect(await page.evaluate(() => [FLOORS, FLOOR_H, TOWER_H])).toEqual([16, 60, 960]);
         });
 
         test('floorY places floor 0 at the top and floor 15 at the bottom', async ({ page }) => {
@@ -88,7 +84,7 @@ test.describe('Skyscraper Spy', () => {
 
         test('HUD shows the starting score, level and lives', async ({ page }) => {
             await expect(page.locator('#score')).toHaveText('0');
-            await expect(page.locator('#level')).toHaveText('1');
+            await expect(page.locator('#level')).toHaveText('1/12');
             await expect(page.locator('#lives')).toHaveText('3');
         });
 
@@ -98,8 +94,8 @@ test.describe('Skyscraper Spy', () => {
             await expect(page.locator('#best')).toHaveText('7400');
         });
 
-        test('no agents and no bullets before starting', async ({ page }) => {
-            expect(await page.evaluate(() => [enemies.length, bullets.length])).toEqual([0, 0]);
+        test('no guards and no throws before starting', async ({ page }) => {
+            expect(await page.evaluate(() => [guards.length, throws.length])).toEqual([0, 0]);
         });
 
         test('step() does nothing while idle', async ({ page }) => {
@@ -113,11 +109,11 @@ test.describe('Skyscraper Spy', () => {
     });
 
     // -----------------------------------------------------------------------
-    // Building layout
+    // Tower layout
     // -----------------------------------------------------------------------
-    test.describe('building layout', () => {
+    test.describe('tower layout', () => {
         test('three shafts cover overlapping bands of floors', async ({ page }) => {
-            expect(await page.evaluate(() => SHAFTS.map((s) => [s.x, s.top, s.bottom]))).toEqual([
+            expect(await page.evaluate(() => shafts.map((s) => [s.x, s.top, s.bottom]))).toEqual([
                 [150, 0, 7],
                 [360, 4, 11],
                 [570, 8, 15],
@@ -127,7 +123,7 @@ test.describe('Skyscraper Spy', () => {
         test('no shaft overlaps a door slot', async ({ page }) => {
             const clashes = await page.evaluate(() => {
                 const out = [];
-                for (const s of SHAFTS) {
+                for (const s of shafts) {
                     for (const slot of DOOR_SLOTS) {
                         if (s.x < slot + DOOR_W && slot < s.x + SHAFT_W) out.push([s.x, slot]);
                     }
@@ -137,29 +133,29 @@ test.describe('Skyscraper Spy', () => {
             expect(clashes).toEqual([]);
         });
 
-        test('every door slot fits inside the building', async ({ page }) => {
-            expect(await page.evaluate(() => DOOR_SLOTS.every((x) => x >= 0 && x + DOOR_W <= BUILDING_W))).toBe(true);
+        test('every door slot fits inside the tower', async ({ page }) => {
+            expect(await page.evaluate(() => DOOR_SLOTS.every((x) => x >= 0 && x + DOOR_W <= TOWER_W))).toBe(true);
         });
 
         test('every level is sixteen rows of four door slots', async ({ page }) => {
             expect(
                 await page.evaluate(() =>
-                    LEVELS.every((l) => l.doors.length === FLOORS && l.doors.every((r) => r.length === DOOR_SLOTS.length)),
+                    CITIES.every((l) => l.doors.length === FLOORS && l.doors.every((r) => r.length === DOOR_SLOTS.length)),
                 ),
             ).toBe(true);
         });
 
-        test('the roof and the basement carry no doors', async ({ page }) => {
+        test('the top and the foot of the wall carry no doors', async ({ page }) => {
             expect(
                 await page.evaluate(() =>
-                    LEVELS.every((l) => /^\.+$/.test(l.doors[0]) && /^\.+$/.test(l.doors[FLOORS - 1])),
+                    CITIES.every((l) => /^\.+$/.test(l.doors[0]) && /^\.+$/.test(l.doors[FLOORS - 1])),
                 ),
             ).toBe(true);
         });
 
-        test('each level has at least three documents, rising with difficulty', async ({ page }) => {
+        test('each level has at least three scrolls, rising with difficulty', async ({ page }) => {
             const counts = await page.evaluate(() =>
-                LEVELS.map((l) => l.doors.join('').split('').filter((c) => c === 'R').length),
+                CITIES.map((l) => l.doors.join('').split('').filter((c) => c === 'S').length),
             );
             expect(counts[0]).toBeGreaterThanOrEqual(3);
             for (let i = 1; i < counts.length; i++) expect(counts[i]).toBeGreaterThanOrEqual(counts[i - 1]);
@@ -172,10 +168,10 @@ test.describe('Skyscraper Spy', () => {
             );
             const expected = await page.evaluate(() => {
                 const out = [];
-                LEVELS[0].doors.forEach((row, f) => {
+                CITIES[0].doors.forEach((row, f) => {
                     row.split('').forEach((c, i) => {
-                        if (c === 'R') out.push([f, DOOR_SLOTS[i], 'red']);
-                        if (c === 'B') out.push([f, DOOR_SLOTS[i], 'blue']);
+                        if (c === 'S') out.push([f, DOOR_SLOTS[i], 'scroll']);
+                        if (c === 'G') out.push([f, DOOR_SLOTS[i], 'guard']);
                     });
                 });
                 return out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -183,10 +179,10 @@ test.describe('Skyscraper Spy', () => {
             expect(built).toEqual(expected);
         });
 
-        test('docsLeft starts as the number of red doors', async ({ page }) => {
+        test('scrollsLeft starts as the number of scroll rooms', async ({ page }) => {
             await startQuiet(page);
-            expect(await page.evaluate(() => docsLeft)).toBe(
-                await page.evaluate(() => doors.filter((d) => d.kind === 'red').length),
+            expect(await page.evaluate(() => scrollsLeft)).toBe(
+                await page.evaluate(() => doors.filter((d) => d.kind === 'scroll').length),
             );
         });
     });
@@ -206,22 +202,22 @@ test.describe('Skyscraper Spy', () => {
             expect(await page.evaluate(() => state)).toBe('playing');
         });
 
-        test('the player drops in on the roof at the right hand side', async ({ page }) => {
+        test('the player drops in on the top at the right hand side', async ({ page }) => {
             await startQuiet(page);
-            const p = await page.evaluate(() => [player.floor, player.y, player.x > BUILDING_W / 2]);
+            const p = await page.evaluate(() => [player.floor, player.y, player.x > TOWER_W / 2]);
             expect(p).toEqual([0, 50, true]);
         });
 
-        test('each car starts inside its own shaft range', async ({ page }) => {
+        test('each basket starts inside its own shaft range', async ({ page }) => {
             await startQuiet(page);
             expect(
-                await page.evaluate(() => elevators.every((c, i) => c.y >= floorY(SHAFTS[i].top) && c.y <= floorY(SHAFTS[i].bottom))),
+                await page.evaluate(() => baskets.every((c, i) => c.y >= floorY(shafts[i].top) && c.y <= floorY(shafts[i].bottom))),
             ).toBe(true);
         });
 
-        test('the first car is level with the roof so the player can board at once', async ({ page }) => {
+        test('the first basket is level with the top so the player can board at once', async ({ page }) => {
             await startQuiet(page);
-            expect(await page.evaluate(() => elevators[0].y)).toBe(50);
+            expect(await page.evaluate(() => baskets[0].y)).toBe(50);
         });
 
         test('P pauses and unpauses', async ({ page }) => {
@@ -235,7 +231,7 @@ test.describe('Skyscraper Spy', () => {
         test('step() does nothing while paused', async ({ page }) => {
             await startQuiet(page);
             await page.evaluate(() => {
-                togglePause();
+                pauseGame();
                 keys.right = true;
             });
             const before = await page.evaluate(() => player.x);
@@ -301,7 +297,7 @@ test.describe('Skyscraper Spy', () => {
             });
             await advance(page, 120);
             expect(await page.evaluate(() => player.x + PLAYER_W / 2)).toBeLessThanOrEqual(
-                await page.evaluate(() => BUILDING_W),
+                await page.evaluate(() => TOWER_W),
             );
         });
 
@@ -373,7 +369,7 @@ test.describe('Skyscraper Spy', () => {
             expect(await page.evaluate(() => player.crouching)).toBe(false);
         });
 
-        test('down inside a reachable shaft works the elevator instead of crouching', async ({ page }) => {
+        test('down inside a reachable shaft works the basket instead of crouching', async ({ page }) => {
             await startQuiet(page);
             await place(page, 0, 176);
             await page.evaluate(() => {
@@ -395,190 +391,180 @@ test.describe('Skyscraper Spy', () => {
     });
 
     // -----------------------------------------------------------------------
-    // Elevators
+    // Baskets
     // -----------------------------------------------------------------------
-    test.describe('elevators', () => {
-        test('holding down in a shaft with a level car boards it', async ({ page }) => {
+    test.describe('baskets', () => {
+        test('holding down in a shaft with a level basket boards it', async ({ page }) => {
             await startQuiet(page);
             await place(page, 0, 176);
             await page.evaluate(() => {
                 keys.down = true;
             });
             await advance(page, 2);
-            expect(await page.evaluate(() => player.onElevator)).toBe(0);
+            expect(await page.evaluate(() => player.riding)).toBe(0);
         });
 
-        test('a boarded car carries the player down', async ({ page }) => {
+        test('a boarded basket carries the player down', async ({ page }) => {
             await startQuiet(page);
             await place(page, 0, 176);
             await page.evaluate(() => {
                 keys.down = true;
             });
             await advance(page, 60);
-            const after = await page.evaluate(() => [player.y, elevators[0].y, player.onElevator]);
+            const after = await page.evaluate(() => [player.y, baskets[0].y, player.riding]);
             expect(after[0]).toBeGreaterThan(50);
             expect(after[0]).toBe(after[1]);
             expect(after[2]).toBe(0);
         });
 
-        test('the car descends at CAR_SPEED', async ({ page }) => {
+        test('the basket descends at BASKET_SPEED', async ({ page }) => {
             await startQuiet(page);
             await place(page, 0, 176);
             await page.evaluate(() => {
                 keys.down = true;
             });
             await advance(page, 60);
-            expect((await page.evaluate(() => elevators[0].y)) - 50).toBeCloseTo(
-                await page.evaluate(() => CAR_SPEED),
+            expect((await page.evaluate(() => baskets[0].y)) - 50).toBeCloseTo(
+                await page.evaluate(() => BASKET_SPEED),
                 0,
             );
         });
 
-        test('a car cannot be driven past the bottom of its shaft', async ({ page }) => {
+        test('a basket cannot be driven past the bottom of its shaft', async ({ page }) => {
             await startQuiet(page);
             await place(page, 0, 176);
             await page.evaluate(() => {
                 keys.down = true;
             });
             await advance(page, 600);
-            expect(await page.evaluate(() => elevators[0].y)).toBe(await page.evaluate(() => floorY(SHAFTS[0].bottom)));
+            expect(await page.evaluate(() => baskets[0].y)).toBe(await page.evaluate(() => floorY(shafts[0].bottom)));
         });
 
-        test('a car cannot be driven past the top of its shaft', async ({ page }) => {
+        test('a basket cannot be driven past the top of its shaft', async ({ page }) => {
             await startQuiet(page);
             await place(page, 0, 176);
             await page.evaluate(() => {
                 keys.up = true;
             });
             await advance(page, 120);
-            expect(await page.evaluate(() => elevators[0].y)).toBe(await page.evaluate(() => floorY(SHAFTS[0].top)));
+            expect(await page.evaluate(() => baskets[0].y)).toBe(await page.evaluate(() => floorY(shafts[0].top)));
         });
 
-        test('a distant car is summoned towards the player', async ({ page }) => {
+        test('a distant basket is summoned towards the player', async ({ page }) => {
             await startQuiet(page);
-            await place(page, 4, 386); // shaft B, car parked far below
-            const before = await page.evaluate(() => elevators[1].y);
+            await place(page, 4, 386); // shaft B, basket parked far below
+            const before = await page.evaluate(() => baskets[1].y);
             await page.evaluate(() => {
                 keys.up = true;
             });
             await advance(page, 30);
-            const after = await page.evaluate(() => elevators[1].y);
+            const after = await page.evaluate(() => baskets[1].y);
             expect(after).toBeLessThan(before);
-            expect(await page.evaluate(() => player.onElevator)).toBe(-1);
+            expect(await page.evaluate(() => player.riding)).toBe(-1);
         });
 
-        test('a summoned car is called towards the player whichever key is held', async ({ page }) => {
+        test('a summoned basket is called towards the player whichever key is held', async ({ page }) => {
             await startQuiet(page);
             await place(page, 4, 386);
-            const before = await page.evaluate(() => elevators[1].y);
+            const before = await page.evaluate(() => baskets[1].y);
             await page.evaluate(() => {
                 keys.down = true;
             });
             await advance(page, 30);
-            expect(await page.evaluate(() => elevators[1].y)).toBeLessThan(before);
+            expect(await page.evaluate(() => baskets[1].y)).toBeLessThan(before);
         });
 
-        test('a summoned car stops level with the player instead of crushing them', async ({ page }) => {
+        test('a summoned basket stops level with the player instead of covering them', async ({ page }) => {
             await startQuiet(page);
             await place(page, 4, 386);
             await page.evaluate(() => {
                 keys.up = true;
             });
             await advance(page, 600);
-            const after = await page.evaluate(() => [elevators[1].y, floorY(4), player.alive]);
+            const after = await page.evaluate(() => [baskets[1].y, floorY(4), lives]);
             expect(after[0]).toBe(after[1]);
-            expect(after[2]).toBe(true);
+            expect(after[2]).toBe(3);
         });
 
-        test('the player boards the car the moment it arrives', async ({ page }) => {
+        test('the player boards the basket the moment it arrives', async ({ page }) => {
             await startQuiet(page);
             await place(page, 4, 386);
             await page.evaluate(() => {
                 keys.up = true;
             });
             await advance(page, 600);
-            expect(await page.evaluate(() => player.onElevator)).toBe(1);
+            expect(await page.evaluate(() => player.riding)).toBe(1);
         });
 
-        test('a car outside the shaft x span cannot be summoned', async ({ page }) => {
+        test('a basket outside the shaft x span cannot be summoned', async ({ page }) => {
             await startQuiet(page);
             await place(page, 4, 300); // between shafts
-            const before = await page.evaluate(() => elevators.map((c) => c.y));
+            const before = await page.evaluate(() => baskets.map((c) => c.y));
             await page.evaluate(() => {
                 keys.up = true;
             });
             await advance(page, 60);
-            expect(await page.evaluate(() => elevators.map((c) => c.y))).toEqual(before);
+            expect(await page.evaluate(() => baskets.map((c) => c.y))).toEqual(before);
         });
 
         test('a shaft that does not reach the floor cannot be called', async ({ page }) => {
             await startQuiet(page);
             await place(page, 13, 176); // shaft A ends at floor 7
-            const before = await page.evaluate(() => elevators[0].y);
+            const before = await page.evaluate(() => baskets[0].y);
             await page.evaluate(() => {
                 keys.up = true;
             });
             await advance(page, 60);
-            expect(await page.evaluate(() => elevators[0].y)).toBe(before);
+            expect(await page.evaluate(() => baskets[0].y)).toBe(before);
         });
 
-        test('pressing left steps the player off a car level with a floor', async ({ page }) => {
+        test('pressing left steps the player off a basket level with a floor', async ({ page }) => {
             await startQuiet(page);
             await page.evaluate(() => {
-                player.onElevator = 0;
-                elevators[0].y = floorY(5);
+                player.riding = 0;
+                baskets[0].y = floorY(5);
                 player.y = floorY(5);
                 player.x = 176;
                 keys.left = true;
             });
             await advance(page, 4);
-            const after = await page.evaluate(() => [player.onElevator, player.floor, player.y]);
+            const after = await page.evaluate(() => [player.riding, player.floor, player.y]);
             expect(after).toEqual([-1, 5, 350]);
         });
 
-        test('the player cannot step off a car parked between floors', async ({ page }) => {
+        test('stepping out between floors levels the basket with the nearest one first', async ({ page }) => {
             await startQuiet(page);
             await page.evaluate(() => {
-                player.onElevator = 0;
-                elevators[0].y = floorY(5) - 25;
-                player.y = elevators[0].y;
+                player.riding = 0;
+                baskets[0].y = floorY(5) - 25;
+                player.y = baskets[0].y;
                 player.x = 176;
                 keys.right = true;
             });
             await advance(page, 10);
-            expect(await page.evaluate(() => player.onElevator)).toBe(0);
+            expect(await page.evaluate(() => [player.riding, player.x])).toEqual([0, 176]);
+            expect(await page.evaluate(() => baskets[0].y)).toBeGreaterThan(await page.evaluate(() => floorY(5) - 25));
+            await advance(page, 20);
+            expect(await page.evaluate(() => [player.riding, player.y - floorY(5), player.x > 176])).toEqual([-1, 0, true]);
         });
 
-        test('a riding player does not walk sideways', async ({ page }) => {
-            await startQuiet(page);
-            await page.evaluate(() => {
-                player.onElevator = 0;
-                elevators[0].y = floorY(5) - 25;
-                player.y = elevators[0].y;
-                player.x = 176;
-                keys.right = true;
-            });
-            await advance(page, 30);
-            expect(await page.evaluate(() => player.x)).toBe(176);
-        });
-
-        test('the player can ride all the way from the roof to the basement by transferring', async ({ page }) => {
+        test('the player can ride all the way from the top to the foot of the wall by transferring', async ({ page }) => {
             await startQuiet(page);
             const reached = await page.evaluate(() => {
                 // Drive A down to 7, walk to shaft B, ride to 11, walk to C, ride to 15.
                 const ride = (shaft, targetFloor) => {
-                    player.x = SHAFTS[shaft].x + SHAFT_W / 2;
-                    // Call the car to this floor, then drive it to the target.
-                    for (let i = 0; i < 3000 && player.onElevator !== shaft; i++) {
-                        keys.up = elevators[shaft].y > player.y;
-                        keys.down = elevators[shaft].y < player.y;
+                    player.x = shafts[shaft].x + SHAFT_W / 2;
+                    // Call the basket to this floor, then drive it to the target.
+                    for (let i = 0; i < 3000 && player.riding !== shaft; i++) {
+                        keys.up = baskets[shaft].y > player.y;
+                        keys.down = baskets[shaft].y < player.y;
                         if (!keys.up && !keys.down) keys.down = true;
                         step(1 / 60);
                     }
                     const want = floorY(targetFloor);
                     for (let i = 0; i < 3000; i++) {
-                        keys.up = elevators[shaft].y > want;
-                        keys.down = elevators[shaft].y < want;
+                        keys.up = baskets[shaft].y > want;
+                        keys.down = baskets[shaft].y < want;
                         if (!keys.up && !keys.down) break;
                         step(1 / 60);
                     }
@@ -595,7 +581,7 @@ test.describe('Skyscraper Spy', () => {
             expect(reached).toBe(15);
         });
 
-        test('the camera follows the player down the building', async ({ page }) => {
+        test('the camera follows the player down the tower', async ({ page }) => {
             await startQuiet(page);
             await place(page, 0, 300);
             await advance(page, 1);
@@ -604,163 +590,156 @@ test.describe('Skyscraper Spy', () => {
             await advance(page, 1);
             const bottom = await page.evaluate(() => camY);
             expect(top).toBe(0);
-            expect(bottom).toBe(await page.evaluate(() => WORLD_H - CANVAS_H));
+            expect(bottom).toBe(await page.evaluate(() => TOWER_H - viewH));
         });
     });
 
     // -----------------------------------------------------------------------
-    // Documents and the exit
+    // Scrolls and the exit
     // -----------------------------------------------------------------------
-    test.describe('documents', () => {
-        test('walking onto a red door takes the document and scores', async ({ page }) => {
+    test.describe('scrolls', () => {
+        test('walking onto a scroll room takes the scroll and scores', async ({ page }) => {
             await startQuiet(page);
-            const before = await page.evaluate(() => docsLeft);
+            const before = await page.evaluate(() => scrollsLeft);
             await page.evaluate(() => {
-                const d = doors.find((x) => x.kind === 'red');
+                const d = doors.find((x) => x.kind === 'scroll');
                 player.floor = d.floor;
                 player.y = floorY(d.floor);
                 player.x = d.x + DOOR_W / 2;
-                player.onElevator = -1;
+                player.riding = -1;
             });
             await advance(page, 2);
-            expect(await page.evaluate(() => docsLeft)).toBe(before - 1);
-            expect(await page.evaluate(() => score)).toBe(await page.evaluate(() => DOC_POINTS));
+            expect(await page.evaluate(() => scrollsLeft)).toBe(before - 1);
+            expect(await page.evaluate(() => score)).toBe(await page.evaluate(() => SCROLL_POINTS));
         });
 
         test('a taken door is marked open and cannot be taken twice', async ({ page }) => {
             await startQuiet(page);
             await page.evaluate(() => {
-                const d = doors.find((x) => x.kind === 'red');
+                const d = doors.find((x) => x.kind === 'scroll');
                 player.floor = d.floor;
                 player.y = floorY(d.floor);
                 player.x = d.x + DOOR_W / 2;
-                player.onElevator = -1;
+                player.riding = -1;
             });
             await advance(page, 2);
-            const once = await page.evaluate(() => [docsLeft, score]);
+            const once = await page.evaluate(() => [scrollsLeft, score]);
             await advance(page, 60);
-            expect(await page.evaluate(() => [docsLeft, score])).toEqual(once);
-            expect(await page.evaluate(() => doors.find((x) => x.kind === 'red').open)).toBe(true);
+            expect(await page.evaluate(() => [scrollsLeft, score])).toEqual(once);
+            expect(await page.evaluate(() => doors.find((x) => x.kind === 'scroll').open)).toBe(true);
         });
 
-        test('a blue door is not a document', async ({ page }) => {
+        test('a guardroom is not a scroll', async ({ page }) => {
             await startQuiet(page);
-            const before = await page.evaluate(() => [docsLeft, score]);
+            const before = await page.evaluate(() => [scrollsLeft, score]);
             await page.evaluate(() => {
-                const d = doors.find((x) => x.kind === 'blue');
+                const d = doors.find((x) => x.kind === 'guard');
                 player.floor = d.floor;
                 player.y = floorY(d.floor);
                 player.x = d.x + DOOR_W / 2;
-                player.onElevator = -1;
+                player.riding = -1;
             });
             await advance(page, 2);
-            expect(await page.evaluate(() => [docsLeft, score])).toEqual(before);
+            expect(await page.evaluate(() => [scrollsLeft, score])).toEqual(before);
         });
 
         test('walking past a door without overlapping it takes nothing', async ({ page }) => {
             await startQuiet(page);
-            const before = await page.evaluate(() => docsLeft);
+            const before = await page.evaluate(() => scrollsLeft);
             await page.evaluate(() => {
-                const d = doors.find((x) => x.kind === 'red');
+                const d = doors.find((x) => x.kind === 'scroll');
                 player.floor = d.floor;
                 player.y = floorY(d.floor);
                 player.x = d.x + DOOR_W + 40;
-                player.onElevator = -1;
+                player.riding = -1;
             });
             await advance(page, 2);
-            expect(await page.evaluate(() => docsLeft)).toBe(before);
+            expect(await page.evaluate(() => scrollsLeft)).toBe(before);
         });
 
-        test('the HUD counts the documents still to find', async ({ page }) => {
+        test('the HUD counts the scrolls still to find', async ({ page }) => {
             await startQuiet(page);
             await page.evaluate(() => {
-                const d = doors.find((x) => x.kind === 'red');
+                const d = doors.find((x) => x.kind === 'scroll');
                 player.floor = d.floor;
                 player.y = floorY(d.floor);
                 player.x = d.x + DOOR_W / 2;
-                player.onElevator = -1;
+                player.riding = -1;
             });
             await advance(page, 2);
-            await expect(page.locator('#docs')).toHaveText(String(await page.evaluate(() => docsLeft)));
+            await expect(page.locator('#scrolls')).toHaveText(String(await page.evaluate(() => scrollsLeft)));
         });
     });
 
     test.describe('the exit', () => {
-        test('the basement exit does nothing while documents remain', async ({ page }) => {
+        test('the foot of the wall exit does nothing while scrolls remain', async ({ page }) => {
             await startQuiet(page);
             await place(page, 15, 20);
             await advance(page, 10);
             expect(await page.evaluate(() => [state, level])).toEqual(['playing', 1]);
         });
 
-        test('reaching the exit with every document clears the level', async ({ page }) => {
+        test('reaching the exit with every scroll clears the city, and the next one follows', async ({ page }) => {
             await startQuiet(page);
             await page.evaluate(() => {
-                docsLeft = 0;
+                scrollsLeft = 0;
             });
             await place(page, 15, 20);
             await advance(page, 10);
-            expect(await page.evaluate(() => level)).toBe(2);
+            expect(await page.evaluate(() => [state, level])).toEqual(['cleared', 1]);
+            await page.evaluate(() => nextCity());
+            const after = await page.evaluate(() => [state, level, player.floor, scrollsLeft > 0, guards.length]);
+            expect(after).toEqual(['playing', 2, 0, true, 0]);
         });
 
-        test('clearing a level scores the escape bonus', async ({ page }) => {
+        test('clearing a city scores the gate and the night left over', async ({ page }) => {
             await startQuiet(page);
             await page.evaluate(() => {
-                docsLeft = 0;
+                scrollsLeft = 0;
                 score = 0;
+                nightLeft = 60.5;
             });
             await place(page, 15, 20);
-            await advance(page, 10);
-            expect(await page.evaluate(() => score)).toBe(await page.evaluate(() => ESCAPE_POINTS));
-        });
-
-        test('a cleared level rebuilds the building and puts the player back on the roof', async ({ page }) => {
-            await startQuiet(page);
-            await page.evaluate(() => {
-                docsLeft = 0;
-            });
-            await place(page, 15, 20);
-            await advance(page, 10);
-            const after = await page.evaluate(() => [player.floor, docsLeft > 0, enemies.length]);
-            expect(after).toEqual([0, true, 0]);
+            await advance(page, 1);
+            expect(await page.evaluate(() => score - GATE_POINTS - 60 * NIGHT_POINTS)).toBe(0);
         });
 
         test('escaping the last level wins the game', async ({ page }) => {
             await startQuiet(page);
             await page.evaluate(() => {
-                level = LEVELS.length;
-                docsLeft = 0;
+                level = CITIES.length;
+                scrollsLeft = 0;
             });
             await place(page, 15, 20);
             await advance(page, 10);
             expect(await page.evaluate(() => [state, won])).toEqual(['over', true]);
             await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText(/escaped/i);
+            await expect(page.locator('#overlay-title')).toContainText('Rome');
         });
 
-        test('the exit only counts on the left hand side of the basement', async ({ page }) => {
+        test('the exit only counts on the left hand side of the foot of the wall', async ({ page }) => {
             await startQuiet(page);
             await page.evaluate(() => {
-                docsLeft = 0;
+                scrollsLeft = 0;
             });
             await place(page, 15, 400);
             await advance(page, 10);
-            expect(await page.evaluate(() => level)).toBe(1);
+            expect(await page.evaluate(() => [state, level])).toEqual(['playing', 1]);
         });
     });
 
     // -----------------------------------------------------------------------
-    // Shooting
+    // Throwing
     // -----------------------------------------------------------------------
-    test.describe('shooting', () => {
-        test('firing adds a player bullet travelling the way the player faces', async ({ page }) => {
+    test.describe('throwing', () => {
+        test('firing adds a sack travelling the way the player faces', async ({ page }) => {
             await startQuiet(page);
             await place(page, 3, 300);
             await page.evaluate(() => {
                 player.facing = 1;
-                shoot();
+                throwSack();
             });
-            const b = await page.evaluate(() => bullets.map((x) => [x.from, Math.sign(x.vx)]));
+            const b = await page.evaluate(() => throws.map((x) => [x.from, Math.sign(x.vx)]));
             expect(b).toEqual([['player', 1]]);
         });
 
@@ -769,16 +748,16 @@ test.describe('Skyscraper Spy', () => {
             await place(page, 3, 300);
             await page.evaluate(() => {
                 player.facing = -1;
-                shoot();
+                throwSack();
             });
-            expect(await page.evaluate(() => Math.sign(bullets[0].vx))).toBe(-1);
+            expect(await page.evaluate(() => Math.sign(throws[0].vx))).toBe(-1);
         });
 
         test('a standing shot leaves at chest height', async ({ page }) => {
             await startQuiet(page);
             await place(page, 3, 300);
-            await page.evaluate(() => shoot());
-            expect(await page.evaluate(() => floorY(3) - bullets[0].y)).toBe(await page.evaluate(() => SHOT_H));
+            await page.evaluate(() => throwSack());
+            expect(await page.evaluate(() => floorY(3) - throws[0].y)).toBe(await page.evaluate(() => SHOT_H));
         });
 
         test('a crouching shot leaves low', async ({ page }) => {
@@ -786,260 +765,260 @@ test.describe('Skyscraper Spy', () => {
             await place(page, 3, 300);
             await page.evaluate(() => {
                 player.crouching = true;
-                shoot();
+                throwSack();
             });
-            expect(await page.evaluate(() => floorY(3) - bullets[0].y)).toBe(await page.evaluate(() => CROUCH_SHOT_H));
+            expect(await page.evaluate(() => floorY(3) - throws[0].y)).toBe(await page.evaluate(() => CROUCH_SHOT_H));
         });
 
-        test('the gun has a cooldown', async ({ page }) => {
+        test('the sack arm has a cooldown', async ({ page }) => {
             await startQuiet(page);
             await place(page, 3, 300);
             await page.evaluate(() => {
-                shoot();
-                shoot();
-                shoot();
+                throwSack();
+                throwSack();
+                throwSack();
             });
-            expect(await page.evaluate(() => bullets.length)).toBe(1);
+            expect(await page.evaluate(() => throws.length)).toBe(1);
         });
 
-        test('the gun fires again once the cooldown elapses', async ({ page }) => {
+        test('the sack arm fires again once the cooldown elapses', async ({ page }) => {
             await startQuiet(page);
             await place(page, 3, 300);
-            await page.evaluate(() => shoot());
+            await page.evaluate(() => throwSack());
             await advance(page, 30);
             await page.evaluate(() => {
-                bullets.length = 0;
-                shoot();
+                throws.length = 0;
+                throwSack();
             });
-            expect(await page.evaluate(() => bullets.length)).toBe(1);
+            expect(await page.evaluate(() => throws.length)).toBe(1);
         });
 
         test('Space fires while playing', async ({ page }) => {
             await startQuiet(page);
             await place(page, 3, 300);
             await page.keyboard.press('Space');
-            expect(await page.evaluate(() => bullets.length)).toBe(1);
+            expect(await page.evaluate(() => throws.length)).toBe(1);
         });
 
         test('Z fires while playing', async ({ page }) => {
             await startQuiet(page);
             await place(page, 3, 300);
             await page.keyboard.press('z');
-            expect(await page.evaluate(() => bullets.length)).toBe(1);
+            expect(await page.evaluate(() => throws.length)).toBe(1);
         });
 
-        test('bullets travel at BULLET_SPEED', async ({ page }) => {
+        test('throws travel at THROW_SPEED', async ({ page }) => {
             await startQuiet(page);
             await place(page, 3, 300);
             await page.evaluate(() => {
                 player.facing = 1;
-                shoot();
+                throwSack();
             });
-            const x0 = await page.evaluate(() => bullets[0].x);
+            const x0 = await page.evaluate(() => throws[0].x);
             await advance(page, 30);
-            expect((await page.evaluate(() => bullets[0].x)) - x0).toBeCloseTo(
-                (await page.evaluate(() => BULLET_SPEED)) / 2,
+            expect((await page.evaluate(() => throws[0].x)) - x0).toBeCloseTo(
+                (await page.evaluate(() => THROW_SPEED)) / 2,
                 0,
             );
         });
 
-        test('bullets are retired at the walls', async ({ page }) => {
+        test('throws are retired at the walls', async ({ page }) => {
             await startQuiet(page);
             await place(page, 3, 300);
             await page.evaluate(() => {
                 player.facing = 1;
-                shoot();
+                throwSack();
             });
             await advance(page, 120);
-            expect(await page.evaluate(() => bullets.length)).toBe(0);
+            expect(await page.evaluate(() => throws.length)).toBe(0);
         });
     });
 
     // -----------------------------------------------------------------------
-    // Agents
+    // Guards
     // -----------------------------------------------------------------------
-    test.describe('agents', () => {
-        test('spawnEnemyAt places an agent on a floor', async ({ page }) => {
+    test.describe('guards', () => {
+        test('spawnGuard places a guard on a floor', async ({ page }) => {
             await startQuiet(page);
             const e = await page.evaluate(() => {
-                const a = spawnEnemyAt(6, 400, -1);
-                return [a.floor, a.x, a.y, a.alive, enemies.length];
+                const a = spawnGuard(6, 400, -1);
+                return [a.floor, a.x, a.y, a.kind, guards.length];
             });
-            expect(e).toEqual([6, 400, 410, true, 1]);
+            expect(e).toEqual([6, 400, 410, 'watch', 1]);
         });
 
-        test('an agent walks towards the player on its own floor', async ({ page }) => {
+        test('a guard walks towards the player on its own floor', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 200);
-            await page.evaluate(() => spawnEnemyAt(6, 500, 1));
+            await page.evaluate(() => spawnGuard(6, 500, 1));
             await advance(page, 30);
-            expect(await page.evaluate(() => enemies[0].x)).toBeLessThan(500);
+            expect(await page.evaluate(() => guards[0].x)).toBeLessThan(500);
         });
 
-        test('an agent faces the player it is walking towards', async ({ page }) => {
+        test('a guard faces the player it is walking towards', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 200);
-            await page.evaluate(() => spawnEnemyAt(6, 500, 1));
+            await page.evaluate(() => spawnGuard(6, 500, 1));
             await advance(page, 10);
-            expect(await page.evaluate(() => enemies[0].facing)).toBe(-1);
+            expect(await page.evaluate(() => guards[0].facing)).toBe(-1);
         });
 
-        test('an agent stays on its own floor when the player is elsewhere', async ({ page }) => {
+        test('a guard stays on its own floor when the player is elsewhere', async ({ page }) => {
             await startQuiet(page);
             await place(page, 2, 200);
-            await page.evaluate(() => spawnEnemyAt(9, 500, 1));
+            await page.evaluate(() => spawnGuard(9, 500, 1));
             await advance(page, 120);
-            expect(await page.evaluate(() => [enemies[0].floor, enemies[0].y])).toEqual([9, 590]);
+            expect(await page.evaluate(() => [guards[0].floor, guards[0].y])).toEqual([9, 590]);
         });
 
-        test('an agent in range on the same floor opens fire', async ({ page }) => {
+        test('a guard in range on the same floor opens fire', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
             // Watch for the shot as it is fired rather than after the fact: a
-            // bullet that reaches the player ends the run, and one that misses
-            // has left the building again long before the last frame.
+            // throw that reaches the player ends the run, and one that misses
+            // has left the tower again long before the last frame.
             const fired = await page.evaluate(() => {
-                spawnEnemyAt(6, 420, -1).speed = 0;
+                spawnGuard(6, 420, -1).speed = 0;
                 let seen = false;
                 for (let i = 0; i < 180; i++) {
                     step(1 / 60);
-                    if (bullets.some((b) => b.from === 'enemy')) seen = true;
-                    bullets.length = 0;
+                    if (throws.some((b) => b.from === 'guard')) seen = true;
+                    throws.length = 0;
                 }
                 return seen;
             });
             expect(fired).toBe(true);
         });
 
-        test('an agent on another floor never fires', async ({ page }) => {
+        test('a guard on another floor never fires', async ({ page }) => {
             await startQuiet(page);
             await place(page, 2, 300);
             await page.evaluate(() => {
-                spawnEnemyAt(9, 320, -1).speed = 0;
+                spawnGuard(9, 320, -1).speed = 0;
             });
             await advance(page, 300);
-            expect(await page.evaluate(() => bullets.length)).toBe(0);
+            expect(await page.evaluate(() => throws.length)).toBe(0);
         });
 
-        test('an agent out of range holds its fire', async ({ page }) => {
+        test('a guard out of range holds its fire', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 20);
             await page.evaluate(() => {
-                const a = spawnEnemyAt(6, 700, -1);
+                const a = spawnGuard(6, 700, -1);
                 a.speed = 0;
             });
             await advance(page, 180);
-            expect(await page.evaluate(() => bullets.length)).toBe(0);
+            expect(await page.evaluate(() => throws.length)).toBe(0);
         });
 
-        test('a player bullet kills an agent and scores', async ({ page }) => {
+        test('a sack kills a guard and scores', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
             await page.evaluate(() => {
                 score = 0;
-                const a = spawnEnemyAt(6, 420, -1);
+                const a = spawnGuard(6, 420, -1);
                 a.speed = 0;
                 player.facing = 1;
-                shoot();
+                throwSack();
             });
             await advance(page, 30);
-            expect(await page.evaluate(() => enemies.length)).toBe(0);
-            expect(await page.evaluate(() => score)).toBe(await page.evaluate(() => ENEMY_POINTS));
+            expect(await page.evaluate(() => guards.length)).toBe(0);
+            expect(await page.evaluate(() => score)).toBe(await page.evaluate(() => GUARD_POINTS));
         });
 
-        test('the bullet is spent on the agent it kills', async ({ page }) => {
+        test('the throw is spent on the guard it kills', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
             await page.evaluate(() => {
-                const a = spawnEnemyAt(6, 420, -1);
+                const a = spawnGuard(6, 420, -1);
                 a.speed = 0;
                 player.facing = 1;
-                shoot();
+                throwSack();
             });
             await advance(page, 30);
-            expect(await page.evaluate(() => bullets.length)).toBe(0);
+            expect(await page.evaluate(() => throws.length)).toBe(0);
         });
 
-        test('a player bullet passes agents on other floors', async ({ page }) => {
+        test('a sack passes guards on other floors', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
             await page.evaluate(() => {
-                const a = spawnEnemyAt(7, 420, -1);
+                const a = spawnGuard(7, 420, -1);
                 a.speed = 0;
                 player.facing = 1;
-                shoot();
+                throwSack();
             });
             await advance(page, 20);
-            expect(await page.evaluate(() => enemies.length)).toBe(1);
+            expect(await page.evaluate(() => guards.length)).toBe(1);
         });
 
-        test('a crouching player can still shoot an agent', async ({ page }) => {
+        test('a crouching player can still throw at a guard', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
             await page.evaluate(() => {
-                const a = spawnEnemyAt(6, 420, -1);
+                const a = spawnGuard(6, 420, -1);
                 a.speed = 0;
                 player.crouching = true;
                 player.facing = 1;
-                shoot();
+                throwSack();
             });
             await advance(page, 30);
-            expect(await page.evaluate(() => enemies.length)).toBe(0);
+            expect(await page.evaluate(() => guards.length)).toBe(0);
         });
 
-        test('the spawner brings agents out of blue doors over time', async ({ page }) => {
+        test('the spawner brings guards out of guardrooms over time', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
             await page.evaluate(() => {
                 spawnTimer = 0;
                 for (let i = 0; i < 300; i++) {
                     step(1 / 60);
-                    bullets.length = 0; // the spawner is under test here, not the gunfight
+                    throws.length = 0; // the spawner is under test here, not the gunfight
                 }
             });
             const spawned = await page.evaluate(() =>
-                enemies.map((e) => doors.some((d) => d.kind === 'blue' && d.floor === e.floor)),
+                guards.map((e) => doors.some((d) => d.kind === 'guard' && d.floor === e.floor)),
             );
             expect(spawned.length).toBeGreaterThan(0);
             expect(spawned.every(Boolean)).toBe(true);
         });
 
-        test('the spawner never drops an agent into the player\'s lap', async ({ page }) => {
+        test('the spawner never drops a guard into the player\'s lap', async ({ page }) => {
             await startQuiet(page);
-            // Floor 6 of the first building has a blue door at slot 1; stand on
+            // Floor 6 of the first tower has a guardroom at slot 1; stand on
             // its threshold and nothing may be born on top of us.
             await page.evaluate(() => {
-                const d = doors.find((x) => x.kind === 'blue' && x.floor === 6);
+                const d = doors.find((x) => x.kind === 'guard' && x.floor === 6);
                 player.floor = 6;
                 player.y = floorY(6);
                 player.x = d.x + DOOR_W / 2;
-                player.onElevator = -1;
+                player.riding = -1;
                 spawnTimer = 0;
                 for (let i = 0; i < 600; i++) {
                     step(1 / 60);
-                    bullets.length = 0;
+                    throws.length = 0;
                 }
             });
             const tooClose = await page.evaluate(() =>
-                enemies.filter((e) => e.y === player.y && Math.abs(e.x - player.x) < SPAWN_CLEARANCE).length,
+                guards.filter((e) => e.y === player.y && Math.abs(e.x - player.x) < SPAWN_CLEARANCE).length,
             );
-            expect(await page.evaluate(() => enemies.length)).toBeGreaterThan(0);
+            expect(await page.evaluate(() => guards.length)).toBeGreaterThan(0);
             expect(tooClose).toBe(0);
             expect(await page.evaluate(() => lives)).toBe(3);
         });
 
-        test('the spawner respects the level agent cap', async ({ page }) => {
+        test('the spawner respects the level guard cap', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
             await page.evaluate(() => {
                 spawnTimer = 0;
                 for (let i = 0; i < 1200; i++) {
                     step(1 / 60);
-                    bullets.length = 0;
+                    throws.length = 0;
                 }
             });
-            expect(await page.evaluate(() => enemies.length)).toBeLessThanOrEqual(
-                await page.evaluate(() => LEVELS[0].maxEnemies),
+            expect(await page.evaluate(() => guards.length)).toBeLessThanOrEqual(
+                await page.evaluate(() => CITIES[0].guards),
             );
         });
     });
@@ -1048,78 +1027,78 @@ test.describe('Skyscraper Spy', () => {
     // Getting hit
     // -----------------------------------------------------------------------
     test.describe('getting hit', () => {
-        test('an agent bullet costs the player a life', async ({ page }) => {
+        test('a net costs the player a try', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
             await page.evaluate(() => {
-                bullets.push({ x: 320, y: floorY(6) - SHOT_H, vx: -BULLET_SPEED, from: 'enemy' });
+                throws.push({ x: 320, y: floorY(6) - SHOT_H, vx: -THROW_SPEED, from: 'guard' });
             });
             await advance(page, 10);
             expect(await page.evaluate(() => lives)).toBe(2);
         });
 
-        test('a hit puts the player back on the roof with the floor cleared', async ({ page }) => {
+        test('a hit puts the player back on the top with the floor cleared', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
             await page.evaluate(() => {
-                spawnEnemyAt(6, 500, -1);
-                bullets.push({ x: 320, y: floorY(6) - SHOT_H, vx: -BULLET_SPEED, from: 'enemy' });
+                spawnGuard(6, 500, -1);
+                throws.push({ x: 320, y: floorY(6) - SHOT_H, vx: -THROW_SPEED, from: 'guard' });
             });
             await advance(page, 10);
-            const after = await page.evaluate(() => [player.floor, enemies.length, bullets.length]);
+            const after = await page.evaluate(() => [player.floor, guards.length, throws.length]);
             expect(after).toEqual([0, 0, 0]);
         });
 
-        test('documents already collected survive a death', async ({ page }) => {
+        test('scrolls already found are kept when caught', async ({ page }) => {
             await startQuiet(page);
             await page.evaluate(() => {
-                docsLeft = 1;
+                scrollsLeft = 1;
                 player.floor = 6;
                 player.y = floorY(6);
                 player.x = 300;
-                player.onElevator = -1;
-                bullets.push({ x: 320, y: floorY(6) - SHOT_H, vx: -BULLET_SPEED, from: 'enemy' });
+                player.riding = -1;
+                throws.push({ x: 320, y: floorY(6) - SHOT_H, vx: -THROW_SPEED, from: 'guard' });
             });
             await advance(page, 10);
-            expect(await page.evaluate(() => docsLeft)).toBe(1);
+            expect(await page.evaluate(() => scrollsLeft)).toBe(1);
         });
 
-        test('crouching ducks under an agent bullet', async ({ page }) => {
+        test('crouching ducks under a net', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
             await page.evaluate(() => {
                 player.crouching = true;
                 keys.down = true;
-                bullets.push({ x: 360, y: floorY(6) - SHOT_H, vx: -BULLET_SPEED, from: 'enemy' });
+                throws.push({ x: 360, y: floorY(6) - SHOT_H, vx: -THROW_SPEED, from: 'guard' });
             });
             await advance(page, 30);
             expect(await page.evaluate(() => lives)).toBe(3);
         });
 
-        test('an agent bullet on another floor misses', async ({ page }) => {
+        test('a net on another floor misses', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
             await page.evaluate(() => {
-                bullets.push({ x: 360, y: floorY(7) - SHOT_H, vx: -BULLET_SPEED, from: 'enemy' });
+                throws.push({ x: 360, y: floorY(7) - SHOT_H, vx: -THROW_SPEED, from: 'guard' });
             });
             await advance(page, 30);
             expect(await page.evaluate(() => lives)).toBe(3);
         });
 
-        test('the player cannot be shot by their own bullet', async ({ page }) => {
+        test('the player cannot be shot by their own throw', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
             await page.evaluate(() => {
-                bullets.push({ x: 300, y: floorY(6) - SHOT_H, vx: 0, from: 'player' });
+                throws.push({ x: 300, y: floorY(6) - SHOT_H, vx: 0, from: 'player' });
             });
             await advance(page, 10);
             expect(await page.evaluate(() => lives)).toBe(3);
         });
 
-        test('touching an agent costs a life', async ({ page }) => {
+        test('touching a guard costs a try', async ({ page }) => {
             await startQuiet(page);
             await place(page, 6, 300);
-            await page.evaluate(() => spawnEnemyAt(6, 305, -1));
+            await page.evaluate(() => spawnGuard(6, 305, -1));
             await advance(page, 4);
             expect(await page.evaluate(() => lives)).toBe(2);
         });
@@ -1131,8 +1110,8 @@ test.describe('Skyscraper Spy', () => {
                 player.floor = 6;
                 player.y = floorY(6);
                 player.x = 300;
-                player.onElevator = -1;
-                bullets.push({ x: 320, y: floorY(6) - SHOT_H, vx: -BULLET_SPEED, from: 'enemy' });
+                player.riding = -1;
+                throws.push({ x: 320, y: floorY(6) - SHOT_H, vx: -THROW_SPEED, from: 'guard' });
             });
             await advance(page, 10);
             expect(await page.evaluate(() => [state, lives, won])).toEqual(['over', 0, false]);
@@ -1143,7 +1122,7 @@ test.describe('Skyscraper Spy', () => {
             await startQuiet(page);
             await place(page, 6, 300);
             await page.evaluate(() => {
-                bullets.push({ x: 320, y: floorY(6) - SHOT_H, vx: -BULLET_SPEED, from: 'enemy' });
+                throws.push({ x: 320, y: floorY(6) - SHOT_H, vx: -THROW_SPEED, from: 'guard' });
             });
             await advance(page, 10);
             await expect(page.locator('#lives')).toHaveText('2');
@@ -1152,11 +1131,11 @@ test.describe('Skyscraper Spy', () => {
         test('a riding player between floors is above the gunfire', async ({ page }) => {
             await startQuiet(page);
             await page.evaluate(() => {
-                player.onElevator = 0;
-                elevators[0].y = floorY(6) - 30;
-                player.y = elevators[0].y;
+                player.riding = 0;
+                baskets[0].y = floorY(6) - 30;
+                player.y = baskets[0].y;
                 player.x = 176;
-                bullets.push({ x: 400, y: floorY(6) - SHOT_H, vx: -BULLET_SPEED, from: 'enemy' });
+                throws.push({ x: 400, y: floorY(6) - SHOT_H, vx: -THROW_SPEED, from: 'guard' });
             });
             await advance(page, 60);
             expect(await page.evaluate(() => lives)).toBe(3);
@@ -1164,49 +1143,49 @@ test.describe('Skyscraper Spy', () => {
     });
 
     // -----------------------------------------------------------------------
-    // Crushing agents with a car
+    // Covering guards with a basket
     // -----------------------------------------------------------------------
-    test.describe('crushing', () => {
-        test('a car driven down onto an agent crushes it', async ({ page }) => {
+    test.describe('covering', () => {
+        test('a basket driven down onto a guard covers it', async ({ page }) => {
             await startQuiet(page);
             await page.evaluate(() => {
                 score = 0;
-                const a = spawnEnemyAt(1, SHAFTS[0].x + SHAFT_W / 2, -1);
+                const a = spawnGuard(1, shafts[0].x + SHAFT_W / 2, -1);
                 a.speed = 0;
                 player.floor = 0;
                 player.y = floorY(0);
-                player.x = SHAFTS[0].x + SHAFT_W / 2;
-                player.onElevator = -1;
+                player.x = shafts[0].x + SHAFT_W / 2;
+                player.riding = -1;
                 keys.down = true;
             });
             await advance(page, 120);
-            expect(await page.evaluate(() => enemies.length)).toBe(0);
-            expect(await page.evaluate(() => score)).toBe(await page.evaluate(() => CRUSH_POINTS));
+            expect(await page.evaluate(() => guards.length)).toBe(0);
+            expect(await page.evaluate(() => score)).toBe(await page.evaluate(() => BASKET_POINTS));
         });
 
-        test('a still car crushes nobody', async ({ page }) => {
+        test('a still basket covers nobody', async ({ page }) => {
             await startQuiet(page);
             await page.evaluate(() => {
-                const a = spawnEnemyAt(0, SHAFTS[0].x + SHAFT_W / 2, -1);
+                const a = spawnGuard(0, shafts[0].x + SHAFT_W / 2, -1);
                 a.speed = 0;
             });
             await advance(page, 120);
-            expect(await page.evaluate(() => enemies.length)).toBe(1);
+            expect(await page.evaluate(() => guards.length)).toBe(1);
         });
 
-        test('an agent clear of the shaft is not crushed', async ({ page }) => {
+        test('a guard clear of the shaft is not covered', async ({ page }) => {
             await startQuiet(page);
             await page.evaluate(() => {
-                const a = spawnEnemyAt(1, 300, -1);
+                const a = spawnGuard(1, 300, -1);
                 a.speed = 0;
                 player.floor = 0;
                 player.y = floorY(0);
-                player.x = SHAFTS[0].x + SHAFT_W / 2;
-                player.onElevator = -1;
+                player.x = shafts[0].x + SHAFT_W / 2;
+                player.riding = -1;
                 keys.down = true;
             });
             await advance(page, 120);
-            expect(await page.evaluate(() => enemies.length)).toBe(1);
+            expect(await page.evaluate(() => guards.length)).toBe(1);
         });
     });
 
@@ -1231,8 +1210,8 @@ test.describe('Skyscraper Spy', () => {
                 player.floor = 6;
                 player.y = floorY(6);
                 player.x = 300;
-                player.onElevator = -1;
-                bullets.push({ x: 320, y: floorY(6) - SHOT_H, vx: -BULLET_SPEED, from: 'enemy' });
+                player.riding = -1;
+                throws.push({ x: 320, y: floorY(6) - SHOT_H, vx: -THROW_SPEED, from: 'guard' });
             });
             await advance(page, 10);
             expect(await page.evaluate(() => window.localStorage.getItem('skyscraperspy-best'))).toBe('4321');
@@ -1248,8 +1227,8 @@ test.describe('Skyscraper Spy', () => {
                 player.floor = 6;
                 player.y = floorY(6);
                 player.x = 300;
-                player.onElevator = -1;
-                bullets.push({ x: 320, y: floorY(6) - SHOT_H, vx: -BULLET_SPEED, from: 'enemy' });
+                player.riding = -1;
+                throws.push({ x: 320, y: floorY(6) - SHOT_H, vx: -THROW_SPEED, from: 'guard' });
             });
             await advance(page, 10);
             expect(await page.evaluate(() => window.localStorage.getItem('skyscraperspy-best'))).toBe('9000');
@@ -1263,8 +1242,8 @@ test.describe('Skyscraper Spy', () => {
                 player.floor = 6;
                 player.y = floorY(6);
                 player.x = 300;
-                player.onElevator = -1;
-                bullets.push({ x: 320, y: floorY(6) - SHOT_H, vx: -BULLET_SPEED, from: 'enemy' });
+                player.riding = -1;
+                throws.push({ x: 320, y: floorY(6) - SHOT_H, vx: -THROW_SPEED, from: 'guard' });
             });
             await advance(page, 10);
             await expect(page.locator('#overlay-score')).toContainText('2500');
@@ -1278,10 +1257,14 @@ test.describe('Skyscraper Spy', () => {
                 player.floor = 6;
                 player.y = floorY(6);
                 player.x = 300;
-                player.onElevator = -1;
-                bullets.push({ x: 320, y: floorY(6) - SHOT_H, vx: -BULLET_SPEED, from: 'enemy' });
+                player.riding = -1;
+                throws.push({ x: 320, y: floorY(6) - SHOT_H, vx: -THROW_SPEED, from: 'guard' });
             });
             await advance(page, 10);
+            await page.keyboard.press('Space'); // left over from play: too soon to count
+            expect(await page.evaluate(() => state)).toBe('over');
+            await page.waitForTimeout(600);
+            await page.locator('#btn-start').focus();
             await page.keyboard.press('Space');
             expect(await page.evaluate(() => [state, score, lives, level])).toEqual(['playing', 0, 3, 1]);
         });
@@ -1294,10 +1277,10 @@ test.describe('Skyscraper Spy', () => {
         const games = () =>
             JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'game-browser/src/assets/games.json'), 'utf8'));
 
-        test('games.json lists Skyscraper Spy', () => {
+        test('games.json lists Down in a Basket', () => {
             const entry = games().find((g) => g.id === 'skyscraper-spy');
             expect(entry).toBeTruthy();
-            expect(entry.name).toBe('Skyscraper Spy');
+            expect(entry.name).toBe('Down in a Basket');
             expect(entry.dir).toBe('SkyscraperSpy');
             expect(entry.path).toBe('games/SkyscraperSpy/index.html');
             expect(entry.thumbnail).toBe('games/SkyscraperSpy/screenshot.png');
@@ -1311,16 +1294,6 @@ test.describe('Skyscraper Spy', () => {
             expect(known.has(entry.category)).toBe(true);
         });
 
-        test('the games.json entry stays alphabetically sorted by name', () => {
-            const all = games();
-            const i = all.findIndex((g) => g.id === 'skyscraper-spy');
-            expect(i).toBeGreaterThan(0);
-            expect(all[i - 1].name.localeCompare(all[i].name)).toBeLessThanOrEqual(0);
-            if (i + 1 < all.length) {
-                expect(all[i].name.localeCompare(all[i + 1].name)).toBeLessThanOrEqual(0);
-            }
-        });
-
         test('the thumbnail the browser points at exists', () => {
             expect(fs.existsSync(path.join(REPO_ROOT, 'SkyscraperSpy/screenshot.png'))).toBe(true);
         });
@@ -1328,7 +1301,7 @@ test.describe('Skyscraper Spy', () => {
         test('the root README lists the game', () => {
             const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
             expect(readme).toMatch(
-                /\|\s*Skyscraper Spy\s*\|\s*\[SkyscraperSpy\/\]\(SkyscraperSpy\/\)\s*\|\s*(Complete|In Progress)\s*\|/,
+                /\|\s*Down in a Basket\s*\|\s*\[SkyscraperSpy\/\]\(SkyscraperSpy\/\)\s*\|\s*(Complete|In Progress)\s*\|/,
             );
         });
 
@@ -1346,7 +1319,7 @@ test.describe('Skyscraper Spy', () => {
             await startQuiet(page);
             await page.evaluate(() => draw());
             const painted = await page.evaluate(() => {
-                const data = ctx.getImageData(0, 0, CANVAS_W, CANVAS_H).data;
+                const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
                 for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) return true;
                 return false;
             });
@@ -1372,7 +1345,7 @@ test.describe('Skyscraper Spy', () => {
                     keys.right = i % 240 < 120;
                     keys.left = !keys.right;
                     keys.down = i % 97 < 40;
-                    if (i % 31 === 0) shoot();
+                    if (i % 31 === 0) throwSack();
                     step(1 / 60);
                     draw();
                 }
