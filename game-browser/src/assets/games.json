@@ -135,6 +135,15 @@
     "thumbnail": "games/Bomberman/screenshot.png"
   },
   {
+    "id": "dominoes",
+    "name": "Dominoes",
+    "description": "Classic draw dominoes against the computer - match the ends, empty your hand, first to 100 points",
+    "category": "Cards & Dice",
+    "dir": "Dominoes",
+    "path": "games/Dominoes/index.html",
+    "thumbnail": "games/Dominoes/screenshot.png"
+  },
+  {
     "id": "boulder-dash",
     "name": "Place of Sapphires",
     "description": "Dig for sapphires under falling stones and running water in twelve shafts from Job 28",
