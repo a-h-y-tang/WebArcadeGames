@@ -244,8 +244,8 @@
   },
   {
     "id": "columns",
-    "name": "Columns",
-    "description": "Match falling blocks to clear the board",
+    "name": "Twelve Foundations",
+    "description": "Line up falling jewels through the twelve stones of Revelation 21, or play on without end",
     "category": "Puzzle",
     "dir": "Columns",
     "path": "games/Columns/index.html",

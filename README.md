@@ -81,7 +81,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Pill Drop | [PillDrop/](PillDrop/) | Complete |
 | Road Racer | [RoadRacer/](RoadRacer/) | Complete |
 | Turbo Racer | [TurboRacer/](TurboRacer/) | Complete |
-| Columns | [Columns/](Columns/) | Complete |
+| Twelve Foundations | [Columns/](Columns/) | Complete |
 | Dots and Boxes | [DotsAndBoxes/](DotsAndBoxes/) | Complete |
 | Wilderness Wanderings | [WildernessWanderings/](WildernessWanderings/) | Complete |
 | Joust | [Joust/](Joust/) | Complete |
