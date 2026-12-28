@@ -47,10 +47,10 @@ opens straight from disk. The tests reach the same names.
 A layout is a small map of hurts, deep hurts and stone, in `places.js`. Colours
 are dealt afresh each time, never three alike in a line. Each place has more to
 soothe than the last and falls faster, from 0.8 s a row to 0.35 s. No layout is
-higher than ten rows, which leaves six to steer in.
+higher than eight rows, which leaves eight to steer in.
 
-A test plays every place with a simple player that looks one pair ahead, to show
-that each can be cleared. That player takes its time, so it says nothing about
+A test plays every place 24 times with a simple player that looks only at the
+pair in hand, and must clear it more often than not. That player takes its time, so it says nothing about
 speed.
 
 ## High scores
@@ -105,5 +105,6 @@ ends with the pair it began on.
 - A run started from a later place can still make the high scores: it is easier
   to reach that place, but there are fewer places left to score in.
 - An old Pill Drop best still counts, even though the old game had no end.
-- Closing the page ends a run without scoring it. The place reached is kept.
+- Closing the page in the middle of a run ends it without scoring it. The place
+  reached is kept.
 - There is no lower button on phones, to leave the board more room: drag down.

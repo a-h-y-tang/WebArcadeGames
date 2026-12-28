@@ -2,6 +2,7 @@ const { test, expect } = require('@playwright/test');
 const { GAME_URL } = require('./helpers');
 
 const COUNT = 12;
+const SEEDS = 24;
 
 test.beforeEach(async ({ page }) => { await page.goto(GAME_URL); });
 
@@ -49,10 +50,10 @@ test('no layout begins with three alike in a line', async ({ page }) => {
 });
 
 // A simple player tries every column and turn for the pair in hand and keeps
-// the best looking. If it can clear a place, so can a person.
+// the best looking, moving and turning them as a person does.
 for (let n = 1; n <= COUNT; n++) {
     test(`place ${n} can be cleared`, async ({ page }) => {
-        const result = await page.evaluate((place) => {
+        const cleared = await page.evaluate(([place, SEEDS]) => {
             autoStep = false;
             const lineOf = (r, c, dr, dc, color) => {
                 let same = 0;
@@ -90,26 +91,29 @@ for (let n = 1; n <= COUNT; n++) {
                 for (const { r, c } of cells) grid[r][c] = null;
                 return v;
             };
-            let pairs = 0;
-            for (let seed = 1; seed <= 12; seed++) {
+            let cleared = 0;
+            for (let seed = 1; seed <= SEEDS; seed++) {
                 setSeed(seed);
                 startGame(place);
-                for (pairs = 0; pairs < 400 && state === 'playing'; pairs++) {
+                for (let pairs = 0; pairs < 400 && state === 'playing'; pairs++) {
+                    const start = pair;
                     let best = null;
-                    for (let orient = 0; orient < 4; orient++) for (let c = 0; c < COLS; c++) {
-                        const start = { ...pair, orient, c, r: 1 };
-                        if (!fits(start)) continue;
-                        const v = worth(landingCells(start));
-                        if (!best || v > best.v) best = { v, start };
+                    for (let turns = 0; turns < 4; turns++) for (let c = 0; c < COLS; c++) {
+                        pair = start;
+                        for (let i = 0; i < turns; i++) rotate(1); // steered there, as a person would
+                        while (pair.c !== c && move(Math.sign(c - pair.c))) { /* on its way */ }
+                        if (pair.c !== c) continue;
+                        const v = worth(landingCells());
+                        if (!best || v > best.v) best = { v, pair };
                     }
-                    if (best) pair = best.start;
+                    pair = best ? best.pair : start;
                     hardDrop();
                     for (let i = 0; i < 5000 && state === 'playing' && phase !== 'falling'; i++) step(0.05);
                 }
-                if (state === 'cleared' || state === 'won') return { cleared: true, seed, pairs };
+                if (state === 'cleared' || state === 'won') cleared++;
             }
-            return { cleared: false, left: hurtCount() };
-        }, n);
-        expect(result).toMatchObject({ cleared: true });
+            return cleared;
+        }, [n, SEEDS]);
+        expect(cleared).toBeGreaterThan(SEEDS / 2);
     });
 }

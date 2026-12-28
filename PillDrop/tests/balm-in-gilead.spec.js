@@ -51,6 +51,47 @@ test.describe('the home screen', () => {
     });
 });
 
+test.describe('menus', () => {
+    test('Space starts the place just picked with the mouse', async ({ page }) => {
+        await page.evaluate(() => localStorage.setItem('pilldrop-reached', '5'));
+        await page.reload();
+        await page.locator('#btn-prev').click();
+        await page.keyboard.press('Space');
+        await expect(page.locator('#level')).toHaveText('4/12');
+        expect(await get(page, 'state')).toBe('playing');
+    });
+
+    test('picked with the keyboard, the arrow keeps the focus', async ({ page }) => {
+        await page.evaluate(() => localStorage.setItem('pilldrop-reached', '5'));
+        await page.reload();
+        await page.locator('#btn-prev').focus();
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#pick-name')).toContainText('3.');
+        await expect(page.locator('#btn-prev')).toBeFocused();
+    });
+
+    test('a double-click on Start does not turn the first pair', async ({ page }) => {
+        await page.locator('#btn-start').dblclick();
+        expect(await get(page, 'pair.orient')).toBe(0);
+    });
+
+    test('Tab stays off the game behind a menu', async ({ page }) => {
+        await begin(page);
+        await page.keyboard.press('p');
+        const seen = [];
+        for (let i = 0; i < 5; i++) {
+            await page.keyboard.press('Tab');
+            seen.push(await page.evaluate(() => document.activeElement.id));
+        }
+        expect(seen[0]).toBe('btn-start');
+        expect(seen).not.toContain('btn-pause');
+        await page.keyboard.press('p');
+        await page.locator('#btn-pause').click();
+        expect(await get(page, 'state')).toBe('paused');
+    });
+});
+
 test.describe('moving a pair', () => {
     test('a pair comes in at the top, in the middle', async ({ page }) => {
         await begin(page);
@@ -106,12 +147,12 @@ test.describe('moving a pair', () => {
 
     test('Ctrl and Alt shortcuts are left to the browser', async ({ page }) => {
         await begin(page);
-        const stopped = await page.evaluate(() => ['d', 's', 'p'].map((key) => {
-            const e = new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true });
+        const stopped = await page.evaluate(() => ['ctrlKey', 'altKey', 'metaKey'].flatMap((mod) => ['d', 's', 'p'].map((key) => {
+            const e = new KeyboardEvent('keydown', { key, [mod]: true, bubbles: true, cancelable: true });
             document.body.dispatchEvent(e);
             return e.defaultPrevented;
-        }));
-        expect(stopped).toEqual([false, false, false]);
+        })));
+        expect(stopped).not.toContain(true);
         expect(await get(page, 'pair.c')).toBe(3);
         expect(await get(page, 'state')).toBe('playing');
     });
@@ -148,6 +189,13 @@ test.describe('turning a pair', () => {
         await page.evaluate(() => rotate(1));
         expect(await get(page, 'pair.c')).toBe(6);
         expect(await get(page, 'pair.orient')).toBe(2);
+    });
+
+    test('with something overhead it steps to the right to stand up', async ({ page }) => {
+        await begin(page);
+        await give(page, 0, 1, { r: 5 });
+        await page.evaluate(() => { grid[4][3] = { kind: 'stone' }; rotate(1); });
+        expect(await page.evaluate(() => [pair.c, pair.orient])).toEqual([4, 1]);
     });
 
     test('in a slot one column wide it turns end over end', async ({ page }) => {
@@ -395,6 +443,7 @@ test.describe('a run', () => {
 test.describe('the mouse', () => {
     test('a click on the board turns the pair and a drag moves it', async ({ page }) => {
         await begin(page);
+        await page.waitForTimeout(350); // a click just after a menu closes is not for the board
         const box = await page.locator('#canvas').boundingBox();
         const cell = box.width / 8;
         const x = box.x + box.width / 2;
@@ -474,6 +523,64 @@ test.describe('high scores', () => {
         expect(await get(page, 'state')).toBe('idle');
     });
 
+    test('Enter held on the name shows the table and starts nothing', async ({ page }) => {
+        await end(page, 640);
+        await page.keyboard.type('Ruth');
+        for (let i = 0; i < 4; i++) await page.keyboard.down('Enter'); // auto-repeat
+        await page.keyboard.up('Enter');
+        expect(await get(page, 'state')).toBe('over');
+        await expect(page.locator('#scores .mine')).toContainText('Ruth');
+    });
+
+    test('keys still held from play do not get into the name', async ({ page }) => {
+        await begin(page);
+        await page.keyboard.down('d');
+        await page.evaluate(() => { score = 640; lives = 1; loseLife(); });
+        await page.keyboard.down('d');
+        await page.waitForTimeout(550);
+        await page.keyboard.down('d');
+        await expect(page.locator('#name-input')).toHaveValue('');
+        await page.keyboard.up('d');
+        await page.keyboard.type('dd');
+        await expect(page.locator('#name-input')).toHaveValue('dd');
+    });
+
+    test('a name typed but not saved is used, and offered next time', async ({ page }) => {
+        await end(page, 640);
+        await page.keyboard.type('Ruth');
+        await page.locator('#btn-start').click();
+        expect((await saved(page))[0].name).toBe('Ruth');
+        await end(page, 700);
+        await expect(page.locator('#name-input')).toHaveValue('Ruth');
+    });
+
+    test('closing the page with a score unsigned keeps it', async ({ page }) => {
+        await end(page, 640);
+        await page.reload();
+        expect(await saved(page)).toHaveLength(1);
+    });
+
+    test('the best score is saved when a run ends', async ({ page }) => {
+        await end(page, 640);
+        expect(await get(page, "localStorage.getItem('pilldrop.best')")).toBe('640');
+    });
+
+    test('another tab that got further is not undone', async ({ page }) => {
+        await begin(page);
+        await page.evaluate(() => { // as another tab would
+            localStorage.setItem('pilldrop-reached', '7');
+            localStorage.setItem('pilldrop.best', '9000');
+            score = 2000;
+            winPlace();
+        });
+        expect(await page.evaluate(() => [localStorage.getItem('pilldrop-reached'), localStorage.getItem('pilldrop.best')]))
+            .toEqual(['7', '9000']);
+        await expect(page.locator('#best')).toHaveText('9000');
+        await page.waitForTimeout(550);
+        await page.locator('#btn-home').click();
+        await expect(page.locator('#pick-name')).toContainText('2.'); // the next place is offered
+    });
+
     test('a name is text, never markup', async ({ page }) => {
         await end(page, 640);
         await page.locator('#name-input').fill('<b>Hi</b>');
@@ -514,7 +621,7 @@ test.describe('high scores', () => {
 });
 
 test.describe('any window', () => {
-    for (const [width, height] of [[1920, 1080], [1280, 720], [1024, 600], [600, 900], [360, 640]]) {
+    for (const [width, height] of [[1920, 1080], [1280, 720], [1024, 600], [600, 900], [360, 640], [360, 280], [420, 240]]) {
         test(`fits ${width}×${height} without scrolling`, async ({ page }) => {
             await page.setViewportSize({ width, height });
             await begin(page);
@@ -524,9 +631,13 @@ test.describe('any window', () => {
             }).toBe(true);
             const box = await page.locator('#canvas').boundingBox();
             expect(box.height / box.width).toBeCloseTo(2, 1);
-            expect(box.height).toBeGreaterThan(height * 0.72);
-            for (const id of ['#score', '#hurts', '#lives', '#next', '#btn-pause', '#tip']) {
+            if (height > 300) expect(box.height).toBeGreaterThan(height * 0.72);
+            for (const id of ['#score', '#hurts', '#lives', '#next', '#btn-pause', '#tip', '.help']) {
                 const b = await page.locator(id).boundingBox();
+                if (!b) { // only help may give way
+                    expect(['#tip', '.help']).toContain(id);
+                    continue;
+                }
                 expect(b.x >= 0 && b.x + b.width <= width && b.y + b.height <= height, id).toBe(true);
                 expect(b.x + b.width <= box.x || b.x >= box.x + box.width
                     || b.y + b.height <= box.y || b.y >= box.y + box.height, `${id} is clear of the board`).toBe(true);

@@ -9,6 +9,7 @@ const begin = async (page) => {
     await page.locator('#btn-start').tap();
     await expect.poll(() => page.evaluate(() => state)).toBe('playing');
     await page.evaluate(() => { autoStep = false; });
+    await page.waitForTimeout(350); // a tap just after a menu closes is not for the board
 };
 
 test.describe('Balm in Gilead on a phone', () => {
@@ -39,7 +40,7 @@ test.describe('Balm in Gilead on a phone', () => {
         expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
     });
 
-    for (const [width, height] of [[320, 568], [568, 320]]) {
+    for (const [width, height] of [[320, 568], [568, 320], [280, 653], [320, 320]]) {
         test(`nothing is cut off or covered at ${width}×${height}`, async ({ page }) => {
             await page.setViewportSize({ width, height });
             await begin(page);
@@ -47,6 +48,7 @@ test.describe('Balm in Gilead on a phone', () => {
             const tops = [];
             for (const sel of ['#canvas', '.stats', '#next', '#btn-pause', '#tip', '.tc-left', '.tc-right']) {
                 const b = await page.locator(sel).boundingBox();
+                if (!b && sel === '#tip' && height < 360) continue; // gives way to the board
                 expect(b.x >= 0 && b.y >= 0 && b.x + b.width <= width && b.y + b.height <= height, sel).toBe(true);
                 tops.push({ sel, ...b });
             }

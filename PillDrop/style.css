@@ -120,6 +120,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
     background: rgba(5, 14, 12, 0.74);
 }
 #overlay.visible { display: flex; }
+#overlay:focus { outline: none; } /* it takes the focus only to lead Tab into the menu */
 
 .card {
     margin: auto;
@@ -192,4 +193,12 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
     #tip { font-size: 12px; }
     .card { padding: 12px 16px; gap: 6px; width: min(560px, 100%); }
     .card .verse { display: none; }
+}
+/* Hardly any height, as in a split screen: the board comes before the help. */
+@media (max-height: 359px) {
+    #game:not(.wide) .notes, .wide .help { display: none; }
+}
+@media (max-height: 300px) {
+    .wide h1 { display: none; }
+    .wide .stats { margin-top: 0; gap: 2px; }
 }

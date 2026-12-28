@@ -40,7 +40,7 @@
         </div>
         <p id="live" class="sr-only" role="status"></p>
 
-        <div id="overlay" class="overlay visible" role="dialog" aria-labelledby="overlay-title">
+        <div id="overlay" class="visible" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="overlay-title">
             <div class="card">
                 <h2 id="overlay-title"></h2>
                 <p id="overlay-score"></p>
@@ -85,7 +85,7 @@
                 { label: 'Turn', key: 'ArrowUp' },
                 { label: 'Drop', key: ' ' },
             ],
-            barStyle: { padding: '0.4em 0.4em calc(0.4em + env(safe-area-inset-bottom))' },
+            barStyle: { fontSize: 'min(16px, 5vw)', padding: '0.4em 0.4em calc(0.4em + env(safe-area-inset-bottom))' },
             hide: ['.help'],
             say: [['Press Space or click Start to play', 'Tap Start to play']],
         });

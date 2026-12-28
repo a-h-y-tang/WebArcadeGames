@@ -311,6 +311,8 @@ function startPlace(place) {
 }
 
 function saveBest() {
+    // Read again first: another tab may have done better since this one opened.
+    best = Math.max(best, loadBest());
     if (score <= best) return;
     best = score;
     store.set(BEST_KEY, String(best));
@@ -328,7 +330,7 @@ function winPlace() {
     score += PLACE_POINTS;
     if (level < PLACES.length) {
         // Kept now, so that closing the page here does not lose it.
-        reached = Math.max(reached, level + 1);
+        reached = Math.max(reached, loadReached(), level + 1);
         store.set(REACHED_KEY, String(reached));
         finish('cleared');
     } else {

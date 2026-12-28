@@ -125,14 +125,14 @@ const PLACES = [
         name: 'Malta', ref: 'Acts 28:8', fall: 0.38,
         note: 'Paul prayed for a sick man, and soon the whole island was bringing its sick',
         map: [
+            '.o....o.',
             'o.O..O.o',
             '.o.oo.o.',
-            'O.o..o.O',
+            'o.O..O.o',
+            '.O.oo.O.',
+            'o.O..O.o',
             '.o.OO.o.',
             'o.o..o.o',
-            '.O.oo.O.',
-            'o.o..o.o',
-            '.o.oo.o.',
         ],
     },
     {

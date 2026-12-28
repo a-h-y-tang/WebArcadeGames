@@ -13,6 +13,8 @@ const btnHome = byId('btn-home');
 const nameForm = byId('name-form');
 const nameInput = byId('name-input');
 
+const behind = game.querySelectorAll('.info, .side, .notes'); // out of Tab's reach under a menu
+
 const onTouch = () => root.classList.contains('tc-touch');
 
 /** Sets text only when it changes, so the page is laid out no more than need be. */
@@ -65,14 +67,15 @@ function showBanner() {
 
 let pick = reached;       // the place chosen on the menu
 let screen = 'menu';
+let closedAt = -Infinity; // when a menu last closed
 let shownAt = -Infinity;  // when play last stopped by itself
 let typing = false;       // a key has been pressed afresh in the name box
 let signing = false;      // a top five score is waiting for a name
 
 // Play can stop just as a key goes down. Presses in the first moment after it
 // are left over from play, so they are ignored.
-const SETTLE_MS = 500;
-const settling = () => performance.now() - shownAt < SETTLE_MS;
+const STOPPED_MS = 500;
+const justStopped = () => performance.now() - shownAt < STOPPED_MS;
 
 function screenText(name) {
     const place = placeAt(level);
@@ -111,6 +114,9 @@ function showScreen(name) {
 
     overlay.classList.add('visible');
     overlay.scrollTop = 0;
+    for (const el of behind) el.inert = true;
+    // Not a button: a key still held from play would press it.
+    overlay.focus({ preventScroll: true });
     announce([title, line, sub].filter(Boolean).join('. '));
     if (signing) {
         nameInput.value = store.get(NAME_KEY) ? cleanName(store.get(NAME_KEY)) : '';
@@ -121,6 +127,8 @@ function showScreen(name) {
 
 function hideOverlay() {
     overlay.classList.remove('visible');
+    closedAt = performance.now();
+    for (const el of behind) el.inert = false;
     if (document.activeElement) document.activeElement.blur(); // Space must reach the game
 }
 
@@ -147,15 +155,17 @@ function showScores(visible, mine = -1) {
     }));
 }
 
-function signScore(name) {
+/** Adds the score under the name typed, or else the last one used. */
+function signScore(typed = '') {
     signing = false;
     nameForm.hidden = true;
-    return addScore(name, score, level);
+    if (typed.trim()) store.set(NAME_KEY, cleanName(typed));
+    return addScore(store.get(NAME_KEY), score, level);
 }
 
 /** A top five score nobody signed is kept under the last name used. */
 function keepUnsignedScore() {
-    if (signing) signScore(nameInput.value || store.get(NAME_KEY));
+    if (signing) signScore(nameInput.value);
 }
 
 function goHome() {
@@ -163,7 +173,7 @@ function goHome() {
     // So is the score of a run left for the menu before it ended.
     if (['paused', 'cleared', 'lost'].includes(state)) {
         saveBest();
-        signScore(store.get(NAME_KEY));
+        signScore();
     }
     if (state !== 'idle') pick = level + (state === 'cleared' ? 1 : 0);
     state = 'idle';
@@ -176,7 +186,7 @@ function goHome() {
 
 /** The main button of whichever screen is up; Space does the same. */
 function proceed() {
-    if (settling()) return;
+    if (justStopped()) return;
     keepUnsignedScore();
     if (state === 'paused') togglePause();
     else if (state === 'cleared') startPlace(level + 1);
@@ -186,16 +196,22 @@ function proceed() {
 }
 
 btnStart.addEventListener('click', proceed);
-btnHome.addEventListener('click', () => { if (!settling()) goHome(); });
+btnHome.addEventListener('click', () => { if (!justStopped()) goHome(); });
 btnScores.addEventListener('click', () => { showScreen('scores'); btnHome.focus(); });
-btnPrev.addEventListener('click', () => { pick--; showPick(); });
-btnNext.addEventListener('click', () => { pick++; showPick(); });
+for (const [button, by] of [[btnPrev, -1], [btnNext, 1]]) {
+    button.addEventListener('click', (e) => {
+        pick += by;
+        showPick();
+        // After a click Space should start the game; from the keyboard (detail
+        // is 0) the arrow keeps the focus, to be pressed again.
+        if (e.detail > 0) btnStart.focus();
+    });
+}
 byId('btn-pause').addEventListener('click', togglePause);
 
 nameForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (!signing || settling()) return;
-    if (nameInput.value.trim()) store.set(NAME_KEY, cleanName(nameInput.value));
+    if (!signing || justStopped()) return;
     showScores(true, signScore(nameInput.value));
     btnStart.focus();
 });
@@ -213,7 +229,7 @@ let heldSideways = []; // in the order pressed: the latest one steers
 
 nameInput.addEventListener('keydown', (e) => {
     // Keys still held from play when the run ended are not part of a name.
-    if (settling() || (e.repeat && !typing)) e.preventDefault();
+    if (justStopped() || (e.repeat && !typing)) e.preventDefault();
     else typing = true;
 });
 
@@ -221,9 +237,12 @@ window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target === nameInput) return;
     const key = e.key.toLowerCase(); // A and a are the same key, with Shift or without
     if (key === ' ' || key === 'enter') {
+        if (e.repeat) { // a held Enter would press whatever button comes up next
+            e.preventDefault();
+            return;
+        }
         if (e.target instanceof HTMLButtonElement) return; // the button answers itself
         e.preventDefault();
-        if (e.repeat) return;
         if (state !== 'playing') proceed();
         else if (key === ' ') hardDrop();
         return;
@@ -272,14 +291,16 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) lookA
 // ---------------------------------------------------------------------------
 
 const TAP_MS = 400;
+const GUARD_MS = 300; // the second half of a double-click on Start is not for the board
 
-// { id, pair, x, y, col, rows, moved, at } while a pointer is down. The pair is
-// kept by its colours, which every new pair has afresh, so that a drag ends
-// with the pair it began on.
+// { id, colors, x, y, col, rows, moved, at } while a pointer is down. Each new
+// pair has its own colors array, which tells whether it is still the same pair:
+// a drag ends with the one it began on.
 let drag = null;
 
 canvas.addEventListener('pointerdown', (e) => {
     if (drag || e.button !== 0 || e.ctrlKey || !canSteer()) return; // Ctrl-click is a Mac's right-click
+    if (performance.now() - closedAt < GUARD_MS) return;
     canvas.setPointerCapture(e.pointerId);
     drag = {
         id: e.pointerId, colors: pair.colors, x: e.clientX, y: e.clientY,
@@ -314,7 +335,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // Fitting the screen
 // ---------------------------------------------------------------------------
 
-const MIN_VIEW = 100;
+const MIN_VIEW = 60;
 const MAX_VIEW = 560;
 const MIN_SIDE = 118;
 const MAX_SIDE = 220;
