@@ -114,6 +114,7 @@ function showScores(visible, mine = -1) {
 function signScore(name) {
     signing = false;
     nameForm.hidden = true;
+    if (name && name.trim()) store.set(NAME_KEY, cleanName(name));
     return addScore(name, score, stage + 1);
 }
 
@@ -124,7 +125,7 @@ function keepUnsignedScore() {
 
 function goHome() {
     keepUnsignedScore();
-    if (state === 'paused' || state === 'cleared') { // a climb left before its end
+    if (['running', 'paused', 'cleared'].includes(state)) { // a climb left before its end
         keepBest();
         signScore(store.get(NAME_KEY));
     }
@@ -150,13 +151,18 @@ function proceed() {
 btnStart.addEventListener('click', proceed);
 btnHome.addEventListener('click', () => { if (!settling()) goHome(); });
 btnScores.addEventListener('click', () => { showScreen('scores'); btnHome.focus(); });
-btnPrev.addEventListener('click', () => { pick--; showPick(); });
-btnNext.addEventListener('click', () => { pick++; showPick(); });
+
+function choose(e, by) {
+    pick += by;
+    showPick();
+    if (e.detail > 0) btnStart.focus(); // a real click, not a key: Space now starts
+}
+btnPrev.addEventListener('click', (e) => choose(e, -1));
+btnNext.addEventListener('click', (e) => choose(e, 1));
 
 nameForm.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!signing || settling()) return;
-    if (nameInput.value.trim()) store.set(NAME_KEY, cleanName(nameInput.value));
     showScores(true, signScore(nameInput.value));
     btnStart.focus();
 });
@@ -167,7 +173,9 @@ nameInput.addEventListener('keydown', (e) => {
     else typing = true;
 });
 
-window.addEventListener('pagehide', keepUnsignedScore);
+// Closing the page is leaving the climb: its score is kept. Should the browser
+// bring the same page back, it is at the menu.
+window.addEventListener('pagehide', () => { if (state !== 'idle') goHome(); });
 
 // ---------------------------------------------------------------------------
 // Input
@@ -197,7 +205,10 @@ document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target === nameInput) return;
     const key = keyName(e);
     if (key === ' ' || key === 'Enter') {
-        if (e.target instanceof HTMLButtonElement) return; // the button answers itself
+        if (e.target instanceof HTMLButtonElement) { // the button answers itself
+            if (e.repeat) e.preventDefault(); // but not to a key still held from before
+            return;
+        }
         e.preventDefault();
         if (state !== 'running' && !e.repeat) proceed();
     } else if (key === 'p' && !e.repeat) {

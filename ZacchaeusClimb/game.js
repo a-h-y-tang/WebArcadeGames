@@ -102,6 +102,7 @@ function nextStage() {
 
 function finishStage() {
     player.vy = 0;
+    height = climbOf(stage); // he may land before the view has quite caught up
     countScore();
     bank = score;
     if (stage === STAGES.length - 1) {
@@ -272,6 +273,8 @@ function land(before) {
     }
     player.vy = on.type === 'springy' ? -SPRING_VELOCITY : -JUMP_VELOCITY;
     if (on.type === 'frail') on.alive = false;
+    // Broken branches above him grow back, or the next one could be out of reach.
+    for (const p of platforms) if (p.type === 'frail' && p.y < on.y) p.alive = true;
 }
 
 function pickFigs() {

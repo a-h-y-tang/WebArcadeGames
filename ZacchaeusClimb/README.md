@@ -27,7 +27,7 @@ Open `index.html` in a browser. There is nothing to build.
 | Green leaves | Bounces him |
 | Pale leaves, with arrows | The same, but sways from side to side |
 | Curled shoot under the leaves | Throws him twice as high |
-| Brown and cracked | Bounces him once, then breaks |
+| Brown and cracked | Bounces him once, then breaks. It grows back if he lands lower down |
 | Bare grey twig | Snaps at once: no bounce |
 
 Going off one side of the tree brings him back on the other. On some boughs the
@@ -39,7 +39,8 @@ wind blows in gusts, first one way and then the other.
   lookout gives one life back.
 - 1 point for each pixel climbed, 50 for a fig, and 500 for each life left at the
   top of the tree.
-- The five best scores are kept in your browser, with the name you sign. See them
+- The five best scores are kept in your browser, with the name you sign, even if you
+  leave before the climb ends. See them
   with **High scores** on the menu.
 - Once you have reached a bough you can start from it, with a score of 0.
 

@@ -9,12 +9,15 @@ const SETTLE = 600; // a little over the pause after a run ends
 
 /** Opens the game with these things already saved, and the clock in the test's hands. */
 async function open(page, saved = {}) {
-    await page.addInitScript((items) => {
-        if (sessionStorage.getItem('seeded')) return; // only before the first load
-        sessionStorage.setItem('seeded', '1');
-        for (const [k, v] of Object.entries(items)) localStorage.setItem(k, v);
-    }, saved);
+    // Not with addInitScript: on file:// pages, storage it has touched is sometimes
+    // empty after a reload, which this suite tests.
     await page.goto(GAME_URL);
+    if (Object.keys(saved).length) {
+        await page.evaluate((items) => {
+            for (const [k, v] of Object.entries(items)) localStorage.setItem(k, v);
+        }, saved);
+        await page.reload();
+    }
     await page.evaluate(() => { autoStep = false; });
 }
 
@@ -149,6 +152,37 @@ test.describe('the twelve boughs', () => {
         expect(failed).toEqual([]);
     });
 
+    test('a dry twig is level with a safe branch and clear of it', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            const out = { twigs: 0, bad: 0 };
+            for (let i = 0; i < STAGES.length; i++) {
+                for (let seed = 1; seed <= 20; seed++) {
+                    startGame(i, seed);
+                    fillPlatformsUpTo(-1e6);
+                    for (const t of platforms.filter((p) => p.type === 'breakable')) {
+                        out.twigs++;
+                        const safe = platforms.find((p) => p.type !== 'breakable' && p.y === t.y);
+                        if (!safe || t.x < 0 || t.x + t.w > WIDTH || (t.x < safe.x + safe.w && safe.x < t.x + t.w)) out.bad++;
+                    }
+                }
+            }
+            return out;
+        });
+        expect(r.twigs).toBeGreaterThan(100);
+        expect(r.bad).toBe(0);
+    });
+
+    test('the view stops once the lookout is in place', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            startGame(0, 3);
+            scrollBy(climbOf(0) - 5);
+            Object.assign(player, { y: CAMERA_LINE - 60, vy: -0.3 });
+            step(16);
+            return [height - climbOf(0), platforms.find((p) => p.type === 'lookout').y - LOOKOUT_Y];
+        });
+        r.forEach((n) => expect(n).toBeCloseTo(0, 5));
+    });
+
     test('landing on the lookout finishes the bough, and Space goes on to the next', async ({ page }) => {
         await start(page);
         expect((await landOn(page, 'lookout')).state).toBe('cleared');
@@ -167,7 +201,8 @@ test.describe('the twelve boughs', () => {
         await page.evaluate(() => { bank = 500; height = 300; lives = 1; });
         await landOn(page, 'lookout');
         await page.evaluate(() => nextStage());
-        expect(await page.evaluate(() => [score, lives, height])).toEqual([800, 2, 0]);
+        const climb = await page.evaluate(() => climbOf(0));
+        expect(await page.evaluate(() => [score, lives, height])).toEqual([500 + climb, 2, 0]);
     });
 
     test('lives never go above three', async ({ page }) => {
@@ -182,13 +217,13 @@ test.describe('the twelve boughs', () => {
         await page.evaluate(() => { bank = 1000; lives = 2; });
         expect((await landOn(page, 'lookout')).state).toBe('won');
         await expect(page.locator('#overlay-sub')).toContainText('Luke 19:5');
-        expect(await page.evaluate(() => score - 2 * LIFE_POINTS)).toBe(1000);
+        expect(await page.evaluate(() => score - climbOf(11) - 2 * LIFE_POINTS)).toBe(1000);
     });
 
     test('leaving from a lookout keeps the score and offers the next bough', async ({ page }) => {
         await start(page);
-        await page.evaluate(() => { bank = 900; });
         await landOn(page, 'lookout');
+        await page.evaluate(() => { score = 900; });
         await page.waitForTimeout(SETTLE);
         await page.locator('#btn-home').click();
         await expect(page.locator('#pick-name')).toContainText('2.');
@@ -227,6 +262,29 @@ test.describe('branches, figs and wind', () => {
         expect(alive).toBe(false);
     });
 
+    test('a broken branch grows back when he lands below it, so he is never stranded', async ({ page }) => {
+        const alive = await page.evaluate(() => {
+            const at = (y, type) => ({ x: 166, y, w: 68, h: PLATFORM_H, type, alive: true, vx: 0 });
+            platforms = [at(400, 'normal'), at(320, 'frail')];
+            Object.assign(player, { x: 183, y: 320 - PLAYER_H - 2, vy: 0.3 });
+            step(16);
+            const broken = platforms[1].alive;
+            Object.assign(player, { x: 183, y: 400 - PLAYER_H - 2, vy: 0.3 });
+            step(16);
+            return [broken, platforms[1].alive];
+        });
+        expect(alive).toEqual([false, true]);
+    });
+
+    test('figs scroll with the branches', async ({ page }) => {
+        const moved = await page.evaluate(() => {
+            figs = [{ x: 20, y: 300 }];
+            scrollBy(40);
+            return figs[0].y;
+        });
+        expect(moved).toBe(340);
+    });
+
     test('a fig is picked once, for points', async ({ page }) => {
         const got = await page.evaluate(() => {
             platforms.length = 0;
@@ -249,8 +307,10 @@ test.describe('branches, figs and wind', () => {
                 step(16);
                 return Math.abs(player.x - 183);
             };
-            return { calm: shift(0), blow: shift(WIND_CALM + WIND_BLOW / 2), steer: MOVE_SPEED * 16 };
+            const gust = (n) => { windClock = n * (WIND_CALM + WIND_BLOW) + WIND_CALM + 1; return Math.sign(windNow()); };
+            return { turns: gust(0) * gust(1), calm: shift(0), blow: shift(WIND_CALM + WIND_BLOW / 2), steer: MOVE_SPEED * 16 };
         });
+        expect(r.turns).toBe(-1);
         expect(r.calm).toBe(0);
         expect(r.blow).toBeGreaterThan(0);
         expect(r.blow).toBeLessThan(r.steer / 2);
@@ -300,7 +360,8 @@ test.describe('lives', () => {
             const before = score;
             Object.assign(player, { y: HEIGHT + 5, vy: 0.5 });
             step(1);
-            const under = platforms.find((p) => Math.abs(p.y - (player.y + player.h)) < 1);
+            const lowest = Math.max(...platforms.filter((p) => p.type !== 'breakable' && p.y <= HEIGHT - 60).map((p) => p.y));
+            const under = platforms.find((p) => p.y === lowest && Math.abs(p.y - (player.y + player.h)) < 1);
             return { state, lives, same: score === before, on: under && under.type, seen: player.y < HEIGHT - 40, waits: catchTime > 0 };
         });
         expect(r).toEqual({ state: 'running', lives: 2, same: true, on: 'normal', seen: true, waits: true });
@@ -377,6 +438,48 @@ test.describe('input', () => {
         await page.keyboard.down('ArrowRight');
         await page.evaluate(() => window.dispatchEvent(new Event('blur')));
         expect(await page.evaluate(() => [state, steering()])).toEqual(['paused', 0]);
+    });
+
+    test('so does hiding the tab, and lets go of the mouse', async ({ page }) => {
+        await start(page);
+        await page.locator('#canvas').hover({ position: { x: 5, y: 50 } });
+        await page.mouse.down();
+        expect(await page.evaluate(() => steering())).toBe(-1);
+        const after = await page.evaluate(() => {
+            Object.defineProperty(document, 'hidden', { value: true });
+            document.dispatchEvent(new Event('visibilitychange'));
+            return [state, steering()];
+        });
+        expect(after).toEqual(['paused', 0]);
+    });
+
+    test('P goes on from exactly where he was', async ({ page }) => {
+        await start(page, 2);
+        const now = () => page.evaluate(() => [state, stage, height, score, player.x, player.y, player.vy]);
+        await page.evaluate(() => { scrollBy(300); step(200); });
+        const before = await now();
+        await page.keyboard.press('p');
+        await page.keyboard.press('p');
+        expect(await now()).toEqual(before);
+    });
+
+    test('arrows choose a bough while the picker has the focus, and Space starts after a click', async ({ page }) => {
+        await page.evaluate(() => { reached = 5; showScreen('menu'); });
+        await page.locator('#btn-next').focus();
+        await page.keyboard.press('ArrowRight');
+        expect(await page.evaluate(() => [state, pick])).toEqual(['idle', 1]);
+        await page.locator('#btn-next').click();
+        await page.keyboard.press('Space');
+        expect(await page.evaluate(() => [state, stage])).toEqual(['running', 2]);
+    });
+
+    test('Enter held while saving a name does not start a new climb', async ({ page }) => {
+        await start(page);
+        await finish(page, 90);
+        await page.keyboard.down('Enter');
+        await page.keyboard.down('Enter'); // a repeat, now on Play Again
+        expect(await page.evaluate(() => state)).toBe('over');
+        await expect(page.locator('#scores .mine')).toBeVisible();
     });
 
     test('browser shortcuts are left alone', async ({ page }) => {
@@ -477,6 +580,31 @@ test.describe('high scores', () => {
         await finish(page, 640);
         await page.reload();
         expect(await savedScores(page)).toEqual([{ name: 'Climber', score: 640, stage: 1 }]);
+    });
+
+    for (const where of ['cleared', 'paused', 'running']) {
+        test(`so is the score of a climb when the page closes (${where})`, async ({ page }) => {
+            await open(page);
+            await start(page);
+            await page.evaluate((s) => {
+                score = 700;
+                if (s === 'paused') pauseGame();
+                if (s === 'cleared') { bank = 700 - climbOf(0); finishStage(); }
+            }, where);
+            await page.reload();
+            expect(await savedScores(page)).toEqual([{ name: 'Climber', score: 700, stage: 1 }]);
+            await expect(page.locator('#best')).toHaveText('700');
+        });
+    }
+
+    test('a name typed before Play Again is remembered', async ({ page }) => {
+        await open(page, { 'zacchaeusclimb-name': 'Ruth' });
+        await start(page);
+        await finish(page, 500);
+        await page.locator('#name-input').fill('Miriam');
+        await page.locator('#btn-start').click();
+        await finish(page, 600);
+        await expect(page.locator('#name-input')).toHaveValue('Miriam');
     });
 
     test('so is the score of a climb left from the pause menu, once', async ({ page }) => {

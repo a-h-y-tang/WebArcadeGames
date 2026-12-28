@@ -21,6 +21,7 @@ test.describe('Zacchaeus Climb on a phone', () => {
         await expect.poll(() => page.evaluate(() => keys.ArrowLeft)).toBe(false);
         await T.tapControl(page, 'p');
         await expect.poll(() => page.evaluate(() => state)).toBe('paused');
+        await expect(page.locator('#overlay-sub')).toHaveText('Tap Resume to go on');
         await page.locator('#btn-start').tap();
         await expect.poll(() => page.evaluate(() => state)).toBe('running');
     });

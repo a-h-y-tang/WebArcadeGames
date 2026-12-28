@@ -47,7 +47,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Road Rush | [RoadRush/](RoadRush/) | Complete |
 | Place of Sapphires | [BoulderDash/](BoulderDash/) | Complete |
 | Light Cycles | [LightCycles/](LightCycles/) | Complete |
-| Zacchaeus Climb | [ZacchaeusClimb/](ZacchaeusClimb/) | In Progress |
+| Zacchaeus Climb | [ZacchaeusClimb/](ZacchaeusClimb/) | Complete |
 | Breastplate Gems | [BreastplateGems/](BreastplateGems/) | Complete |
 | Ark Loading | [ArkLoading/](ArkLoading/) | Complete |
 | Pyramid Solitaire | [PyramidSolitaire/](PyramidSolitaire/) | Complete |

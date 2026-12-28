@@ -70,7 +70,8 @@ lookout is in place, so the height a bough can give is fixed.
 ### Lives
 
 `fall()` takes a life and sits him on the lowest branch in view for 0.9 s. Broken
-branches grow back, so the way up is always there. If the branch sways, he rides it.
+branches grow back then, and also when he lands on any branch below them: without
+that, the next branch up could be two gaps away and out of reach. If the branch sways, he rides it.
 
 ### Points and high scores
 
@@ -79,8 +80,8 @@ goes down, and nothing climbed twice counts twice. At the top each life left is
 worth 500.
 
 The list holds five scores, best first; between equals the older stays ahead. A
-score that makes it asks for a name. If the page is closed or left before one is
-given, it is kept under the last name used.
+score that makes it asks for a name. If the climb is left, or the page closed, before
+one is given, the score is kept under the last name used.
 
 ## Controls
 
@@ -151,6 +152,6 @@ If the browser refuses storage, all of this is kept in memory until the page clo
 - The climb ends with Jesus calling him down (Luke 19:5). Points are for climbing
   only, and nothing suggests that the climb earned the call.
 - Verses follow the NIV, some shortened.
-- A climb that is under way when the page is closed is not saved. The boughs it
-  opened are.
+- Closing the page ends the climb. Its score and the boughs it opened are kept, but
+  it cannot be taken up again halfway.
 - Colour is not the only sign of a branch's kind: each also has its own shape.
