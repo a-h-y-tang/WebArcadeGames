@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { countSolutions } = require('./count-solutions');
 
 const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 
@@ -17,11 +18,7 @@ async function applySolution(page) {
 
 test.describe('Slitherlink', () => {
     test.beforeEach(async ({ page }) => {
-        await page.addInitScript(() => {
-            try {
-                for (let i = 0; i < 20; i++) localStorage.removeItem('slitherlink-best-' + i);
-            } catch (e) { /* ignore */ }
-        });
+        // Every test gets a fresh browser context, so storage starts empty.
         await page.goto(GAME_URL);
     });
 
@@ -33,12 +30,6 @@ test.describe('Slitherlink', () => {
             await expect(page).toHaveTitle(/Slitherlink/i);
         });
 
-        test('canvas is 560x560', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '560');
-            await expect(canvas).toHaveAttribute('height', '560');
-        });
-
         test('start overlay is visible', async ({ page }) => {
             await expect(page.locator('#overlay')).toHaveClass(/visible/);
         });
@@ -47,8 +38,8 @@ test.describe('Slitherlink', () => {
             expect(await page.evaluate(() => state)).toBe('ready');
         });
 
-        test('there are at least 4 levels', async ({ page }) => {
-            expect(await page.evaluate(() => LEVELS.length)).toBeGreaterThanOrEqual(4);
+        test('there are twelve levels', async ({ page }) => {
+            expect(await page.evaluate(() => LEVELS.length)).toBe(12);
         });
 
         test('one level button exists per level', async ({ page }) => {
@@ -395,16 +386,23 @@ test.describe('Slitherlink', () => {
                 for (const k of sol) cycleEdge(k);
             });
             expect(await page.evaluate(() => state)).toBe('won');
-            const best = await page.evaluate(() => localStorage.getItem('slitherlink-best-0'));
-            expect(Number(best)).toBe(await page.evaluate(() => LEVELS[0].solution.length));
-            await expect(page.locator('#best')).toHaveText(String(best));
+            const least = await page.evaluate(() => LEVELS[0].solution.length);
+            await expect(page.locator('#best')).toHaveText(String(least));
+            await page.reload();
+            await expect(page.locator('#best')).toHaveText(String(least));
         });
 
         test('a worse run does not overwrite the best', async ({ page }) => {
-            await page.evaluate(() => localStorage.setItem('slitherlink-best-0', '5'));
-            await page.evaluate(() => startGame(0));
             await page.evaluate(() => { for (const k of LEVELS[level].solution) cycleEdge(k); });
-            expect(await page.evaluate(() => localStorage.getItem('slitherlink-best-0'))).toBe('5');
+            const best = await page.locator('#best').textContent();
+            await page.evaluate(() => {
+                startGame(0);
+                for (let i = 0; i < 3; i++) cycleEdge('H:0:0');
+                for (const k of LEVELS[level].solution) cycleEdge(k);
+            });
+            expect(await page.evaluate(() => state)).toBe('won');
+            expect(await page.evaluate(() => moves)).toBe(Number(best) + 3);
+            await expect(page.locator('#best')).toHaveText(best);
         });
 
         test('the start button advances to the next level after a win', async ({ page }) => {
@@ -522,6 +520,416 @@ test.describe('Slitherlink', () => {
             await applySolution(page);
             await page.evaluate(() => updateHUD());
             await expect(page.locator('#remaining')).toHaveText('0');
+        });
+    });
+
+    // -----------------------------------------------------------------
+    // The puzzles are fair
+    // -----------------------------------------------------------------
+    test.describe('fair puzzles', () => {
+        test('the counting check itself is right', () => {
+            // Known counts of simple loops on 1x1 to 4x4 blank grids.
+            const blank = (n) => Array.from({ length: n }, () => Array(n).fill(null));
+            expect([1, 2, 3, 4].map((n) => countSolutions(blank(n)))).toEqual([1, 13, 213, 9349]);
+        });
+
+        test('every puzzle has exactly one solution', async ({ page }) => {
+            const grids = await page.evaluate(() => LEVELS.map((L) => L.clues));
+            expect(grids.map(countSolutions)).toEqual(grids.map(() => 1));
+        });
+
+        test('every puzzle can be finished by reasoning, and gets harder', async ({ page }) => {
+            const res = await page.evaluate(() => LEVELS.map((L) => {
+                const out = SlitherSolver.solve(L.clues);
+                const lines = Object.keys(out.marks || {}).filter((k) => out.marks[k] === LINE).sort();
+                return { solved: out.solved, same: lines.join() === [...L.solution].sort().join(), trials: out.trials };
+            }));
+            for (const r of res) expect(r).toMatchObject({ solved: true, same: true });
+            for (let i = 1; i < res.length; i++) expect(res[i].trials).toBeGreaterThanOrEqual(res[i - 1].trials);
+        });
+
+        test('the loop reaches all four sides of every board', async ({ page }) => {
+            const bad = await page.evaluate(() => LEVELS.filter((L) => ![
+                L.solution.some((k) => k.startsWith('H:0:')),
+                L.solution.some((k) => k.startsWith(`H:${L.rows}:`)),
+                L.solution.some((k) => /^V:\d+:0$/.test(k)),
+                L.solution.some((k) => k.startsWith('V:') && k.endsWith(`:${L.cols}`)),
+            ].every(Boolean)).map((L) => L.name));
+            expect(bad).toEqual([]);
+        });
+
+        test('names are all different', async ({ page }) => {
+            expect(await page.evaluate(() => new Set(LEVELS.map((L) => L.name)).size)).toBe(12);
+        });
+    });
+
+    // -----------------------------------------------------------------
+    // Drawing by dragging
+    // -----------------------------------------------------------------
+    test.describe('dragging', () => {
+        test.beforeEach(async ({ page }) => { await page.evaluate(() => startGame(0)); });
+
+        /** Drags the mouse through a list of dots. */
+        async function dragDots(page, dots, opts = {}) {
+            const box = await page.locator('#canvas').boundingBox();
+            const pts = await page.evaluate((ds) => ds.map(([r, c]) => dotPoint(r, c)), dots);
+            await page.mouse.move(box.x + pts[0].x, box.y + pts[0].y);
+            await page.mouse.down({ button: opts.button || 'left' });
+            for (const p of pts.slice(1)) await page.mouse.move(box.x + p.x, box.y + p.y, { steps: opts.steps || 6 });
+            if (!opts.hold) await page.mouse.up({ button: opts.button || 'left' });
+        }
+        const lines = (page) => page.evaluate(() => allEdgeKeys().filter((k) => edgeState(k) === LINE).sort());
+
+        test('dragging along the dots draws a line on every edge passed', async ({ page }) => {
+            await dragDots(page, [[0, 0], [0, 2], [2, 2]]);
+            expect(await lines(page)).toEqual(['H:0:0', 'H:0:1', 'V:0:2', 'V:1:2']);
+            await expect(page.locator('#moves')).toHaveText('4');
+        });
+
+        test('a drag faster than the mouse reports still leaves no gaps', async ({ page }) => {
+            await dragDots(page, [[0, 0], [0, 4]], { steps: 1 });
+            expect(await lines(page)).toEqual(['H:0:0', 'H:0:1', 'H:0:2', 'H:0:3']);
+        });
+
+        test('sliding back takes the last piece off again', async ({ page }) => {
+            await dragDots(page, [[0, 0], [0, 3], [0, 1]]);
+            expect(await lines(page)).toEqual(['H:0:0']);
+            await expect(page.locator('#moves')).toHaveText('1');
+        });
+
+        test('dragging along a line that is already there rubs it out', async ({ page }) => {
+            await dragDots(page, [[0, 0], [0, 3]]);
+            await dragDots(page, [[0, 0], [0, 2]]);
+            expect(await lines(page)).toEqual(['H:0:2']);
+        });
+
+        test('dragging with the right button marks blocked edges', async ({ page }) => {
+            await dragDots(page, [[1, 0], [1, 2]], { button: 'right' });
+            expect(await page.evaluate(() => [edgeState('H:1:0'), edgeState('H:1:1')])).toEqual([CROSS, CROSS]);
+        });
+
+        test('a whole drag is one undo', async ({ page }) => {
+            await dragDots(page, [[0, 0], [0, 3], [2, 3]]);
+            await page.keyboard.press('z');
+            expect(await lines(page)).toEqual([]);
+        });
+
+        test('the loop can be finished with a drag', async ({ page }) => {
+            const dots = await page.evaluate(() => {
+                // Walk round the solution, dot by dot.
+                const left = new Set(LEVELS[0].solution);
+                const first = [...left][0].split(':').map(Number);
+                const path = [[first[1], first[2]]];
+                while (left.size) {
+                    const [r, c] = path[path.length - 1];
+                    const [k, to] = [[`H:${r}:${c}`, [r, c + 1]], [`H:${r}:${c - 1}`, [r, c - 1]],
+                        [`V:${r}:${c}`, [r + 1, c]], [`V:${r - 1}:${c}`, [r - 1, c]]].find(([e]) => left.has(e));
+                    left.delete(k);
+                    path.push(to);
+                }
+                return path;
+            });
+            await dragDots(page, dots);
+            expect(await page.evaluate(() => state)).toBe('won');
+        });
+
+        test('the middle mouse button does nothing', async ({ page }) => {
+            const box = await page.locator('#canvas').boundingBox();
+            const m = await page.evaluate(() => edgeMidpoint('H:0:0'));
+            await page.mouse.click(box.x + m.x, box.y + m.y, { button: 'middle' });
+            expect(await page.evaluate(() => edgeState('H:0:0'))).toBe(EMPTY);
+        });
+    });
+
+    // -----------------------------------------------------------------
+    // Undo and restart
+    // -----------------------------------------------------------------
+    test.describe('undo', () => {
+        test.beforeEach(async ({ page }) => { await page.evaluate(() => startGame(0)); });
+
+        test('undo steps back one mark at a time', async ({ page }) => {
+            await page.evaluate(() => { cycleEdge('H:0:0'); cycleEdge('H:0:0'); cycleEdge('V:0:0'); });
+            await page.click('#btn-undo');
+            expect(await page.evaluate(() => [edgeState('H:0:0'), edgeState('V:0:0')])).toEqual([CROSS, EMPTY]);
+            await page.keyboard.press('Control+z');
+            expect(await page.evaluate(() => edgeState('H:0:0'))).toBe(LINE);
+        });
+
+        test('undo is off when there is nothing to undo', async ({ page }) => {
+            await expect(page.locator('#btn-undo')).toBeDisabled();
+            await page.evaluate(() => cycleEdge('H:0:0'));
+            await expect(page.locator('#btn-undo')).toBeEnabled();
+        });
+
+        test('a restart can be undone', async ({ page }) => {
+            await page.evaluate(() => { cycleEdge('H:0:0'); cycleEdge('V:0:0'); });
+            await page.click('#btn-restart');
+            await expect(page.locator('#moves')).toHaveText('0');
+            await page.click('#btn-undo');
+            expect(await page.evaluate(() => [edgeState('H:0:0'), edgeState('V:0:0')])).toEqual([LINE, LINE]);
+            await expect(page.locator('#moves')).toHaveText('2');
+        });
+    });
+
+    // -----------------------------------------------------------------
+    // Hints
+    // -----------------------------------------------------------------
+    test.describe('hints', () => {
+        test.beforeEach(async ({ page }) => { await page.evaluate(() => startGame(0)); });
+
+        test('a hint makes one correct mark and says why', async ({ page }) => {
+            await page.click('#btn-hint');
+            const res = await page.evaluate(() => allEdgeKeys().filter((k) => edgeState(k) !== EMPTY)
+                .map((k) => (edgeState(k) === LINE) === LEVELS[0].solution.includes(k)));
+            expect(res).toEqual([true]);
+            expect((await page.locator('#message').textContent()).length).toBeGreaterThan(20);
+        });
+
+        test('hints alone finish every puzzle', async ({ page }) => {
+            test.setTimeout(60_000);
+            const res = await page.evaluate(() => LEVELS.map((L, i) => {
+                startGame(i);
+                let n = 0;
+                while (state === 'playing' && n++ < 400) {
+                    hint();
+                    const wrong = allEdgeKeys().find((k) => edges[k] && (edges[k] === LINE) !== L.solution.includes(k));
+                    if (wrong) return `level ${i + 1} hint ${n} marked ${wrong} wrongly`;
+                }
+                return state;
+            }));
+            expect(res).toEqual(res.map(() => 'won'));
+        });
+
+        test('a wrong mark is cleared before anything else', async ({ page }) => {
+            const key = await page.evaluate(() => {
+                const wrong = allEdgeKeys().find((k) => !LEVELS[0].solution.includes(k));
+                cycleEdge(wrong);
+                hint();
+                return wrong;
+            });
+            expect(await page.evaluate((k) => edgeState(k), key)).toBe(EMPTY);
+            await expect(page.locator('#message')).toContainText(/not part of the loop/);
+        });
+
+        test('a hint can be undone', async ({ page }) => {
+            await page.keyboard.press('h');
+            await page.keyboard.press('z');
+            expect(await page.evaluate(() => allEdgeKeys().every((k) => edgeState(k) === EMPTY))).toBe(true);
+        });
+
+        test('a solve that used a hint does not set the best', async ({ page }) => {
+            await page.evaluate(() => {
+                hint();
+                for (const k of LEVELS[0].solution) while (state === 'playing' && edgeState(k) !== LINE) cycleEdge(k);
+            });
+            expect(await page.evaluate(() => state)).toBe('won');
+            await expect(page.locator('#best')).toHaveText('—');
+            await expect(page.locator('.level-btn').first()).toHaveClass(/done/);
+        });
+    });
+
+    // -----------------------------------------------------------------
+    // Telling the player where they stand
+    // -----------------------------------------------------------------
+    test.describe('messages', () => {
+        test('a closed loop with numbers still wrong is explained', async ({ page }) => {
+            await page.evaluate(() => {
+                startGame(0);
+                for (const k of ['H:0:0', 'H:1:0', 'V:0:0', 'V:0:1']) cycleEdge(k);
+            });
+            await expect(page.locator('#message')).toContainText(/closed/);
+        });
+
+        test('all numbers right without one loop is explained', async ({ page }) => {
+            const found = await page.evaluate(() => {
+                // Add a stray line somewhere no clue can see it.
+                for (let i = 0; i < LEVELS.length; i++) {
+                    startGame(i);
+                    const L = LEVELS[i];
+                    const stray = allEdgeKeys().find((k) => {
+                        if (L.solution.includes(k)) return false;
+                        const [t, r, c] = k.split(':').map((x, j) => (j ? Number(x) : x));
+                        const cells = t === 'H' ? [[r - 1, c], [r, c]] : [[r, c - 1], [r, c]];
+                        return cells.every(([a, b]) => clueValue(a, b) === null);
+                    });
+                    if (!stray) continue;
+                    cycleEdge(stray);
+                    for (const k of L.solution) cycleEdge(k);
+                    return state;
+                }
+                return null;
+            });
+            expect(found).toBe('playing');
+            await expect(page.locator('#remaining')).toHaveText('0');
+            await expect(page.locator('#message')).toContainText(/one closed loop/);
+        });
+    });
+
+    // -----------------------------------------------------------------
+    // Keyboard play and stray keys
+    // -----------------------------------------------------------------
+    test.describe('keyboard play', () => {
+        test('arrows move between dots and W A S D draw from them', async ({ page }) => {
+            await page.keyboard.press('Space');
+            await page.keyboard.press('ArrowRight');
+            await page.keyboard.press('ArrowDown');
+            expect(await page.evaluate(() => [cursor.r, cursor.c])).toEqual([1, 1]);
+            for (const k of ['w', 'a', 's', 'd']) await page.keyboard.press(k);
+            expect(await page.evaluate(() => ['V:0:1', 'H:1:0', 'V:1:1', 'H:1:1'].map(edgeState)))
+                .toEqual([LINE, LINE, LINE, LINE]);
+        });
+
+        test('the dot cannot leave the board', async ({ page }) => {
+            await page.keyboard.press('Space');
+            for (let i = 0; i < 6; i++) { await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowDown'); }
+            expect(await page.evaluate(() => [cursor.r, cursor.c])).toEqual([4, 4]);
+        });
+
+        test('holding a key does not run through levels', async ({ page }) => {
+            await page.evaluate(() => startGame(0));
+            await page.keyboard.down('n');
+            for (let i = 0; i < 4; i++) await page.keyboard.down('n');
+            await page.keyboard.up('n');
+            expect(await page.evaluate(() => level)).toBe(1);
+        });
+
+        test('browser shortcuts such as Ctrl+R do not touch the board', async ({ page }) => {
+            const kept = await page.evaluate(() => {
+                startGame(0);
+                cycleEdge('H:0:0');
+                document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true }));
+                document.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', metaKey: true, bubbles: true }));
+                return [level, edgeState('H:0:0')];
+            });
+            expect(kept).toEqual([0, LINE]);
+        });
+
+        test('Space cannot skip the finished loop before the panel shows', async ({ page }) => {
+            await page.evaluate(() => {
+                startGame(0);
+                for (const k of LEVELS[0].solution) cycleEdge(k);
+            });
+            await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true })));
+            expect(await page.evaluate(() => [state, level])).toEqual(['won', 0]);
+            await expect(page.locator('#overlay')).toHaveClass(/visible/);
+            await page.keyboard.press('Space');
+            expect(await page.evaluate(() => [state, level])).toEqual(['playing', 1]);
+        });
+
+        test('Space goes on to the next level even after a level button was clicked', async ({ page }) => {
+            await page.locator('.level-btn').nth(2).click();
+            await page.evaluate(() => { for (const k of LEVELS[2].solution) cycleEdge(k); });
+            await expect(page.locator('#overlay')).toHaveClass(/visible/);
+            await page.keyboard.press('Space');
+            expect(await page.evaluate(() => level)).toBe(3);
+        });
+    });
+
+    // -----------------------------------------------------------------
+    // Progress is kept
+    // -----------------------------------------------------------------
+    test.describe('saving', () => {
+        test('a half-done board survives a reload', async ({ page }) => {
+            await page.locator('.level-btn').nth(3).click();
+            await page.evaluate(() => { cycleEdge('H:0:0'); cycleEdge('V:0:0', true); });
+            await page.reload();
+            expect(await page.evaluate(() => level)).toBe(3);
+            await page.click('#btn-start');
+            expect(await page.evaluate(() => [edgeState('H:0:0'), edgeState('V:0:0'), moves])).toEqual([LINE, CROSS, 2]);
+        });
+
+        test('looking at another level does not lose the board', async ({ page }) => {
+            await page.locator('.level-btn').nth(0).click();
+            await page.evaluate(() => cycleEdge('H:0:0'));
+            await page.locator('.level-btn').nth(1).click();
+            expect(await page.evaluate(() => moves)).toBe(0);
+            await page.locator('.level-btn').nth(0).click();
+            expect(await page.evaluate(() => edgeState('H:0:0'))).toBe(LINE);
+        });
+
+        test('solved levels keep their tick, and reopen empty', async ({ page }) => {
+            await page.evaluate(() => { startGame(1); for (const k of LEVELS[1].solution) cycleEdge(k); });
+            await page.reload();
+            await expect(page.locator('.level-btn').nth(1)).toHaveClass(/done/);
+            await expect(page.locator('.level-btn').nth(0)).not.toHaveClass(/done/);
+            await page.locator('.level-btn').nth(1).click();
+            expect(await page.evaluate(() => allEdgeKeys().every((k) => edgeState(k) === EMPTY))).toBe(true);
+        });
+
+        test('spoiled saves are ignored', async ({ page }) => {
+            for (const bad of ['nonsense', 'null', '{"last":99,"boards":7}',
+                '{"last":0,"boards":{"First Steps":{"marks":"9","moves":"x"}},"best":5,"solved":3}']) {
+                const errors = [];
+                page.removeAllListeners('pageerror');
+                page.on('pageerror', (e) => errors.push(e.message));
+                await page.evaluate((v) => localStorage.setItem('slitherlink-save', v), bad);
+                await page.reload();
+                await page.click('#btn-start');
+                await page.evaluate(() => cycleEdge('H:0:0'));
+                expect(errors).toEqual([]);
+                expect(await page.evaluate(() => [state, moves])).toEqual(['playing', 1]);
+            }
+        });
+
+        test('the game works with storage blocked', async ({ page }) => {
+            const errors = [];
+            page.on('pageerror', (e) => errors.push(e.message));
+            await page.addInitScript(() => {
+                Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });
+            });
+            await page.reload();
+            await page.click('#btn-start');
+            await page.evaluate(() => { for (const k of LEVELS[0].solution) cycleEdge(k); });
+            expect(await page.evaluate(() => state)).toBe('won');
+            expect(errors).toEqual([]);
+        });
+    });
+
+    // -----------------------------------------------------------------
+    // Fitting the window
+    // -----------------------------------------------------------------
+    test.describe('any screen', () => {
+        const sizes = [[320, 568], [360, 740], [390, 664], [768, 1024], [1024, 768],
+            [1280, 720], [1920, 1080], [568, 320], [664, 390], [844, 390]];
+        for (const [width, height] of sizes) {
+            test(`everything fits ${width}x${height}`, async ({ page }) => {
+                await page.setViewportSize({ width, height });
+                for (const i of [0, 10, 11]) {
+                    await page.evaluate((n) => startGame(n), i);
+                    await page.waitForTimeout(60);
+                    const m = await page.evaluate(() => {
+                        const box = (el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+                        const a = dotPoint(0, 0);
+                        const z = dotPoint(rows, cols);
+                        return {
+                            boxes: [canvas, ...document.querySelectorAll('.level-btn, #toolbar button, #hud, #controls-hint, #controls-hint kbd')].map(box),
+                            inside: a.x > 0 && a.y > 0 && z.x < canvas.clientWidth && z.y < canvas.clientHeight,
+                            cell,
+                            scroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
+                        };
+                    });
+                    for (const [l, t, r, b] of m.boxes) {
+                        expect(l).toBeGreaterThanOrEqual(0);
+                        expect(t).toBeGreaterThanOrEqual(0);
+                        expect(r).toBeLessThanOrEqual(width + 0.5);
+                        expect(b).toBeLessThanOrEqual(height + 0.5);
+                    }
+                    expect(m.inside).toBe(true);
+                    expect(m.scroll[0]).toBeLessThanOrEqual(width);
+                    expect(m.scroll[1]).toBeLessThanOrEqual(height);
+                    expect(m.cell).toBeGreaterThan(22);
+                }
+            });
+        }
+
+        test('resizing mid-puzzle keeps the board and the clicks true', async ({ page }) => {
+            await page.evaluate(() => { startGame(5); cycleEdge('H:0:0'); });
+            await page.setViewportSize({ width: 500, height: 640 });
+            await page.waitForTimeout(80);
+            const box = await page.locator('#canvas').boundingBox();
+            const m = await page.evaluate(() => edgeMidpoint('V:6:7'));
+            await page.mouse.click(box.x + m.x, box.y + m.y);
+            expect(await page.evaluate(() => [edgeState('H:0:0'), edgeState('V:6:7')])).toEqual([LINE, LINE]);
         });
     });
 });

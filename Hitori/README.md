@@ -1,25 +1,35 @@
 # Hitori
 
-A canvas version of **Hitori**, the Nikoli logic puzzle (from the makers of
-Sudoku). You are given a grid of numbers and must shade out cells until the
-whole board obeys three simple rules at once.
+**Hitori** is a Nikoli logic puzzle (from the makers of Sudoku). You are given a
+grid of numbers and shade out cells until the whole board obeys three rules.
+There are twelve puzzles, from 5×5 to 10×10. Each has exactly one answer, and
+none needs a guess.
 
 ## The rules
 
-A puzzle is solved when **all three** are true:
-
-1. **No number repeats in any row or column** among the white (un-shaded) cells.
-2. **No two shaded (black) cells touch** side-to-side (diagonal is fine).
-3. **All white cells are connected** into a single group (orthogonally).
+1. **No number repeats in any row or column** among the white cells.
+2. **No two shaded cells touch** side to side (corners are fine).
+3. **All white cells stay joined** in a single group.
 
 ## How to play
 
-- **Click** a cell to shade it black. Click it again to clear it.
-- Cells that currently break rule 1 (a duplicate white) or rule 2 (two blacks
-  touching) are ringed in **red**, and the status line counts the conflicts.
-- Solve the board and a **Solved!** banner appears.
-- **Reset** clears your shading; **New Puzzle** moves to the next of the three
-  built-in puzzles.
+| Action | Mouse | Touch | Keyboard |
+|---|---|---|---|
+| Shade / clear a cell | Click | Tap | Arrows, then Space or Enter |
+| Circle a cell that must stay white | Right-click | Hold | X |
+| Circle with plain clicks or taps | **Circle** button | **Circle** button | |
+| Undo | **Undo** | **Undo** | U or Ctrl+Z |
+| Hint | **Hint** | **Hint** | H |
+| Clear the board | **Reset** | **Reset** | R |
+| Change puzzle | ◀ ▶ | ◀ ▶ | |
+
+- A **red number** still repeats in its row or column. Shaded cells ringed in
+  **red** are touching. **Blue** cells are cut off from the rest.
+- **Hint** makes one mark for you and says why it must be right. If you have made
+  a mistake, it clears that first.
+- Circles are only notes. You do not need them to finish.
+- Every puzzle is open from the start. Your marks and ticks are saved in the
+  browser.
 
 ## Running
 
@@ -31,4 +41,4 @@ Tests live in `tests/` and run with Playwright from the repo root:
 npx playwright test Hitori/tests/
 ```
 
-See [DESIGN.md](DESIGN.md) for how the rule checks and puzzles are built.
+See [DESIGN.md](DESIGN.md) for how the solver and puzzles are built.
