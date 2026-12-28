@@ -1,49 +1,65 @@
-# Fox and Hounds
+# The Little Foxes
 
-A classic asymmetric board game on the dark squares of an 8×8 checkerboard. One
-player is the lone **Fox**; the other commands four **Hounds**. The hounds march
-down the board trying to **trap** the fox; the fox tries to **slip past** them and
-reach the top row. Nobody is ever captured — it's a pure game of blocking.
+*"Take us the foxes, the little foxes, that spoil the vines: for our vines have
+tender grapes."* — Song of Solomon 2:15 (KJV)
 
-A two-player hot-seat game: one person plays the fox, the other the hounds.
+The classic board game **Fox and Hounds**, set in a vineyard. Four hounds guard
+the vines and try to close the fox in; the fox tries to get past them. Nobody is
+ever captured. Play both sides over twelve nights, or a free game against the
+computer or a friend.
+
+![The Little Foxes](screenshot.png)
 
 ## How to play
 
-- **Click** one of your pieces to pick it up — its legal moves are highlighted
-  with green dots. Click a highlighted square to move there.
-- Pieces move **one step diagonally** onto an empty dark square.
-  - **Hounds move forward only** (down the board) — they can never retreat.
-  - **The fox moves in any diagonal direction.**
-- **The fox moves first**, then turns alternate.
+- Pieces step **one square diagonally** along the earth paths, onto an empty
+  square. The fox moves first.
+- **Hounds only step forward**, down the board. **The fox steps any way.**
+- **The hounds win** when the fox has no move.
+- **The fox wins** once it is level with the last hound or past it, because no
+  hound can get in front of it again.
+- If the hounds have no move, they miss a turn.
 
-## Winning
+Tap or click a hound, then a marked square. The fox is always picked up for you,
+so it moves with one tap.
 
-- **Fox wins** by reaching the top row — it has broken through the pack.
-- **Hounds win** by trapping the fox so that, on its turn, it has no legal move.
+## The twelve nights
 
-Played well, the hounds can always win — the challenge is not to leave a gap.
+Each night starts from a set position that your side can always win. Winning one
+opens the next.
 
-### Shortcuts
+- **Three stars** for no help, **two** for one or two hints or undos, **one** for
+  more.
+- **If you lose**, the game tells you which move let the win go and offers to
+  take you back to it. That counts as one help.
+
+## Free game
+
+Choose the hounds, the fox or two players, and a gentle, steady or perfect
+computer. From the opening the hounds can always win, so a perfect pack cannot
+be beaten.
+
+## Keyboard
 
 | Key | Action |
 |---|---|
-| **Click** | Select a piece / move to a highlighted square |
+| **Arrows**, **Enter** or **Space** | Move the cursor, choose a square |
+| **U** | Undo |
+| **H** | Hint |
 | **R** | Restart |
+| **M** | List of nights (**Esc** closes it) |
 
 ## Playing
 
-Open `index.html` directly in a browser — no build step or server required.
-
-## How it works
-
-Every rule is a pure function over global state, with no animation or timing —
-see [DESIGN.md](DESIGN.md) for the full breakdown and why it makes the game
-testable frame-free.
+Open `index.html` in a browser. There is no build step. Progress is saved in the
+browser.
 
 ## Tests
 
-From the repo root:
+From the repository root:
 
 ```powershell
 npx playwright test FoxAndHounds/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how it works.
