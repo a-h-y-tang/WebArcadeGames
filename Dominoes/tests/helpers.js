@@ -7,16 +7,17 @@ const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 async function open(page, { storage } = {}) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(GAME_URL);
     if (storage) {
-        await page.addInitScript((items) => {
-            if (sessionStorage.getItem('seeded')) return;
-            sessionStorage.setItem('seeded', '1');
+        // Not with addInitScript: on file:// pages, touching storage that early
+        // sometimes makes Chromium lose what was saved when the page is reloaded.
+        await page.evaluate((items) => {
             for (const [k, v] of Object.entries(items)) {
                 localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
             }
         }, storage);
+        await page.reload();
     }
-    await page.goto(GAME_URL);
     await holdFriend(page);
     return errors;
 }
@@ -28,7 +29,7 @@ const setUp = (page, position, road = 1) => page.evaluate(([p, n]) => {
     beginJourney(n);
     closePanel();
     Object.assign(match, {
-        hands: [[], []], pile: [], road: [], first: 0, turn: 0, passes: 0, lacks: [[], []], result: null, winner: null,
+        points: [0, 0], hands: [[], []], pile: [], road: [], first: 0, turn: 0, passes: 0, lacks: [[], []], result: null, winner: null,
     }, p);
     render();
 }, [position, road]);

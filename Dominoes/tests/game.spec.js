@@ -17,6 +17,7 @@ test.describe('Walk Together: home', () => {
         for (const name of ['Begin', 'Choose a road', 'High scores', 'How to play', 'Plain game']) {
             await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
         }
+        await expect(page.locator('#play')).toBeHidden(); // no empty table behind it
         expect(errors).toEqual([]);
     });
 
@@ -172,6 +173,22 @@ test.describe('Walk Together: playing', () => {
         await expect(page.locator('#you')).toHaveText(/^5\//);
         await expect(page.locator('#message')).toContainText('5');
     });
+
+    test('a last bone that wins on its ends is explained as that', async ({ page }) => {
+        await open(page);
+        await setUp(page, { road: [[1, 6]], points: [55, 0], hands: [[[4, 6]], [[1, 1]]] }, 4);
+        await bone(page, 4, 6).click();
+        await expect(page.locator('#panel')).toContainText('scored 5 from the ends of the road');
+    });
+
+    test('a bone is brought in once, not every time the table is drawn', async ({ page }) => {
+        await open(page);
+        await setUp(page, { ...MID, hands: [[[2, 6], [0, 0]], [[6, 6], [3, 4]]] });
+        await page.evaluate(() => { fresh = 0; render(); });
+        await expect(page.locator('#table .fresh')).toHaveCount(1);
+        await bone(page, 0, 0).click();
+        await expect(page.locator('#table .fresh')).toHaveCount(0);
+    });
 });
 
 test.describe('Walk Together: the journey', () => {
@@ -223,7 +240,7 @@ test.describe('Walk Together: the journey', () => {
         await open(page, { storage: { 'walktogether-scores': FIVE } });
         await setUp(page, LOSING);
         await page.evaluate(() => { run.tries = 1; run.score = 600; friendTurn(); });
-        await page.getByLabel('Your name').fill('  Ruth  of   Moab x  ');
+        await page.getByLabel('Your name').fill('Ruth of Moab');
         await page.getByRole('button', { name: 'Save' }).click();
         await expect(page.locator('#scores tbody tr td:nth-child(2)')).toHaveText(['P0', 'P1', 'Ruth of Moab', 'P2', 'P3']);
         await expect(page.locator('#scores tr.mine')).toHaveCount(1);
@@ -261,6 +278,23 @@ test.describe('Walk Together: the journey', () => {
         await page.getByRole('button', { name: 'High scores' }).click();
         await expect(page.locator('#scores')).toContainText('<b>x</b>');
         await expect(page.locator('#scores b')).toHaveCount(0);
+    });
+
+    test('names are tidied and kept short', async ({ page }) => {
+        await open(page);
+        expect(await page.evaluate(() => ['  Ruth  of   Moab x ', '   ', 'Ada'].map(cleanName))).toEqual(['Ruth of Moab', 'Walker', 'Ada']);
+    });
+
+    test('a key held from the table does not answer the panel that follows', async ({ page }) => {
+        await open(page);
+        await setUp(page, { ...WINNING, points: [0, 0] });
+        await bone(page, 2, 6).focus();
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#panel-title')).toHaveText('You win the hand');
+        await page.waitForTimeout(450);
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#overlay')).toBeHidden();
     });
 
     test('finishing the twelfth road ends the journey', async ({ page }) => {
@@ -320,7 +354,7 @@ test.describe('Walk Together: the journey', () => {
         await page.getByRole('button', { name: 'Choose a road' }).click();
         await page.locator('#roads button').nth(1).click();
         await expect(page.locator('#panel')).toContainText('200');
-        expect(await page.evaluate(() => run.score)).toBe(200);
+        expect((await stored(page, 'walktogether-run')).run.score).toBe(200);
         await page.getByRole('button', { name: 'Start afresh' }).click();
         expect(await page.evaluate(() => [run.road, run.score])).toEqual([2, 0]);
         // The score given up still counts if it earns a place.

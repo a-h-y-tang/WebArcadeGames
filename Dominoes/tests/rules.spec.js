@@ -69,7 +69,7 @@ test.describe('Walk Together: rules', () => {
 
     test('the last bone wins the hand and scores what the other still holds', async ({ page }) => {
         const r = await lay(page, { road: [[2, 5]], hands: [[[2, 6]], [[1, 1], [3, 4]]] }, 0, 'left');
-        expect(r).toMatchObject({ points: [9, 0], winner: null, result: { winner: 0, gained: 9, blocked: false } });
+        expect(r).toMatchObject({ points: [9, 0], winner: null, result: { winner: 0, gained: 9, by: 'last' } });
         const won = await lay(page, { road: [[2, 5]], points: [41, 0], hands: [[[2, 6]], [[1, 1], [3, 4]]] }, 0, 'left');
         expect(won).toMatchObject({ points: [50, 0], winner: 0 });
     });
@@ -110,9 +110,9 @@ test.describe('Walk Together: rules', () => {
             return [m.result, m.points];
         }));
         expect(r).toEqual([
-            [{ winner: 0, gained: 6, blocked: true }, [6, 0]],
-            [{ winner: 1, gained: 8, blocked: true }, [0, 8]],
-            [{ winner: null, gained: 0, blocked: true }, [0, 0]],
+            [{ winner: 0, gained: 6, by: 'blocked' }, [6, 0]],
+            [{ winner: 1, gained: 8, by: 'blocked' }, [0, 8]],
+            [{ winner: null, gained: 0, by: 'blocked' }, [0, 0]],
         ]);
     });
 
@@ -129,7 +129,7 @@ test.describe('Walk Together: rules', () => {
             return [g.points, g.winner, g.result];
         });
         // Reaching the goal in the middle of a hand wins there and then.
-        expect(m).toEqual([[50, 0], 0, { winner: 0, gained: 5, blocked: false }]);
+        expect(m).toEqual([[50, 0], 0, { winner: 0, gained: 5, by: 'ends' }]);
     });
 
     test('every hand ends, with all the bones accounted for and the road joined', async ({ page }) => {
@@ -177,7 +177,6 @@ test.describe('Walk Together: rules', () => {
             };
             return Object.fromEntries(['draw', 'block', 'fives'].map((r) => [r, [duel(r, 2, 1), duel(r, 3, 2)]]));
         });
-        console.log(JSON.stringify(share));
         for (const [rule, [two, three]] of Object.entries(share)) {
             expect(two, `${rule}: steady beats easy-going`).toBeGreaterThan(0.53);
             expect(three, `${rule}: keen beats steady`).toBeGreaterThan(0.52);
@@ -229,7 +228,6 @@ test.describe('Walk Together: rules', () => {
             }
             return done / 200;
         });
-        console.log('careful player finishes', rate);
         expect(rate).toBeGreaterThan(0.25);
         expect(rate).toBeLessThan(0.9);
     });
@@ -241,7 +239,7 @@ test.describe('Walk Together: rules', () => {
                 (m) => { m.hands[0].pop(); }, (m) => { m.pile[0] = m.hands[0][0]; }, (m) => { m.pile[0] = [9, 9]; },
                 (m) => { m.turn = 7; }, (m) => { m.points = ['a', 0]; }, (m) => { m.rule = 'x'; }, (m) => { m.road = 5; },
                 (m) => { m.goals = [0, 0]; }, (m) => { m.first = 9; }, (m) => { m.lacks = null; }, (m) => { m.result = 3; }, (m) => { m.winner = 0; },
-                (m) => { m.level = 9; }, (m) => { m.hands = [null, []]; },
+                (m) => { m.level = 9; }, (m) => { m.hands = [null, []]; }, (m) => { m.road[0] = m.road[0].map(String); },
             ];
             return [!!soundMatch(good()), [null, 4, []].map((x) => !!soundMatch(x)),
                 breaks.map((f) => { const m = good(); f(m); return !!soundMatch(m); })];

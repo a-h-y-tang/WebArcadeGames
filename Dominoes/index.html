@@ -2,61 +2,77 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dominoes</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Walk Together</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main id="container">
-        <h1>Dominoes</h1>
-        <p id="tagline">Draw dominoes with a double-six set &mdash; first to 100 points</p>
-
-        <div id="hud">
-            <div class="stat"><span class="label">You</span><strong id="score-you">0</strong></div>
-            <div class="stat"><span class="label">Computer</span><strong id="score-cpu">0</strong></div>
-            <div class="stat"><span class="label">Boneyard</span><strong id="boneyard-count">14</strong></div>
-            <div class="stat wide"><span class="label">Turn</span><strong id="turn-label">Your turn</strong></div>
-        </div>
-
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="880" height="330"></canvas>
-            <div id="overlay">
-                <h2 id="overlay-title">Hand over</h2>
-                <p id="overlay-sub"></p>
-                <button id="btn-continue">Next hand</button>
+    <main id="play">
+        <header>
+            <div class="stats">
+                <div><span>Road</span><strong id="road"></strong></div>
+                <div><span>You</span><strong id="you"></strong></div>
+                <div><span>Friend</span><strong id="friend"></strong></div>
+                <div><span>Score</span><strong id="score"></strong></div>
+                <div><span>Tries</span><strong id="tries"></strong></div>
             </div>
+            <p id="road-line"></p>
+            <div class="others">
+                <span id="friend-count"></span><span id="friend-bones" aria-hidden="true"></span><span id="pile"></span>
+            </div>
+        </header>
+        <div id="cloth">
+            <svg id="table" role="img"></svg>
+            <button id="end-left" class="end" type="button" hidden></button>
+            <button id="end-right" class="end" type="button" hidden></button>
         </div>
-
-        <p id="message">Click a bone to play it.</p>
-
-        <div id="controls">
-            <button id="btn-draw">Draw</button>
-            <button id="btn-pass">Pass</button>
-            <button id="btn-new">New Game</button>
-        </div>
-
-        <div id="rules">
-            <p>Add a bone to either open end of the train so the touching numbers
-               match. Empty your hand first and you win the hand, scoring the pips
-               left in the computer's hand.</p>
-            <ul>
-                <li>The highest double leads each hand &mdash; that bone is forced, so
-                    it is played for you.</li>
-                <li>Nothing playable? <strong>Draw</strong> a bone from the boneyard.
-                    Once the boneyard is empty you must <strong>Pass</strong>.</li>
-                <li>Two passes in a row block the train: the lighter hand wins and
-                    scores the heavier one.</li>
-                <li>First to 100 points takes the match.</li>
-            </ul>
-            <p class="hint">Click a bone to play it. If it fits both ends, click one
-               of the glowing pads beside the train. Keyboard:
-               <strong>&larr;</strong> <strong>&rarr;</strong> to choose a bone,
-               <strong>Enter</strong> to play it, <strong>L</strong>/<strong>R</strong>
-               for a particular end, <strong>D</strong> to draw,
-               <strong>P</strong> to pass.</p>
+        <div class="mine">
+            <p id="message" aria-live="polite"></p>
+            <div id="hand" role="group" aria-label="Your bones"></div>
+            <div class="tools">
+                <button id="btn-draw" type="button">Draw</button>
+                <button id="btn-pass" type="button">Pass</button>
+                <button id="btn-menu" type="button">Menu</button>
+            </div>
+            <footer class="help">
+                <span><kbd>&larr;</kbd> <kbd>&rarr;</kbd> <kbd>Enter</kbd> lay a bone</span>
+                <span><kbd>L</kbd> <kbd>R</kbd> choose an end</span>
+                <span><kbd>D</kbd> draw</span>
+                <span><kbd>P</kbd> pass</span>
+                <span><kbd>M</kbd> menu</span>
+            </footer>
         </div>
     </main>
 
+    <div id="overlay" hidden>
+        <div id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title" tabindex="-1">
+            <h1 id="panel-title"></h1>
+            <div id="panel-text"></div>
+            <div id="left-over" role="img" aria-label="The bones your friend still held"></div>
+            <form id="name-form">
+                <label for="name-input">Your name</label>
+                <input id="name-input" type="text" maxlength="12" placeholder="Walker" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                <button type="submit" class="primary">Save</button>
+            </form>
+            <table id="scores">
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Road</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="roads"></div>
+            <blockquote id="panel-verse"><span></span><cite></cite></blockquote>
+            <div id="panel-buttons"></div>
+        </div>
+    </div>
+
+    <script src="rules.js"></script>
+    <script src="roads.js"></script>
+    <script src="scores.js"></script>
+    <script src="table.js"></script>
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        // The game sizes its own table and has its own buttons.
+        TouchControls.init({ fit: false, hide: '.help' });
+    </script>
 </body>
 </html>
