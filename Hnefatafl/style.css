@@ -10,48 +10,77 @@ body {
     font-family: 'Segoe UI', system-ui, sans-serif;
     display: flex;
     justify-content: center;
-    align-items: center;
+    padding: 14px 10px 18px;
     min-height: 100vh;
 }
 
 #container {
+    width: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 14px;
+    justify-content: center;
+    gap: 10px;
 }
 
 h1 {
-    font-size: 2.4rem;
+    font-size: clamp(1.4rem, 7vw, 2.4rem);
     font-weight: 800;
     letter-spacing: 0.06em;
     color: #d4a24e;
     text-transform: uppercase;
     text-shadow: 0 0 20px #d4a24e66;
+    text-align: center;
 }
 
 #hud {
     display: flex;
-    gap: 32px;
-    font-size: 1.05rem;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 18px;
+    width: 100%;
+    /* Deliberately not tied to the board's width: the board is measured against
+       everything else on the page, so a HUD that re-wrapped as the board shrank
+       would chase it down. */
+    max-width: min(100%, 48em);
+    font-size: 0.85rem;
+    color: #8b949e;
+    letter-spacing: 0.02em;
+}
+
+#hud strong {
+    color: #e6edf3;
+    font-weight: 600;
+}
+
+#status {
+    font-size: 1rem;
     color: #c9d1d9;
     min-height: 1.4em;
+    text-align: center;
 }
 
 #status strong {
     color: #e6edf3;
 }
 
+/* The canvas sizes itself to the window (see fitBoard), and the wrapper takes
+   its size from the canvas — so one canvas pixel is always one CSS pixel and a
+   click or a tap lands exactly where it looks. */
 #canvas-wrapper {
     position: relative;
+    display: inline-block;
+    max-width: 100%;
     line-height: 0;
 }
 
 canvas {
+    display: block;
     background: #1c140c;
     border: 2px solid #3a2c1a;
     border-radius: 8px;
     cursor: pointer;
+    touch-action: manipulation;
 }
 
 #overlay {
@@ -61,11 +90,12 @@ canvas {
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    gap: 16px;
+    gap: 14px;
     background: rgba(12, 9, 5, 0.88);
     border-radius: 8px;
     text-align: center;
-    padding: 28px;
+    padding: 20px;
+    line-height: 1.4;
 }
 
 #overlay.visible {
@@ -73,22 +103,29 @@ canvas {
 }
 
 #overlay-title {
-    font-size: 2rem;
+    font-size: clamp(1.3rem, 6vw, 2rem);
     font-weight: 800;
     color: #d4a24e;
     letter-spacing: 0.05em;
 }
 
 #overlay-sub {
-    font-size: 1rem;
+    font-size: clamp(0.85rem, 3.6vw, 1rem);
     color: #a9b1ba;
-    max-width: 400px;
+    max-width: 22em;
     line-height: 1.5;
 }
 
-#btn-start {
-    margin-top: 6px;
-    padding: 12px 30px;
+#overlay-note {
+    font-size: 0.8rem;
+    color: #6e7681;
+    letter-spacing: 0.04em;
+}
+
+#btn-start,
+#btn-new,
+#btn-undo {
+    padding: 11px 26px;
     font-size: 1rem;
     font-weight: 700;
     color: #1c140c;
@@ -97,19 +134,153 @@ canvas {
     border-radius: 6px;
     cursor: pointer;
     letter-spacing: 0.04em;
+    min-height: 42px;
     transition: transform 0.08s ease, background 0.15s ease;
 }
 
-#btn-start:hover {
+#btn-start:hover:enabled,
+#btn-new:hover:enabled,
+#btn-undo:hover:enabled {
     background: #e4b968;
     transform: translateY(-1px);
 }
 
-#btn-start:active {
+#btn-start:active,
+#btn-new:active,
+#btn-undo:active {
     transform: translateY(0);
 }
 
-#controls-hint {
+#btn-undo {
+    background: #c9d1d9;
+}
+
+#btn-undo:hover:enabled {
+    background: #e6edf3;
+}
+
+#btn-undo:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+#controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+#button-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    /* A <select> is as wide as its longest option unless it is told otherwise,
+       which would push the page wider than a phone. */
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px 12px;
+    min-height: 42px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    font-size: 0.78rem;
+    color: #8b949e;
+}
+
+.pick-label {
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.pick select {
+    min-width: 0;
+    max-width: 100%;
+    padding: 5px 6px;
+    font-size: 0.9rem;
+    font-family: inherit;
+    color: #e6edf3;
+    background: #1c140c;
+    border: 1px solid #3a2c1a;
+    border-radius: 4px;
+    min-height: 32px;
+}
+
+#rotate-hint {
     font-size: 0.85rem;
+    color: #d4a24e;
+    text-align: center;
+}
+
+#rotate-hint[hidden] {
+    display: none;
+}
+
+#controls-hint {
+    font-size: 0.8rem;
     color: #6e7681;
+    text-align: center;
+    max-width: 52em;
+    line-height: 1.5;
+}
+
+@media (max-width: 520px) {
+    body {
+        padding: 8px 6px 12px;
+    }
+
+    #container {
+        gap: 7px;
+    }
+
+    #hud {
+        font-size: 0.75rem;
+        gap: 2px 12px;
+    }
+
+    #status {
+        font-size: 0.9rem;
+    }
+
+    #controls-hint {
+        font-size: 0.72rem;
+    }
+
+    /* Two by two instead of a ragged wrap: the controls take two rows rather
+       than three, which hands the saved height back to the board. */
+    #button-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        width: 100%;
+    }
+
+    /* Label over the picker, so the longest board name is not clipped by a
+       side-by-side label on a narrow screen. */
+    .pick {
+        flex-direction: column;
+        justify-content: center;
+        align-items: stretch;
+        padding: 4px 7px;
+        gap: 2px;
+    }
+
+    .pick-label {
+        font-size: 0.62rem;
+        text-align: center;
+    }
+
+    .pick select {
+        width: 100%;
+        text-align: center;
+    }
 }

@@ -5,7 +5,11 @@
 // computer controls the right one. A ball falls under gravity and bounces off
 // the walls, the ceiling, the net and the domes of both slimes. Whoever lets
 // the ball touch the sand on their own side concedes a point; first to
-// WIN_SCORE points takes the match.
+// WIN_SCORE points takes the match. Twelve rivals make a ladder: each match won
+// unlocks the next court.
+//
+// All logic is in a fixed 600 x 400 world. `fitCourt()` picks the size on
+// screen and `draw()` applies it as one transform.
 //
 // Written as a single classic (non-module) script so state and logic are
 // reachable from the Playwright tests as plain globals, mirroring Kaboom,
@@ -20,7 +24,7 @@ const CANVAS_H = 400;
 const GROUND_Y = 340;               // the sand line the slimes stand on
 const NET_W = 8;
 const NET_X = CANVAS_W / 2;         // net post centre
-const NET_H = 90;
+const NET_H = 90;                   // the usual height; some courts raise it
 const NET_TOP = GROUND_Y - NET_H;
 
 // --- Slimes ---
@@ -28,7 +32,6 @@ const SLIME_R = 32;                 // radius of the dome
 const MOVE_SPEED = 300;             // px/s of walking
 const JUMP_V = 740;                 // px/s of launch velocity
 const SLIME_GRAVITY = 2200;         // px/s² pulling the slimes down
-const AI_SPEED = 268;               // the rival walks a shade slower than you
 const AI_REST_X = NET_X + (CANVAS_W - NET_X) / 2;
 
 // --- Ball ---
@@ -43,6 +46,34 @@ const AIM_MIN_X = 0.32;             // a dead-on hit still carries over the net
 // --- Match ---
 const WIN_SCORE = 7;
 const SERVE_DELAY = 0.7;            // seconds the ball hangs before a serve drops
+const TOUCH_GAP = 0.15;             // contacts closer together than this are one hit
+const TIRE = 1.2;                   // px a computer slime's misreading grows by, per hit in the rally
+const RESULT_GRACE_MS = 500;        // keys are ignored this long after a match ends
+
+// --- The ladder ---
+// speed  walking speed, px/s
+// error  how far (px, either way) the rival misreads where a ball will land
+// jump   how close (px) the ball must be before it jumps for it
+// wind   steady sideways push on the ball, px/s² (negative blows to the left)
+// net    net height, px
+const RIVALS = [
+    { name: 'Pip',       court: 'Home Beach',    speed: 170, error: 52, jump: 30, wind: 0,    net: 90,  body: '#f472b6', sky: ['#0a1a2e', '#173352'], sand: '#c9a227', night: true },
+    { name: 'Pebble',    court: 'Shell Cove',    speed: 185, error: 47, jump: 34, wind: 0,    net: 90,  body: '#a3b1c9', sky: ['#1b3a5c', '#c4786a'], sand: '#cfa650', night: false },
+    { name: 'Dune',      court: 'Sandy Point',   speed: 200, error: 42, jump: 38, wind: 0,    net: 90,  body: '#fb923c', sky: ['#1f5f96', '#6fb0d2'], sand: '#d6b055', night: false },
+    { name: 'Coral',     court: 'Coral Bay',     speed: 215, error: 38, jump: 42, wind: 0,    net: 105, body: '#fb7185', sky: ['#0f5f78', '#4fb3b0'], sand: '#dcb978', night: false },
+    { name: 'Breeze',    court: 'Windy Spit',    speed: 228, error: 34, jump: 45, wind: 70,   net: 90,  body: '#7dd3fc', sky: ['#33557c', '#8fa9bd'], sand: '#bfa05a', night: false },
+    { name: 'Marsh',     court: 'Reed Shallows', speed: 240, error: 30, jump: 48, wind: 0,    net: 90,  body: '#bef264', sky: ['#24504a', '#86a878'], sand: '#a58d4c', night: false },
+    { name: 'Cedar',     court: 'Cedar Shore',   speed: 250, error: 26, jump: 51, wind: 0,    net: 115, body: '#d99a6c', sky: ['#173c3a', '#4f7d62'], sand: '#b08d4a', night: false },
+    { name: 'Gale',      court: 'North Cape',    speed: 260, error: 22, jump: 54, wind: -90,  net: 90,  body: '#c4b5fd', sky: ['#2b3350', '#66718f'], sand: '#9c8f6c', night: false },
+    { name: 'Ember',     court: 'Sunset Strand', speed: 270, error: 18, jump: 57, wind: 0,    net: 90,  body: '#f87171', sky: ['#3b1d4a', '#d9734a'], sand: '#c98a3c', night: false },
+    { name: 'Flint',     court: 'Rocky Ledge',   speed: 280, error: 14, jump: 60, wind: 0,    net: 115, body: '#94a3b8', sky: ['#1a2233', '#44506a'], sand: '#8d8064', night: true },
+    { name: 'Storm',     court: 'Storm Point',   speed: 290, error: 10, jump: 63, wind: 110,  net: 105, body: '#818cf8', sky: ['#141a2b', '#3a4664'], sand: '#83754f', night: true },
+    { name: 'King Tide', court: 'Lighthouse',    speed: 300, error: 6,  jump: 66, wind: -110, net: 115, body: '#facc15', sky: ['#060b1c', '#1d2f5e'], sand: '#b3923a', night: true },
+];
+
+// --- Size on screen ---
+const MIN_VIEW_W = 200;
+const MAX_VIEW_W = 900;
 
 // --- DOM ---
 const canvas = document.getElementById('canvas');
@@ -56,12 +87,29 @@ const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const overlaySub = document.getElementById('overlay-sub');
 const btnStart = document.getElementById('btn-start');
+const btnPrev = document.getElementById('btn-prev');
+const btnNext = document.getElementById('btn-next');
+const picker = document.getElementById('picker');
+const pickName = document.getElementById('pick-name');
+const pickNote = document.getElementById('pick-note');
+const roundEl = document.getElementById('round');
+const rivalNameEl = document.getElementById('rival-name');
+const gameEl = document.querySelector('.game');
+const boardWrap = document.querySelector('.board-wrap');
 
 // --- State ---
 // state: 'idle' | 'running' | 'paused' | 'over'
 let state, scoreP1, scoreP2, rally, bestRally, server, serveTimer;
-const player = { x: NET_X / 2, y: GROUND_Y, vx: 0, vy: 0, dir: 0 };
-const ai = { x: AI_REST_X, y: GROUND_Y, vx: 0, vy: 0 };
+let level = 0;                      // the rival on court (index into RIVALS)
+let chosen = 0;                     // the rival the next match will be against
+let unlocked = 0;                   // the furthest rival reached so far
+let netTop = NET_TOP;               // rim of this court's net
+let clock = 0;                      // seconds of play simulated this match
+let flight = 0;                     // goes up whenever the ball is sent somewhere new
+let overAt = -Infinity;             // when the last match ended (performance.now)
+let rngState = 1;
+const player = { x: NET_X / 2, y: GROUND_Y, vx: 0, vy: 0, dir: 0, touchedAt: -1 };
+const ai = { x: AI_REST_X, y: GROUND_Y, vx: 0, vy: 0, touchedAt: -1 };
 const ball = { x: NET_X / 2, y: 120, vx: 0, vy: 0 };
 const sparks = [];
 
@@ -102,6 +150,7 @@ function setBall(x, y, vx, vy) {
     ball.vx = vx || 0;
     ball.vy = vy || 0;
     serveTimer = 0;
+    flight += 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -115,6 +164,7 @@ function serve(who) {
     ball.vx = 0;
     ball.vy = 0;
     serveTimer = SERVE_DELAY;
+    flight += 1;
 }
 
 // The ball touched the sand: the side it landed on concedes the point.
@@ -128,38 +178,67 @@ function scorePoint() {
     if (scoreP1 >= WIN_SCORE || scoreP2 >= WIN_SCORE) endGame(winner);
 }
 
+// Storage can be blocked (private windows, strict settings): play on without it.
+function store(key, value) {
+    try { localStorage.setItem(key, String(value)); } catch (e) { /* ignore */ }
+}
+
+function load(key) {
+    try { return parseInt(localStorage.getItem(key), 10) || 0; } catch (e) { return 0; }
+}
+
 function saveBest(value) {
     bestRally = value;
-    try { localStorage.setItem('slime-volley-best', String(bestRally)); } catch (e) { /* ignore */ }
+    store('slime-volley-best', value);
+}
+
+// ---------------------------------------------------------------------------
+// The ladder
+// ---------------------------------------------------------------------------
+
+// Line up a rival. Its court is shown straight away behind the overlay.
+function selectRival(i) {
+    chosen = clamp(i, 0, unlocked);
+    setCourt(chosen);
+    updateHud();
+    updatePicker();
+}
+
+function setCourt(i) {
+    level = i;
+    netTop = GROUND_Y - RIVALS[i].net;
 }
 
 // ---------------------------------------------------------------------------
 // Collisions
 // ---------------------------------------------------------------------------
 
+// These two work on any ball-like body, so a rival can fly an imaginary ball
+// ahead to see where the real one will land.
+
 // Ball against the outer walls and the ceiling.
-function collideBounds() {
-    if (ball.x < BALL_R) { ball.x = BALL_R; ball.vx = Math.abs(ball.vx); }
-    else if (ball.x > CANVAS_W - BALL_R) { ball.x = CANVAS_W - BALL_R; ball.vx = -Math.abs(ball.vx); }
-    if (ball.y < BALL_R) { ball.y = BALL_R; ball.vy = Math.abs(ball.vy); }
+function collideBounds(b) {
+    if (b.x < BALL_R) { b.x = BALL_R; b.vx = Math.abs(b.vx); }
+    else if (b.x > CANVAS_W - BALL_R) { b.x = CANVAS_W - BALL_R; b.vx = -Math.abs(b.vx); }
+    if (b.y < BALL_R) { b.y = BALL_R; b.vy = Math.abs(b.vy); }
 }
 
 // Ball against the net (a rectangle standing on the sand). A ball whose centre
 // is level with the post is pushed out sideways; one coming down onto the rim
 // is reflected off the nearest point of the post, so tape shots are possible.
-function collideNet() {
+function collideNet(b) {
     const left = NET_X - NET_W / 2;
     const right = NET_X + NET_W / 2;
-    const cx = clamp(ball.x, left, right);
-    const cy = clamp(ball.y, NET_TOP, GROUND_Y);
-    const dx = ball.x - cx;
-    const dy = ball.y - cy;
+    const cx = clamp(b.x, left, right);
+    const cy = clamp(b.y, netTop, GROUND_Y);
+    const dx = b.x - cx;
+    const dy = b.y - cy;
     if (dx * dx + dy * dy >= BALL_R * BALL_R) return;
 
-    if (ball.y >= NET_TOP) {
+    if (b.y >= netTop) {
         // Side of the post.
-        if (ball.x < NET_X) { ball.x = left - BALL_R; ball.vx = -Math.abs(ball.vx); }
-        else { ball.x = right + BALL_R; ball.vx = Math.abs(ball.vx); }
+        if (b.x < NET_X) { b.x = left - BALL_R; b.vx = -Math.abs(b.vx); }
+        else { b.x = right + BALL_R; b.vx = Math.abs(b.vx); }
         return;
     }
 
@@ -167,13 +246,16 @@ function collideNet() {
     const dist = Math.hypot(dx, dy);
     const nx = dist > 1e-6 ? dx / dist : 0;
     const ny = dist > 1e-6 ? dy / dist : -1;
-    ball.x = cx + nx * BALL_R;
-    ball.y = cy + ny * BALL_R;
-    const dot = ball.vx * nx + ball.vy * ny;
+    b.x = cx + nx * BALL_R;
+    b.y = cy + ny * BALL_R;
+    const dot = b.vx * nx + b.vy * ny;
     if (dot < 0) {
-        ball.vx -= 2 * dot * nx;
-        ball.vy -= 2 * dot * ny;
+        b.vx -= 2 * dot * nx;
+        b.vy -= 2 * dot * ny;
     }
+    // A ball dead-centre on the tape would bounce there for ever: tip it off,
+    // away from whoever served.
+    if (Math.abs(b.vx) < 15) b.vx = (server === 'p1' ? 1 : -1) * 40;
 }
 
 // Ball against a slime's dome. Only the upper half of the disc is solid — a
@@ -215,8 +297,14 @@ function collideSlime(slime, aimDir) {
     }
     ball.vx = vx;
     ball.vy = vy;
-    rally += 1;
-    spawnSparks(ball.x, ball.y);
+    flight += 1;
+    // A slime jumping as fast as the ball leaves stays in contact for several
+    // sub-steps. That is still one hit.
+    if (clock - slime.touchedAt > TOUCH_GAP) {
+        rally += 1;
+        spawnSparks(ball.x, ball.y);
+    }
+    slime.touchedAt = clock;
     return true;
 }
 
@@ -224,20 +312,59 @@ function collideSlime(slime, aimDir) {
 // Opponent AI
 // ---------------------------------------------------------------------------
 
-// A deliberately simple rival: it shadows the ball (with a little lead) while
-// the ball is on its half, drifts back to the middle of its court otherwise,
-// and jumps at balls arriving above dome height.
-function updateAi(h) {
-    const incoming = ball.x > NET_X;
-    const target = clampAi(incoming ? ball.x + ball.vx * 0.12 : AI_REST_X);
-    const dx = target - ai.x;
-    ai.vx = Math.abs(dx) > 4 ? Math.sign(dx) * AI_SPEED : 0;
-    ai.x = clampAi(ai.x + ai.vx * h);
+// Small seeded generator, so a match can be replayed exactly by the tests.
+function rand() {
+    rngState = (Math.imul(rngState, 1664525) + 1013904223) >>> 0;
+    return rngState / 4294967296;
+}
 
-    const overhead = ball.y < GROUND_Y - SLIME_R - 20 && ball.y > 90;
-    if (incoming && ai.y >= GROUND_Y && overhead && Math.abs(ball.x - ai.x) < 70) {
-        ai.vy = -JUMP_V;
+// Fly an imaginary ball ahead and return the x at which it comes down to dome
+// height on `side`'s half (+1 right, -1 left), or null if it lands elsewhere.
+function predictLanding(side) {
+    const b = { x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy };
+    const reach = GROUND_Y - SLIME_R - BALL_R + 6;
+    const h = 1 / 120;
+    for (let t = 0; t < 4; t += h) {
+        flyBall(b, h);
+        if (b.vy > 0 && b.y >= reach) return (b.x - NET_X) * side > 0 ? b.x : null;
     }
+    return null;
+}
+
+const newMind = () => ({ flight: -1, landing: null });
+
+// Decide what a computer-run slime does now. `side` is +1 for the right court
+// and -1 for the left one (the tests put a scripted player there); `skill` is a
+// row of RIVALS. The landing spot is worked out once per flight, together with
+// how badly this slime misreads it, and the slime then commits to that reading.
+function think(slime, side, skill, mind) {
+    if (mind.flight !== flight) {
+        mind.flight = flight;
+        mind.landing = predictLanding(side);
+        // Standing a little behind the ball sends it back over the net.
+        if (mind.landing !== null) mind.landing += side * 9 + (rand() * 2 - 1) * (skill.error + rally * TIRE);
+    }
+    const rest = NET_X + side * (AI_REST_X - NET_X);
+    const target = mind.landing === null ? rest : mind.landing;
+    const lo = side > 0 ? clampAi(-Infinity) : clampPlayer(-Infinity);
+    const hi = side > 0 ? clampAi(Infinity) : clampPlayer(Infinity);
+    const dx = clamp(target, lo, hi) - slime.x;
+
+    const mine = (ball.x - NET_X) * side > 0 && serveTimer <= 0;
+    const high = GROUND_Y - ball.y;
+    const wantsJump = mine && slime.y >= GROUND_Y && ball.vy > 0
+        && high > SLIME_R + 40 && high < 165 && Math.abs(ball.x - slime.x) < skill.jump;
+    return { dir: Math.abs(dx) > 4 ? Math.sign(dx) : 0, jump: wantsJump };
+}
+
+let aiMind = newMind();
+
+function updateAi(h) {
+    const rival = RIVALS[level];
+    const move = think(ai, 1, rival, aiMind);
+    ai.vx = move.dir * rival.speed;
+    ai.x = clampAi(ai.x + ai.vx * h);
+    if (move.jump) ai.vy = -JUMP_V;
 }
 
 // A slime under gravity, landing back on the sand.
@@ -254,7 +381,18 @@ function integrateSlime(slime, h) {
 // Simulation
 // ---------------------------------------------------------------------------
 
+// Free flight: gravity, wind, walls and net.
+function flyBall(b, h) {
+    b.vy += GRAVITY * h;
+    b.vx += RIVALS[level].wind * h;
+    b.x += b.vx * h;
+    b.y += b.vy * h;
+    collideBounds(b);
+    collideNet(b);
+}
+
 function substep(h) {
+    clock += h;
     // Player.
     player.vx = player.dir * MOVE_SPEED;
     player.x = clampPlayer(player.x + player.vx * h);
@@ -271,12 +409,7 @@ function substep(h) {
     }
 
     // Ball.
-    ball.vy += GRAVITY * h;
-    ball.x += ball.vx * h;
-    ball.y += ball.vy * h;
-
-    collideBounds();
-    collideNet();
+    flyBall(ball, h);
     if (!collideSlime(player, 1)) collideSlime(ai, -1);
 
     if (ball.y + BALL_R >= GROUND_Y) scorePoint();
@@ -304,6 +437,10 @@ function step(dt) {
 
 function startGame() {
     state = 'running';
+    setCourt(chosen);
+    clock = 0;
+    rngState = (Math.random() * 4294967296) >>> 0;
+    aiMind = newMind();
     scoreP1 = 0;
     scoreP2 = 0;
     rally = 0;
@@ -311,11 +448,13 @@ function startGame() {
     player.y = GROUND_Y;
     player.vx = 0;
     player.vy = 0;
-    player.dir = 0;
+    player.touchedAt = -1;
+    refreshKeyDir();                // a direction already held counts at once
     ai.x = AI_REST_X;
     ai.y = GROUND_Y;
     ai.vx = 0;
     ai.vy = 0;
+    ai.touchedAt = -1;
     sparks.length = 0;
     serve('p1');
     hideOverlay();
@@ -326,13 +465,26 @@ function endGame(winner) {
     if (state === 'over') return;
     state = 'over';
     if (rally > bestRally) saveBest(rally);
+    overAt = performance.now();
     const won = winner === 'p1';
-    showOverlay(
-        won ? 'You Win!' : 'You Lose!',
-        scoreP1 + ' – ' + scoreP2,
-        'Press Space to play again',
-        'Play Again',
-    );
+    const last = level === RIVALS.length - 1;
+    if (won && !last) {
+        chosen = level + 1;
+        if (chosen > unlocked) {
+            unlocked = chosen;
+            store('slime-volley-unlocked', unlocked);
+        }
+    } else {
+        chosen = won ? 0 : level;
+    }
+    const score = scoreP1 + ' – ' + scoreP2 + ' against ' + RIVALS[level].name;
+    if (won && last) {
+        showOverlay('Beach Champion!', score, 'All twelve rivals beaten. Press Space to play again', 'Play Again');
+    } else if (won) {
+        showOverlay('You Win!', score, 'Press Space to meet ' + RIVALS[chosen].name, 'Next Rival');
+    } else {
+        showOverlay('You Lose!', score, 'Press Space to try again', 'Try Again');
+    }
     updateHud();
 }
 
@@ -355,6 +507,19 @@ function updateHud() {
     scoreP2El.textContent = String(scoreP2);
     rallyEl.textContent = String(rally);
     bestEl.textContent = String(bestRally);
+    roundEl.textContent = (level + 1) + '/' + RIVALS.length;
+    rivalNameEl.textContent = RIVALS[level].name;
+}
+
+function updatePicker() {
+    const r = RIVALS[chosen];
+    const notes = [];
+    if (r.wind) notes.push(r.wind > 0 ? 'wind →' : 'wind ←');
+    if (r.net > NET_H) notes.push('tall net');
+    pickName.textContent = (chosen + 1) + '. ' + r.name;
+    pickNote.textContent = [r.court].concat(notes).join(' · ');
+    btnPrev.disabled = chosen <= 0;
+    btnNext.disabled = chosen >= unlocked;
 }
 
 function showOverlay(title, scoreText, sub, buttonText) {
@@ -362,6 +527,8 @@ function showOverlay(title, scoreText, sub, buttonText) {
     overlayScore.textContent = scoreText;
     overlaySub.textContent = sub;
     btnStart.textContent = buttonText;
+    picker.hidden = state === 'paused';
+    updatePicker();
     overlay.classList.add('visible');
 }
 
@@ -440,28 +607,44 @@ function drawShadow(x, y, radius) {
 }
 
 function draw() {
+    const court = RIVALS[level];
+    ctx.setTransform(canvas.width / CANVAS_W, 0, 0, canvas.height / CANVAS_H, 0, 0);
+
     // Sky.
     const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
-    sky.addColorStop(0, '#0a1a2e');
-    sky.addColorStop(1, '#173352');
+    sky.addColorStop(0, court.sky[0]);
+    sky.addColorStop(1, court.sky[1]);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, CANVAS_W, GROUND_Y);
 
-    ctx.fillStyle = 'rgba(226, 236, 250, 0.55)';
-    for (const [sx, sy] of STARS) ctx.fillRect(sx, sy, 2, 2);
+    if (court.night) {
+        ctx.fillStyle = 'rgba(226, 236, 250, 0.55)';
+        for (const [sx, sy] of STARS) ctx.fillRect(sx, sy, 2, 2);
+        // A crescent moon, drawn as one shape so any sky shows through.
+        ctx.fillStyle = 'rgba(238, 245, 255, 0.9)';
+        ctx.beginPath();
+        ctx.arc(72, 62, 18, -1.1, 2.54);
+        ctx.arc(64, 55, 18.5, 1.95, -0.51, true);
+        ctx.closePath();
+        ctx.fill();
+    } else {
+        ctx.fillStyle = 'rgba(255, 236, 170, 0.25)';
+        ctx.beginPath();
+        ctx.arc(72, 66, 32, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 240, 190, 0.95)';
+        ctx.beginPath();
+        ctx.arc(72, 66, 20, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    if (court.wind) drawWind(court.wind);
 
-    // Moon.
-    ctx.fillStyle = 'rgba(238, 245, 255, 0.9)';
-    ctx.beginPath();
-    ctx.arc(72, 62, 18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#0a1a2e';
-    ctx.beginPath();
-    ctx.arc(64, 55, 16, 0, Math.PI * 2);
-    ctx.fill();
+    // The sea along the horizon.
+    ctx.fillStyle = 'rgba(20, 60, 95, 0.45)';
+    ctx.fillRect(0, GROUND_Y - 34, CANVAS_W, 34);
 
     // Sand.
-    ctx.fillStyle = '#c9a227';
+    ctx.fillStyle = court.sand;
     ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
     ctx.fillRect(0, GROUND_Y, CANVAS_W, 3);
@@ -476,25 +659,25 @@ function draw() {
     // Net: a taped post with a woven mesh.
     const netLeft = NET_X - NET_W / 2;
     ctx.fillStyle = 'rgba(226, 236, 250, 0.18)';
-    ctx.fillRect(netLeft, NET_TOP, NET_W, GROUND_Y - NET_TOP);
+    ctx.fillRect(netLeft, netTop, NET_W, GROUND_Y - netTop);
     ctx.strokeStyle = 'rgba(226, 236, 250, 0.5)';
     ctx.lineWidth = 1;
-    for (let y = NET_TOP + 5; y < GROUND_Y; y += 7) {
+    for (let y = netTop + 5; y < GROUND_Y; y += 7) {
         ctx.beginPath();
         ctx.moveTo(netLeft, y);
         ctx.lineTo(netLeft + NET_W, y);
         ctx.stroke();
     }
     ctx.beginPath();
-    ctx.moveTo(NET_X, NET_TOP);
+    ctx.moveTo(NET_X, netTop);
     ctx.lineTo(NET_X, GROUND_Y);
     ctx.stroke();
     ctx.fillStyle = '#e6edf7';
-    ctx.fillRect(netLeft - 1, NET_TOP, NET_W + 2, 5);
+    ctx.fillRect(netLeft - 1, netTop, NET_W + 2, 5);
 
     // Slimes.
     drawSlime(player, '#38e0a0', 1);
-    drawSlime(ai, '#f472b6', -1);
+    drawSlime(ai, court.body, -1);
 
     // Ball.
     ctx.fillStyle = '#fde68a';
@@ -515,14 +698,96 @@ function draw() {
     }
     ctx.globalAlpha = 1;
 
-    // Serving hint.
+    // Serving hint, never smaller than 12 real pixels.
     if (state === 'running' && serveTimer > 0) {
-        ctx.fillStyle = 'rgba(230, 237, 247, 0.65)';
-        ctx.font = '13px "Segoe UI", system-ui, sans-serif';
+        const px = Math.max(14, 12 / viewScale);
+        const near = Math.max(scoreP1, scoreP2) === WIN_SCORE - 1;
+        ctx.fillStyle = 'rgba(240, 245, 252, 0.9)';
+        ctx.font = '600 ' + px.toFixed(1) + 'px "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(server === 'p1' ? 'Your serve' : 'Rival serve', NET_X, 34);
+        ctx.fillText((server === 'p1' ? 'Your serve' : court.name + ' serves') + (near ? ' · match point' : ''), NET_X, 20 + px);
         ctx.textAlign = 'left';
     }
+}
+
+// Streaks drifting the way the wind blows.
+function drawWind(wind) {
+    const dir = Math.sign(wind);
+    const t = performance.now() / 1000;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 9; i++) {
+        const span = CANVAS_W + 80;
+        const at = (i * 137 + t * Math.abs(wind) * 1.6) % span;
+        const x = dir > 0 ? at - 40 : CANVAS_W + 40 - at;
+        const y = 40 + (i * 53) % 210;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - dir * 34, y);
+        ctx.stroke();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Fitting the screen
+// ---------------------------------------------------------------------------
+
+let viewScale = 1;                  // CSS pixels per world unit
+
+// Give the court the largest 3:2 rectangle the window has room for. On a phone
+// held upright the touch buttons get a strip along the bottom; held sideways
+// they sit in the corners and the court goes between them.
+function fitCourt() {
+    const bar = document.getElementById('tc-bar');
+    const wide = window.innerWidth > window.innerHeight;
+    let sideW = 0;
+    let below = 0;
+    if (bar) {
+        if (wide) {
+            const l = bar.querySelector('.tc-left').getBoundingClientRect();
+            const r = bar.querySelector('.tc-right').getBoundingClientRect();
+            sideW = Math.max(l.right, window.innerWidth - r.left) + 6;
+        } else {
+            below = bar.getBoundingClientRect().height;
+        }
+    }
+    document.body.style.paddingBottom = below ? Math.ceil(below) + 'px' : '';
+
+    const body = getComputedStyle(document.body);
+    const num = (v) => parseFloat(v) || 0;
+    const roomH = window.innerHeight - num(body.paddingTop) - num(body.paddingBottom);
+    const roomW = window.innerWidth - num(body.paddingLeft) - num(body.paddingRight);
+    // The heading wraps differently at different widths, so its height depends
+    // on the answer: settle in a few passes, only ever shrinking.
+    let w = MAX_VIEW_W;
+    for (let pass = 0; pass < 4; pass++) {
+        const chromeW = gameEl.offsetWidth - boardWrap.offsetWidth;
+        const chromeH = gameEl.offsetHeight - boardWrap.offsetHeight;
+        const fits = Math.min(w, roomW - chromeW, window.innerWidth - 2 * sideW, (roomH - chromeH) * CANVAS_W / CANVAS_H);
+        w = Math.max(MIN_VIEW_W, Math.floor(fits));
+        boardWrap.style.width = w + 'px';
+        boardWrap.style.height = Math.round(w * CANVAS_H / CANVAS_W) + 'px';
+    }
+    viewScale = w / CANVAS_W;
+    boardWrap.style.setProperty('--view-w', w + 'px');
+
+    // Back the canvas with real device pixels so it stays sharp.
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const bw = Math.round(w * dpr);
+    const bh = Math.round(w * dpr * CANVAS_H / CANVAS_W);
+    if (canvas.width !== bw) canvas.width = bw;
+    if (canvas.height !== bh) canvas.height = bh;
+}
+
+// The touch buttons appear, and a phone's address bar slides away, without a
+// resize event. Compare a cheap key each frame and refit when it changes.
+let fitKey = '';
+function maybeFit() {
+    const bar = document.getElementById('tc-bar');
+    const key = [window.innerWidth, window.innerHeight, window.devicePixelRatio, bar ? bar.offsetHeight : 0].join();
+    if (key === fitKey) return;
+    fitKey = key;
+    fitCourt();
 }
 
 // ---------------------------------------------------------------------------
@@ -535,6 +800,7 @@ function frame(t) {
     let dt = (t - lastTime) / 1000;
     lastTime = t;
     if (dt > 0.05) dt = 0.05; // clamp after tab switches / long frames
+    maybeFit();
     if (state === 'running') step(dt);
     updateSparks(dt);
     draw();
@@ -547,57 +813,94 @@ function frame(t) {
 
 const heldKeys = new Set();
 
+// Letters are stored in lower case: pressing "a" and letting go of "A" (Shift
+// or Caps Lock changed in between) must be the same key.
+const keyName = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
+
 function refreshKeyDir() {
-    const left = heldKeys.has('ArrowLeft') || heldKeys.has('a') || heldKeys.has('A');
-    const right = heldKeys.has('ArrowRight') || heldKeys.has('d') || heldKeys.has('D');
+    const left = heldKeys.has('ArrowLeft') || heldKeys.has('a');
+    const right = heldKeys.has('ArrowRight') || heldKeys.has('d');
     movePlayer((right ? 1 : 0) - (left ? 1 : 0));
 }
 
+function releaseKeys() {
+    heldKeys.clear();
+    refreshKeyDir();
+}
+
+// Between matches: the start screen, or a result that has been up long enough
+// that a key still being mashed from the last rally cannot dismiss it.
+function menuReady(e) {
+    if (e.repeat) return false;
+    return state === 'idle' || (state === 'over' && performance.now() - overAt > RESULT_GRACE_MS);
+}
+
 window.addEventListener('keydown', (e) => {
-    if (e.key === 'p' || e.key === 'P') {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const key = keyName(e);
+    if (key === 'p') {
+        if (e.repeat) return;
         if (state === 'running' || state === 'paused') { togglePause(); e.preventDefault(); }
         return;
     }
-    if (e.key === ' ' || e.key === 'Spacebar') {
-        if (state === 'idle' || state === 'over') startGame();
+    if (key === ' ' || key === 'Spacebar') {
+        // A picker arrow reached with Tab keeps its own Space.
+        if (state !== 'running' && picker.contains(e.target)) return;
+        if (menuReady(e)) startGame();
         else jump();
         e.preventDefault();
         return;
     }
-    if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+    if (key === 'ArrowUp' || key === 'w') {
         jump();
         e.preventDefault();
         return;
     }
-    if (['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(e.key)) {
-        heldKeys.add(e.key);
+    if (['ArrowLeft', 'ArrowRight', 'a', 'd'].includes(key)) {
+        if (menuReady(e)) selectRival(chosen + (key === 'ArrowLeft' || key === 'a' ? -1 : 1));
+        heldKeys.add(key);
         refreshKeyDir();
         e.preventDefault();
     }
 });
 
 window.addEventListener('keyup', (e) => {
-    if (heldKeys.has(e.key)) {
-        heldKeys.delete(e.key);
-        refreshKeyDir();
-    }
+    if (heldKeys.delete(keyName(e))) refreshKeyDir();
+});
+
+// The keyup never arrives if focus is lost while a key is down.
+window.addEventListener('blur', releaseKeys);
+
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    releaseKeys();
+    if (state === 'running') togglePause();
 });
 
 btnStart.addEventListener('click', () => {
+    btnStart.blur();
     if (state === 'paused') togglePause();
     else startGame();
 });
+
+for (const [btn, by] of [[btnPrev, -1], [btnNext, 1]]) {
+    btn.addEventListener('click', (e) => {
+        selectRival(chosen + by);
+        if (e.detail > 0) btn.blur();       // clicked, not pressed: Space starts the match again
+    });
+}
 
 // ---------------------------------------------------------------------------
 // Init
 // ---------------------------------------------------------------------------
 
-bestRally = parseInt(localStorage.getItem('slime-volley-best') || '0', 10) || 0;
+bestRally = load('slime-volley-best');
+unlocked = clamp(load('slime-volley-unlocked'), 0, RIVALS.length - 1);
 state = 'idle';
 scoreP1 = 0;
 scoreP2 = 0;
 rally = 0;
 server = 'p1';
 serveTimer = 0;
-updateHud();
+selectRival(unlocked);
 requestAnimationFrame(frame);

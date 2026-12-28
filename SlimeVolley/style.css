@@ -12,6 +12,9 @@
 body {
     margin: 0;
     min-height: 100vh;
+    min-height: 100dvh;
+    padding: 10px;
+    overflow-x: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -22,18 +25,23 @@ body {
 
 .game {
     background: var(--panel);
-    padding: 20px;
+    padding: 16px;
     border-radius: 16px;
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
     border: 1px solid #1e2a44;
 }
 
+/* As wide as the court, whatever its own text would like: the court is sized
+   by fitCourt(), and the heading wraps under it. */
+.hud, .help { width: 0; min-width: 100%; }
+
 .hud {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 24px;
-    margin-bottom: 14px;
+    gap: 6px 24px;
+    margin-bottom: 10px;
 }
 
 .hud h1 {
@@ -65,17 +73,22 @@ body {
     font-weight: 700;
 }
 
+.stat .label { white-space: nowrap; }
+
 .stat:first-child span:last-child { color: var(--accent); }
 .stat:nth-child(2) span:last-child { color: var(--rival); }
 
 .board-wrap {
     position: relative;
-    width: 600px;
+    width: 600px;               /* until fitCourt() has measured the window */
     height: 400px;
+    margin: 0 auto;
 }
 
 canvas {
     display: block;
+    width: 100%;
+    height: 100%;
     border-radius: 10px;
     background: #08101f;
 }
@@ -87,32 +100,32 @@ canvas {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 0.45em;
+    padding: 0 4%;
     text-align: center;
-    background: rgba(5, 10, 20, 0.82);
+    background: rgba(5, 10, 20, 0.78);
     border-radius: 10px;
-    backdrop-filter: blur(2px);
+    /* Text scales with the court, so it never spills out of a small one. */
+    font-size: clamp(12px, calc(var(--view-w, 600px) / 38), 20px);
+    line-height: 1.2;
 }
 
 .overlay.visible { display: flex; }
 
 .overlay h2 {
     margin: 0;
-    font-size: 30px;
-    letter-spacing: 3px;
+    font-size: 1.8em;
+    letter-spacing: 0.1em;
     color: var(--accent);
 }
 
-.overlay p { margin: 0; color: var(--muted); }
-#overlay-score { color: var(--ink); font-size: 16px; font-weight: 600; }
+.overlay p { margin: 0; color: #a9b6d0; }
+.overlay p:empty { display: none; }
+#overlay-score { color: var(--ink); font-size: 1.1em; font-weight: 600; }
 
 .overlay button {
-    margin-top: 10px;
-    padding: 10px 22px;
-    font-size: 15px;
+    font: inherit;
     font-weight: 700;
-    color: #04261a;
-    background: var(--accent);
     border: none;
     border-radius: 8px;
     cursor: pointer;
@@ -121,6 +134,31 @@ canvas {
 
 .overlay button:hover { filter: brightness(1.1); }
 .overlay button:active { transform: translateY(1px); }
+.overlay button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+#btn-start {
+    min-height: 40px;
+    padding: 0.5em 1.5em;
+    color: #04261a;
+    background: var(--accent);
+}
+
+.picker { display: flex; align-items: center; gap: 0.6em; }
+.picker[hidden] { display: none; }
+
+.picker button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: var(--ink);
+    background: #22314f;
+}
+
+.picker button:disabled { opacity: 0.3; cursor: default; filter: none; }
+
+.pick { display: flex; flex-direction: column; width: 15em; }
+.pick strong { font-size: 1.15em; }
+.pick span { color: #a9b6d0; }
 
 .help {
     display: flex;
@@ -142,4 +180,23 @@ kbd {
     padding: 1px 6px;
     font-family: inherit;
     color: var(--ink);
+}
+
+.tc-hint { text-align: center; }
+
+/* A small window gives the court every pixel it can. */
+@media (max-width: 640px), (max-height: 560px) {
+    body { padding: 4px; }
+    .game { padding: 6px; border-radius: 12px; }
+    .hud { margin-bottom: 6px; justify-content: center; }
+    .hud h1 { font-size: 17px; letter-spacing: 3px; }
+    .stat span:last-child { font-size: 17px; }
+    .help { margin-top: 8px; }
+}
+
+@media (max-height: 480px) {
+    .hud h1, .help { display: none; }
+    .hud { margin-bottom: 4px; }
+    .stats { gap: 22px; }
+    .stat { flex-direction: row; align-items: baseline; gap: 6px; }
 }
