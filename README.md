@@ -97,7 +97,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Golf Solitaire | [GolfSolitaire/](GolfSolitaire/) | Complete |
 | Chain Reaction | [ChainReaction/](ChainReaction/) | Complete |
 | Futoshiki | [Futoshiki/](Futoshiki/) | Complete |
-| Darts (501) | [Darts/](Darts/) | Complete |
+| Jonathan's Arrows | [Darts/](Darts/) | In Progress |
 | Light Up (Akari) | [LightUp/](LightUp/) | Complete |
 | Jacob's Ladder | [JacobsLadder/](JacobsLadder/) | Complete |
 | Hnefatafl | [Hnefatafl/](Hnefatafl/) | Complete |
