@@ -1,914 +1,531 @@
 const { test, expect } = require('@playwright/test');
-const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
 const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
-const REPO_ROOT = path.resolve(__dirname, '../..');
+const SAVE_KEY = 'lightoftheworld-progress';
 
-// Start a run and land on level 1.
-async function start(page) {
-    await page.evaluate(() => startGame());
+// ---------------------------------------------------------------------------
+// A second, separate copy of the rules, so the game is not marking its own
+// work. Boards are arrays of rows of characters; rays are followed recursively.
+// ---------------------------------------------------------------------------
+const STEP = { '>': [1, 0], '<': [-1, 0], '^': [0, -1], v: [0, 1] };
+const GLASS = { r: 'r', g: 'g', b: 'b', y: 'rg', c: 'gb', m: 'rb' };
+const STAND = { R: 'r', G: 'g', B: 'b', Y: 'rg', C: 'gb', M: 'rb', W: 'rgb' };
+
+function litStands(rows) {
+    const lit = new Set();
+    const been = new Set();
+    const bend = (ch, [dx, dy]) => ('/('.includes(ch) ? [-dy, -dx] : [dy, dx]);
+    function ray(x, y, d, colour) {
+        x += d[0]; y += d[1];
+        const ch = rows[y] && rows[y][x];
+        const id = [x, y, d, colour].join();
+        if (!ch || been.has(id)) return;
+        been.add(id);
+        if (ch === '.') ray(x, y, d, colour);
+        else if (ch === '/' || ch === '\\') ray(x, y, bend(ch, d), colour);
+        else if (ch === '(' || ch === ')') { ray(x, y, d, colour); ray(x, y, bend(ch, d), colour); }
+        else if (GLASS[ch]) {
+            const kept = [...colour].filter(k => GLASS[ch].includes(k)).join('');
+            if (kept) ray(x, y, d, kept);
+        } else if (STAND[ch] === colour) lit.add(`${x},${y}`);
+    }
+    rows.forEach((row, y) => [...row].forEach((ch, x) => { if (STEP[ch]) ray(x, y, STEP[ch], 'rgb'); }));
+    return lit;
 }
 
-// Replace the board with exactly the cells a test cares about. `rows` is the
-// same ten-string level format the shipped levels use.
-async function setBoard(page, rows) {
-    await page.evaluate((r) => {
-        loadBoard(r);
-    }, rows);
+const cells = (rows, chars) => rows.flatMap((row, y) =>
+    [...row].flatMap((ch, x) => (chars.includes(ch) ? [[x, y]] : [])));
+
+/** Every set of mirrors that solves the board when turned, shortest first. */
+function answers(rows) {
+    const mirrors = cells(rows, '/\\');
+    const stands = cells(rows, 'RGBYCMW').length;
+    const g = rows.map(r => [...r]);
+    const out = [];
+    for (let k = 0; k < 1 << mirrors.length; k++) {
+        const turned = mirrors.filter((_, i) => k >> i & 1);
+        for (const [x, y] of turned) g[y][x] = g[y][x] === '/' ? '\\' : '/';
+        if (litStands(g).size === stands) out.push(turned);
+        for (const [x, y] of turned) g[y][x] = g[y][x] === '/' ? '\\' : '/';
+    }
+    return out.sort((a, b) => a.length - b.length);
 }
 
-// Trace the current board and hand back a plain summary a test can assert on.
-async function trace(page) {
-    return page.evaluate(() => {
-        traceBeams();
-        const targets = [];
-        for (let y = 0; y < GRID_H; y++) {
-            for (let x = 0; x < GRID_W; x++) {
-                const c = grid[y][x];
-                if (c.type === 'target') targets.push({ x, y, mask: c.mask, lit: c.lit });
+const pad = rows => [...rows, ...Array(6 - rows.length).fill('......')];
+const getLevels = page => page.evaluate(() => LEVELS);
+const begin = (page, n) => page.evaluate(n => startLevel(n), n);
+const boardNow = page => page.evaluate(() => JSON.stringify(grid.map(r => r.map(c => c.orient || c.type))));
+
+/** Centre of cell (x, y) in window coordinates. */
+async function at(page, x, y) {
+    return page.evaluate(([x, y]) => {
+        const b = canvas.getBoundingClientRect();
+        const p = cellCentre(x, y);
+        return { x: b.left + p.x, y: b.top + p.y };
+    }, [x, y]);
+}
+async function clickCell(page, x, y) {
+    const p = await at(page, x, y);
+    await page.mouse.click(p.x, p.y);
+}
+/** Solves the board in play through turn(), in the fewest turns. */
+async function solveNow(page) {
+    await page.evaluate(() => { for (const [x, y] of solveBoard(grid)) turn(x, y); });
+}
+
+test.beforeEach(async ({ page }) => { await page.goto(GAME_URL); });
+
+test.describe('the start screen', () => {
+    test('has its name, its verse and its rule', async ({ page }) => {
+        await expect(page).toHaveTitle('Light of the World');
+        await expect(page.locator('#overlay')).toBeVisible();
+        await expect(page.locator('#overlay-title')).toHaveText('Light of the World');
+        await expect(page.locator('#overlay-score')).toContainText('John 8:12');
+        await expect(page.locator('#overlay-sub')).toContainText('mirror');
+    });
+
+    for (const key of ['Enter', 'Space']) {
+        test(`${key} starts once and does not also turn a mirror`, async ({ page }) => {
+            await page.keyboard.press(key);
+            expect(await page.evaluate(() => [state, level, moves])).toEqual(['playing', 1, 0]);
+        });
+    }
+
+    test('other keys and clicks beside the button do not start the game', async ({ page }) => {
+        for (const k of ['Shift', 'r', 'n', 'ArrowUp']) await page.keyboard.press(k);
+        await page.locator('#overlay-title').click();
+        expect(await page.evaluate(() => state)).toBe('idle');
+        await page.locator('#btn-start').click();
+        expect(await page.evaluate(() => state)).toBe('playing');
+    });
+});
+
+test.describe('the twelve boards', () => {
+    test('each has a name, a reference, a verse and well-formed rows', async ({ page }) => {
+        const levels = await getLevels(page);
+        expect(levels).toHaveLength(12);
+        expect(new Set(levels.map(l => l.name)).size).toBe(12);
+        for (const l of levels) {
+            expect(l.ref).toMatch(/\d+:\d+$/);
+            expect(l.verse.length).toBeGreaterThan(10);
+            expect(l.rows.length).toBeLessThanOrEqual(8); // cells stay finger-sized
+            for (const r of l.rows) {
+                expect(r).toMatch(/^[.#<>^v/\\()rgbycmRGBYCMW]+$/);
+                expect(r.length).toBe(l.rows.length);
             }
         }
-        return {
-            targets,
-            solved: isSolved(),
-            segments: beams.map((s) => ({
-                x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, color: s.color,
-            })),
-        };
     });
-}
 
-// Brute force every mirror combination for the level currently loaded and
-// return one that solves it (or null). Restores the board afterwards.
-async function findSolution(page) {
-    return page.evaluate(() => {
-        const mirrors = [];
-        for (let y = 0; y < GRID_H; y++) {
-            for (let x = 0; x < GRID_W; x++) {
-                if (grid[y][x].type === 'mirror') mirrors.push({ x, y });
+    test('every par is the true fewest turns, by a separate search', async ({ page }) => {
+        for (const l of await getLevels(page)) expect(answers(l.rows)[0].length, l.name).toBe(l.par);
+    });
+
+    test('there is one answer, apart from mirrors the light never needs', async ({ page }) => {
+        for (const l of await getLevels(page)) {
+            const all = answers(l.rows);
+            const needed = all[0].map(String);
+            const mirrors = cells(l.rows, '/\\').length;
+            for (const a of all) expect(a.map(String), l.name).toEqual(expect.arrayContaining(needed));
+            const idle = Math.log2(all.length);
+            expect(Number.isInteger(idle), l.name).toBe(true);
+            expect(idle, l.name).toBeLessThanOrEqual(1);
+            expect(mirrors - idle).toBeGreaterThanOrEqual(l.par);
+        }
+    });
+
+    test('after the first, turning every mirror is never the answer', async ({ page }) => {
+        // In the old game it was the answer to all six levels.
+        for (const l of (await getLevels(page)).slice(1)) {
+            const mirrors = cells(l.rows, '/\\').length;
+            expect(answers(l.rows).some(a => a.length === mirrors), l.name).toBe(false);
+        }
+    });
+
+    test('par never falls, and every piece has a use in the answer', async ({ page }) => {
+        const levels = await getLevels(page);
+        levels.slice(1).forEach((l, i) => expect(l.par).toBeGreaterThanOrEqual(levels[i].par));
+        for (const l of levels) {
+            const g = l.rows.map(r => [...r]);
+            for (const [x, y] of answers(l.rows)[0]) g[y][x] = g[y][x] === '/' ? '\\' : '/';
+            const all = cells(l.rows, 'RGBYCMW').length;
+            expect(litStands(g).size).toBe(all);
+            for (const [x, y] of cells(l.rows, '()rgbycm')) {
+                const was = g[y][x];
+                g[y][x] = '#';
+                expect(litStands(g).size, `${l.name}: ${was} at ${x},${y}`).toBeLessThan(all);
+                g[y][x] = was;
             }
         }
-        const original = mirrors.map((m) => grid[m.y][m.x].orient);
-        let found = null;
-        let bestFlips = Infinity;
-        for (let combo = 0; combo < (1 << mirrors.length); combo++) {
-            const orients = mirrors.map((m, i) => (combo & (1 << i) ? '\\' : '/'));
-            const flips = orients.filter((o, i) => o !== original[i]).length;
-            if (flips >= bestFlips) continue;
-            mirrors.forEach((m, i) => {
-                grid[m.y][m.x].orient = orients[i];
-            });
-            traceBeams();
-            if (isSolved()) {
-                bestFlips = flips;
-                found = mirrors.map((m, i) => ({ x: m.x, y: m.y, orient: orients[i] }));
+    });
+
+    test('the game agrees with the separate rules on hundreds of positions', async ({ page }) => {
+        const got = await page.evaluate(() => LEVELS.map(l => {
+            const g = parseBoard(l.rows);
+            const mirrors = mirrorsOf(g);
+            const out = [];
+            for (let i = 0; i < 40; i++) {
+                const k = (i * 37) % (1 << mirrors.length);
+                const h = parseBoard(l.rows);
+                mirrors.forEach(([x, y], j) => { if (k >> j & 1) h[y][x].orient = flip(h[y][x].orient); });
+                const rows = h.map((r, y) => r.map((c, x) => (c.type === 'mirror' ? c.orient : l.rows[y][x])).join(''));
+                out.push({ rows, lit: [...traceLight(h).lit.keys()].sort() });
+            }
+            return out;
+        }).flat());
+        expect(got).toHaveLength(480);
+        for (const p of got) expect(p.lit).toEqual([...litStands(p.rows)].sort());
+    });
+});
+
+test.describe('how the light travels', () => {
+    const lights = {
+        'white light lights a white stand': [['>....W'], 1],
+        'white light does not light a red stand': [['>....R'], 0],
+        'a wall stops it': [['>..#.W'], 0],
+        'another lamp stops it': [['>..v.W'], 0],
+        'red glass makes it red': [['>.r..R'], 1],
+        'yellow then cyan glass leaves green': [['>.y.cG'], 1],
+        'red then blue glass leaves nothing': [['>.r.bB'], 0],
+        'a stand takes the light, so none goes past it': [['>..W.W'], 1],
+        'a prism lets it through and turns it aside': [['>..)..W', '.......', '...W...'], 2],
+        '/ turns right to up': [['...W..', '......', '>../..'], 1],
+        '/ turns left to down': [['.../.<', '......', '...W..'], 1],
+        '/ turns down to left': [['...v..', '......', 'W../..'], 1],
+        '/ turns up to right': [['.../.W', '......', '...^..'], 1],
+        '\\ turns right to down': [['>..\\..', '......', '...W..'], 1],
+        '\\ turns left to up': [['...W..', '......', '...\\.<'], 1],
+        '\\ turns down to right': [['...v..', '......', '...\\.W'], 1],
+        '\\ turns up to left': [['W..\\..', '......', '...^..'], 1],
+        'two lamps shine at once': [['>....W', 'W....<'], 2],
+    };
+    for (const [name, [rows, n]] of Object.entries(lights)) {
+        test(name, async ({ page }) => {
+            expect(await page.evaluate(r => traceLight(parseBoard(r)).lit.size, rows)).toBe(n);
+        });
+    }
+
+    test('a ring of mirrors does not go on for ever', async ({ page }) => {
+        const n = await page.evaluate(r => traceLight(parseBoard(r)).segs.length,
+            pad(['>..(\\.', '......', '...\\/.']));
+        expect(n).toBeGreaterThan(5);
+        expect(n).toBeLessThan(60);
+    });
+
+    test('two colours along one line are drawn side by side', async ({ page }) => {
+        // Red goes right and blue comes back along the same cells.
+        const off = await page.evaluate(() => {
+            const { segs } = traceLight(parseBoard(['>r....b<']));
+            return segs.filter(s => Math.min(s.x, s.x + s.dx) === 3 && s.dy === 0).map(s => [s.color, s.lane]);
+        });
+        expect(off).toHaveLength(2);
+        expect(off[0][1]).not.toBe(off[1][1]);
+    });
+});
+
+test.describe('playing', () => {
+    test('clicking each mirror on each board turns that mirror', async ({ page }) => {
+        for (let n = 1; n <= 12; n++) {
+            await begin(page, n);
+            const mirrors = await page.evaluate(() => mirrorsOf(grid));
+            for (const [x, y] of mirrors) {
+                await begin(page, n);
+                const was = await page.evaluate(([x, y]) => grid[y][x].orient, [x, y]);
+                await clickCell(page, x, y);
+                expect(await page.evaluate(([x, y]) => [grid[y][x].orient, moves], [x, y]))
+                    .toEqual([was === '/' ? '\\' : '/', 1]);
             }
         }
-        mirrors.forEach((m, i) => {
-            grid[m.y][m.x].orient = original[i];
-        });
-        traceBeams();
-        return found;
-    });
-}
-
-// Apply a solution through the public rotate() call, the way a player would.
-async function applySolution(page, solution) {
-    await page.evaluate((sol) => {
-        sol.forEach((m) => {
-            if (grid[m.y][m.x].orient !== m.orient) rotate(m.x, m.y);
-        });
-    }, solution);
-}
-
-test.describe('Light of the World', () => {
-    test.beforeEach(async ({ page }) => {
-        await page.goto(GAME_URL);
     });
 
-    // -----------------------------------------------------------------------
-    // Initial state
-    // -----------------------------------------------------------------------
-    test.describe('initial state', () => {
-        test('page title is Light of the World', async ({ page }) => {
-            await expect(page).toHaveTitle('Light of the World');
-        });
-
-        test('canvas is 480x480', async ({ page }) => {
-            await expect(page.locator('#canvas')).toHaveAttribute('width', '480');
-            await expect(page.locator('#canvas')).toHaveAttribute('height', '480');
-        });
-
-        test('start overlay is visible and prompts the player', async ({ page }) => {
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-sub')).toContainText(/space|start/i);
-        });
-
-        test('HUD shows starting values', async ({ page }) => {
-            await expect(page.locator('#level')).toHaveText('1');
-            await expect(page.locator('#moves')).toHaveText('0');
-            await expect(page.locator('#score')).toHaveText('0');
-            await expect(page.locator('#best')).toHaveText('0');
-            await expect(page.locator('#par')).toHaveText('1');
-        });
-
-        test('state starts idle', async ({ page }) => {
-            expect(await page.evaluate(() => state)).toBe('idle');
-        });
-
-        test('the grid is 10x10 of 48px cells', async ({ page }) => {
-            const dims = await page.evaluate(() => ({ w: GRID_W, h: GRID_H, cell: CELL }));
-            expect(dims).toEqual({ w: 10, h: 10, cell: 48 });
-        });
+    test('clicking anything else does nothing', async ({ page }) => {
+        await begin(page, 4);
+        const g = await boardNow(page);
+        const others = await page.evaluate(() => grid.flatMap((r, y) =>
+            r.flatMap((c, x) => (c.type === 'mirror' ? [] : [[x, y]]))));
+        for (const [x, y] of others.slice(0, 25)) await clickCell(page, x, y);
+        expect(await boardNow(page)).toBe(g);
+        expect(await page.evaluate(() => moves)).toBe(0);
     });
 
-    // -----------------------------------------------------------------------
-    // Starting a run
-    // -----------------------------------------------------------------------
-    test.describe('starting', () => {
-        test('Space starts the game', async ({ page }) => {
-            await page.keyboard.press('Space');
-            expect(await page.evaluate(() => state)).toBe('playing');
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
+    test('nothing turns before the start or after the board is solved', async ({ page }) => {
+        const tryAll = () => page.evaluate(() => {
+            const a = JSON.stringify(grid);
+            for (const [x, y] of mirrorsOf(grid)) turn(x, y);
+            return a === JSON.stringify(grid);
         });
+        expect(await tryAll()).toBe(true);
+        await begin(page, 2);
+        await solveNow(page);
+        expect(await page.evaluate(() => state)).toBe('won');
+        expect(await tryAll()).toBe(true);
+    });
 
-        test('the start button starts the game', async ({ page }) => {
+    test('the HUD keeps count', async ({ page }) => {
+        await begin(page, 4);
+        const l = (await getLevels(page))[3];
+        await expect(page.locator('#level')).toHaveText('4 / 12');
+        await expect(page.locator('#par')).toHaveText(String(l.par));
+        await expect(page.locator('#board-name')).toContainText(l.name);
+        await expect(page.locator('#lit')).toHaveText(`${litStands(l.rows).size} / 2`);
+        await page.evaluate(() => turn(...mirrorsOf(grid)[0]));
+        await expect(page.locator('#moves')).toHaveText('1');
+    });
+
+    test('arrows or WASD move a marker, Enter or Space turns', async ({ page }) => {
+        await begin(page, 5);
+        await page.keyboard.press('Enter'); // shows the marker first, on a mirror
+        expect(await page.evaluate(() => [cursor.shown, grid[cursor.y][cursor.x].type, moves]))
+            .toEqual([true, 'mirror', 0]);
+        const goal = await page.evaluate(() => mirrorsOf(grid).at(-1));
+        for (const [plus, minus, i] of [['ArrowRight', 'a', 0], ['s', 'ArrowUp', 1]]) {
+            for (let k = 0; k < 8; k++) {
+                const now = await page.evaluate(() => [cursor.x, cursor.y]);
+                if (now[i] < goal[i]) await page.keyboard.press(plus);
+                if (now[i] > goal[i]) await page.keyboard.press(minus);
+            }
+        }
+        expect(await page.evaluate(() => [cursor.x, cursor.y])).toEqual(goal);
+        await page.keyboard.press('Space');
+        expect(await page.evaluate(() => moves)).toBe(1);
+        for (let k = 0; k < 12; k++) await page.keyboard.press('ArrowLeft');
+        expect(await page.evaluate(() => cursor.x)).toBe(0); // stays on the board
+    });
+
+    test('holding Enter does not rattle a mirror to and fro', async ({ page }) => {
+        await begin(page, 5);
+        await page.keyboard.press('Enter');
+        for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
+        await page.keyboard.up('Enter');
+        expect(await page.evaluate(() => moves)).toBe(1);
+    });
+
+    test('Ctrl+R and the like are left to the browser', async ({ page }) => {
+        await begin(page, 5);
+        const r = await page.evaluate(() => {
+            turn(...mirrorsOf(grid)[0]);
+            const e = new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true, cancelable: true });
+            document.body.dispatchEvent(e);
+            return [moves, e.defaultPrevented];
+        });
+        expect(r).toEqual([1, false]);
+    });
+
+    test('Enter after clicking a tool does not use the tool again', async ({ page }) => {
+        await begin(page, 5);
+        await page.evaluate(() => { const m = mirrorsOf(grid); turn(...m[0]); turn(...m[1]); });
+        await page.locator('#btn-undo').click();
+        await page.keyboard.press('Enter');
+        expect(await page.evaluate(() => moves)).toBe(1);
+    });
+
+    test('undo takes back one turn at a time and gives it back', async ({ page }) => {
+        await begin(page, 6);
+        await expect(page.locator('#btn-undo')).toBeDisabled();
+        const g0 = await boardNow(page);
+        await page.evaluate(() => turn(...mirrorsOf(grid)[0]));
+        const g1 = await boardNow(page);
+        await page.evaluate(() => turn(...mirrorsOf(grid)[1]));
+        await page.locator('#btn-undo').click();
+        expect(await boardNow(page)).toBe(g1);
+        await page.keyboard.press('u');
+        expect(await boardNow(page)).toBe(g0);
+        await page.keyboard.press('u');
+        expect(await page.evaluate(() => moves)).toBe(0);
+    });
+
+    test('reset puts the board back', async ({ page }) => {
+        await begin(page, 6);
+        const g0 = await boardNow(page);
+        await page.evaluate(() => { turn(...mirrorsOf(grid)[0]); turn(...mirrorsOf(grid)[2]); });
+        await page.keyboard.press('r');
+        expect(await boardNow(page)).toBe(g0);
+        expect(await page.evaluate(() => moves)).toBe(0);
+        await expect(page.locator('#btn-undo')).toBeDisabled();
+    });
+
+    test('following hints solves every board in par', async ({ page }) => {
+        const r = await page.evaluate(() => LEVELS.map((l, i) => {
+            startLevel(i + 1);
+            for (let k = 0; k < 20 && state === 'playing'; k++) { showHint(); turn(...hint); }
+            return [state, moves - l.par];
+        }));
+        for (const x of r) expect(x).toEqual(['won', 0]);
+    });
+
+    test('a hint still points the right way after a mistake', async ({ page }) => {
+        await begin(page, 7);
+        const l = (await getLevels(page))[6];
+        const right = answers(l.rows)[0].map(String);
+        const wrong = cells(l.rows, '/\\').find(m => !answers(l.rows).some(a => a.map(String).includes(String(m))));
+        await page.evaluate(m => turn(...m), wrong);
+        await page.locator('#btn-hint').click();
+        const h = await page.evaluate(() => hint);
+        expect([...right, String(wrong)]).toContain(String(h));
+        expect(await page.evaluate(() => solveBoard(grid).length)).toBe(l.par + 1);
+    });
+
+    test('screen readers are told what each turn did', async ({ page }) => {
+        await begin(page, 1);
+        await page.evaluate(() => turn(...mirrorsOf(grid)[0]));
+        await expect(page.locator('#announce')).toContainText('1 of 1');
+    });
+});
+
+test.describe('finishing a board', () => {
+    test('the lit board is seen before the overlay comes up', async ({ page }) => {
+        await begin(page, 1);
+        await solveNow(page);
+        await expect(page.locator('#overlay')).toBeHidden();
+        await expect(page.locator('#overlay-title')).toHaveText('Every lampstand is lit');
+        await expect(page.locator('#overlay')).toBeVisible();
+        await expect(page.locator('#overlay-sub')).toContainText('Genesis 1:3');
+        await page.keyboard.press('Enter');
+        expect(await page.evaluate(() => [state, level])).toEqual(['playing', 2]);
+    });
+
+    test('leaving early never brings the overlay up later', async ({ page }) => {
+        await begin(page, 1);
+        await solveNow(page);
+        await begin(page, 2);
+        await page.waitForTimeout(1500);
+        await expect(page.locator('#overlay')).toBeHidden();
+    });
+
+    test('stars follow turns against par, and a hint costs the third', async ({ page }) => {
+        expect(await page.evaluate(() => [
+            starsFor(4, 4, false), starsFor(4, 4, true), starsFor(6, 4, false), starsFor(7, 4, false), starsFor(9, 4, true),
+        ])).toEqual([3, 2, 2, 1, 1]);
+        await begin(page, 3);
+        await page.evaluate(() => { showHint(); resetBoard(); });
+        await solveNow(page);
+        expect(await page.evaluate(() => progress.stars[2])).toBe(2); // reset does not wash the hint away
+    });
+
+    test('best and stars are kept per board, only improve, and survive a reload', async ({ page }) => {
+        await begin(page, 1);
+        await solveNow(page);
+        await begin(page, 1);
+        await page.evaluate(() => {
+            const m = mirrorsOf(grid)[0];
+            history_.push(m, m); moves = 2; // as if turned there and back
+            turn(...m);
+        });
+        expect(await page.evaluate(() => [moves, progress.best[0], progress.stars[0]])).toEqual([3, 1, 3]);
+        await page.reload();
+        await expect(page.locator('#btn-start')).toHaveText('Continue');
+        await page.locator('#btn-start').click();
+        expect(await page.evaluate(() => [level, progress.best[0]])).toEqual([2, 1]);
+    });
+
+    test('the twelfth board ends the journey with its own message', async ({ page }) => {
+        await page.evaluate(() => { for (let i = 1; i <= 12; i++) { startLevel(i); for (const m of solveBoard(grid)) turn(...m); } });
+        await expect(page.locator('#overlay-title')).toHaveText('All twelve boards are lit');
+        await expect(page.locator('#overlay-score')).toContainText('36 of 36');
+        await page.locator('#btn-start').click();
+        await expect(page.locator('#levels')).toBeVisible();
+    });
+
+    for (const bad of ['{', 'null', '[]', '{"best":[-1,"x"],"stars":[9,null]}']) {
+        test(`damaged saved progress is ignored: ${bad}`, async ({ page }) => {
+            await page.evaluate(([k, v]) => localStorage.setItem(k, v), [SAVE_KEY, bad]);
+            await page.reload();
+            expect(await page.evaluate(() => [...progress.best, ...progress.stars].every(v => v === 0))).toBe(true);
             await page.locator('#btn-start').click();
             expect(await page.evaluate(() => state)).toBe('playing');
         });
+    }
 
-        test('starting loads level 1 with zero moves', async ({ page }) => {
-            await start(page);
-            expect(await page.evaluate(() => ({ level, moves, score }))).toEqual({
-                level: 1, moves: 0, score: 0,
-            });
-        });
+    test('plays on when the browser refuses storage', async ({ page }) => {
+        await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('no'); } }));
+        await page.reload();
+        await page.locator('#btn-start').click();
+        await solveNow(page);
+        await expect(page.locator('#overlay-title')).toHaveText('Every lampstand is lit');
+    });
+});
 
-        test('level 1 has at least one emitter and one target', async ({ page }) => {
-            await start(page);
-            const counts = await page.evaluate(() => {
-                let emitters = 0, targets = 0;
-                grid.flat().forEach((c) => {
-                    if (c.type === 'emitter') emitters++;
-                    if (c.type === 'target') targets++;
+test.describe('the board list', () => {
+    test('opens the solved boards and the next, and locks the rest', async ({ page }) => {
+        await page.evaluate(() => { for (const i of [1, 2]) { startLevel(i); for (const m of solveBoard(grid)) turn(...m); } });
+        await page.locator('#btn-boards').click();
+        const b = page.locator('#levels button');
+        await expect(b).toHaveCount(12);
+        await expect(b.nth(2)).toBeEnabled();
+        await expect(b.nth(3)).toBeDisabled();
+        await b.nth(1).click();
+        expect(await page.evaluate(() => [state, level])).toEqual(['playing', 2]);
+    });
+
+    test('opening and closing it goes back to the same board', async ({ page }) => {
+        await begin(page, 5);
+        await page.evaluate(() => turn(...mirrorsOf(grid)[0]));
+        const g = await boardNow(page);
+        await page.keyboard.press('l');
+        await expect(page.locator('#levels')).toBeVisible();
+        await expect(page.locator('#btn-hint')).toBeDisabled();
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#overlay')).toBeHidden();
+        expect(await boardNow(page)).toBe(g);
+    });
+});
+
+test.describe('fits the window', () => {
+    for (const [w, h] of [[1920, 1080], [1280, 720], [1024, 768], [800, 600], [375, 667], [320, 568], [667, 375], [844, 390]]) {
+        test(`${w} x ${h}`, async ({ page }) => {
+            await page.setViewportSize({ width: w, height: h });
+            for (const n of [6, 12]) {
+                await begin(page, n);
+                await page.waitForTimeout(200);
+                const m = await page.evaluate(() => {
+                    const e = document.documentElement;
+                    const inside = [...document.querySelectorAll('.wrap *')].filter(x => x.id !== 'announce' && x.offsetWidth)
+                        .every(x => { const b = x.getBoundingClientRect(); return b.left >= 0 && b.top >= 0 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1; });
+                    return { sw: e.scrollWidth, sh: e.scrollHeight, inside, size: canvas.getBoundingClientRect().width };
                 });
-                return { emitters, targets };
-            });
-            expect(counts.emitters).toBeGreaterThanOrEqual(1);
-            expect(counts.targets).toBeGreaterThanOrEqual(1);
-        });
-
-        test('the HUD names the level', async ({ page }) => {
-            await start(page);
-            const name = await page.evaluate(() => levels[0].name);
-            await expect(page.locator('#level-name')).toHaveText(name);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Board parsing
-    // -----------------------------------------------------------------------
-    test.describe('board parsing', () => {
-        test('every level character maps to the right cell type', async ({ page }) => {
-            await setBoard(page, [
-                '>.<.^.v.#.',
-                '/\\()rgbycm',
-                'RGBYCMW...',
-                '..........',
-                '..........',
-                '..........',
-                '..........',
-                '..........',
-                '..........',
-                '..........',
-            ]);
-            const row0 = await page.evaluate(() =>
-                grid[0].map((c) => (c.type === 'emitter' ? 'emitter:' + c.dir : c.type)));
-            expect(row0).toEqual([
-                'emitter:right', 'empty', 'emitter:left', 'empty', 'emitter:up',
-                'empty', 'emitter:down', 'empty', 'wall', 'empty',
-            ]);
-
-            const row1 = await page.evaluate(() =>
-                grid[1].map((c) => c.type + (c.orient || '') + (c.mask ? ':' + c.mask : '')));
-            expect(row1).toEqual([
-                'mirror/', 'mirror\\', 'splitter/', 'splitter\\',
-                'filter:1', 'filter:2', 'filter:4', 'filter:3', 'filter:6', 'filter:5',
-            ]);
-
-            const row2 = await page.evaluate(() =>
-                grid[2].slice(0, 7).map((c) => c.type + ':' + c.mask));
-            expect(row2).toEqual([
-                'target:1', 'target:2', 'target:4', 'target:3',
-                'target:6', 'target:5', 'target:7',
-            ]);
-        });
-
-        test('every shipped level is 10 rows of 10 characters', async ({ page }) => {
-            const bad = await page.evaluate(() =>
-                levels.filter((l) => l.rows.length !== 10 || l.rows.some((r) => r.length !== 10))
-                    .map((l) => l.name));
-            expect(bad).toEqual([]);
-        });
-
-        test('every shipped level has a name and a positive par', async ({ page }) => {
-            const bad = await page.evaluate(() =>
-                levels.filter((l) => !l.name || !(l.par > 0)).map((l, i) => i));
-            expect(bad).toEqual([]);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Beam physics
-    // -----------------------------------------------------------------------
-    test.describe('beam tracing', () => {
-        test('a beam with a clear run leaves the grid and lights nothing', async ({ page }) => {
-            await setBoard(page, [
-                '>........R',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            const r = await trace(page);
-            // the white beam reaches the red target but does not match it
-            expect(r.targets).toEqual([{ x: 9, y: 0, mask: 1, lit: false }]);
-            expect(r.solved).toBe(false);
-        });
-
-        test('a white beam lights a white target', async ({ page }) => {
-            await setBoard(page, [
-                '>........W',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            const r = await trace(page);
-            expect(r.targets[0].lit).toBe(true);
-            expect(r.solved).toBe(true);
-        });
-
-        test('a wall stops the beam', async ({ page }) => {
-            await setBoard(page, [
-                '>....#...W',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            const r = await trace(page);
-            expect(r.targets[0].lit).toBe(false);
-        });
-
-        test('a / mirror sends a rightward beam up', async ({ page }) => {
-            await setBoard(page, [
-                '....W.....',
-                '..........', '..........', '..........',
-                '>.../.....',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            expect((await trace(page)).solved).toBe(true);
-        });
-
-        test('a \\ mirror sends a rightward beam down', async ({ page }) => {
-            await setBoard(page, [
-                '..........', '..........', '..........', '..........',
-                '>...\\.....',
-                '..........', '..........', '..........',
-                '....W.....',
-                '..........',
-            ]);
-            expect((await trace(page)).solved).toBe(true);
-        });
-
-        test('a / mirror sends a downward beam left', async ({ page }) => {
-            await setBoard(page, [
-                '....v.....',
-                '..........', '..........', '..........',
-                'W.../.....',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            expect((await trace(page)).solved).toBe(true);
-        });
-
-        test('a \\ mirror sends an upward beam left', async ({ page }) => {
-            await setBoard(page, [
-                '..........', '..........', '..........', '..........',
-                'W...\\.....',
-                '..........', '..........', '..........',
-                '....^.....',
-                '..........',
-            ]);
-            expect((await trace(page)).solved).toBe(true);
-        });
-
-        test('a leftward beam off a \\ mirror goes up', async ({ page }) => {
-            await setBoard(page, [
-                '....W.....',
-                '..........', '..........', '..........',
-                '....\\...<.',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            expect((await trace(page)).solved).toBe(true);
-        });
-
-        test('a red filter turns a white beam red', async ({ page }) => {
-            await setBoard(page, [
-                '>...r....R',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            expect((await trace(page)).solved).toBe(true);
-        });
-
-        test('a filter that removes every channel kills the beam', async ({ page }) => {
-            await setBoard(page, [
-                '>..r.b...R',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            const r = await trace(page);
-            expect(r.targets[0].lit).toBe(false);
-        });
-
-        test('stacked filters intersect their masks', async ({ page }) => {
-            // white -> yellow (RG) -> cyan (GB) leaves green
-            await setBoard(page, [
-                '>..y.c...G',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            expect((await trace(page)).solved).toBe(true);
-        });
-
-        test('a target only lights on an exact colour match', async ({ page }) => {
-            await setBoard(page, [
-                '>..y.....R',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            expect((await trace(page)).targets[0].lit).toBe(false);
-        });
-
-        test('a prism both reflects and passes the beam through', async ({ page }) => {
-            await setBoard(page, [
-                '..........', '..........', '..........', '..........',
-                '>...)....W',
-                '..........', '..........', '..........',
-                '....W.....',
-                '..........',
-            ]);
-            const r = await trace(page);
-            expect(r.targets.every((t) => t.lit)).toBe(true);
-            expect(r.solved).toBe(true);
-        });
-
-        test('two emitters are traced independently', async ({ page }) => {
-            await setBoard(page, [
-                '>........W',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........',
-                'W........<',
-            ]);
-            const r = await trace(page);
-            expect(r.targets.filter((t) => t.lit)).toHaveLength(2);
-        });
-
-        test('a beam is blocked by another emitter', async ({ page }) => {
-            await setBoard(page, [
-                '>...v....W',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            expect((await trace(page)).targets[0].lit).toBe(false);
-        });
-
-        test('a mirror loop terminates instead of hanging', async ({ page }) => {
-            await setBoard(page, [
-                '>.....(\\..',
-                '..........', '..........', '..........', '..........',
-                '......\\/..',
-                '..........', '..........', '..........', '..........',
-            ]);
-            const r = await trace(page);
-            expect(r.segments.length).toBeGreaterThan(0);
-            expect(r.segments.length).toBeLessThan(2000);
-        });
-
-        test('a target absorbs the beam instead of passing it on', async ({ page }) => {
-            await setBoard(page, [
-                '>...W....W',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            const r = await trace(page);
-            expect(r.targets.map((t) => t.lit)).toEqual([true, false]);
-        });
-
-        test('a board with no targets is not solved', async ({ page }) => {
-            await setBoard(page, [
-                '>.........',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            expect((await trace(page)).solved).toBe(false);
-        });
-
-        test('beam segments are drawn in canvas pixel coordinates', async ({ page }) => {
-            await setBoard(page, [
-                '>........W',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            const r = await trace(page);
-            const xs = r.segments.flatMap((s) => [s.x1, s.x2]);
-            const ys = r.segments.flatMap((s) => [s.y1, s.y2]);
-            expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
-            expect(Math.max(...xs)).toBeLessThanOrEqual(480);
-            expect(new Set(ys).size).toBe(1);
-            expect(ys[0]).toBe(24);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Rotating mirrors
-    // -----------------------------------------------------------------------
-    test.describe('rotating', () => {
-        test.beforeEach(async ({ page }) => {
-            await start(page);
-        });
-
-        test('rotate() flips a mirror and counts a move', async ({ page }) => {
-            const result = await page.evaluate(() => {
-                const m = grid.flat().find((c) => c.type === 'mirror');
-                const pos = [];
-                for (let y = 0; y < GRID_H; y++)
-                    for (let x = 0; x < GRID_W; x++) if (grid[y][x] === m) pos.push(x, y);
-                const before = m.orient;
-                const ok = rotate(pos[0], pos[1]);
-                return { ok, before, after: m.orient, moves };
-            });
-            expect(result.ok).toBe(true);
-            expect(result.after).not.toBe(result.before);
-            expect(result.moves).toBe(1);
-        });
-
-        test('rotating twice returns the mirror to its first orientation', async ({ page }) => {
-            // the last level needs five flips, so one mirror can be worked
-            // without accidentally clearing the board
-            await page.evaluate(() => loadLevel(levels.length - 1));
-            const same = await page.evaluate(() => {
-                let mx = -1, my = -1;
-                for (let y = 0; y < GRID_H; y++)
-                    for (let x = 0; x < GRID_W; x++)
-                        if (grid[y][x].type === 'mirror' && mx < 0) { mx = x; my = y; }
-                const before = grid[my][mx].orient;
-                rotate(mx, my);
-                rotate(mx, my);
-                return before === grid[my][mx].orient;
-            });
-            expect(same).toBe(true);
-        });
-
-        test('rotating an empty cell does nothing and costs no move', async ({ page }) => {
-            const r = await page.evaluate(() => {
-                let ex = -1, ey = -1;
-                for (let y = 0; y < GRID_H; y++)
-                    for (let x = 0; x < GRID_W; x++)
-                        if (grid[y][x].type === 'empty' && ex < 0) { ex = x; ey = y; }
-                return { ok: rotate(ex, ey), moves };
-            });
-            expect(r.ok).toBe(false);
-            expect(r.moves).toBe(0);
-        });
-
-        test('rotating a prism does nothing', async ({ page }) => {
-            await setBoard(page, [
-                '>...).....',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            const r = await page.evaluate(() => ({
-                ok: rotate(4, 0), orient: grid[0][4].orient,
-            }));
-            expect(r).toEqual({ ok: false, orient: '\\' });
-        });
-
-        test('rotating off the board is ignored', async ({ page }) => {
-            expect(await page.evaluate(() => rotate(-1, 4))).toBe(false);
-            expect(await page.evaluate(() => rotate(10, 4))).toBe(false);
-        });
-
-        test('rotating re-traces the beams', async ({ page }) => {
-            await setBoard(page, [
-                '..........', '..........', '..........', '..........',
-                '>.../.....',
-                '..........', '..........', '..........',
-                '....W.....',
-                '..........',
-            ]);
-            expect((await trace(page)).solved).toBe(false);
-            await page.evaluate(() => rotate(4, 4));
-            expect(await page.evaluate(() => isSolved())).toBe(true);
-        });
-
-        test('the HUD move counter updates', async ({ page }) => {
-            await page.evaluate(() => {
-                for (let y = 0; y < GRID_H; y++)
-                    for (let x = 0; x < GRID_W; x++)
-                        if (grid[y][x].type === 'mirror') { rotate(x, y); return; }
-            });
-            await expect(page.locator('#moves')).toHaveText('1');
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Target counter and colour labels
-    // -----------------------------------------------------------------------
-    test.describe('readability', () => {
-        test('the HUD counts lit targets out of the total', async ({ page }) => {
-            await start(page);
-            await expect(page.locator('#lit')).toHaveText('0/1');
-            await applySolution(page, await findSolution(page));
-            await expect(page.locator('#lit')).toHaveText('1/1');
-        });
-
-        test('the counter tracks a board with several targets', async ({ page }) => {
-            await start(page);
-            await setBoard(page, [
-                '>........W',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........',
-                'W........<',
-            ]);
-            await expect(page.locator('#lit')).toHaveText('2/2');
-            await setBoard(page, [
-                '>...#....W',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........',
-                'W........<',
-            ]);
-            await expect(page.locator('#lit')).toHaveText('1/2');
-        });
-
-        test('every colour has a one-letter label', async ({ page }) => {
-            const labels = await page.evaluate(() =>
-                [1, 2, 4, 3, 6, 5, 7].map((mask) => LETTER[mask]));
-            expect(labels).toEqual(['R', 'G', 'B', 'Y', 'C', 'M', 'W']);
-        });
-
-        test('targets and filters are labelled on the canvas', async ({ page }) => {
-            await setBoard(page, [
-                '..g.R.....',
-                '..........', '..........', '..........', '..........',
-                '..........', '..........', '..........', '..........', '..........',
-            ]);
-            const drawn = await page.evaluate(() => {
-                const seen = [];
-                const real = ctx.fillText.bind(ctx);
-                ctx.fillText = (t, ...rest) => { seen.push(t); return real(t, ...rest); };
-                draw();
-                ctx.fillText = real;
-                return seen;
-            });
-            expect(drawn).toContain('R');
-            expect(drawn).toContain('G');
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Input
-    // -----------------------------------------------------------------------
-    test.describe('input', () => {
-        test.beforeEach(async ({ page }) => {
-            await start(page);
-        });
-
-        test('arrow keys move the cursor', async ({ page }) => {
-            await page.evaluate(() => { cursor.x = 4; cursor.y = 4; });
-            await page.keyboard.press('ArrowRight');
-            await page.keyboard.press('ArrowDown');
-            expect(await page.evaluate(() => ({ x: cursor.x, y: cursor.y }))).toEqual({ x: 5, y: 5 });
-        });
-
-        test('WASD moves the cursor', async ({ page }) => {
-            await page.evaluate(() => { cursor.x = 4; cursor.y = 4; });
-            await page.keyboard.press('KeyA');
-            await page.keyboard.press('KeyW');
-            expect(await page.evaluate(() => ({ x: cursor.x, y: cursor.y }))).toEqual({ x: 3, y: 3 });
-        });
-
-        test('the cursor is clamped to the board', async ({ page }) => {
-            await page.evaluate(() => { cursor.x = 0; cursor.y = 0; });
-            await page.keyboard.press('ArrowLeft');
-            await page.keyboard.press('ArrowUp');
-            expect(await page.evaluate(() => ({ x: cursor.x, y: cursor.y }))).toEqual({ x: 0, y: 0 });
-            await page.evaluate(() => { cursor.x = 9; cursor.y = 9; });
-            await page.keyboard.press('ArrowRight');
-            await page.keyboard.press('ArrowDown');
-            expect(await page.evaluate(() => ({ x: cursor.x, y: cursor.y }))).toEqual({ x: 9, y: 9 });
-        });
-
-        test('Space flips the mirror under the cursor', async ({ page }) => {
-            const before = await page.evaluate(() => {
-                for (let y = 0; y < GRID_H; y++)
-                    for (let x = 0; x < GRID_W; x++)
-                        if (grid[y][x].type === 'mirror') {
-                            cursor.x = x; cursor.y = y;
-                            return grid[y][x].orient;
-                        }
-                return null;
-            });
-            await page.keyboard.press('Space');
-            const after = await page.evaluate(() => grid[cursor.y][cursor.x].orient);
-            expect(after).not.toBe(before);
-            await expect(page.locator('#moves')).toHaveText('1');
-        });
-
-        test('clicking a mirror on the canvas flips it', async ({ page }) => {
-            const m = await page.evaluate(() => {
-                for (let y = 0; y < GRID_H; y++)
-                    for (let x = 0; x < GRID_W; x++)
-                        if (grid[y][x].type === 'mirror') return { x, y, orient: grid[y][x].orient };
-                return null;
-            });
-            const box = await page.locator('#canvas').boundingBox();
-            await page.mouse.click(box.x + m.x * 48 + 24, box.y + m.y * 48 + 24);
-            const after = await page.evaluate(([x, y]) => grid[y][x].orient, [m.x, m.y]);
-            expect(after).not.toBe(m.orient);
-        });
-
-        test('moving the mouse moves the cursor', async ({ page }) => {
-            const box = await page.locator('#canvas').boundingBox();
-            await page.mouse.move(box.x + 7 * 48 + 24, box.y + 2 * 48 + 24);
-            expect(await page.evaluate(() => ({ x: cursor.x, y: cursor.y }))).toEqual({ x: 7, y: 2 });
-        });
-
-        test('R restarts the level, resetting mirrors and moves', async ({ page }) => {
-            await page.evaluate(() => loadLevel(levels.length - 1));
-            const before = await page.evaluate(() =>
-                grid.flat().filter((c) => c.type === 'mirror').map((c) => c.orient));
-            await page.evaluate(() => {
-                for (let y = 0; y < GRID_H; y++)
-                    for (let x = 0; x < GRID_W; x++)
-                        if (grid[y][x].type === 'mirror') { rotate(x, y); return; }
-            });
-            await page.keyboard.press('KeyR');
-            const after = await page.evaluate(() =>
-                grid.flat().filter((c) => c.type === 'mirror').map((c) => c.orient));
-            expect(after).toEqual(before);
-            await expect(page.locator('#moves')).toHaveText('0');
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Levels
-    // -----------------------------------------------------------------------
-    test.describe('levels', () => {
-        test('there are at least six levels', async ({ page }) => {
-            expect(await page.evaluate(() => levels.length)).toBeGreaterThanOrEqual(6);
-        });
-
-        test('every level is solvable by flipping mirrors', async ({ page }) => {
-            await start(page);
-            const total = await page.evaluate(() => levels.length);
-            for (let i = 0; i < total; i++) {
-                await page.evaluate((n) => loadLevel(n), i);
-                const solution = await findSolution(page);
-                expect(solution, `level ${i + 1} has no solution`).not.toBeNull();
+                expect(m.inside).toBe(true);
+                expect(m.sw).toBeLessThanOrEqual(w);
+                expect(m.sh).toBeLessThanOrEqual(h);
+                expect(m.size).toBeGreaterThan(Math.min(w, h) * 0.6);
             }
         });
+    }
 
-        test('no level starts out already solved', async ({ page }) => {
-            await start(page);
-            const total = await page.evaluate(() => levels.length);
-            for (let i = 0; i < total; i++) {
-                const solved = await page.evaluate((n) => {
-                    loadLevel(n);
-                    traceBeams();
-                    return isSolved();
-                }, i);
-                expect(solved, `level ${i + 1} ships pre-solved`).toBe(false);
-            }
-        });
-
-        test("every level's par matches the mirrors that must move", async ({ page }) => {
-            await start(page);
-            const total = await page.evaluate(() => levels.length);
-            for (let i = 0; i < total; i++) {
-                await page.evaluate((n) => loadLevel(n), i);
-                const solution = await findSolution(page);
-                const needed = await page.evaluate(
-                    (sol) => sol.filter((m) => grid[m.y][m.x].orient !== m.orient).length,
-                    solution,
-                );
-                const par = await page.evaluate((n) => levels[n].par, i);
-                expect(par, `level ${i + 1} par`).toBeGreaterThanOrEqual(needed);
-            }
-        });
-
-        test('each level has between one and sixteen mirrors', async ({ page }) => {
-            const counts = await page.evaluate(() =>
-                levels.map((l) => l.rows.join('').split('').filter((ch) => ch === '/' || ch === '\\').length));
-            counts.forEach((n, i) => {
-                expect(n, `level ${i + 1} mirror count`).toBeGreaterThan(0);
-                expect(n, `level ${i + 1} mirror count`).toBeLessThanOrEqual(16);
-            });
-        });
+    test('the overlay stays inside the stage on a small screen', async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 568 });
+        const fits = () => page.evaluate(() => overlay.scrollHeight <= overlay.clientHeight + 1);
+        await page.waitForTimeout(250);
+        expect(await fits()).toBe(true);
+        await page.evaluate(() => { for (let i = 1; i <= 12; i++) { startLevel(i); for (const m of solveBoard(grid)) turn(...m); } });
+        await expect(page.locator('#overlay')).toBeVisible();
+        expect(await fits()).toBe(true);
+        await page.locator('#btn-boards').click();
+        expect(await fits()).toBe(true);
     });
 
-    // -----------------------------------------------------------------------
-    // Progression and scoring
-    // -----------------------------------------------------------------------
-    test.describe('progression', () => {
-        test('solving a level clears it and pays a score', async ({ page }) => {
-            await start(page);
-            const solution = await findSolution(page);
-            await applySolution(page, solution);
-            expect(await page.evaluate(() => state)).toBe('levelclear');
-            expect(await page.evaluate(() => score)).toBeGreaterThan(0);
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText(/clear|complete|solved/i);
-        });
-
-        test('an on-par solve pays the par bonus', async ({ page }) => {
-            await start(page);
-            const solution = await findSolution(page);
-            await applySolution(page, solution);
-            const r = await page.evaluate(() => ({ score, moves, par: levels[0].par }));
-            expect(r.score).toBe(100 + 25 * Math.max(0, r.par - r.moves));
-        });
-
-        test('N advances to the next level and resets moves', async ({ page }) => {
-            await start(page);
-            await applySolution(page, await findSolution(page));
-            await page.keyboard.press('KeyN');
-            expect(await page.evaluate(() => ({ level, moves, state })))
-                .toEqual({ level: 2, moves: 0, state: 'playing' });
-        });
-
-        test('Space also advances to the next level', async ({ page }) => {
-            await start(page);
-            await applySolution(page, await findSolution(page));
-            await page.keyboard.press('Space');
-            expect(await page.evaluate(() => level)).toBe(2);
-        });
-
-        test('clicking the overlay advances exactly one level', async ({ page }) => {
-            await start(page);
-            await applySolution(page, await findSolution(page));
-            await page.locator('#btn-start').click();
-            expect(await page.evaluate(() => level)).toBe(2);
-            await applySolution(page, await findSolution(page));
-            await page.locator('#overlay-title').click();
-            expect(await page.evaluate(() => level)).toBe(3);
-        });
-
-        test('the score carries across levels', async ({ page }) => {
-            await start(page);
-            await applySolution(page, await findSolution(page));
-            const first = await page.evaluate(() => score);
-            await page.keyboard.press('KeyN');
-            await applySolution(page, await findSolution(page));
-            expect(await page.evaluate(() => score)).toBeGreaterThan(first);
-        });
-
-        test('clearing every level wins the run', async ({ page }) => {
-            await start(page);
-            const total = await page.evaluate(() => levels.length);
-            for (let i = 0; i < total; i++) {
-                await applySolution(page, await findSolution(page));
-                expect(await page.evaluate(() => state), `level ${i + 1} did not clear`)
-                    .not.toBe('playing');
-                if (i < total - 1) await page.keyboard.press('KeyN');
-            }
-            expect(await page.evaluate(() => state)).toBe('won');
-            await expect(page.locator('#overlay-title')).toContainText(/win|won|complete|master/i);
-        });
-
-        test('the best score is stored and shown', async ({ page }) => {
-            await start(page);
-            await applySolution(page, await findSolution(page));
-            const stored = await page.evaluate(() => localStorage.getItem('prismpath-best'));
-            expect(Number(stored)).toBeGreaterThan(0);
-            await page.reload();
-            await expect(page.locator('#best')).toHaveText(stored);
-        });
-
-        test('a worse run does not lower the best score', async ({ page }) => {
-            await page.evaluate(() => localStorage.setItem('prismpath-best', '99999'));
-            await page.reload();
-            await start(page);
-            await applySolution(page, await findSolution(page));
-            expect(await page.evaluate(() => localStorage.getItem('prismpath-best'))).toBe('99999');
-            await expect(page.locator('#best')).toHaveText('99999');
-        });
-
-        test('rotating after a level clears does not count', async ({ page }) => {
-            await start(page);
-            await applySolution(page, await findSolution(page));
-            const before = await page.evaluate(() => moves);
-            await page.evaluate(() => {
-                for (let y = 0; y < GRID_H; y++)
-                    for (let x = 0; x < GRID_W; x++)
-                        if (grid[y][x].type === 'mirror') rotate(x, y);
-            });
-            expect(await page.evaluate(() => moves)).toBe(before);
-        });
-
-        test('restarting after a win starts a fresh run at level 1', async ({ page }) => {
-            await start(page);
-            const total = await page.evaluate(() => levels.length);
-            for (let i = 0; i < total; i++) {
-                await applySolution(page, await findSolution(page));
-                if (i < total - 1) await page.keyboard.press('KeyN');
-            }
-            await page.keyboard.press('Space');
-            expect(await page.evaluate(() => ({ level, score, state })))
-                .toEqual({ level: 1, score: 0, state: 'playing' });
-        });
+    test('is drawn at the screen\'s own pixel density', async ({ browser }) => {
+        const page = await browser.newPage({ deviceScaleFactor: 3 });
+        await page.goto(GAME_URL);
+        expect(await page.evaluate(() => canvas.width / canvas.getBoundingClientRect().width)).toBeCloseTo(3, 1);
+        await page.close();
     });
+});
 
-    // -----------------------------------------------------------------------
-    // Rendering
-    // -----------------------------------------------------------------------
-    test.describe('rendering', () => {
-        test('the canvas is not blank once a level is loaded', async ({ page }) => {
-            await start(page);
-            const ink = await page.evaluate(() => {
-                const data = canvas.getContext('2d').getImageData(0, 0, 480, 480).data;
-                const seen = new Set();
-                for (let i = 0; i < data.length; i += 4) {
-                    seen.add(`${data[i]},${data[i + 1]},${data[i + 2]}`);
-                }
-                return seen.size;
-            });
-            expect(ink).toBeGreaterThan(5);
-        });
-
-        test('no console errors during a solve', async ({ page }) => {
-            const errors = [];
-            page.on('pageerror', (e) => errors.push(e.message));
-            await start(page);
-            await applySolution(page, await findSolution(page));
-            await page.keyboard.press('KeyN');
-            await page.waitForTimeout(100);
-            expect(errors).toEqual([]);
-        });
-
-        test('drawing a loop-heavy board does not throw', async ({ page }) => {
-            const errors = [];
-            page.on('pageerror', (e) => errors.push(e.message));
-            await setBoard(page, [
-                '>.....(\\..',
-                '..........', '..........', '..........', '..........',
-                '......\\/..',
-                '..........', '..........', '..........', '..........',
-            ]);
-            await page.evaluate(() => { traceBeams(); draw(); });
-            expect(errors).toEqual([]);
-        });
+test('lighting a lampstand changes the picture', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await begin(page, 1);
+    const shot = () => page.evaluate(() => {
+        draw(performance.now());
+        const [x, y] = grid.flatMap((r, y) => r.flatMap((c, x) => (c.type === 'target' ? [[x, y]] : [])))[0];
+        const p = cellCentre(x, y), k = canvas.width / viewSize, s = Math.round(k * 20);
+        const d = ctx.getImageData(p.x * k - s, p.y * k - s, 2 * s, 2 * s).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2];
+        return sum / (d.length / 4);
     });
-
-    // -----------------------------------------------------------------------
-    // Repo integration
-    // -----------------------------------------------------------------------
-    test.describe('repo integration', () => {
-        test('the game browser lists the game', () => {
-            const games = JSON.parse(
-                fs.readFileSync(path.join(REPO_ROOT, 'game-browser/src/assets/games.json'), 'utf8')
-            );
-            const entry = games.find((g) => g.id === 'light-of-the-world');
-            expect(entry).toBeTruthy();
-            expect(entry.name).toBe("Light of the World");
-            expect(entry.dir).toBe('LightOfTheWorld');
-            expect(entry.path).toBe('games/LightOfTheWorld/index.html');
-            expect(entry.thumbnail).toBe('games/LightOfTheWorld/screenshot.png');
-            expect(entry.category).toBe('Puzzle');
-            expect(entry.description.length).toBeGreaterThan(10);
-        });
-
-        test('the games.json entry stays alphabetically sorted by name', () => {
-            const games = JSON.parse(
-                fs.readFileSync(path.join(REPO_ROOT, 'game-browser/src/assets/games.json'), 'utf8')
-            );
-            const i = games.findIndex((g) => g.id === 'light-of-the-world');
-            expect(i).toBeGreaterThan(0);
-            expect(games[i - 1].name.localeCompare(games[i].name)).toBeLessThanOrEqual(0);
-            if (i + 1 < games.length) {
-                expect(games[i].name.localeCompare(games[i + 1].name)).toBeLessThanOrEqual(0);
-            }
-        });
-
-        test('the thumbnail the browser points at exists', () => {
-            expect(fs.existsSync(path.join(REPO_ROOT, 'LightOfTheWorld/screenshot.png'))).toBe(true);
-        });
-
-        test('the root README lists the game', () => {
-            const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
-            expect(readme).toMatch(/\|\s*Light of the World\s*\|\s*\[LightOfTheWorld\/\]\(LightOfTheWorld\/\)\s*\|\s*(Complete|In Progress)\s*\|/);
-        });
-
-        test('the game ships its own README and DESIGN docs', () => {
-            expect(fs.existsSync(path.join(REPO_ROOT, 'LightOfTheWorld/README.md'))).toBe(true);
-            expect(fs.existsSync(path.join(REPO_ROOT, 'LightOfTheWorld/DESIGN.md'))).toBe(true);
-        });
-    });
+    const dark = await shot();
+    await solveNow(page);
+    expect(await shot()).toBeGreaterThan(dark * 1.3);
 });

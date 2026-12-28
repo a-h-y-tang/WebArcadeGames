@@ -4,6 +4,12 @@
     padding: 0;
 }
 
+/* The width of the side panel, and the one place that says whether there is
+   one: `fitSheet()` reads this property to know how much room the sheet has. */
+:root {
+    --panel-w: 0px;
+}
+
 body {
     min-height: 100vh;
     display: flex;
@@ -12,49 +18,71 @@ body {
     background: radial-gradient(circle at 50% 0%, #14213d 0%, #070b18 70%);
     color: #e2e8f0;
     font-family: "Segoe UI", system-ui, sans-serif;
-    padding: 16px;
+    padding: 12px 16px;
 }
 
+/* Stacked by default: scoreboard, sheet, readouts, help. A wide window moves
+   the three text blocks into a column beside the sheet instead (below), which
+   hands the sheet the height it would otherwise spend on them. */
 .game {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
+    display: grid;
+    grid-template-areas:
+        "hud"
+        "hint"
+        "board"
+        "controls"
+        "help";
+    justify-items: center;
+    align-content: center;
+    gap: 10px;
 }
+
+.hud { grid-area: hud; }
+.rotate-hint { grid-area: hint; }
+.board-wrap { grid-area: board; }
+.controls { grid-area: controls; }
+.help { grid-area: help; }
 
 .hud {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
 }
 
 h1 {
-    font-size: 22px;
+    font-size: 20px;
     letter-spacing: 6px;
     color: #93c5fd;
 }
 
 .stats {
     display: flex;
-    gap: 18px;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 14px;
 }
 
 .stat {
     display: flex;
     align-items: baseline;
     gap: 6px;
-    padding: 4px 12px;
+    padding: 3px 10px;
     background: #111a2e;
     border: 1px solid #1e2a45;
     border-radius: 8px;
     font-variant-numeric: tabular-nums;
-    font-size: 17px;
+    font-size: 16px;
     font-weight: 600;
 }
 
 .stat.you { border-color: #b91c1c; }
 .stat.cpu { border-color: #b78310; }
+
+/* Whose stone it is, for anyone not watching the aim guide. */
+.stat.active { background: #1b2644; }
+.stat.you.active { background: #2a1418; }
+.stat.cpu.active { background: #2a2210; }
 
 .label {
     font-size: 11px;
@@ -70,12 +98,23 @@ h1 {
     font-weight: 500;
 }
 
+.rotate-hint {
+    color: #fcd34d;
+    font-size: 13px;
+    text-align: center;
+}
+
+.rotate-hint[hidden] {
+    display: none;
+}
+
 .board-wrap {
     position: relative;
     line-height: 0;
 }
 
 canvas {
+    display: block;
     border: 1px solid #1e2a45;
     border-radius: 10px;
     background: #dce8f5;
@@ -89,12 +128,12 @@ canvas {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: clamp(4px, calc(var(--board-w, 400px) * 0.022), 10px);
     background: rgba(7, 11, 24, 0.86);
     border-radius: 10px;
     text-align: center;
-    line-height: 1.5;
-    padding: 20px;
+    line-height: 1.45;
+    padding: clamp(10px, calc(var(--board-w, 400px) * 0.05), 20px);
 }
 
 .overlay.visible {
@@ -102,27 +141,35 @@ canvas {
 }
 
 .overlay h2 {
-    font-size: 30px;
-    letter-spacing: 3px;
+    font-size: clamp(17px, calc(var(--board-w, 400px) * 0.075), 30px);
+    letter-spacing: clamp(1px, calc(var(--board-w, 400px) * 0.0075), 3px);
     color: #93c5fd;
 }
 
 .overlay p {
     color: #b6c2da;
-    font-size: 15px;
+    font-size: clamp(11px, calc(var(--board-w, 400px) * 0.038), 15px);
     max-width: 320px;
 }
 
 #overlay-score {
-    font-size: 18px;
+    font-size: clamp(13px, calc(var(--board-w, 400px) * 0.045), 18px);
     font-weight: 600;
     color: #e2e8f0;
 }
 
+.overlay-level {
+    color: #7d8db0;
+}
+
+.overlay-level strong {
+    color: #93c5fd;
+}
+
 button {
-    margin-top: 4px;
-    padding: 10px 26px;
-    font-size: 15px;
+    margin-top: 2px;
+    padding: clamp(6px, calc(var(--board-w, 400px) * 0.025), 10px) clamp(14px, calc(var(--board-w, 400px) * 0.065), 26px);
+    font-size: clamp(12px, calc(var(--board-w, 400px) * 0.038), 15px);
     font-weight: 600;
     color: #071018;
     background: #93c5fd;
@@ -137,14 +184,16 @@ button:hover {
 
 .controls {
     display: flex;
-    gap: 14px;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 12px;
 }
 
 .readout {
     display: flex;
     align-items: baseline;
     gap: 6px;
-    padding: 4px 12px;
+    padding: 3px 10px;
     background: #0e1730;
     border: 1px solid #1e2a45;
     border-radius: 8px;
@@ -153,13 +202,31 @@ button:hover {
     font-variant-numeric: tabular-nums;
 }
 
+.readout.pick {
+    align-items: center;
+    padding: 2px 6px 2px 10px;
+    cursor: pointer;
+}
+
+#level {
+    font: inherit;
+    font-size: 14px;
+    color: #e2e8f0;
+    background: #152144;
+    border: 1px solid #26324f;
+    border-radius: 6px;
+    padding: 3px 6px;
+    cursor: pointer;
+}
+
 .help {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 6px 16px;
+    gap: 4px 16px;
     color: #7d8db0;
     font-size: 13px;
+    text-align: center;
 }
 
 kbd {
@@ -172,4 +239,63 @@ kbd {
     font-family: inherit;
     font-size: 12px;
     color: #cbd5e1;
+}
+
+/* A wide window: the sheet is the tall thing on the page, so everything else
+   moves into a column beside it and the sheet takes the whole window height. */
+@media (min-width: 700px) and (min-height: 440px) and (min-aspect-ratio: 5/6) {
+    :root { --panel-w: 250px; }
+
+    .game {
+        grid-template-areas:
+            "board hud"
+            "board hint"
+            "board controls"
+            "board help"
+            "board .";
+        grid-template-columns: auto var(--panel-w);
+        grid-template-rows: auto auto auto auto 1fr;
+        align-items: start;
+        justify-items: stretch;
+        column-gap: 20px;
+    }
+
+    .board-wrap { justify-self: center; align-self: center; }
+
+    .hud { align-items: stretch; }
+    .stats { justify-content: flex-start; }
+    .stat { flex: 1 0 calc(50% - 7px); justify-content: space-between; }
+
+    .controls { flex-direction: column; }
+    .readout { justify-content: space-between; }
+    .readout.pick { justify-content: space-between; }
+    #level { flex: 0 0 auto; }
+
+    .help { justify-content: flex-start; gap: 4px 12px; }
+}
+
+/* A phone: every pixel of height belongs to the sheet, so the chrome around it
+   shrinks and the keyboard help becomes one line of touch wording. */
+@media (max-width: 560px) {
+    body { padding: 6px 8px; }
+    .game { gap: 5px; }
+    h1 { font-size: 14px; letter-spacing: 4px; }
+    .hud { gap: 4px; }
+    .stats { gap: 4px 6px; }
+    .stat { font-size: 13px; padding: 1px 6px; gap: 4px; }
+    .label { font-size: 9px; letter-spacing: 0.5px; }
+    .controls { gap: 4px 6px; }
+    /* The turn is in the HUD and on the ice, so the readout gives up its room
+       and the three that are left fit on one line. */
+    .readout.turn { display: none; }
+    .readout { font-size: 11px; padding: 1px 6px; gap: 4px; }
+    .readout.pick { padding: 0 4px 0 6px; }
+    #level { font-size: 11px; padding: 3px 2px; min-height: 30px; }
+    .help { font-size: 11px; gap: 2px 10px; }
+}
+
+/* A phone held sideways. The hint above the sheet says to turn it upright. */
+@media (max-height: 460px) {
+    h1 { display: none; }
+    .help { display: none; }
 }

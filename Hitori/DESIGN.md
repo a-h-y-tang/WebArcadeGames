@@ -2,68 +2,120 @@
 
 ## Concept
 
-**Hitori** ("alone" in Japanese) is a pencil-and-paper logic puzzle by Nikoli,
-the publisher behind Sudoku. You start with a square grid full of numbers and
-*shade out* (black) cells until the board obeys three rules simultaneously. It
-is a pure deduction puzzle — no timing, no randomness, no opponent.
+**Hitori** ("alone" in Japanese) is a pencil-and-paper logic puzzle by Nikoli.
+You shade cells in a grid of numbers until three rules hold at once. It is pure
+deduction: no timing, no randomness, no opponent.
 
 ## Rules
 
-A board is **solved** when all three hold at once:
+1. **No repeats in the light.** Among the white cells, no number appears twice in
+   a row or column.
+2. **No touching shadows.** No two shaded cells are side by side.
+3. **One connected sea.** Every white cell can be reached from every other,
+   moving up, down, left and right through white cells.
 
-1. **No duplicates in the light.** Among the un-shaded (white) cells, no number
-   appears more than once in any single row or column.
-2. **No touching shadows.** No two shaded (black) cells are orthogonally
-   adjacent (diagonal touching is allowed).
-3. **One connected sea.** Every white cell is reachable from every other white
-   cell moving only up/down/left/right — the white cells form a single region.
+## Controls
 
-## Mechanics & controls
+See the table in [README.md](README.md). A plain click shades, a right-click
+circles, and the touch layer turns a long press into a right-click. The Circle
+button is there because a long press is hard to discover.
 
-| Input | Action |
-|---|---|
-| **Click** a cell | Toggle it black (shade); click again to clear it |
-| **Reset** button | Clear all shading on the current puzzle |
-| **New Puzzle** button | Advance to the next puzzle |
-
-As you play, any cell currently breaking rule 1 (a duplicate white) or rule 2
-(a touching pair of blacks) is ringed in red, and a status line reports how many
-cells are in conflict. When the board satisfies every rule, a "Solved!" overlay
-appears and the board locks until you reset or move on.
+Space and Enter are left to a button when one has focus. Shortcuts with Ctrl, Alt
+or Cmd are left to the browser, except Ctrl/Cmd+Z.
 
 ## Architecture
 
-`game.js` is a single classic (non-module) script. All state (`grid`, `shade`,
-`solved`, `puzzleIndex`) and — crucially — the **pure rule functions** live at
-module scope so the Playwright suite can call them directly:
+| File | Holds |
+|---|---|
+| `logic.js` | Rules, reasoning solver and puzzles. Never touches the page |
+| `game.js` | Marks, undo, hints, saving, drawing, input, board sizing |
 
-- `duplicateWhites(grid, shade)` → set of `"r,c"` keys violating rule 1
-- `adjacentBlacks(shade)` → set of keys violating rule 2
-- `whitesConnected(shade)` → boolean for rule 3 (flood fill)
-- `isSolved(grid, shade)` → all three rules
-- `violations(grid, shade)` → union of rule 1 & 2 offenders (for red rings)
+Both are classic scripts, so the page opens from disk and the tests can reach
+everything as globals.
 
-Because these functions are side-effect free and deterministic, the entire
-solver logic is unit-tested without touching the canvas or any timers.
+A cell is `WHITE` (0), `BLACK` (1) or `CIRCLE` (2). The rules treat a circle as
+white. The solver reads `CIRCLE` as "known white" and `WHITE` as "not known yet".
 
-### Puzzles
+### The solver
 
-Three 5×5 puzzles ship in `PUZZLES`, each with its grid and a known
-`solution` shading. Puzzle A was hand-built from a Latin square with a handful
-of duplicate numbers introduced at the solution's black cells. Puzzles B and C
-are derived from A by two rule-preserving transforms — **transposition** and a
-**symbol relabelling (bijection)** — both of which keep a valid Hitori board
-valid, so the same solution mask applies. The test suite verifies every shipped
-solution against the rule functions.
+`nextStep(grid, marks)` returns the easiest mark that can be proved, with a
+sentence saying why and the cells that force it:
+
+| Rule | Reasoning |
+|---|---|
+| `beside` | It touches a shaded cell, so it is white |
+| `repeat` | Its line already has that number on a known white cell, so shade it |
+| `between` | It sits between two equal numbers, one of which is shaded |
+| `pair` | Two equal numbers touch, so any other in that line is shaded |
+| `join` | Shading it would split the white cells |
+| `ahead` | Try a mark, follow `beside` and `repeat`, and a rule breaks |
+
+`solve(grid)` repeats this until every cell is known. Because every step is
+proved, finishing also proves that the answer is the only one.
+
+Hints use the same function. They first clear any mark that disagrees with the
+answer. They pass over `beside` steps, which are too obvious to be worth a hint.
+
+### The puzzles
+
+The twelve grids were generated once, offline, and stored as text:
+
+1. Shade random cells, never touching or splitting the board, until no more fit.
+   This matters: if another cell could still be shaded, the puzzle would have a
+   second answer.
+2. Fill the white cells from a random Latin square, and give each shaded cell a
+   number copied from a white cell in its row or column.
+3. Keep the grid only if `solve()` finishes it.
+
+They are ordered by size and by how many `ahead` steps they need: none for the
+first five, rising to seven for the last. Levels are Easy (1–4), Medium (5–8) and
+Hard (9–12).
+
+### Fitting any screen
+
+`fitBoard()` picks the largest square that leaves the heading, status line and
+buttons in view, up to 620 px. In a short, wide window (a phone on its side) the
+board goes on the left and everything else beside it. The canvas is backed by real
+device pixels, so it is sharp on a phone. The status line has a fixed height, so a
+long hint never moves the board under the player's finger.
+
+### Saving
+
+`hitori-save` holds the current puzzle, the puzzles solved, and the marks on each
+board. Anything malformed in it is ignored, and the game still runs when storage is
+blocked.
+
+## Testing
+
+`tests/hitori.spec.js` covers the rules, puzzles, marks, hints, keyboard, saving
+and ten window sizes. Its one-answer test is an exhaustive search written
+separately from the game's solver, so the two check each other.
+`tests/hitori.touch.spec.js` plays by touch on an emulated phone, upright and
+sideways.
+
+## Bugs found and fixed
+
+1. **Every puzzle had eight answers.** None could be settled by logic. All twelve
+   now have exactly one.
+2. **The three puzzles were one puzzle.** B was A transposed and C was A with its
+   numbers swapped, all with the same cells shaded.
+3. **Breaking rule 3 was never reported.** A board with no other fault but a
+   cut-off cell said "No conflicts — keep going" and never finished, with no clue
+   why. Cut-off cells now turn blue and the status line counts them.
+4. **Red rings buried the board.** Every repeat was ringed before the first move.
+   Repeats are now red numbers, and rings are kept for touching cells.
+5. **Reset could not be undone, and nothing was saved.** Both fixed.
+6. **The board was a fixed 420 px** and blurry on a phone.
 
 ## Assumptions
 
-- **Hand-crafted puzzles** rather than a runtime generator, chosen as the
-  simpler interpretation. Puzzle A is designed to have its intended solution;
-  as with many small casual Hitori boards it is not *proven* to be the unique
-  solution, and any shading that satisfies all three rules is accepted as a win.
-- **Left-click cycles white ↔ black only.** Real Hitori players sometimes also
-  "circle" cells they have deduced must stay white; that marking aid is omitted
-  as non-essential and the simpler choice.
-- A **5×5 grid** keeps the puzzle approachable and the cells comfortably
-  clickable; the code is size-agnostic (`N` is read from the grid).
+- **No Bible theme.** `CLAUDE.md` lets abstract logic puzzles stay plain when a
+  theme would only be decoration, as it would be here.
+- **"More levels" means more puzzles.** All are open from the start, so nobody is
+  stuck behind a hard one.
+- **A stored set, not a generator in the game.** It is simpler, and every board can
+  be checked by the tests.
+- **A hint makes the mark** rather than only pointing at it, and the solved message
+  says how many were used. There is no other penalty.
+- **Branch name.** `hitori` still exists on the remote from the pull request that
+  first added the game, so this work is on `hitori-polish`.
