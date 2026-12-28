@@ -182,7 +182,18 @@ test.describe('the twelve boughs', () => {
         await page.evaluate(() => { bank = 1000; lives = 2; });
         expect((await landOn(page, 'lookout')).state).toBe('won');
         await expect(page.locator('#overlay-sub')).toContainText('Luke 19:5');
-        expect(await page.evaluate(() => score)).toBe(1000 + 2 * LIFE_POINTS);
+        expect(await page.evaluate(() => score - 2 * LIFE_POINTS)).toBe(1000);
+    });
+
+    test('leaving from a lookout keeps the score and offers the next bough', async ({ page }) => {
+        await start(page);
+        await page.evaluate(() => { bank = 900; });
+        await landOn(page, 'lookout');
+        await page.waitForTimeout(SETTLE);
+        await page.locator('#btn-home').click();
+        await expect(page.locator('#pick-name')).toContainText('2.');
+        await expect(page.locator('#best')).toHaveText('900');
+        expect(await savedScores(page)).toEqual([{ name: 'Climber', score: 900, stage: 1 }]);
     });
 
     test('a bough once reached can be chosen from the menu', async ({ page }) => {
@@ -306,6 +317,29 @@ test.describe('lives', () => {
             return [waiting, player.vy < 0];
         });
         expect(vys).toEqual([0, true]);
+    });
+
+    test('a swaying branch that caught him carries him along while he waits', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            platforms = [{ x: 100, y: 500, w: 60, h: PLATFORM_H, type: 'moving', alive: true, vx: MOVING_SPEED }];
+            Object.assign(player, { y: HEIGHT + 5, vy: 0.5 });
+            step(1);
+            const before = player.x;
+            step(160);
+            return { moved: player.x - before, offMiddle: player.x + player.w / 2 - platforms[0].x - 30 };
+        });
+        expect(r.moved).toBeGreaterThan(10);
+        expect(r.offMiddle).toBeCloseTo(0, 5);
+    });
+
+    test('a cracked branch that broke is whole again when it catches him', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            platforms = [{ x: 100, y: 500, w: 60, h: PLATFORM_H, type: 'frail', alive: false, vx: 0 }];
+            Object.assign(player, { y: HEIGHT + 5, vy: 0.5 });
+            step(1);
+            return [platforms[0].alive, player.y + player.h];
+        });
+        expect(r).toEqual([true, 500]);
     });
 
     test('the third fall ends the climb', async ({ page }) => {

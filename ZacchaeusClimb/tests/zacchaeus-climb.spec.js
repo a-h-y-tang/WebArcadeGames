@@ -22,7 +22,7 @@ test.describe('Zacchaeus Climb', () => {
         });
 
         test('overlay prompts to press a key', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText('Press');
+            await expect(page.locator('#overlay-help')).toContainText('Press');
         });
 
         test('score starts at 0', async ({ page }) => {
