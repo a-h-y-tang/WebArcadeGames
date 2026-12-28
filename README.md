@@ -126,7 +126,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Barrel Climb | [BarrelClimb/](BarrelClimb/) | Complete |
 | Joseph's Storehouse | [BurgerTime/](BurgerTime/) | Complete |
 | Peg Pop | [PegPop/](PegPop/) | Complete |
-| Nehemiah's Wall | [NehemiahsWall/](NehemiahsWall/) | Complete |
+| Nehemiah's Wall | [NehemiahsWall/](NehemiahsWall/) | In Progress |
 | Shepherd's Sling | [ShepherdsSling/](ShepherdsSling/) | Complete |
 | Cavern Raider | [CavernRaider/](CavernRaider/) | Complete |
 | The Lion and the Bear | [DroidArena/](DroidArena/) | Complete |

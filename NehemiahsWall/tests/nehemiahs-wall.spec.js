@@ -46,10 +46,9 @@ test.describe("Nehemiah's Wall", () => {
             await expect(page).toHaveTitle("Nehemiah's Wall");
         });
 
-        test('canvas is 560x440', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '560');
-            await expect(canvas).toHaveAttribute('height', '440');
+        test('the board keeps its 28 by 22 shape at any size', async ({ page }) => {
+            const box = await page.locator('#canvas').boundingBox();
+            expect(box.width / box.height).toBeCloseTo(28 / 22, 1);
         });
 
         test('start overlay is visible before the first game', async ({ page }) => {
@@ -107,22 +106,22 @@ test.describe("Nehemiah's Wall", () => {
             expect(shape).toEqual({ tRows: 22, tCols: 28, sRows: 22, sCols: 28 });
         });
 
-        test('the sea sits on the left of a ragged coastline', async ({ page }) => {
+        test('the valley lies on the left of a ragged edge', async ({ page }) => {
             const ok = await page.evaluate(() =>
                 terrain.every((row, r) =>
-                    row.every((t, c) => t === (c < shore[r] ? WATER : LAND))
+                    row.every((t, c) => t === (c < shore[r] ? VALLEY : LAND))
                 )
             );
             expect(ok).toBe(true);
         });
 
-        test('the coastline stays within the sea margin', async ({ page }) => {
+        test('the edge of the valley stays within its margin', async ({ page }) => {
             const range = await page.evaluate(() => [Math.min(...shore), Math.max(...shore)]);
             expect(range[0]).toBeGreaterThanOrEqual(7);
             expect(range[1]).toBeLessThanOrEqual(9);
         });
 
-        test('the coastline is ragged, not a straight edge', async ({ page }) => {
+        test('the edge of the valley is not a straight line', async ({ page }) => {
             const distinct = await page.evaluate(() => new Set(shore).size);
             expect(distinct).toBeGreaterThan(1);
         });
@@ -227,12 +226,12 @@ test.describe("Nehemiah's Wall", () => {
             expect(info.territory).toBe(interior - 9); // minus the 3x3 castle
         });
 
-        test('water inside a ring is not placeable territory', async ({ page }) => {
+        test('a pool inside a ring is not placeable territory', async ({ page }) => {
             const territory = await page.evaluate(() => {
-                // Flood the interior with water; it stays enclosed but unbuildable.
+                // Turn the interior into a pool; it stays enclosed but unbuildable.
                 for (let r = RING.top + 1; r < RING.bottom; r++) {
                     for (let c = RING.left + 1; c < RING.right; c++) {
-                        if (structures[r][c] === EMPTY) terrain[r][c] = WATER;
+                        if (structures[r][c] === EMPTY) terrain[r][c] = POOL;
                     }
                 }
                 computeOutside();
@@ -319,7 +318,7 @@ test.describe("Nehemiah's Wall", () => {
 
         test('placement rolls into battle when the clock runs out', async ({ page }) => {
             await startQuiet(page);
-            await advanceSeconds(page, 11);
+            await advanceSeconds(page, 16);
             const info = await page.evaluate(() => ({ phase, time: phaseTime }));
             expect(info.phase).toBe('battle');
             expect(info.time).toBeGreaterThan(25);
@@ -353,10 +352,10 @@ test.describe("Nehemiah's Wall", () => {
 
         test('the HUD timer shows whole seconds remaining', async ({ page }) => {
             await startQuiet(page);
-            await expect(page.locator('#timer')).toHaveText('10');
+            await expect(page.locator('#timer')).toHaveText('15');
             await advanceSeconds(page, 3);
             await page.evaluate(() => draw());
-            await expect(page.locator('#timer')).toHaveText('7');
+            await expect(page.locator('#timer')).toHaveText('12');
         });
     });
 
@@ -433,7 +432,7 @@ test.describe("Nehemiah's Wall", () => {
             expect(await page.evaluate(() => placeCannon(COLS - 3, ROWS - 3))).toBe(false);
         });
 
-        test('cannons cannot be placed in the sea', async ({ page }) => {
+        test('cannons cannot be placed in the valley', async ({ page }) => {
             await startQuiet(page);
             expect(await page.evaluate(() => placeCannon(0, 0))).toBe(false);
         });
@@ -475,7 +474,7 @@ test.describe("Nehemiah's Wall", () => {
     // Ships
     // -----------------------------------------------------------------------
     test.describe('ships', () => {
-        test('ships spawn in the sea during the battle', async ({ page }) => {
+        test('ships spawn in the valley during the battle', async ({ page }) => {
             await startInPhase(page, 'battle');
             const ship = await page.evaluate(() => {
                 const s = spawnShip(6);
@@ -486,7 +485,7 @@ test.describe("Nehemiah's Wall", () => {
             expect(ship.x).toBeLessThanOrEqual(0);
         });
 
-        test('ships sail toward the coast', async ({ page }) => {
+        test('ships roll toward the wall', async ({ page }) => {
             await startInPhase(page, 'battle');
             await page.evaluate(() => spawnShip(6));
             const before = await page.evaluate(() => ships[0].x);
@@ -495,7 +494,7 @@ test.describe("Nehemiah's Wall", () => {
             expect(after).toBeGreaterThan(before);
         });
 
-        test('ships stop short of the shoreline', async ({ page }) => {
+        test('ships stop short of the high ground', async ({ page }) => {
             await startInPhase(page, 'battle');
             await page.evaluate(() => {
                 spawnShip(6);
@@ -524,7 +523,7 @@ test.describe("Nehemiah's Wall", () => {
             expect(await page.evaluate(() => ships.length)).toBe(0);
         });
 
-        test('the sea is cleared when the battle ends', async ({ page }) => {
+        test('the valley is cleared when the battle ends', async ({ page }) => {
             await startInPhase(page, 'battle');
             await page.evaluate(() => {
                 spawnShip(6);
@@ -750,7 +749,7 @@ test.describe("Nehemiah's Wall", () => {
             expect(names.hasNext).toBe(true);
         });
 
-        test('pieces cannot be placed in the sea', async ({ page }) => {
+        test('pieces cannot be placed in the valley', async ({ page }) => {
             await startInPhase(page, 'repair');
             expect(await page.evaluate(() => placePiece(0, 0))).toBe(false);
         });
@@ -931,7 +930,7 @@ test.describe("Nehemiah's Wall", () => {
         });
 
         test('later rounds send more ships', async ({ page }) => {
-            const counts = await page.evaluate(() => [1, 5].map((r) => shipsForRound(r)));
+            const counts = await page.evaluate(() => [1, 9].map((r) => shipsForRound(r)));
             expect(counts[1]).toBeGreaterThan(counts[0]);
         });
     });
@@ -1035,7 +1034,8 @@ test.describe("Nehemiah's Wall", () => {
         test('moving the mouse moves the cursor', async ({ page }) => {
             await startQuiet(page);
             const box = await page.locator('#canvas').boundingBox();
-            await page.mouse.move(box.x + 250 + 0.5, box.y + 150 + 0.5);
+            const k = box.width / 560;
+            await page.mouse.move(box.x + 250 * k, box.y + 150 * k);
             await expect.poll(() => page.evaluate(() => cursor.col)).toBe(12);
             expect(await page.evaluate(() => cursor.row)).toBe(7);
         });
@@ -1047,7 +1047,8 @@ test.describe("Nehemiah's Wall", () => {
                 x: (RING.left + 1) * CELL + 2,
                 y: (RING.top + 1) * CELL + 2,
             }));
-            await page.mouse.click(box.x + target.x, box.y + target.y);
+            const k = box.width / 560;
+            await page.mouse.click(box.x + target.x * k, box.y + target.y * k);
             await expect.poll(() => page.evaluate(() => cannons.length)).toBe(1);
         });
 
