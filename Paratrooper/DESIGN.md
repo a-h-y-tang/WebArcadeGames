@@ -46,8 +46,8 @@ there first. Wind moves floating ones only, and can carry them off the field.
 **Losing.** `ROOT_LIMIT` (4) on one side costs a sowing. The field starts again with
 `fieldScore`, the points it began with, so it cannot be played over for points.
 
-**Points.** `payHit` pays at the multiplier the stone was thrown under, then
-lengthens the streak. A flock is finite, so waiting never pays.
+**Points.** `payHit` pays at the streak's present multiplier, then lengthens the
+streak. A flock is finite, so waiting never pays.
 
 **Chance.** Everything random goes through `random()`, so `seedRng(n)` replays a field.
 
@@ -97,6 +97,8 @@ four harder than the first four. Standing by without throwing must lose them all
 - Switching window with a key down left the gun turning, and the game running.
 - Ctrl+R started a new run while the page reloaded.
 - A key pressed just as the run ended skipped the result.
+- `R`, near the keys that turn the gun, threw away a run in play. It now waits until
+  play has stopped.
 - A man who landed inside the row jumped out to his place.
 
 ## Assumptions

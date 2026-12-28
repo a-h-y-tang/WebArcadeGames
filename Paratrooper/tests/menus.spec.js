@@ -173,10 +173,13 @@ test.describe('keys', () => {
         expect(await stateOf(page)).toBe('idle');
     });
 
-    test('R starts the game over, but Ctrl+R is left to the browser', async ({ page }) => {
+    test('R starts the game over when it is paused, never in play, and Ctrl+R is left to the browser', async ({ page }) => {
         await open(page);
         await start(page, 1);
         await page.evaluate(() => { score = 55; });
+        await page.keyboard.press('r'); // it is next to the keys that turn the sling
+        expect(await page.evaluate(() => [state, score])).toEqual(['playing', 55]);
+        await page.keyboard.press('p');
         await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true })));
         expect(await page.evaluate(() => score)).toBe(55);
         await page.keyboard.press('r');

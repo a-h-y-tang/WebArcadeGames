@@ -121,7 +121,7 @@ const WHEAT_EDGE = 6; // spare on each side, for the swaying
 let wheatKey = '';
 
 function paintFrontWheat(scale) {
-    const key = [scale, viewH, wind, level, wheatAge()].join();
+    const key = [scale, viewH, wind, wheatAge()].join();
     if (key === wheatKey) return;
     wheatKey = key;
     wheat.width = Math.ceil((W + WHEAT_EDGE * 2) * scale);

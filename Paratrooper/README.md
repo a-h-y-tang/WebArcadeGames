@@ -38,7 +38,7 @@ In some fields a wind carries the thistledown sideways.
 | `←` `→` or `A` `D` | move the mouse, or ◀ ▶ | turn the sling |
 | `Space` or `Enter` | click or tap the sky, or Throw | throw; hold to keep throwing |
 | `P` | ❚❚ | pause |
-| `R` | | start this field as a new game |
+| `R` | | when play has stopped: a new game from this field |
 
 It plays on a phone, upright or sideways, and on any size of window.
 

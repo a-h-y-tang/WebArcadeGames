@@ -183,9 +183,9 @@ function proceed() {
     else startGame({ idle: pick, over: won ? 1 : level }[state]);
 }
 
-/** The same field from the start, whatever was going on. */
+/** A new game from this field. Not in play: R is too near the keys that turn the sling. */
 function restart() {
-    if (state === 'idle' || settling()) return;
+    if (state === 'idle' || state === 'playing' || settling()) return;
     leaveGame();
     startGame(level);
 }
