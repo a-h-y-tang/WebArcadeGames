@@ -22,7 +22,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Connect Four | [ConnectFour/](ConnectFour/) | Complete |
 | Praise Echo | [PraiseEcho/](PraiseEcho/) | Complete |
 | Galaga | [Galaga/](Galaga/) | Complete |
-| Lights Out | [LightsOut/](LightsOut/) | Complete |
+| Lamps Burning | [LightsOut/](LightsOut/) | Complete |
 | Dino Run | [DinoRun/](DinoRun/) | Complete |
 | Whack-a-Mole | [WhackAMole/](WhackAMole/) | Complete |
 | Bubble Shooter | [BubbleShooter/](BubbleShooter/) | Complete |
