@@ -2,39 +2,50 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Columns</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Twelve Foundations</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Columns</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Level: <strong id="level">1</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
-        </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="240" height="560"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Columns</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or an arrow key to start</p>
-                <button id="btn-start">Start Game</button>
+    <main id="container">
+        <h1>Twelve Foundations</h1>
+        <div id="play">
+            <div id="canvas-wrapper">
+                <canvas id="canvas" width="320" height="560" aria-label="The well of falling jewels"></canvas>
+                <div id="overlay" class="visible">
+                    <p id="overlay-title">Twelve Foundations</p>
+                    <p id="overlay-score"></p>
+                    <p id="overlay-sub">Line up three of a colour, even at a slant. Press Space to start</p>
+                    <div id="picker">
+                        <button id="btn-prev" aria-label="Previous stage">◀</button>
+                        <div id="pick" aria-live="polite">
+                            <strong id="pick-name"></strong>
+                            <span id="pick-note"></span>
+                        </div>
+                        <button id="btn-next" aria-label="Next stage">▶</button>
+                    </div>
+                    <button id="btn-start">Start Game</button>
+                </div>
+            </div>
+            <div id="hud">
+                <div class="stat"><span id="level-label">Stage</span><strong id="level">1</strong></div>
+                <div class="stat"><span>To clear</span><strong id="left">0</strong></div>
+                <div class="stat"><span>Score</span><strong id="score">0</strong></div>
+                <div class="stat"><span>Best</span><strong id="best">0</strong></div>
             </div>
         </div>
-        <p id="controls-hint">← → / A D move &nbsp;·&nbsp; ↑ / W cycle colours &nbsp;·&nbsp; ↓ / S drop &nbsp;·&nbsp; P pause</p>
-    </div>
+        <p id="controls-hint">← → move &nbsp;·&nbsp; ↑ cycle colours &nbsp;·&nbsp; ↓ lower &nbsp;·&nbsp; Space drop &nbsp;·&nbsp; P pause</p>
+    </main>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false,                     // the game sizes its own well: see fitWell()
             pad: 'dpad',
             padRepeat: 110,
-            buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            swipe: { target: '#canvas', tapKey: 'ArrowUp' },
-            hint: '◀ ▶ move · ▲ or tap the well to shuffle colours · ▼ drop · ❚❚ pause',
-            say: [['Press Space or an arrow key to start', 'Tap an arrow or Start'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }, { label: 'Drop', key: ' ' }],
+            hide: '#controls-hint',
+            say: [[/Press Space to start/g, 'Drag to move, tap to cycle'], [/Press Space/g, 'Tap the button'], [/Press P/g, 'Tap ❚❚']],
         });
     </script>
 </body>
