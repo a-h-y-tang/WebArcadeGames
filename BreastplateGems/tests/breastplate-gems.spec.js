@@ -43,18 +43,20 @@ test.describe('Breastplate Gems', () => {
         });
 
         test('moves display shows the starting move budget', async ({ page }) => {
+            await page.locator('#btn-free').click();
             const moves = await page.evaluate(() => MAX_MOVES);
             await expect(page.locator('#moves')).toHaveText(String(moves));
         });
 
         test('best starts at 0 when localStorage is empty', async ({ page }) => {
+            await page.locator('#btn-free').click();
             await expect(page.locator('#best')).toHaveText('0');
         });
 
-        test('canvas is 480×480', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '480');
-            await expect(canvas).toHaveAttribute('height', '480');
+        test('the canvas is square', async ({ page }) => {
+            const b = await page.locator('#canvas').boundingBox();
+            expect(b.width).toBeGreaterThan(300);
+            expect(Math.abs(b.width - b.height)).toBeLessThan(1);
         });
 
         test('the board is 8×8', async ({ page }) => {
@@ -89,18 +91,18 @@ test.describe('Breastplate Gems', () => {
     // -----------------------------------------------------------------------
     test.describe('starting the game', () => {
         test('Start button dismisses the overlay', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
         });
 
         test('game state is running after start', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             const s = await page.evaluate(() => state);
             expect(s).toBe('running');
         });
 
         test('moves left is the full budget after start', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             const m = await page.evaluate(() => movesLeft);
             const max = await page.evaluate(() => MAX_MOVES);
             expect(m).toBe(max);
@@ -218,7 +220,7 @@ test.describe('Breastplate Gems', () => {
     // -----------------------------------------------------------------------
     test.describe('swapping', () => {
         test('a swap that forms a match is kept and clears gems', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             // Put a '1' at (0,2) that, when swapped left with (0,1), completes 1,1,1.
             await setGrid(page, [
                 '11010123',
@@ -240,7 +242,7 @@ test.describe('Breastplate Gems', () => {
         });
 
         test('a swap that forms no match is reverted', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             await setGrid(page, [
                 '01230123',
                 '12301230',
@@ -263,15 +265,15 @@ test.describe('Breastplate Gems', () => {
         });
 
         test('a non-adjacent swap is rejected', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             const ok = await page.evaluate(() => trySwap({ r: 0, c: 0 }, { r: 5, c: 5 }));
             expect(ok).toBe(false);
         });
 
         test('a successful swap consumes exactly one move', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             const r = await page.evaluate(() => {
-                grid[0][0] = 1; grid[0][1] = 1; grid[0][2] = 0; grid[0][3] = 1;
+                grid[0][0] = 1; grid[0][1] = 1; grid[0][2] = 0; grid[0][3] = 1; grid[0][4] = 2;
                 const before = movesLeft;
                 trySwap({ r: 0, c: 2 }, { r: 0, c: 3 });
                 return { before, after: movesLeft };
@@ -280,7 +282,7 @@ test.describe('Breastplate Gems', () => {
         });
 
         test('a reverted swap does NOT consume a move', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             await setGrid(page, [
                 '01230123',
                 '12301230',
@@ -305,7 +307,7 @@ test.describe('Breastplate Gems', () => {
     // -----------------------------------------------------------------------
     test.describe('resolving the board', () => {
         test('a successful swap leaves no matches behind', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             const remaining = await page.evaluate(() => {
                 grid[0][0] = 1; grid[0][1] = 1; grid[0][2] = 0; grid[0][3] = 1;
                 trySwap({ r: 0, c: 2 }, { r: 0, c: 3 });
@@ -315,7 +317,7 @@ test.describe('Breastplate Gems', () => {
         });
 
         test('the board stays full after resolving (gravity + refill)', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             const empties = await page.evaluate(() => {
                 grid[0][0] = 1; grid[0][1] = 1; grid[0][2] = 0; grid[0][3] = 1;
                 trySwap({ r: 0, c: 2 }, { r: 0, c: 3 });
@@ -363,7 +365,7 @@ test.describe('Breastplate Gems', () => {
     // -----------------------------------------------------------------------
     test.describe('scoring', () => {
         test('clearing gems raises the score', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             const r = await page.evaluate(() => {
                 score = 0;
                 grid[0][0] = 1; grid[0][1] = 1; grid[0][2] = 0; grid[0][3] = 1;
@@ -374,7 +376,7 @@ test.describe('Breastplate Gems', () => {
         });
 
         test('the score display updates in the DOM', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             await page.evaluate(() => {
                 score = 0;
                 grid[0][0] = 1; grid[0][1] = 1; grid[0][2] = 0; grid[0][3] = 1;
@@ -385,7 +387,7 @@ test.describe('Breastplate Gems', () => {
         });
 
         test('a bigger clear scores more than a minimal three', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             const three = await page.evaluate(() => {
                 // Fill with a no-match pattern, then set up a clean 3-run.
                 for (let r = 0; r < SIZE; r++)
@@ -415,7 +417,7 @@ test.describe('Breastplate Gems', () => {
     // -----------------------------------------------------------------------
     test.describe('game over', () => {
         test('the game ends when moves run out', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             const s = await page.evaluate(() => {
                 movesLeft = 1;
                 grid[0][0] = 1; grid[0][1] = 1; grid[0][2] = 0; grid[0][3] = 1;
@@ -426,7 +428,7 @@ test.describe('Breastplate Gems', () => {
         });
 
         test('the game-over overlay is shown', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             await page.evaluate(() => {
                 movesLeft = 1;
                 grid[0][0] = 1; grid[0][1] = 1; grid[0][2] = 0; grid[0][3] = 1;
@@ -437,7 +439,7 @@ test.describe('Breastplate Gems', () => {
         });
 
         test('no more swaps are accepted once the game is over', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             const ok = await page.evaluate(() => {
                 movesLeft = 1;
                 grid[0][0] = 1; grid[0][1] = 1; grid[0][2] = 0; grid[0][3] = 1;
@@ -450,7 +452,7 @@ test.describe('Breastplate Gems', () => {
         });
 
         test('the final score is shown on the overlay', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             await page.evaluate(() => {
                 score = 0;
                 movesLeft = 1;
@@ -466,7 +468,7 @@ test.describe('Breastplate Gems', () => {
     // -----------------------------------------------------------------------
     test.describe('best score', () => {
         test('the best score is saved to localStorage on game over', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             await page.evaluate(() => {
                 score = 500;
                 movesLeft = 1;
@@ -478,7 +480,7 @@ test.describe('Breastplate Gems', () => {
         });
 
         test('the best score display updates on a new best', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             await page.evaluate(() => {
                 score = 999;
                 movesLeft = 1;
@@ -492,6 +494,8 @@ test.describe('Breastplate Gems', () => {
         test('a loaded best is shown on page load', async ({ page }) => {
             await page.evaluate(() => localStorage.setItem('gemmatch-best', '1234'));
             await page.reload();
+            await expect(page.locator('#btn-free')).toContainText('1234');
+            await page.locator('#btn-free').click();
             await expect(page.locator('#best')).toHaveText('1234');
         });
     });
@@ -501,7 +505,7 @@ test.describe('Breastplate Gems', () => {
     // -----------------------------------------------------------------------
     test.describe('restart', () => {
         test('Play Again resets the score to 0', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             await page.evaluate(() => { score = 300; movesLeft = 0; endGame(); });
             await expect(page.locator('#btn-start')).toHaveText('Play Again');
             await page.locator('#btn-start').click();
@@ -509,7 +513,7 @@ test.describe('Breastplate Gems', () => {
         });
 
         test('Play Again restores the full move budget', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             await page.evaluate(() => { movesLeft = 0; endGame(); });
             await page.locator('#btn-start').click();
             const r = await page.evaluate(() => ({ m: movesLeft, max: MAX_MOVES }));
@@ -517,7 +521,7 @@ test.describe('Breastplate Gems', () => {
         });
 
         test('a restarted board is match-free and playable', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             await page.evaluate(() => { movesLeft = 0; endGame(); });
             await page.locator('#btn-start').click();
             const r = await page.evaluate(() => ({
@@ -534,10 +538,10 @@ test.describe('Breastplate Gems', () => {
     // -----------------------------------------------------------------------
     test.describe('mouse interaction', () => {
         test('clicking a gem selects it', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             const canvas = page.locator('#canvas');
             const box = await canvas.boundingBox();
-            const cell = await page.evaluate(() => CELL);
+            const cell = box.width / 8;
             // click the centre of cell (2,3): x = c*CELL + CELL/2, y = r*CELL + CELL/2
             await page.mouse.click(box.x + 3 * cell + cell / 2, box.y + 2 * cell + cell / 2);
             const sel = await page.evaluate(() => selected);
@@ -545,10 +549,10 @@ test.describe('Breastplate Gems', () => {
         });
 
         test('clicking an adjacent gem attempts a swap and clears the selection', async ({ page }) => {
-            await page.locator('#btn-start').click();
+            await page.locator('#btn-free').click();
             const canvas = page.locator('#canvas');
             const box = await canvas.boundingBox();
-            const cell = await page.evaluate(() => CELL);
+            const cell = box.width / 8;
             // Arrange a guaranteed match: row0 = 1 1 0 1 ...; select (0,2), then (0,3).
             await page.evaluate(() => {
                 grid[0][0] = 1; grid[0][1] = 1; grid[0][2] = 0; grid[0][3] = 1;

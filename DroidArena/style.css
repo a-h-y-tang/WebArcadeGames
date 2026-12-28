@@ -1,85 +1,112 @@
 :root {
-    --bg: #05070f;
-    --panel: #101423;
-    --ink: #e9edf8;
-    --muted: #7f88a6;
-    --accent: #3fe0c8;
-    --danger: #ff5470;
-    --civilian: #ffd166;
+    --bg: #0a121c;
+    --panel: #15212b;
+    --ink: #eef1f5;
+    --muted: #9aa9b8;
+    --accent: #ffd98a;
+    --stick-room: 0px;
 }
 
 * { box-sizing: border-box; }
 
 body {
     margin: 0;
-    min-height: 100vh;
+    height: 100vh;
+    height: 100dvh;
+    padding: 10px;
+    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: radial-gradient(circle at 50% -20%, #1c2440, var(--bg));
+    background: radial-gradient(circle at 70% -20%, #2c4560, var(--bg));
     color: var(--ink);
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
 .game {
     background: var(--panel);
-    padding: 20px;
+    padding: 14px;
     border-radius: 16px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
-    border: 1px solid #232c47;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+    border: 1px solid #263746;
 }
+
+/* As wide as the field, which fitField() sizes; their own text wraps. */
+.hud, .help { width: 0; min-width: 100%; }
 
 .hud {
     display: flex;
-    align-items: baseline;
+    flex-wrap: wrap;
+    align-items: center;
     justify-content: space-between;
-    gap: 24px;
-    margin-bottom: 14px;
+    gap: 4px 20px;
+    margin-bottom: 10px;
 }
 
 .hud h1 {
     margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
     font-size: 22px;
-    letter-spacing: 5px;
     color: var(--accent);
 }
 
-.stats { display: flex; gap: 18px; }
+.stats { display: flex; align-items: center; gap: 16px; }
 
 .stat {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    line-height: 1.1;
+    line-height: 1.15;
 }
 
 .stat .label {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 1.5px;
+    font-size: 11px;
     color: var(--muted);
+    white-space: nowrap;
 }
 
 .stat span:last-child {
-    font-size: 20px;
+    font-size: 18px;
     font-variant-numeric: tabular-nums;
     font-weight: 700;
 }
 
-.stat:first-child span:last-child { color: var(--accent); }
-.stat:nth-child(4) span:last-child { color: var(--danger); }
-.stat:nth-child(5) span:last-child { color: var(--civilian); }
+button {
+    font: inherit;
+    font-weight: 700;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+button:hover:enabled { filter: brightness(1.12); }
+button:active:enabled { transform: translateY(1px); }
+button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+button:disabled { opacity: 0.35; cursor: default; }
+
+#btn-pause {
+    width: 40px;
+    height: 36px;
+    padding: 0;
+    font-size: 13px;
+    color: var(--ink);
+    background: #2b3f50;
+}
 
 .board-wrap {
     position: relative;
-    width: 640px;
+    width: 640px;               /* until fitField() has measured the window */
     height: 480px;
+    margin: 0 auto;
 }
 
 canvas {
     display: block;
-    border-radius: 10px;
-    background: #070b16;
+    width: 100%;
+    height: 100%;
+    border-radius: 8px;
+    background: #1d3a2b;
+    cursor: crosshair;
 }
 
 .overlay {
@@ -89,60 +116,150 @@ canvas {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 0.6em;
+    padding: 0 4%;
     text-align: center;
-    background: rgba(5, 7, 15, 0.84);
-    border-radius: 10px;
-    backdrop-filter: blur(2px);
+    background: rgba(9, 16, 24, 0.78);
+    border-radius: 8px;
+    /* Text scales with the field, so it never spills out of a small one. */
+    font-size: clamp(12px, calc(var(--view-w, 640px) / 38), 20px);
+    line-height: 1.3;
 }
 
 .overlay.visible { display: flex; }
 
 .overlay h2 {
     margin: 0;
-    font-size: 32px;
-    letter-spacing: 4px;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.8em;
+    letter-spacing: 0.04em;
+    line-height: 1.1;
     color: var(--accent);
 }
 
-.overlay p { margin: 0; color: var(--muted); }
-#overlay-score { color: var(--ink); font-size: 16px; font-weight: 600; }
+.overlay p { margin: 0; max-width: 34em; color: #c3cedb; }
+.overlay p:empty { display: none; }
+#overlay-score { color: var(--ink); font-weight: 600; }
 
-.overlay button {
-    margin-top: 10px;
-    padding: 10px 22px;
-    font-size: 15px;
-    font-weight: 700;
-    color: #062621;
+#btn-start {
+    min-height: 44px;
+    padding: 0.5em 1.8em;
+    color: #33230a;
     background: var(--accent);
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: transform 0.08s ease, filter 0.15s ease;
 }
 
-.overlay button:hover { filter: brightness(1.1); }
-.overlay button:active { transform: translateY(1px); }
+.picker { display: flex; align-items: center; gap: 0.6em; }
+.picker[hidden] { display: none; }
+
+.picker button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: var(--ink);
+    background: #2b3f50;
+}
+
+.pick { display: flex; flex-direction: column; width: 15em; }
+.pick strong { font-size: 1.1em; }
+.pick span { color: #c3cedb; }
 
 .help {
     display: flex;
-    gap: 18px;
+    gap: 4px 18px;
     justify-content: center;
-    margin-top: 14px;
+    margin-top: 10px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 13px;
     flex-wrap: wrap;
 }
 
 .help p { margin: 0; }
 
 kbd {
-    background: #1c2440;
-    border: 1px solid #2f3a5e;
+    background: #22323f;
+    border: 1px solid #38505f;
     border-bottom-width: 2px;
     border-radius: 4px;
-    padding: 1px 6px;
+    padding: 0 5px;
     margin-right: 2px;
     font-family: inherit;
     color: var(--ink);
+}
+
+.tc-hint { text-align: center; }
+
+/* --- Thumb sticks: only on a touch screen --- */
+
+.stick { display: none; }
+
+html.tc-touch, html.tc-touch body { touch-action: none; overscroll-behavior: none; }
+
+html.tc-touch .stick {
+    position: fixed;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 112px;
+    height: 112px;
+    margin: -56px 0 0 -56px;    /* left and top are the centre */
+    border: 2px solid rgba(255, 255, 255, 0.28);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.05);
+    pointer-events: none;
+}
+
+.stick i {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    background: rgba(255, 217, 138, 0.28);
+    font-size: 13px;
+    font-style: normal;
+    color: var(--ink);
+}
+
+.stick.held i { background: rgba(255, 217, 138, 0.65); color: transparent; }
+
+/* --- Small windows give the field every pixel they can --- */
+
+@media (max-width: 640px), (max-height: 560px) {
+    body { padding: 4px; }
+    .game { padding: 6px; border-radius: 12px; }
+    .hud { margin-bottom: 6px; justify-content: center; }
+    .hud h1 { font-size: 18px; }
+    .stats { gap: 13px; }
+    .stat span:last-child { font-size: 16px; }
+    .help { margin-top: 6px; }
+}
+
+@media (max-width: 640px) {
+    .help:not(:has(.tc-hint)) p:last-child { display: none; }
+}
+
+@media (max-height: 480px) {
+    .hud h1, .help { display: none; }
+    .hud { margin-bottom: 4px; }
+    .stat { flex-direction: row; align-items: baseline; gap: 5px; }
+    #btn-pause { height: 30px; }
+}
+
+@media (orientation: portrait) {
+    html.tc-touch body { padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
+    html.tc-touch .stick { top: calc(100dvh - 66px - env(safe-area-inset-bottom)); }
+    #stick-move { left: 24%; }
+    #stick-aim { left: 76%; }
+}
+
+@media (orientation: landscape) {
+    html.tc-touch body {
+        padding-left: calc(124px + env(safe-area-inset-left));
+        padding-right: calc(124px + env(safe-area-inset-right));
+    }
+    html.tc-touch .stick { top: 62%; }
+    #stick-move { left: calc(62px + env(safe-area-inset-left)); }
+    #stick-aim { left: calc(100% - 62px - env(safe-area-inset-right)); }
 }

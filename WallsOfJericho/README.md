@@ -1,36 +1,57 @@
 # Walls of Jericho
 
-*"When the trumpets sounded, the army shouted, and at the sound of the trumpet,
-when the men gave a loud shout, the wall collapsed."* — Joshua 6:20
+*"The people shouted with a great shout, that the wall fell down flat."* —
+Joshua 6:20
 
-A brick-breaker built on an HTML5 canvas. Joshua's people marched around
-Jericho for seven days; now it is your turn. Bounce the trumpet blast off the
-priest's ram's-horn trumpet to knock down every stone of the city wall. Bring
-down the whole wall to advance to a faster level. Miss the blast and you lose a
-life — lose all three and it's game over.
+![Walls of Jericho](screenshot.png)
+
+A brick-breaker built on an HTML5 canvas. Joshua's people went round Jericho once
+a day for six days, and seven times on the seventh. Now it is your turn: thirteen
+circuits, each with its own wall. Bounce the trumpet blast off the ram's-horn
+trumpet until every stone is down.
 
 ## How to play
 
-Open `index.html` directly in a browser — no build step or server needed.
+Open `index.html` directly in a browser. There is no build step or server.
 
 ### Controls
 
-| Action | Keys |
-|---|---|
-| Move trumpet | **←** / **→**, **A** / **D**, or move the **mouse** over the canvas |
-| Start / launch | **Space**, **←**, **→**, **A**, **D**, or the **Start** button |
-| Pause / resume | **P** |
+| Action | Keyboard / mouse | Touch |
+|---|---|---|
+| Move trumpet | **←** / **→**, **A** / **D**, or the **mouse** | Drag on the field, or **◀ ▶** |
+| Start | **Space**, **←**, **→**, **A**, **D**, or the **Start** button | **Start** button |
+| Launch a waiting blast early | **Space** or click the field | Tap the field |
+| Pause / resume | **P** | **❚❚** |
 
 ### Rules
 
-- The blast reflects off the side and top walls, the trumpet, and stones.
-- Where the blast hits the trumpet steers its bounce: hit the edge to send it
-  sideways, hit the centre to send it straight up.
-- Each stone is destroyed in one hit. Higher rows are worth more points
-  (top row 50, down to 10 for the bottom row).
-- Clearing every stone starts the next level with a faster blast.
-- Letting the blast fall past the trumpet costs a life. You start with 3.
-- Your best score is saved in the browser via `localStorage`.
+- Where the blast hits the trumpet steers it: the ends send it sideways, the
+  centre straight up.
+- Sandy stones fall in one hit. Grey stones take two and dark ones three.
+- Higher and tougher stones are worth more.
+- Rahab's house, with the scarlet cord in its window, always stands. You do not
+  need to clear it.
+- Some stones hold a gift. Catch it on the trumpet:
+  **Long Horn** (↔, a wider trumpet), **Quiet March** (hourglass, a slower blast)
+  or **Courage** (heart, one more life).
+- If no stone is struck for 15 seconds, the people shout and one falls for you,
+  for no points.
+- Missing the blast costs a life. You start with 3 and can hold 5. Each life left
+  when the last wall falls is worth 500.
+- Your best score and the circuits you have reached are saved in the browser. You
+  can start again from any circuit you have reached.
+
+### The circuits
+
+| | Circuit | | | Circuit |
+|---|---|---|---|---|
+| Day 1 | The Gates Are Shut | | Day 7, round 2 | The Scarlet Cord |
+| Day 2 | The Ark Goes Forward | | Day 7, round 3 | Walled Up to Heaven |
+| Day 3 | Seven Priests | | Day 7, round 4 | Strong and Courageous |
+| Day 4 | Upon the Town Wall | | Day 7, round 5 | Not a Word |
+| Day 5 | The Rear Guard | | Day 7, round 6 | The Long Blast |
+| Day 6 | Back to the Camp | | Day 7, round 7 | The Great Shout |
+| Day 7, round 1 | Rising at Dawn | | | |
 
 ## Files
 
@@ -40,7 +61,8 @@ Open `index.html` directly in a browser — no build step or server needed.
 | `style.css` | Styling and the start / pause / game-over overlay |
 | `game.js` | Game logic, physics, rendering, and input |
 | `DESIGN.md` | Design notes: concept, mechanics, and assumptions |
-| `tests/walls-of-jericho.spec.js` | Playwright test suite |
+| `tests/walls-of-jericho.spec.js` | Playwright tests, desktop |
+| `tests/walls-of-jericho.touch.spec.js` | Playwright tests, emulated phone |
 
 ## Development
 
