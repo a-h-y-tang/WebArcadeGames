@@ -140,6 +140,9 @@ test.describe('twelve gates', () => {
         await page.evaluate(() => { for (let i = 0; i < 6; i++) endPhase(); });
         expect(await page.evaluate(() => state)).toBe('won');
         await expect(page.locator('#overlay')).toContainText('Nehemiah 6:15');
+        await settle(page);
+        await page.locator('#btn-start').click();
+        expect(await page.evaluate(() => [state, round, score])).toEqual(['running', 1, 0]);
     });
 
     test('later gates bring scouts and heavy wagons, worth more', async ({ page }) => {
@@ -302,6 +305,17 @@ test.describe('high scores', () => {
 
     test('a score left unsigned is still kept, under the last name used', async ({ page }) => {
         await finish(page, 640);
+        await page.locator('#btn-start').click();
+        const got = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), SCORES);
+        expect(got).toEqual([{ name: 'Builder', score: 640, gate: 1 }]);
+    });
+
+    test('a run left from the pause menu keeps its score, once', async ({ page }) => {
+        await quiet(page);
+        await page.evaluate(() => { score = 640; togglePause(); });
+        await page.locator('#btn-home').click();
+        await page.locator('#btn-scores').click();
+        await page.locator('#btn-home').click();
         await page.locator('#btn-start').click();
         const got = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), SCORES);
         expect(got).toEqual([{ name: 'Builder', score: 640, gate: 1 }]);

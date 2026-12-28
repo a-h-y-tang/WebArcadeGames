@@ -785,7 +785,7 @@
   {
     "id": "nehemiahs-wall",
     "name": "Nehemiah's Wall",
-    "description": "Rebuild the wall around the city's towers while raiders bombard it - work with one hand, guard with the other",
+    "description": "Rebuild Jerusalem's wall through twelve gates while raiders throw stones at it - work with one hand, guard with the other",
     "category": "Strategy",
     "dir": "NehemiahsWall",
     "path": "games/NehemiahsWall/index.html",

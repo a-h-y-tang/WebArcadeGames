@@ -58,7 +58,7 @@ test.describe("Nehemiah's Wall", () => {
 
         test('HUD shows the starting score and round', async ({ page }) => {
             await expect(page.locator('#score')).toHaveText('0');
-            await expect(page.locator('#round')).toHaveText('1');
+            await expect(page.locator('#round')).toHaveText('1/2');
         });
 
         test('best score loads from localStorage', async ({ page }) => {
@@ -286,7 +286,7 @@ test.describe("Nehemiah's Wall", () => {
 
         test('the HUD names the current phase', async ({ page }) => {
             await startQuiet(page);
-            await expect(page.locator('#phase')).toContainText(/place/i);
+            await expect(page.locator('#phase')).toContainText(/catapults/i);
         });
 
         test('starting again resets score, round and the board', async ({ page }) => {
@@ -763,10 +763,10 @@ test.describe("Nehemiah's Wall", () => {
 
         test('pieces cannot hang off the edge of the board', async ({ page }) => {
             await startInPhase(page, 'repair');
-            const results = await page.evaluate(() => [
-                placePiece(COLS - 1, 2),
-                placePiece(22, ROWS - 1),
-            ]);
+            const results = await page.evaluate(() => {
+                currentPiece = makePiece('O');
+                return [placePiece(COLS - 1, 2), placePiece(22, ROWS - 1)];
+            });
             expect(results).toEqual([false, false]);
         });
 

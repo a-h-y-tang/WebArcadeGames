@@ -29,6 +29,19 @@ test.describe("Nehemiah's Wall on a phone", () => {
         expect(box.width).toBeGreaterThan(page.viewportSize().width * 0.93);
     });
 
+    test('nothing is cut off on the smallest phone', async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await begin(page);
+        for (const wanted of ['place', 'battle', 'repair']) {
+            expect(await page.evaluate(() => phase)).toBe(wanted);
+            await expect.poll(async () => {
+                const boxes = await Promise.all(['#timer', '#phase', '#canvas', '#tip'].map((s) => page.locator(s).boundingBox()));
+                return Math.max(...boxes.map((b) => b.x + b.width));
+            }).toBeLessThanOrEqual(320);
+            await page.evaluate(() => endPhase());
+        }
+    });
+
     test('held sideways, the board, the score and the buttons share the screen', async ({ page }) => {
         await page.setViewportSize({ width: 750, height: 342 });
         await begin(page);
