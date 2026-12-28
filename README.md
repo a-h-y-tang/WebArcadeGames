@@ -92,7 +92,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Frostbite | [Frostbite/](Frostbite/) | Complete |
 | Calcudoku | [Calcudoku/](Calcudoku/) | Complete |
 | Pinball | [Pinball/](Pinball/) | Complete |
-| Fox and Hounds | [FoxAndHounds/](FoxAndHounds/) | Complete |
+| The Little Foxes | [FoxAndHounds/](FoxAndHounds/) | Complete |
 | Hitori | [Hitori/](Hitori/) | Complete |
 | Golf Solitaire | [GolfSolitaire/](GolfSolitaire/) | Complete |
 | Chain Reaction | [ChainReaction/](ChainReaction/) | Complete |
@@ -118,6 +118,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Curling | [Curling/](Curling/) | Complete |
 | 8-Ball Pool | [Pool/](Pool/) | Complete |
 | Berzerk | [Berzerk/](Berzerk/) | Complete |
+| Scribe's Crossword | [ScribesCrossword/](ScribesCrossword/) | Complete |
 | Defender | [Defender/](Defender/) | Complete |
 | Tower Defense | [TowerDefense/](TowerDefense/) | Complete |
 | Marble Shooter | [MarbleShooter/](MarbleShooter/) | Complete |
@@ -158,7 +159,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Hearts | [Hearts/](Hearts/) | Complete |
 | Chinese Checkers | [ChineseCheckers/](ChineseCheckers/) | Complete |
 | Geo Dash | [GeoDash/](GeoDash/) | Complete |
-| Scribe's Crossword | [ScribesCrossword/](ScribesCrossword/) | Complete |
+| Dominoes | [Dominoes/](Dominoes/) | Complete |
 
 ## Playing
 
