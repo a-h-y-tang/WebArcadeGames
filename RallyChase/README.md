@@ -1,77 +1,65 @@
 # Rally Chase
 
-A scrolling maze-driving game on an HTML5 canvas. You drive a rally car around a
-walled circuit larger than the screen, collecting ten flags while a pack of
-pursuit cars hunts you down. The view scrolls to follow you; the radar panel on
-the right shows the whole circuit — every flag you have not taken, every pursuer,
+A scrolling maze-driving game on an HTML5 canvas. Drive a donkey cart along the
+desert roads, gather the ten banners of each of Israel's twelve tribes, and lose
+the raiders in your dust. A map shows every banner still standing, every raider,
 and where you are between them.
+
+> "The people of Israel shall camp each by his own standard, with the banners of
+> their fathers' houses." — Numbers 2:2
 
 ![Rally Chase](screenshot.png)
 
+The tribes, their order and their places in the camp come from Numbers 2. The
+scattered banners and the chase are the game's own story.
+
 ## Playing
 
-Open `index.html` in any modern browser. No build step and no server required.
+Open `index.html` in any modern browser, on a computer or a phone. No build step
+and no server required.
 
 ## Controls
 
-| Input | Action |
-|---|---|
-| `←` `→` `↑` `↓` / `W` `A` `S` `D` | steer |
-| `Space` | drop a smoke puff (also starts the game when idle or after game over) |
-| `Enter` | start / restart |
-| `P` | pause / resume |
+| Keyboard | Phone | Action |
+|---|---|---|
+| `←` `→` `↑` `↓` / `W` `A` `S` `D` | d-pad, or swipe on the road | steer |
+| `Space` | **Dust** | raise a cloud of dust |
+| `P` | **❚❚** | pause / resume |
+| `Space` / `Enter` | the big button | start |
+| `←` `→` before a game | ◀ ▶ | choose a tribe already opened |
 
-Steering is remembered: press a direction early and the car takes the turn at
-the next corner where it is open, so you do not have to hit corners
-frame-perfectly. Reversing works anywhere in a corridor.
+Steering is remembered: press a direction early and the cart takes the next turn
+that is open. You can turn round anywhere on a road.
 
 ## How to play
 
-**Take all ten flags.** They are scattered across the circuit and each is worth
-100 points. Collect every one to clear the level and move on to a new circuit.
+**Gather all ten banners** to clear the stage. Each is worth 100 points.
 
-Two of the flags are not plain:
-
-| Flag | Effect |
+| Banner | Effect |
 |---|---|
-| gold — special | doubles the value of every flag you take afterwards, up to ×4 |
-| green — fuel | puts 40 units back in the tank |
+| gold, marked ×2 | doubles the value of every banner after it, so take it early |
+| water drop | gives back 40 units of water |
 
-The multiplier resets each level, so the gold flag is worth chasing **first** —
-taken early it is worth eight more flags at double value; taken last it is worth
-nothing extra.
+**Watch the water.** It lasts about 45 seconds. Running out does not end the run,
+but the cart slows to a crawl and the raiders do not. Every unit left at the end
+of a stage is worth 10 points.
 
-**Watch the tank.** Fuel drains the whole time you drive — about 45 seconds on a
-full tank. Running dry does not end the run, it drops you to 55% speed, which is
-slower than the pursuit cars. From there you are usually not getting away, so
-treat the gauge under the radar as the real clock. Clearing a level pays 10
-points for every unit still in the tank.
+**Raise dust.** A cloud costs 6 water. Any raider that rides into it is lost for
+three seconds, harmless, and worth 200 points.
 
-**Use smoke.** Tapping `Space` drops a cloud behind you for 6 fuel. Any pursuer
-that drives through it spins out for three seconds — harmless, motionless, and
-worth 200 points. One puff can catch several cars at once, which is the best
-scoring play in the game, but every puff is fuel you are not driving on.
+**Read the raiders.** They hunt for nine seconds, then lose your trail for four.
+From the fourth tribe on, those in black ride to cut you off instead of following.
 
-**You get a head start.** For a second and a half at the start of each level and
-after each crash the pursuit cars hold still and the view reads `GET READY` —
-use it to pick a direction, not to sit still.
+**Being caught** costs a life, not the stage: banners already gathered stay
+gathered. You have three lives, and the best score is saved.
 
-**Losing a life** costs you the car, not the level: the flags you have already
-collected stay collected, everyone returns to their starting cell, and the tank
-is refilled. Three lives, and the best score is kept between sessions.
+## The twelve stages
 
-## Difficulty
-
-Each level generates a new circuit and adds pressure:
-
-| | Level 1 | Level 4+ |
-|---|---|---|
-| pursuit cars | 3 | 6 (cap) |
-| pursuer speed | 84 px/s | rising 6 px/s per level, capped at 110 |
-
-Your car does 120 px/s with fuel in it, and the pursuer cap is 92% of that — so
-a fuelled car can always outrun them. The danger is never their raw speed; it is
-being cornered, or being empty.
+Judah, Issachar and Zebulun on the east side of the camp, Reuben, Simeon and Gad on
+the south, Ephraim, Manasseh and Benjamin on the west, and Dan, Asher and Naphtali
+on the north. Each has its own circuit. Raiders grow from three to six and get
+faster, and more of the roads are blocked. The furthest tribe you reach is saved,
+and you can start from any you have opened.
 
 ## Testing
 
@@ -81,7 +69,6 @@ From the repository root:
 npx playwright test RallyChase/tests/
 ```
 
-The suite drives the simulation deterministically through `step(dt)` rather than
-waiting on wall-clock time, and covers the circuit generation, driving and
-camera, flags and scoring, fuel, smoke, pursuit, level flow, pause and
-rendering.
+The suite drives the simulation through `step(dt)` rather than waiting on the
+clock, and covers desktop and an emulated iPhone. See [DESIGN.md](DESIGN.md) for
+how it all works.

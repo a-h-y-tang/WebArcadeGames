@@ -2,6 +2,8 @@
   <app-header></app-header>
 
   <main class="max-w-7xl mx-auto px-4 py-8">
+    <app-donate-banner></app-donate-banner>
+
     <!-- Search and Filter Section -->
     <div class="mb-8 space-y-4">
       <app-search (searchChange)="onSearchChange($event)"></app-search>
@@ -19,7 +21,13 @@
   <footer class="bg-gray-800 text-white py-8 mt-12">
     <div class="max-w-7xl mx-auto px-4 text-center">
       <p class="mb-2">WholesomeFun - Free, Ad-Free Games for Families</p>
-      <p class="text-gray-400 text-sm">Help us keep this free and ad-free</p>
+      <p class="text-gray-400 text-sm">
+        <button type="button" class="footer-support" (click)="donate.openDialog()">
+          Help us keep this free and ad-free: support WholesomeFun
+        </button>
+      </p>
     </div>
   </footer>
 </div>
+
+<app-donate-dialog></app-donate-dialog>

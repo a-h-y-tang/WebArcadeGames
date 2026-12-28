@@ -2,87 +2,117 @@
 
 ## Game concept
 
-Dino Run is an endless side-scrolling runner inspired by the classic Chrome
-offline dinosaur game. A little dinosaur runs automatically across a desert
-floor while obstacles (cacti on the ground and birds in the air) scroll
-towards it from the right. The player jumps or ducks to avoid them. The world
-speeds up the longer you survive, and the score is the distance travelled.
-Hitting an obstacle ends the run.
+A side-scrolling runner in the spirit of the browser's offline dinosaur game. A
+dinosaur runs by itself; the player jumps or ducks what comes from the right. The
+road leads through twelve landscapes taken, in verse order, from Psalm 104, the
+great psalm of creation.
 
 ## Mechanics
 
-- **Automatic running.** The dino never moves horizontally; instead the world
-  scrolls left at the current game speed. Score increments with distance.
-- **Gravity & jumping.** The dino has a vertical velocity. Pressing jump while
-  grounded applies an upward impulse; constant gravity pulls it back down. The
-  dino cannot double-jump — a new jump is only allowed once it is back on the
-  ground.
-- **Ducking.** Holding the duck key shrinks the dino's hitbox to half height so
-  it can slip under flying birds. Releasing restores full height. Ducking while
-  airborne pulls the dino down faster (fast-fall).
-- **Obstacles.** Two kinds:
-  - *Cacti* sit on the ground in small clusters and must be jumped.
-  - *Birds* fly at one of a few heights; low birds are jumped, high/mid birds
-    are ducked under.
-  Obstacles spawn on a distance-based timer with a randomised gap so the run is
-  never identical, but a minimum gap guarantees the run is always survivable.
-- **Speed ramp.** The scroll speed increases slowly with distance, making later
-  obstacles arrive faster.
-- **Collision.** Axis-aligned bounding-box (AABB) overlap between the dino's
-  current hitbox and any obstacle ends the game.
-- **Scoring.** Score is `floor(distance / 10)`. The best score is persisted to
-  `localStorage` under the key `dino-best` and shown in the HUD.
-- **States.** `idle` (start overlay) → `running` → `over` (game-over overlay).
-  A jump/duck/Space press or the on-screen button starts or restarts the game.
+- **Running.** The dino stays at `DINO_X`; the world scrolls left at `speed`.
+- **Jumping.** One upward impulse, constant gravity, no double jump. A jump
+  pressed up to `JUMP_BUFFER` (0.12 s) before landing fires on landing.
+- **Ducking.** Shrinks the hitbox, and in mid-air doubles gravity (fast-fall).
+- **Lives.** Three. A hit removes the obstacle, costs a life and gives
+  `HURT_TIME` (1.5 s) of safety. Clearing a stage restores one life.
+- **Score.** `floor(distance / 10)`, counted from the start of the run.
+
+### Stages
+
+`STAGES` holds one row per stage: name, reference, opening speed, length, the
+kinds of obstacle that appear, how loose the spacing is, and the colours and
+scenery. To add or tune a stage, edit the table.
+
+| # | Stage | Psalm 104 | Speed | New here |
+|---|---|---|---|---|
+| 1 | First Light | v. 2 | 340 | cactus |
+| 2 | Cloud Country | v. 3 | 365 | rock |
+| 3 | Rising Hills | v. 8 | 390 | thicket |
+| 4 | Valley Springs | v. 10 | 415 | stream |
+| 5 | Singing Branches | v. 12 | 440 | bird |
+| 6 | Green Pastures | v. 14 | 465 | |
+| 7 | Cedars of Lebanon | v. 16 | 490 | stump |
+| 8 | Wild Goat Crags | v. 18 | 515 | |
+| 9 | Moonrise | v. 19 | 540 | flock |
+| 10 | Forest by Night | v. 20 | 565 | |
+| 11 | Sunrise | v. 22 | 590 | |
+| 12 | The Great Wide Sea | v. 25 | 615 | |
+
+Speed rises by `STAGE_RAMP` within a stage, so each one hands over at the next
+one's pace. After stage 12 the state is `won`; *Keep Running* starts another lap,
+`LAP_SPEED` faster each time, up to `MAX_SPEED`.
+
+### Fair spacing
+
+Gaps are measured in **time**: the length of the obstacle, plus a whole jump
+(`AIRTIME`, 0.63 s), plus `REACT_TIME` (0.35 s) on the ground, plus random slack.
+Every ground obstacle can be jumped and every bird can be jumped or ducked, so
+any run can be survived. The tests prove it with a simple scripted runner that
+clears every stage untouched on laps 1, 2 and 5, with several random seeds.
+
+### States
+
+`idle` → `running` ⇄ `paused`, then `over` (no lives left) or `won` (stage 12
+cleared). `proceed()` is the one place that decides what the big button, Space and
+a tap do in each of them.
 
 ## Controls
 
-| Key | Action |
-|---|---|
-| Space / ↑ / W | Jump (and start / restart) |
-| ↓ / S | Duck (hold) |
-| P | Pause / resume |
+| Key | Touch | Action |
+|---|---|---|
+| Space / ↑ / W / click | tap the picture, Jump | Jump; start, resume, run again |
+| ↓ / S | hold Duck | Duck |
+| P | ❚❚ | Pause / resume |
 
-An on-screen **Start / Play Again** button mirrors the keyboard start.
+## Fitting any screen
 
-## Rendering
+`fitView()` sizes the game to the window and draws at the screen's own pixel
+density. The view is always **600 world units wide**, so every screen gives the
+same warning of what is coming. Spare height becomes sky (220 to 540 units). The
+heading, help and touch buttons are measured, so nothing needs scrolling upright
+or sideways. `touch-controls.js` runs with `fit: false`, because its own fitting
+works by zooming the page out.
 
-A single 600×200 canvas. Everything is drawn with canvas primitives (rectangles
-for the dino, cacti, birds, ground and a scrolling dotted floor line) — no image
-assets, so the game runs from `index.html` with no build step or network access.
+## Bugs found and fixed
+
+1. **Impossible gaps.** The minimum gap was a fixed 300 units, but at top speed a
+   jump covers about 456, so the next obstacle could already be under the
+   landing. Gaps are now measured in time.
+2. **The sky emptied.** Clouds were removed at the left edge and never replaced.
+3. **Skipped result.** Holding Space through a fall, or pressing it a moment too
+   late, restarted at once and hid the score. Key repeats are ignored, and a
+   result stays up for at least half a second.
+4. **Duck keys.** Letting go of one duck key stood the dino up while the other was
+   still held; a duck pressed during a pause was lost; and losing the window
+   mid-duck left it stuck down.
+5. **Hidden tab.** Switching away did not pause the run.
+6. **Blocked storage.** The game did not start when the browser blocks storage.
+7. **Phones.** The fixed 600 px page was zoomed out to fit, leaving small text.
 
 ## Testing approach (TDD)
 
-The game logic is written as plain globals on a classic (non-module) script so
-the Playwright tests can read and drive state directly (mirroring Snake and
-Tetris in this repo). Tests were written first and cover:
+State and logic are plain globals in a classic script, and physics advances
+through `step(dt)`, so tests drive the real simulation without waiting for frames.
+The tests in `tests/` were written before the code: `dino.spec.js` for desktop,
+`dino-run.touch.spec.js` for an emulated iPhone using touch only.
 
-- initial/idle state, canvas size, HUD zeros, best-score load
-- starting via key and button
-- jump physics (leaves ground, returns, no double-jump)
-- ducking shrinks/restores the hitbox and fast-falls
-- deterministic obstacle spawning via an injectable spawn helper
-- AABB collision ending the game
-- scoring from distance and best-score persistence to localStorage
-- pause/resume freezing the world
-- restart resetting score and obstacles
-
-Physics is advanced through an exposed `step(dt)` function so tests can simulate
-frames deterministically without relying on wall-clock `requestAnimationFrame`
-timing.
+Two older tests changed with the design: the fixed 600×200 canvas test now checks
+the 600-unit view, and "a cactus ends the game" starts from the last life.
 
 ## Assumptions
 
-- **Folder name.** Uses `DinoRun/` (PascalCase) to match the existing
-  `Snake/`, `Tetris/`, `Breakout/` folders; the git branch is the kebab-case
-  `dino-run` as requested.
-- **Simplicity over fidelity.** No sprite art, sound, or day/night cycle — the
-  simpler interpretation was chosen. Shapes are solid rectangles/triangles.
-- **Deterministic testing.** Where randomness would make tests flaky (obstacle
-  gaps), a `spawnObstacle(type, opts)` helper lets tests place obstacles
-  explicitly, and `step(dt)` advances physics by an explicit delta.
-- **Fixed timestep.** The render loop advances physics with the real frame
-  delta clamped to a maximum, but all game logic is expressed per-second so it
-  is resolution-independent.
-- **Best-score key.** `localStorage['dino-best']`, consistent with the
-  `tetris-best` / `snake` style keys used elsewhere.
+- **Theme.** `CLAUDE.md` prefers a Christian theme. Psalm 104 suits a run through
+  landscapes and leaves the rules and the name as they were. Quotations are from
+  the King James Version.
+- **Three lives** instead of one, so that a first-time player on a phone can get
+  past the opening stages.
+- **Laps** keep the endless run for players who want one, and keep the best score
+  meaningful once all twelve stages are cleared.
+- **A run started from a later stage scores from 0**, so skipping ahead gives no
+  free points.
+- **Difficulty** was tuned with the scripted runner, not with people.
+- **No sound**, as before.
+- **Storage keys.** `dino-best` is unchanged, so existing best scores survive;
+  `dino-stage` is new and holds the furthest stage's index, from 0.
+- **Branch.** `dino-run` was already taken by the pull request that added the
+  game, so this work is on `dino-run-polish`.
