@@ -52,6 +52,7 @@ test.describe('Two Great Lights', () => {
 
         test('a cloud cannot be played on and stops a line', async ({ page }) => {
             const res = await page.evaluate(() => {
+                newJourney(CLASSIC_SKY);
                 const g = Array.from({ length: 8 }, () => Array(8).fill(EMPTY));
                 g[4][1] = SUN; g[4][2] = MOON; g[4][3] = CLOUD;   // the cloud blocks e
                 g[6][1] = SUN; g[6][2] = MOON;                    // open, for comparison
@@ -91,7 +92,7 @@ test.describe('Two Great Lights', () => {
             test.setTimeout(240_000);
             const wins = await page.evaluate(() => {
                 const rand = seeded(3);
-                const careful = { nodes: 12000, end: 10, slip: 0 };
+                const careful = { nodes: 4000, end: 8, slip: 0 };
                 return SKIES.map((sky) => {
                     for (let g = 1; g <= 6; g++) {
                         const { cells } = parseSky(sky.map);
@@ -228,6 +229,27 @@ test.describe('Two Great Lights', () => {
             await expect(page.locator('#btn-start')).toHaveText('Continue sky 2');
         });
 
+        test('a whole game can be played through to its result', async ({ page }) => {
+            await page.locator('#btn-start').click();
+            await page.evaluate(() => {
+                const play = setInterval(() => {
+                    if (game.state !== 'playing') clearInterval(play);
+                    else if (yourTurn()) choose(...cellPlace(bestMove(game.cells, SUN, HINT_SKILL, Math.random)));
+                }, 5);
+            });
+            await expect(page.locator('#overlay-text')).toContainText(/\d+ suns? to \d+ moons?/);
+            expect(await page.evaluate(() => [SUN, MOON].flatMap((side) => game.legalMoves(side)))).toEqual([]);
+        });
+
+        test('a saved board that nobody can play on is ignored', async ({ page }) => {
+            await page.evaluate(() => {
+                newJourney(1);
+                saveJourney({ ...journey, board: journey.board.replace(/[012]/g, '0') });
+            });
+            await page.reload();
+            await expect(page.locator('#btn-start')).toHaveText('Begin');
+        });
+
         test('a damaged save is ignored', async ({ page }) => {
             for (const bad of ['{', '[]', '{"sky":99,"tries":3,"score":0}', '{"sky":1,"tries":3,"score":0,"helps":0,"turn":1,"board":"xx"}',
                 '{"sky":1,"tries":-1,"score":0,"helps":0}', 'null']) {
@@ -242,7 +264,7 @@ test.describe('Two Great Lights', () => {
             await page.evaluate(() => localStorage.setItem('twogreatlights-reached', '3'));
             await page.reload();
             await expect(page.locator('#pick-name')).toContainText('3.');
-            await page.locator('#btn-next').click();
+            await page.locator('#btn-next').click({ force: true }); // marked as disabled
             await expect(page.locator('#pick-name')).toContainText('3.');
             await page.locator('#btn-prev').click();
             await expect(page.locator('#pick-name')).toContainText('2.');
@@ -503,6 +525,16 @@ test.describe('Two Great Lights', () => {
             await page.keyboard.press('Escape');
             await expect(overlay(page)).toBeHidden();
             await page.waitForFunction(() => game.currentPlayer === SUN);
+        });
+
+        test('a key held down from the last move does not close the result', async ({ page }) => {
+            await page.evaluate(() => newJourney(1));
+            await finishWith(page, 'sun');
+            await expect(overlay(page)).toBeVisible();
+            const kept = await page.evaluate(() => !document.activeElement.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true })));
+            expect(kept).toBe(true);
+            await expect(overlay(page)).toBeVisible();
         });
 
         test('moves are read out', async ({ page }) => {

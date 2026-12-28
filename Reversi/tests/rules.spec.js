@@ -251,12 +251,13 @@ test.describe('The rules of Reversi', () => {
 
         test('aiMove prefers a corner when one is available', async ({ page }) => {
             const corner = await page.evaluate(() => {
+                Math.random = () => 0.99;     // no move made without thinking
                 // Set up so that moon can take corner (0,0) by flanking (0,1)
                 // over a sun disc, and give a duller alternative elsewhere.
                 const g = Array.from({ length: 8 }, () => Array(8).fill(0));
                 g[0][1] = 1; g[0][2] = 2;     // moon can play (0,0) to take corner
                 g[5][5] = 1; g[5][6] = 2;     // moon can also play (5,4)... a plain move
-                g[4][4] = 2;                  // keep board from being trivial
+                g[4][4] = 2; g[7][7] = 2;     // enough discs to be past the opening
                 game.setBoard(g, 2);          // moon to move
                 game.aiMove();
                 return game.board[0][0];      // did the AI grab the corner?

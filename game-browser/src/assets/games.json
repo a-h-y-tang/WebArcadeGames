@@ -982,8 +982,8 @@
   },
   {
     "id": "reversi",
-    "name": "Reversi",
-    "description": "Othello strategy game - flip opponent's pieces",
+    "name": "Two Great Lights",
+    "description": "Reversi under twelve skies - turn the moons to suns, or play a friend",
     "category": "Board Game",
     "dir": "Reversi",
     "path": "games/Reversi/index.html",

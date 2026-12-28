@@ -1,87 +1,117 @@
-# Reversi (Othello) — Design
+# Two Great Lights — Design
 
-## Game concept
+## Concept
 
-A single-player implementation of the classic **Reversi** (also known as
-**Othello**). The human plays **black**; the computer plays **white**. Players
-alternate placing discs on an 8×8 board. Placing a disc so that it *flanks* one
-or more of the opponent's discs in a straight line — with one of your own discs
-at the far end — flips every flanked disc to your colour. When neither player can
-move, the game ends and whoever has more discs wins.
+Reversi themed on Genesis 1:16. A disc with a sun on one face and a moon on the
+other suits a game about turning discs over. The night is not a villain here: both
+lights are God's work, and the moon is only the other player.
 
-Rendered entirely on an HTML5 `<canvas>`. No build step, no dependencies — open
-`index.html` in a browser.
+## Mechanics
 
-## Rules & mechanics
+The rules of Reversi are unchanged: suns (the player) move first, a move must turn
+at least one disc, a side that cannot move misses its turn, and the game ends when
+neither can. Clouds are squares taken out of the board.
 
-- **Board.** 8×8 grid. Each cell is empty, black, or white. Rendered at 60 px per
-  cell (480×480 canvas).
-- **Opening position.** The four centre cells start filled:
-  `(3,3)` and `(4,4)` white; `(3,4)` and `(4,3)` black. **Black moves first.**
-- **Legal move.** A cell is a legal move for a player if it is empty and,
-  in at least one of the eight straight-line directions, there is a run of one or
-  more opponent discs immediately adjacent that ends in one of the moving
-  player's own discs. Placing there **flips** every disc in every such run.
-- **Flipping.** All captured runs in all eight directions flip at once.
-- **Passing.** If a player has no legal move but the opponent does, the turn
-  passes back to the opponent (the game does not end).
-- **Game over.** When neither player has a legal move (typically a full board),
-  the game ends. The player with more discs wins; equal counts are a **draw**.
-- **Move hints.** On the human's turn, legal cells are marked with a small
-  translucent dot.
+### The twelve skies
 
-## AI opponent
+`skies.js` holds each board, verse and tip, and how the moon plays there. Boards are
+6 x 6 for the first two skies and 8 x 8 after that; five have clouds and one starts from two
+groups of discs.
 
-The white AI is a deterministic one-ply heuristic:
+The boards and strengths were tuned with simulated games (the script is not in the
+repository). Two computer players of equal strength met on each board to check that
+neither side had a clear advantage, and players of four strengths played each sky's
+moon. On that measure the skies get harder from first to last, with small dips. A
+player as strong as the game's own hints won most games on every sky. No person has
+play-tested them.
 
-1. Enumerate its legal moves.
-2. Score each by a **positional weight table** (corners are highly valued,
-   the cells diagonally/orthogonally adjacent to empty corners are penalised)
-   plus the number of discs the move would flip.
-3. Play the highest-scoring move, breaking ties by scan order (top-left first).
+Layouts dropped on the way: a board with turned symmetry, where the moon could
+force a draw by copying each move, and two that favoured the moon.
 
-This makes the AI a meaningful but beatable opponent, and — crucially —
-deterministic, so its behaviour can be asserted in tests.
+### Journey, tries and score
+
+- A win pays `winPoints()`, then the next sky opens. A loss takes one of three
+  tries. A draw takes nothing and is played again.
+- Hints, undos and restarts each cost points, never tries.
+- The journey ends at the last try, after sky twelve, or by choice from the menu.
+
+## The computer
+
+`bestMove()` in `rules.js` is alpha-beta search, going one move deeper each time
+until it has looked at `nodes` positions. Counting positions rather than time makes
+its strength the same on every device. With `end` squares or fewer left it plays the rest
+exactly. `slip` is the share of moves it makes at random. Its first reply is always
+random, so games differ.
+
+`weigh()` values squares from the board's shape: a square closed on all four axes, by
+edges or clouds, can never be turned, and its neighbours are worth avoiding while
+it is empty. No table of weights is needed for each layout.
+
+The last moon looks at up to 4,000 positions a move; the slowest seen in testing on
+a desktop machine was under 0.1 seconds.
 
 ## Controls
 
-- **Left-click** an empty highlighted cell to place your (black) disc. The AI
-  then responds automatically after a short pause. If you have no legal move your
-  turn is passed automatically; if the AI has none, play returns to you.
-- **`R` key** or the **New Game** button restarts.
+Listed in [README.md](README.md). The game's own buttons are used on every device,
+so the shared touch layer adds no bar and only hides the keyboard help. Moves, missed
+turns, hints and the square under the keyboard cursor are read out through a live
+region.
 
-## Rendering & state
+## Code shape
 
-All game logic lives in a top-level `game` object exposed on `window` for
-deterministic testing, cleanly separated from rendering. Key surface:
+| File | Holds |
+|---|---|
+| `rules.js` | Rules and the computer. Never touches the page |
+| `skies.js` | The twelve skies |
+| `scores.js` | Everything saved, and the checks on reading it back |
+| `game.js` | The game, turns, help and the journey |
+| `draw.js` | The board |
+| `ui.js` | Words, menus, input and fitting the screen |
 
-- Cell constants: `EMPTY = 0`, `BLACK = 1`, `WHITE = 2`.
-- `game.board[r][c]` — the 8×8 grid of cell values.
-- `game.currentPlayer` — `BLACK` or `WHITE`.
-- `game.state` — `'playing' | 'gameover'`.
-- `game.winner` — `null | 'black' | 'white' | 'draw'` (set at game over).
-- `game.legalMoves(player)` — array of `[r, c]` legal moves.
-- `game.isLegalMove(r, c, player)` — boolean.
-- `game.play(r, c)` — apply a move for the current player (flips + turn
-  handling, including passes and game-over detection). Returns `true` if the
-  move was legal and applied.
-- `game.aiMove()` — have the white AI choose and play its best move.
-- `game.scores()` — `{ black, white }` disc counts.
-- `game.reset()` — restore the opening position, black to move.
-- `game.setBoard(grid, currentPlayer)` — test hook to install an arbitrary
-  position and whose turn it is (then normalises turn/game-over state).
+- `cells` is a flat 10 x 10 array with a rim of clouds, so lines end without edge
+  checks. `game.board` gives the same squares as rows, for tests.
+- There is one timer, for the moon's reply or the coming result. Anything that
+  changes the turn clears it first.
+- The rules change at once; discs turning over is only drawing, and is skipped under
+  `prefers-reduced-motion`.
+- `fitBoard()` makes the board the largest square the window has room for, and puts
+  everything else beside it in a short, wide window.
+
+### Storage
+
+| Key | Holds |
+|---|---|
+| `twogreatlights-scores` | Top five: name, score, sky |
+| `twogreatlights-name` | The last name signed |
+| `twogreatlights-reached` | The last sky that may be started from |
+| `twogreatlights-journey` | The journey, with the board after each move |
+
+A finished journey stays saved, marked `ended`, until it is signed. If the page
+closes first, the next visit puts the score in the list under the last name used. With storage
+blocked, everything is kept in memory until the page closes.
+
+## Bugs and gaps fixed
+
+1. **Stray moves by the computer.** New Game left the old reply timer running, so the
+   computer could answer the next game's first move early.
+2. **Clicks landed on the wrong square** whenever the board was not drawn at exactly
+   480 pixels.
+3. **The fixed 480 pixel board** was cut off in short windows and blurry on phones.
+4. **Missed turns went unannounced**, so the computer seemed to play twice.
+5. **Ctrl+R restarted the game.**
+6. **No keyboard play**, and nothing for screen readers.
+7. **One board, one opponent, no score, no undo** and nothing kept between visits.
 
 ## Assumptions
 
-- **Single, self-contained page**, consistent with the other games in this repo:
-  `index.html` + `game.js` + `style.css`, no server or bundler.
-- **Human is black, AI is white, black moves first** — the standard Othello
-  convention.
-- **One AI difficulty.** A single positional heuristic is used rather than a
-  configurable search depth; it is the simpler interpretation and keeps the AI
-  deterministic for testing. Deeper minimax search was intentionally left out.
-- **AI is deterministic** (no randomness) so tests can assert its moves. Tie-broken
-  by scan order.
-- **Turn/pass/game-over are derived from the board**, never tracked as a mutable
-  flag that could drift out of sync.
-- Where the rules were ambiguous, the standard Othello interpretation was chosen.
+This pass ran unattended, so each ambiguity was settled the simpler way.
+
+- **Renamed and themed**, though classic board games may stay plain, because the verse
+  fits the discs so well. "Othello" is a trademark and is gone. The folder and
+  catalogue id are unchanged, so links still work.
+- **The top five is for journeys**, not single games or two player games.
+- **R restarts the current game** as before, but now costs points like an undo, and
+  can itself be undone.
+- **Undo does not reach back past reloading the page.** Only the position is saved.
+- **Quotations are from the King James Version**, some shortened.
+- **The branch is named after the game**, as the task asks.
