@@ -48,6 +48,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Place of Sapphires | [BoulderDash/](BoulderDash/) | Complete |
 | Light Cycles | [LightCycles/](LightCycles/) | Complete |
 | Zacchaeus Climb | [ZacchaeusClimb/](ZacchaeusClimb/) | Complete |
+| Firstfruits | [Firstfruits/](Firstfruits/) | Complete |
 | Breastplate Gems | [BreastplateGems/](BreastplateGems/) | Complete |
 | Ark Loading | [ArkLoading/](ArkLoading/) | Complete |
 | Pyramid Solitaire | [PyramidSolitaire/](PyramidSolitaire/) | Complete |
@@ -92,7 +93,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Frostbite | [Frostbite/](Frostbite/) | Complete |
 | Calcudoku | [Calcudoku/](Calcudoku/) | Complete |
 | Pinball | [Pinball/](Pinball/) | Complete |
-| Fox and Hounds | [FoxAndHounds/](FoxAndHounds/) | Complete |
+| The Little Foxes | [FoxAndHounds/](FoxAndHounds/) | Complete |
 | Hitori | [Hitori/](Hitori/) | Complete |
 | Golf Solitaire | [GolfSolitaire/](GolfSolitaire/) | Complete |
 | Chain Reaction | [ChainReaction/](ChainReaction/) | Complete |
@@ -158,7 +159,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Hearts | [Hearts/](Hearts/) | Complete |
 | Chinese Checkers | [ChineseCheckers/](ChineseCheckers/) | Complete |
 | Geo Dash | [GeoDash/](GeoDash/) | Complete |
-| Firstfruits | [Firstfruits/](Firstfruits/) | Complete |
+| Dominoes | [Dominoes/](Dominoes/) | Complete |
 
 ## Playing
 

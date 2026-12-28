@@ -63,7 +63,7 @@ test.describe('Catalogue data', () => {
     Yahtzee: 'Cards & Dice',
     'Mahjong Solitaire': 'Puzzle',
     Hnefatafl: 'Board Game',
-    'Fox and Hounds': 'Board Game',
+    'The Little Foxes': 'Board Game',
     'Pill Drop': 'Puzzle',
     'Peg Blast': 'Puzzle',
     'Peg Pop': 'Puzzle',
