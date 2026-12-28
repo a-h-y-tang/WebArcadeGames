@@ -2,44 +2,51 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pengo</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Benaiah's Snowy Day</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Pengo</h1>
+    <main id="container">
+        <h1>Benaiah's Snowy Day</h1>
         <div id="hud">
-            <div><span class="label">Score</span><strong id="score">0</strong></div>
-            <div><span class="label">Best</span><strong id="best">0</strong></div>
-            <div><span class="label">Lives</span><strong id="lives">3</strong></div>
-            <div><span class="label">Level</span><strong id="level">1</strong></div>
+            <div class="stat"><span id="level-label">Stage</span><strong id="level">1</strong></div>
+            <div class="stat"><span>Lions</span><strong id="left">0</strong></div>
+            <div class="stat"><span>Lives</span><strong id="lives">3</strong></div>
+            <div class="stat"><span>Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span>Best</span><strong id="best">0</strong></div>
         </div>
         <div id="playfield">
-            <canvas id="canvas" width="468" height="468"></canvas>
+            <canvas id="canvas" width="468" height="468" aria-label="A snowy pit seen from above"></canvas>
+            <div id="banner" aria-live="polite"></div>
             <div id="overlay" class="visible">
-                <h2 id="overlay-title">Pengo</h2>
-                <p id="overlay-sub">Slide ice blocks to crush the Sno-Bees.</p>
+                <h2 id="overlay-title">Benaiah's Snowy Day</h2>
+                <p id="overlay-sub"></p>
+                <div id="picker">
+                    <button id="btn-prev" aria-label="Previous stage">◀</button>
+                    <div id="pick" aria-live="polite">
+                        <strong id="pick-name"></strong>
+                        <span id="pick-note"></span>
+                    </div>
+                    <button id="btn-next" aria-label="Next stage">▶</button>
+                </div>
                 <button id="btn-start">Start</button>
+                <p id="overlay-verse">“…a lion in the midst of a pit in time of snow.”<br>2 Samuel 23:20</p>
             </div>
         </div>
-        <p id="hint">
-            Move with arrows or WASD &nbsp;·&nbsp; push a block to send it sliding &nbsp;·&nbsp;
-            crush every Sno-Bee &nbsp;·&nbsp; P pause &nbsp;·&nbsp; R restart
-        </p>
-    </div>
+        <p id="hint">Arrows or WASD move &nbsp;·&nbsp; walk into a block to push it &nbsp;·&nbsp; P pause &nbsp;·&nbsp; R restart</p>
+    </main>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            hintTarget: '#hint',
-            pad: 'dpad',
-            padRepeat: 150,
-            swipe: { target: '#canvas', min: 24 },
+            fit: false,          // the game sizes its own board: see fitBoard()
+            pad: 'dpad',         // holding and swiping are handled by the game
             buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Swipe or use the arrows to move · push a block to send it sliding · ❚❚ pause',
-            say: [[/press R or Start/g, 'tap Start'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚'], [/press an arrow/gi, 'tap an arrow']],
+            hide: '#hint',
+            say: [[/Press P/g, 'Tap ❚❚']],
         });
+        fitBoard();
     </script>
 </body>
 </html>

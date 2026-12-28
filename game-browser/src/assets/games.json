@@ -874,8 +874,8 @@
   },
   {
     "id": "pengo",
-    "name": "Pengo",
-    "description": "Arcade game - navigate maze and defeat enemies",
+    "name": "Benaiah's Snowy Day",
+    "description": "Slide snow blocks to bury the lions in twelve wintry stages from the life of David's mighty man",
     "category": "Action",
     "dir": "Pengo",
     "path": "games/Pengo/index.html",

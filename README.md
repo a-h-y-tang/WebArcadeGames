@@ -61,7 +61,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Gopher Wood | [GopherWood/](GopherWood/) | Complete |
 | Ark Builder | [ArkBuilder/](ArkBuilder/) | Complete |
 | Hex | [Hex/](Hex/) | Complete |
-| Pengo | [Pengo/](Pengo/) | Complete |
+| Benaiah's Snowy Day | [Pengo/](Pengo/) | Complete |
 | Blob Drop | [BlobDrop/](BlobDrop/) | Complete |
 | FreeCell | [FreeCell/](FreeCell/) | Complete |
 | 15 Puzzle | [FifteenPuzzle/](FifteenPuzzle/) | Complete |
