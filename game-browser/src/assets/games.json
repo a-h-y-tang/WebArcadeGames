@@ -334,8 +334,8 @@
   },
   {
     "id": "fifteen-puzzle",
-    "name": "Fifteen Puzzle",
-    "description": "Slide numbered tiles into correct order",
+    "name": "Story Mosaic",
+    "description": "Slide the tiles to make whole twelve mosaics of Bible stories",
     "category": "Puzzle",
     "dir": "FifteenPuzzle",
     "path": "games/FifteenPuzzle/index.html",
