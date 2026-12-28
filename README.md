@@ -64,7 +64,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Benaiah's Snowy Day | [Pengo/](Pengo/) | Complete |
 | Blob Drop | [BlobDrop/](BlobDrop/) | Complete |
 | FreeCell | [FreeCell/](FreeCell/) | Complete |
-| 15 Puzzle | [FifteenPuzzle/](FifteenPuzzle/) | Complete |
+| Story Mosaic | [FifteenPuzzle/](FifteenPuzzle/) | Complete |
 | Bible Words | [BibleWords/](BibleWords/) | Complete |
 | Klondike Solitaire | [Solitaire/](Solitaire/) | Complete |
 | Rush Hour | [RushHour/](RushHour/) | Complete |

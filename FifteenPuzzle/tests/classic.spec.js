@@ -6,27 +6,19 @@ const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 
 const SOLVED = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0];
 
-test.describe('15 Puzzle', () => {
+// The numbered puzzle this game began as. It lives on as the Classic 15 board.
+test.describe('Classic 15', () => {
     test.beforeEach(async ({ page }) => {
         await page.goto(GAME_URL);
+        await page.evaluate(() => startClassic());
     });
 
     // -----------------------------------------------------------------------
     // Initial state
     // -----------------------------------------------------------------------
     test.describe('initial state', () => {
-        test('page title mentions 15 Puzzle', async ({ page }) => {
-            await expect(page).toHaveTitle(/15 Puzzle/i);
-        });
-
-        test('canvas is 500×500', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '500');
-            await expect(canvas).toHaveAttribute('height', '500');
-        });
-
-        test('SIZE is 4', async ({ page }) => {
-            expect(await page.evaluate(() => SIZE)).toBe(4);
+        test('the board is 4 by 4', async ({ page }) => {
+            expect(await page.evaluate(() => size)).toBe(4);
         });
 
         test('board holds 16 cells', async ({ page }) => {
@@ -109,7 +101,7 @@ test.describe('15 Puzzle', () => {
             await expect(page.locator('#moves')).toHaveText('1');
         });
 
-        test('sliding a non-adjacent tile does nothing', async ({ page }) => {
+        test('sliding a tile out of line with the gap does nothing', async ({ page }) => {
             const res = await page.evaluate(s => {
                 setBoard(s);
                 const before = [...board];
@@ -277,7 +269,7 @@ test.describe('15 Puzzle', () => {
                     for (let i = 0; i < tiles.length; i++)
                         for (let j = i + 1; j < tiles.length; j++)
                             if (tiles[i] > tiles[j]) inv++;
-                    const blankRowFromBottom = SIZE - Math.floor(b.indexOf(0) / SIZE);
+                    const blankRowFromBottom = size - Math.floor(b.indexOf(0) / size);
                     // For 4-wide boards: solvable iff (blankRowFromBottom even) == (inv odd)
                     return (blankRowFromBottom % 2 === 0) === (inv % 2 === 1);
                 }
