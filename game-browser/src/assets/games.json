@@ -721,8 +721,8 @@
   },
   {
     "id": "marble-loop",
-    "name": "Marble Loop",
-    "description": "Spiral marble shooter - burst three of a colour before the chain reaches the pit",
+    "name": "Prepare the Way",
+    "description": "Join three stones alike to clear twelve Bible roads before the stones block the gate",
     "category": "Puzzle",
     "dir": "MarbleLoop",
     "path": "games/MarbleLoop/index.html",

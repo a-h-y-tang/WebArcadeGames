@@ -3,6 +3,15 @@ const T = require('../../shared/test-helpers/touch');
 
 const canvas = (page) => page.locator('#canvas');
 
+/** Puts a finger on the road, away from the launcher, and returns how to lift it. */
+const press = async (page) => {
+    const box = await canvas(page).boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    const at = { x: box.x + box.width * 0.2, y: box.y + box.height * 0.2, id: 1 };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+    return () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+};
+
 const begin = async (page) => {
     await page.locator('#btn-start').tap();
     await expect.poll(() => page.evaluate(() => state)).toBe('running');
@@ -69,18 +78,18 @@ test.describe('Prepare the Way on a phone', () => {
     test('nothing is thrown until the finger lifts', async ({ page }) => {
         await begin(page);
         await page.evaluate(() => { fireTimer = 0; });
-        await T.touchDown(page, canvas(page));
+        const lift = await press(page);
         expect(await page.evaluate(() => shotsFired)).toBe(0);
-        await T.touchUp(page);
+        await lift();
         await expect.poll(() => page.evaluate(() => shotsFired)).toBe(1);
     });
 
     test('a finger still down when the game is paused throws nothing', async ({ page }) => {
         await begin(page);
         await page.evaluate(() => { fireTimer = 0; });
-        await T.touchDown(page, canvas(page));
+        const lift = await press(page);
         await page.evaluate(() => { togglePause(); togglePause(); });
-        await T.touchUp(page);
+        await lift();
         expect(await page.evaluate(() => shotsFired)).toBe(0);
     });
 

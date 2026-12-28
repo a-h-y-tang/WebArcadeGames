@@ -96,15 +96,13 @@ test.describe('twelve roads', () => {
             test.setTimeout(60_000);
             const lost = await page.evaluate((h) => {
                 const out = [];
-                // What throwing `color` along `angle` would join: how many alike.
-                const worth = (angle, color) => {
-                    const hit = castRay(angle);
-                    if (!hit) return -1;
+                // How many alike a throw would join; between equals, nearest the gate.
+                const worth = (hit, color) => {
                     const at = slotFor(hit.x, hit.y, hit.index).index;
                     let n = 1;
                     for (let i = at - 1; i >= 0 && chain[i].color === color; i--) n++;
                     for (let i = at; i < chain.length && chain[i].color === color; i++) n++;
-                    return n >= 3 ? 10 + n : n;
+                    return (n >= 3 ? 10 + n : n) - hit.index / 100;
                 };
                 for (let road = h * 3 + 1; road <= h * 3 + 3; road++) {
                     let wins = 0;
@@ -119,8 +117,10 @@ test.describe('twelve roads', () => {
                             let best = { value: -1 };
                             for (let k = 0; k < 120; k++) {
                                 const angle = (k / 120) * Math.PI * 2;
+                                const hit = castRay(angle);
+                                if (!hit) continue;
                                 for (const swap of [false, true]) {
-                                    const value = worth(angle, swap ? launcher.next : launcher.current);
+                                    const value = worth(hit, swap ? launcher.next : launcher.current);
                                     if (value > best.value) best = { value, angle, swap };
                                 }
                             }
@@ -461,7 +461,7 @@ test.describe('the menu', () => {
         await expect(page.locator('#pick-name')).toContainText('Bethlehem Road');
         await page.locator('#btn-prev').click();
         await expect(page.locator('#pick-name')).toContainText('Jericho Road');
-        await page.locator('#btn-prev').click(); // already at the first
+        await page.locator('#btn-prev').click({ force: true }); // dimmed: already at the first
         await page.locator('#btn-start').click();
         expect(await page.evaluate(() => [state, level])).toEqual(['running', 1]);
     });
@@ -478,7 +478,7 @@ test.describe('the menu', () => {
         await finishRoad(page);
         await settle(page);
         await page.locator('#btn-home').click();
-        await expect(page.locator('#pick-name')).toContainText('Gaza Road');
+        await expect(page.locator('#pick-name')).toContainText('Ancient Paths');
     });
 });
 
