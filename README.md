@@ -22,7 +22,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Connect Four | [ConnectFour/](ConnectFour/) | Complete |
 | Praise Echo | [PraiseEcho/](PraiseEcho/) | Complete |
 | Galaga | [Galaga/](Galaga/) | Complete |
-| Lights Out | [LightsOut/](LightsOut/) | Complete |
+| Lamps Burning | [LightsOut/](LightsOut/) | Complete |
 | Dino Run | [DinoRun/](DinoRun/) | Complete |
 | Whack-a-Mole | [WhackAMole/](WhackAMole/) | Complete |
 | Bubble Shooter | [BubbleShooter/](BubbleShooter/) | Complete |
@@ -45,7 +45,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Noah's Ark Pairs | [NoahsArkPairs/](NoahsArkPairs/) | Complete |
 | Stacker | [Stacker/](Stacker/) | Complete |
 | Road Rush | [RoadRush/](RoadRush/) | Complete |
-| Boulder Dash | [BoulderDash/](BoulderDash/) | Complete |
+| Place of Sapphires | [BoulderDash/](BoulderDash/) | Complete |
 | Light Cycles | [LightCycles/](LightCycles/) | Complete |
 | Zacchaeus Climb | [ZacchaeusClimb/](ZacchaeusClimb/) | Complete |
 | Breastplate Gems | [BreastplateGems/](BreastplateGems/) | Complete |
@@ -61,14 +61,14 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Gopher Wood | [GopherWood/](GopherWood/) | Complete |
 | Ark Builder | [ArkBuilder/](ArkBuilder/) | Complete |
 | Hex | [Hex/](Hex/) | Complete |
-| Pengo | [Pengo/](Pengo/) | Complete |
+| Benaiah's Snowy Day | [Pengo/](Pengo/) | Complete |
 | Blob Drop | [BlobDrop/](BlobDrop/) | Complete |
 | FreeCell | [FreeCell/](FreeCell/) | Complete |
-| 15 Puzzle | [FifteenPuzzle/](FifteenPuzzle/) | Complete |
+| Story Mosaic | [FifteenPuzzle/](FifteenPuzzle/) | Complete |
 | Bible Words | [BibleWords/](BibleWords/) | Complete |
 | Klondike Solitaire | [Solitaire/](Solitaire/) | Complete |
 | Rush Hour | [RushHour/](RushHour/) | Complete |
-| SameGame | [SameGame/](SameGame/) | Complete |
+| Harvest Heaps | [SameGame/](SameGame/) | Complete |
 | Yahtzee | [Yahtzee/](Yahtzee/) | Complete |
 | Living Water | [LivingWater/](LivingWater/) | Complete |
 | Nine Men's Morris | [NineMensMorris/](NineMensMorris/) | Complete |
@@ -81,7 +81,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Pill Drop | [PillDrop/](PillDrop/) | Complete |
 | Road Racer | [RoadRacer/](RoadRacer/) | Complete |
 | Turbo Racer | [TurboRacer/](TurboRacer/) | Complete |
-| Columns | [Columns/](Columns/) | Complete |
+| Twelve Foundations | [Columns/](Columns/) | Complete |
 | Dots and Boxes | [DotsAndBoxes/](DotsAndBoxes/) | Complete |
 | Wilderness Wanderings | [WildernessWanderings/](WildernessWanderings/) | Complete |
 | Joust | [Joust/](Joust/) | Complete |
@@ -124,12 +124,12 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Slime Volley | [SlimeVolley/](SlimeVolley/) | Complete |
 | Marble Spiral | [MarbleSpiral/](MarbleSpiral/) | Complete |
 | Barrel Climb | [BarrelClimb/](BarrelClimb/) | Complete |
-| BurgerTime | [BurgerTime/](BurgerTime/) | Complete |
+| Joseph's Storehouse | [BurgerTime/](BurgerTime/) | Complete |
 | Peg Pop | [PegPop/](PegPop/) | Complete |
 | Nehemiah's Wall | [NehemiahsWall/](NehemiahsWall/) | Complete |
 | Shepherd's Sling | [ShepherdsSling/](ShepherdsSling/) | Complete |
 | Cavern Raider | [CavernRaider/](CavernRaider/) | Complete |
-| Droid Arena | [DroidArena/](DroidArena/) | Complete |
+| The Lion and the Bear | [DroidArena/](DroidArena/) | Complete |
 | Paratrooper | [Paratrooper/](Paratrooper/) | Complete |
 | Rally Chase | [RallyChase/](RallyChase/) | Complete |
 | Peg Blast | [PegBlast/](PegBlast/) | Complete |
@@ -149,8 +149,15 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Flock to the Fold | [FlockToTheFold/](FlockToTheFold/) | Complete |
 | Promised Land | [PromisedLand/](PromisedLand/) | Complete |
 | Lamp unto My Feet | [LampUntoMyFeet/](LampUntoMyFeet/) | Complete |
+| Fishers of Men | [FishersOfMen/](FishersOfMen/) | Complete |
 | Feast of Booths | [FeastOfBooths/](FeastOfBooths/) | Complete |
+| Backgammon | [Backgammon/](Backgammon/) | Complete |
+| Sparrow's Garden | [SparrowsGarden/](SparrowsGarden/) | Complete |
 | Land of Inheritance | [LandOfInheritance/](LandOfInheritance/) | Complete |
+| Joyful Noise | [JoyfulNoise/](JoyfulNoise/) | Complete |
+| Hearts | [Hearts/](Hearts/) | Complete |
+| Chinese Checkers | [ChineseCheckers/](ChineseCheckers/) | Complete |
+| Geo Dash | [GeoDash/](GeoDash/) | Complete |
 | Abide in the Vine | [AbideInTheVine/](AbideInTheVine/) | Complete |
 
 ## Playing
