@@ -1,0 +1,308 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 22px 12px 30px;
+    background: radial-gradient(circle at 50% 0%, #1f3b30 0%, #101a16 70%);
+    color: #e9f0ea;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    justify-content: center;
+    min-height: 100vh;
+}
+
+#container {
+    width: 100%;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+h1 {
+    margin: 0 0 14px;
+    text-align: center;
+    font-size: 30px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #f2b8b8;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+#scoreboard {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(56px, 1fr));
+    gap: 8px;
+    width: 100%;
+    max-width: var(--table-w, 760px);
+    margin-bottom: 10px;
+}
+
+.score-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 7px 4px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 10px;
+}
+
+.score-card.turn {
+    border-color: #f2b8b8;
+    background: rgba(242, 184, 184, 0.14);
+}
+
+.score-card .seat {
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #9bb0a4;
+}
+
+.score-card strong {
+    font-size: 20px;
+    font-variant-numeric: tabular-nums;
+}
+
+#status {
+    margin: 0 0 10px;
+    text-align: center;
+    font-size: 16px;
+    font-weight: 600;
+    color: #f2b8b8;
+    min-height: 1.4em;
+}
+
+/* The canvas sizes itself to the window (see fitTable), and the wrapper takes
+   its size from the canvas — so one canvas pixel is always one CSS pixel and a
+   click or a tap lands exactly where it looks. */
+#canvas-wrapper {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+}
+
+canvas {
+    display: block;
+    background: #15402f;
+    touch-action: manipulation;
+}
+
+#overlay {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 24px;
+    text-align: center;
+    background: rgba(8, 16, 12, 0.85);
+    backdrop-filter: blur(3px);
+}
+
+#overlay.visible {
+    display: flex;
+}
+
+#overlay-title {
+    margin: 0;
+    font-size: 30px;
+    font-weight: 700;
+    color: #f2b8b8;
+}
+
+#overlay-sub {
+    margin: 0;
+    max-width: min(30em, calc(var(--table-w, 760px) - 40px));
+    font-size: 16px;
+    line-height: 1.5;
+    color: #cbd9d0;
+    white-space: pre-line;
+}
+
+#btn-start,
+#btn-pass,
+#btn-new {
+    padding: 11px 26px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #15241c;
+    background: linear-gradient(#f6d2d2, #e59c9c);
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+#btn-start:hover:enabled,
+#btn-pass:hover:enabled,
+#btn-new:hover:enabled {
+    filter: brightness(1.07);
+}
+
+#btn-pass:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+#btn-new {
+    background: linear-gradient(#dfe8e1, #b6c6bb);
+}
+
+#overlay-level {
+    margin: 0;
+    font-size: 14px;
+    color: #9bb0a4;
+    letter-spacing: 0.04em;
+}
+
+#overlay-level strong {
+    color: #f2b8b8;
+}
+
+#button-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+#level-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    font-size: 13px;
+    color: #9bb0a4;
+}
+
+#level-pick .pick-label {
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+#difficulty {
+    padding: 4px 6px;
+    font-size: 14px;
+    color: #e9f0ea;
+    background: #1b3328;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 7px;
+}
+
+#rotate-hint {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: #f2d08a;
+}
+
+#rotate-hint[hidden] {
+    display: none;
+}
+
+#controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+#controls-hint {
+    margin: 0;
+    text-align: center;
+    font-size: 13px;
+    color: #8fa497;
+}
+
+/* A phone, upright: the page furniture gives the table all the height it can. */
+@media (max-width: 620px) {
+    body {
+        padding: 10px 8px 12px;
+    }
+
+    h1 {
+        margin-bottom: 8px;
+        font-size: 20px;
+        letter-spacing: 0.1em;
+    }
+
+    #scoreboard {
+        gap: 6px;
+        margin-bottom: 7px;
+    }
+
+    .score-card {
+        padding: 5px 2px;
+    }
+
+    .score-card .seat {
+        font-size: 11px;
+    }
+
+    .score-card strong {
+        font-size: 17px;
+    }
+
+    #status {
+        margin-bottom: 7px;
+        font-size: 14px;
+    }
+
+    #controls {
+        gap: 6px;
+        margin-top: 9px;
+    }
+
+    #controls-hint {
+        font-size: 12px;
+    }
+}
+
+/* A phone, sideways: there is barely any height, so trim everything further. */
+@media (max-height: 560px) {
+    body {
+        padding: 6px 8px 8px;
+    }
+
+    h1 {
+        margin-bottom: 4px;
+        font-size: 16px;
+    }
+
+    #scoreboard {
+        gap: 5px;
+        margin-bottom: 4px;
+    }
+
+    #status {
+        margin-bottom: 4px;
+        font-size: 13px;
+        min-height: 0;
+    }
+
+    #controls {
+        gap: 4px;
+        margin-top: 6px;
+    }
+
+    #btn-start,
+    #btn-pass,
+    #btn-new {
+        padding: 8px 18px;
+        font-size: 14px;
+    }
+}
