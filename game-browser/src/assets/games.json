@@ -136,8 +136,8 @@
   },
   {
     "id": "boulder-dash",
-    "name": "Boulder Dash",
-    "description": "Dig and collect diamonds while avoiding dangers",
+    "name": "Place of Sapphires",
+    "description": "Dig for sapphires under falling stones and running water in twelve shafts from Job 28",
     "category": "Action",
     "dir": "BoulderDash",
     "path": "games/BoulderDash/index.html",

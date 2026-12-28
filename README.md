@@ -45,7 +45,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Noah's Ark Pairs | [NoahsArkPairs/](NoahsArkPairs/) | Complete |
 | Stacker | [Stacker/](Stacker/) | Complete |
 | Road Rush | [RoadRush/](RoadRush/) | Complete |
-| Boulder Dash | [BoulderDash/](BoulderDash/) | Complete |
+| Place of Sapphires | [BoulderDash/](BoulderDash/) | Complete |
 | Light Cycles | [LightCycles/](LightCycles/) | Complete |
 | Zacchaeus Climb | [ZacchaeusClimb/](ZacchaeusClimb/) | Complete |
 | Breastplate Gems | [BreastplateGems/](BreastplateGems/) | Complete |
