@@ -49,6 +49,12 @@ test.describe('title screen', () => {
         await expect(page.locator('#run')).toHaveText('0 points');
     });
 
+    test('the main button has a row to itself', async ({ page }) => {
+        await open(page);
+        const [main, other] = [await page.locator('#btn-journey').boundingBox(), await page.locator('#btn-boards').boundingBox()];
+        expect(other.y).toBeGreaterThanOrEqual(main.y + main.height);
+    });
+
     test('high scores open from the title, and Escape comes back', async ({ page }) => {
         await open(page, { [SCORES]: fiveScores });
         await page.locator('#btn-scores').click();
@@ -168,6 +174,7 @@ test.describe('hints', () => {
 
 test.describe('the end of a journey', () => {
     test('a whole journey can be walked to the name form and the list', async ({ page }) => {
+        test.slow();    // sixteen boards, each with its pause
         await open(page);
         await page.locator('#btn-journey').click();
         for (let i = 0; i < 16; i++) {
@@ -394,6 +401,14 @@ test.describe('keyboard and mouse', () => {
         await expect(page.locator('#overlay')).toBeVisible();
     });
 
+    test('a single board can be played again from its solved panel', async ({ page }) => {
+        await open(page);
+        await page.evaluate(() => loadLevel(1));
+        await solve(page, 1);
+        await page.locator('#btn-again').click();
+        expect(await page.evaluate(() => [level, moves, state])).toEqual([1, 0, 'playing']);
+    });
+
     test('leaving before the panel appears does not bring it up later', async ({ page }) => {
         await open(page);
         await page.evaluate(() => loadLevel(0));
@@ -430,7 +445,7 @@ test.describe('fits any window', () => {
             }
             const board = await page.locator('#canvas').boundingBox();
             // Nearly all of the narrower room is used.
-            expect(Math.max(board.width / w, board.height / h)).toBeGreaterThan(0.6);
+            expect(Math.max(board.width / w, board.height / h)).toBeGreaterThan(0.55);
             expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
         });
     }

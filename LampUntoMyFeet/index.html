@@ -7,57 +7,72 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
-        <header class="hud">
-            <h1>LAMP UNTO MY FEET</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Level</span><span id="level">1</span></div>
-                <div class="stat"><span class="label">Lamps</span><span id="targets">0 / 1</span></div>
-                <div class="stat"><span class="label">Moves</span><span id="moves">0</span></div>
-                <div class="stat"><span class="label">Par</span><span id="par">1</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">&mdash;</span></div>
+    <main>
+        <div id="play" class="play">
+            <header class="stats">
+                <div class="stat"><span class="label">Board</span><span id="level"></span></div>
+                <div class="stat"><span class="label">Lamps</span><span id="targets"></span></div>
+                <div class="stat"><span class="label">Turns</span><span id="moves"></span></div>
+                <div class="stat"><span class="label">Par</span><span id="par"></span></div>
+                <div class="stat"><span class="label">Best</span><span id="best"></span></div>
+            </header>
+            <div class="subhead">
+                <h2 id="level-name"></h2>
+                <span id="run"></span>
             </div>
-        </header>
-
-        <div class="subhead">
-            <h2 id="level-name">A Lamp to My Feet</h2>
+            <canvas id="canvas" role="img" aria-label="The board of mirrors, lamps and dark pits"></canvas>
             <p id="message"></p>
+            <div class="tools">
+                <button id="btn-hint" type="button">Hint</button>
+                <button id="btn-reset" type="button">Reset</button>
+                <button id="btn-menu" type="button">Menu</button>
+            </div>
+            <footer class="help">
+                <span><kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&larr;</kbd> <kbd>&rarr;</kbd> <kbd>Space</kbd> turn a mirror</span>
+                <span><kbd>H</kbd> hint</span>
+                <span><kbd>R</kbd> reset</span>
+                <span><kbd>N</kbd> next board</span>
+                <span><kbd>Esc</kbd> menu</span>
+            </footer>
         </div>
 
-        <div class="board-wrap">
-            <canvas id="canvas" width="600" height="480"></canvas>
-            <div id="overlay" class="overlay">
-                <h2 id="overlay-title">LEVEL SOLVED</h2>
+        <div id="overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" hidden>
+            <div class="card">
+                <h1 id="overlay-title"></h1>
                 <p id="overlay-sub"></p>
-                <div class="overlay-buttons">
-                    <button id="btn-next">Next Level</button>
+                <p id="overlay-points"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">Your name</label>
+                    <input id="name-input" type="text" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit" class="primary">Save</button>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col"></th><th scope="col">Name</th><th scope="col">Points</th><th scope="col">Time</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <nav id="level-select" class="levels" aria-label="Boards" hidden></nav>
+                <blockquote id="overlay-verse"></blockquote>
+                <div class="buttons">
+                    <button id="btn-next" type="button" class="primary" hidden></button>
+                    <button id="btn-again" type="button" hidden></button>
+                    <button id="btn-journey" type="button" class="primary" hidden></button>
+                    <button id="btn-end" type="button" hidden></button>
+                    <button id="btn-boards" type="button" hidden>Boards</button>
+                    <button id="btn-scores" type="button" hidden>High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
                 </div>
             </div>
         </div>
 
-        <nav class="levels" id="level-select" aria-label="Level select"></nav>
-
-        <div class="controls">
-            <button id="btn-reset">Reset Level</button>
-        </div>
-
-        <div class="help">
-            <p>Click a mirror or splitter to rotate it</p>
-            <p><kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd> move cursor</p>
-            <p><kbd>Space</kbd> rotate</p>
-            <p><kbd>R</kbd> reset &middot; <kbd>N</kbd> next level</p>
-            <p>Light every lamp, keep the light out of the dark pits.</p>
-            <p class="verse">&ldquo;Your word is a lamp for my feet, a light on my path.&rdquo; &mdash; Psalm 119:105</p>
-        </div>
+        <div id="announce" aria-live="polite"></div>
     </main>
 
+    <script src="rules.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            say: [[/Click/g, 'Tap'], [/click/g, 'tap']],
-            hide: ['.help p:nth-child(2)', '.help p:nth-child(3)', '.help p:nth-child(4)'],
-        });
+        TouchControls.init({ say: [[/^Click/, 'Tap']], hide: '.help' });
     </script>
 </body>
 </html>

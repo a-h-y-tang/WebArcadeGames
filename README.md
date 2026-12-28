@@ -148,7 +148,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Split Ball | [SplitBall/](SplitBall/) | Complete |
 | Flock to the Fold | [FlockToTheFold/](FlockToTheFold/) | Complete |
 | Promised Land | [PromisedLand/](PromisedLand/) | Complete |
-| Lamp unto My Feet | [LampUntoMyFeet/](LampUntoMyFeet/) | In Progress |
+| Lamp unto My Feet | [LampUntoMyFeet/](LampUntoMyFeet/) | Complete |
 | Fishers of Men | [FishersOfMen/](FishersOfMen/) | Complete |
 | Feast of Booths | [FeastOfBooths/](FeastOfBooths/) | Complete |
 | Backgammon | [Backgammon/](Backgammon/) | Complete |

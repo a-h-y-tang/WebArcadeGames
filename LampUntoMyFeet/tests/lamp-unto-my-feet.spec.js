@@ -135,7 +135,7 @@ test.describe('Lamp unto My Feet', () => {
         });
 
         test('the solved overlay is hidden while playing', async ({ page }) => {
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
+            await expect(page.locator('#overlay')).toBeHidden();
         });
 
         test('the help text explains the controls', async ({ page }) => {
@@ -536,9 +536,9 @@ test.describe('Lamp unto My Feet', () => {
 
         test('the overlay congratulates the player and reports the score', async ({ page }) => {
             await solveLevel(page, 0);
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
+            await expect(page.locator('#overlay')).toBeVisible();
             await expect(page.locator('#overlay-title')).toContainText(/solved/i);
-            await expect(page.locator('#overlay-sub')).toContainText(/1 move/i);
+            await expect(page.locator('#overlay-sub')).toContainText(/1 turn\b/i);
         });
 
         test('a run that matches par is called perfect', async ({ page }) => {
@@ -554,7 +554,7 @@ test.describe('Lamp unto My Feet', () => {
                 rotate(cells[0][0], cells[0][1]);
                 for (const [c, r] of cells) rotate(c, r);
             }, solution);
-            await expect(page.locator('#overlay-sub')).toContainText('4 moves — par 2');
+            await expect(page.locator('#overlay-sub')).toContainText('4 turns — par 2');
             await expect(page.locator('#overlay-sub')).not.toContainText(/perfect/i);
         });
 
@@ -573,7 +573,7 @@ test.describe('Lamp unto My Feet', () => {
             await solveLevel(page, 0);
             await page.locator('#btn-next').click();
             expect(await page.evaluate(() => [level, moves, state])).toEqual([1, 0, 'playing']);
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
+            await expect(page.locator('#overlay')).toBeHidden();
         });
 
         test('N also advances to the following level', async ({ page }) => {
