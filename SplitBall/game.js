@@ -163,8 +163,9 @@ function showResult(won, rows = []) {
 function signScore() {
     const held = loadRun();
     if (!held || !held.over) return -1;
-    const name = cleanName($('name-input').value);
-    store.set(NAME_KEY, name);
+    const typed = $('name-input').value;
+    const name = cleanName(typed);
+    if (typed.trim()) store.set(NAME_KEY, name);
     clearRun();
     return addScore(name, held.score, held.town);
 }
@@ -577,7 +578,9 @@ function drawStone(g, c, r, kind) {
         const light = 62 + grain(c, r, i) * 14;
         g.fillStyle = `hsl(42, ${kind === 'rock' ? 8 : 18}%, ${light}%)`;
         g.beginPath();
-        g.roundRect((i % 2) * 12 + 1, Math.floor(i / 2) * 12 + 1, 10, 10, 3.5);
+        const stone = [(i % 2) * 12 + 1, Math.floor(i / 2) * 12 + 1, 10, 10];
+        if (g.roundRect) g.roundRect(...stone, 3.5);
+        else g.rect(...stone);                              // Safari before 16
         g.fill();
     }
 }

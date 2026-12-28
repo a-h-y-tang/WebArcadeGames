@@ -323,6 +323,17 @@ test.describe('high scores', () => {
         await expect(page.locator('#scores b')).toHaveCount(0);
     });
 
+    test('a score left unsigned does not put "Shepherd" in the box next time', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await get(page, () => { run.score = 1234; });
+        await loseAll(page);
+        await page.locator('#btn-again').click();
+        await get(page, () => { run.score = 2345; });
+        await loseAll(page);
+        await expect(page.locator('#name-input')).toHaveValue('');
+    });
+
     test('a journey can be ended early for the points it has', async ({ page }) => {
         await open(page);
         await begin(page);
@@ -374,6 +385,14 @@ test.describe('layout', () => {
         await page.waitForTimeout(100);
         expect(await get(page, () => [tall, Boolean(field.wall), state])).toEqual([false, true, 'playing']);
     });
+});
+
+test('older browsers without rounded canvas corners can still play', async ({ page }) => {
+    await page.addInitScript(() => { delete CanvasRenderingContext2D.prototype.roundRect; });
+    const errors = await open(page);
+    await page.waitForTimeout(100);
+    expect(errors).toEqual([]);
+    expect(await get(page, () => Boolean(ground))).toBe(true);
 });
 
 test('the game runs by itself without errors', async ({ page }) => {
