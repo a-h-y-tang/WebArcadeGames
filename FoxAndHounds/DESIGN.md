@@ -1,78 +1,117 @@
-# Fox and Hounds — Design
+# The Little Foxes — Design
 
-## Game concept
+## Concept
 
-A classic asymmetric board game played on the dark squares of an 8×8 checkerboard.
-One player is the lone **Fox**; the other commands four **Hounds**. The hounds
-march down the board trying to **trap** the fox so it has nowhere to go; the fox
-tries to **slip past** them and reach the hounds' home row at the top. It's a pure
-game of blocking — nobody is ever captured.
+*"Take us the foxes, the little foxes, that spoil the vines."* — Song of Solomon
+2:15
 
-Two players share the keyboard/mouse (hot-seat), taking turns — the same way the
-repo's other abstract games (Reversi, Nine Men's Morris, Dots and Boxes) are
-played.
+Fox and Hounds, a game of pure blocking, set in a vineyard: earth paths are the
+playable squares, vines the others, and the row the hounds guard is in fruit.
 
-## The board & setup
+## Mechanics
 
-* 8×8 board; only the 32 **dark squares** (`(row + col)` odd) are ever used.
-* **Hounds** start on the four dark squares of the top row: `(0,1) (0,3) (0,5)
-  (0,7)`.
-* The **Fox** starts on a dark square of the bottom row: `(7,4)`.
-* The **Fox moves first**, then play alternates.
+- 8×8 board, dark squares only. Hounds start at the top, the fox at the bottom,
+  and the fox moves first.
+- Everything steps one square diagonally. Hounds only go down the board.
+- The fox wins as soon as every hound is on its row or below, since hounds never
+  turn back. It is then drawn running home to the vines.
+- The hounds win when it is the fox's turn and it cannot move.
+- Hounds with no move miss their turn, and the game says so.
 
-## Movement
+### Stars and help
 
-* A piece moves **one step diagonally** onto an empty dark square.
-* **Hounds move forward only** — downward, toward the fox's side: `(r+1, c±1)`.
-  They can never retreat.
-* **The Fox moves in any diagonal direction**: `(r±1, c±1)`.
-* There are no jumps and no captures.
+Hints and undos count as helps: none is three stars, one or two is two stars,
+more is one. Only the best result is kept. Restarting is free.
 
-## Winning
+After a loss, `turningPoint()` finds your last move that turned a won position
+into a lost one, and offers to go back to just before it.
 
-* **Fox wins** by reaching the top row (`row 0`) — it has broken through the pack.
-* **Hounds win** by trapping the fox: when it is the fox's turn and the fox has no
-  legal move, the hounds have won.
-* If it is the hounds' turn and **no hound can move**, the hounds must **pass** and
-  the turn returns to the fox (the disciplined hounds have over-committed). If the
-  fox is then also stuck, the hounds win.
+### The twelve nights
+
+| # | Night | Reference | You play | Computer |
+|---|---|---|---|---|
+| 1 | Take Us the Foxes | Song of Solomon 2:15 | Hounds | Perfect |
+| 2 | If a Fox Go Up | Nehemiah 4:3 | Fox | Perfect |
+| 3 | A Vine out of Egypt | Psalm 80:8 | Hounds, from the opening | Slips half the time |
+| 4 | The Broken Hedge | Psalm 80:12 | Fox | Perfect |
+| 5 | Foxes Have Holes | Matthew 8:20 | Fox | Perfect |
+| 6 | The Choicest Vine | Isaiah 5:2 | Hounds | Perfect |
+| 7 | Vineyards of En-gedi | Song of Solomon 1:14 | Fox | Perfect |
+| 8 | Early in the Morning | Matthew 20:1 | Hounds | Perfect |
+| 9 | The Brook of Eshcol | Numbers 13:23 | Fox | Perfect |
+| 10 | What of the Night? | Isaiah 21:11 | Hounds | Perfect |
+| 11 | A Path of the Vineyards | Numbers 22:24 | Fox | Perfect |
+| 12 | Night and Day | Isaiah 27:3 | Hounds, from the opening | Perfect |
+
+The positions came from a throwaway search script (not in the repository). It
+collected positions from simulated games and ranked them by how often a careless
+player would win against a perfect opponent. On that measure the nights get
+harder for each side (2 and 4 are about equal); no person has play-tested them.
+
+## The solution
+
+The whole game is solved in the browser, so hints, the computer and the turning
+point are exact, not guesses.
+
+- A position is the set of four hound squares (35,960 of them), the fox's square
+  and whose turn it is: about 2.3 million, in two `Int8Array`s.
+- Each entry is `+n` (the fox gets through) or `-n` (the hounds win), smaller
+  `n` being sooner.
+- A hound's move always leads to a set with a higher rank, so working down from
+  the highest rank needs one pass. Positions where the hounds miss a turn stay
+  within one set and are settled by repeating until nothing changes.
+- It takes about 0.6 seconds, done in 8 ms slices while the title is showing.
+  `valueOf()` finishes the job at once if it is needed sooner.
+
+`bestMove()` wins as soon as it can. In a lost position it picks the move that
+leaves the opponent the smallest share of right answers. `computerMove()` adds
+slips: gentle 35%, steady 12%, perfect none. It never overlooks a win in one.
 
 ## Controls
 
-* **Click** one of your pieces to pick it up; its legal destinations are
-  highlighted. Click a highlighted square to move there. Click elsewhere to
-  deselect.
-* **R** — restart.
+Listed in [README.md](README.md). The game's own buttons are used on every
+device, so the shared touch layer adds no bar; it only hides the keyboard help.
+Moves are also read out through an `aria-live` region.
 
-## Rendering
+## Fitting any screen
 
-Pure HTML5 Canvas 2D: a checkerboard, hounds drawn as pale discs, the fox as a
-bright ember disc, with the selected piece ringed and its legal moves dotted. A
-banner shows whose turn it is and announces the winner.
+`fitBoard()` measures what is stacked around the board and makes the canvas the
+largest square that fits, from 200 to 760 pixels. In a wide window under 640
+pixels high, everything else goes in a column beside the board. It looks again
+every 150 ms, because a phone's address bar can change the room without a
+`resize`. The backing store follows `devicePixelRatio`.
 
-## Testability
+## Code shape
 
-Every rule is a pure function over global state, with no animation or timing, so
-the Playwright suite builds exact positions and asserts outcomes deterministically:
+- `rules.js` — rules, solution, move choice and the nights. Never touches the
+  screen.
+- `game.js` — turns, menus, drawing and input, over global state the tests can
+  set up and read.
+- `state` is `idle`, `playing`, `fox` or `hounds`; the last two name the winner.
+  `menuOpen` means a screen covers the board, which also pauses the computer.
+- Pieces slide, but the rules change at once. Nothing slides under
+  `prefers-reduced-motion`.
+- Progress is saved under `the-little-foxes`.
 
-* `isDark(r, c)` / `inBounds(r, c)` / `pieceAt(r, c)` — board queries.
-* `legalMovesFrom(r, c)` — destinations for the piece there (respects the
-  fox/hound direction rules).
-* `hasMoves(side)` — does a side have any legal move?
-* `tryMove(from, to)` — validate + apply a move, resolve wins, hand over the turn.
-* `resolveTurn()` — the pass/trap logic run at the start of a side's turn.
-* State globals: `fox`, `hounds`, `turn`, `state`, `selected`.
-* Geometry helpers `cellCenter(r, c)` / `pixelToCell(x, y)` let interaction tests
-  click real squares.
+## Bugs and gaps fixed
+
+1. **There was nobody to play against**, no levels, no undo and no hint.
+2. **The fixed 520px board** was cut off in a short window and blurry on phones.
+3. **Ctrl+R also restarted the game.**
+4. **The result covered the final position at once.** There is now a pause.
+5. **A decided game dragged on**: a fox already past the pack still had to walk
+   to the top.
+6. **The hounds missed a turn without a word.**
+7. **R started a game from behind the title screen.**
 
 ## Assumptions
 
-* **Simpler interpretation chosen throughout** (the task's tie-breaker). The fox's
-  objective is the concrete "reach row 0", rather than the fuzzier "get past all
-  hounds so they can never catch you" — it is unambiguous and always decidable.
-* Four hounds on an 8×8 board using only dark squares — the most common form of
-  the game.
-* The Fox moves first.
-* Hot-seat two-player (no built-in AI opponent), matching the repo's other
-  two-player abstract games. One person plays the fox, the other the hounds.
-* No score/persistence — a match is a single decisive game, then restart.
+This pass ran unattended, so each ambiguity was settled the simpler way.
+
+- **Renamed and themed**, though classic board games may stay plain, because the
+  verse fits the game exactly. The folder and catalogue id are unchanged.
+- **The player is sometimes the fox.** It is the other half of the game, and the
+  fox is only a hungry animal, not a figure of evil.
+- **The fox winning early** does not change who wins, only when it is announced.
+- **Quotations are from the King James Version**, some shortened.
+- **The branch is named after the game**, as the task asks.
