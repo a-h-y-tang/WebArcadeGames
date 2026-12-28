@@ -216,11 +216,14 @@ test.describe('landing', () => {
 
 test.describe('soothing', () => {
     test('four in a row clear; three do not', async ({ page }) => {
-        await board(page, 'B.......', 'rr......', 'BRR.....');
-        await give(page, 0, 0, { c: 3 });
+        await board(page, 'rrr....B');
+        await page.evaluate(() => { pair = null; resolve(); });
+        await settle(page);
+        expect(await rows(page, 1)).toEqual(['rrr....B']);
+        await give(page, 0, 0, { r: 1, orient: 1 });
         await page.evaluate(() => hardDrop());
         await settle(page);
-        expect(await rows(page, 1)).toEqual(['B....'.padEnd(8, '.')]);
+        expect(await rows(page, 1)).toEqual(['...r...B']);
     });
 
     test('four in a column clear', async ({ page }) => {
