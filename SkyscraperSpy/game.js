@@ -37,7 +37,8 @@ const GUARD_STANDOFF = 90;          // how near he comes before he stands still
 const WINDUP = 0.4;                 // his arm is up this long before the net flies
 const RUNNER_PACE = 1.8;
 const PATROL_FACTOR = 0.6;
-const SPAWN_CLEARANCE = 70;         // no guard appears this close to the player
+const SPAWN_CLEARANCE = 70;         // no guard appears this close to the player...
+const RUNNER_CLEARANCE = 240;       // ...and no runner this close: over a second away
 
 // --- Sacks and nets ------------------------------------------------------
 // Both fly level, as points. Nets come at SHOT_H, over a crouching head. A sack
@@ -342,14 +343,16 @@ function updateSpawner(dt) {
     spawnTimer = city().spawnInterval;
     if (guards.length >= city().guards) return;
 
+    const kind = pickKind();
+    const clearance = kind === 'runner' ? RUNNER_CLEARANCE : SPAWN_CLEARANCE;
     const rooms = doors.filter((d) => d.kind === 'guard' && (d.floor !== player.floor
-        || Math.abs(d.x + DOOR_W / 2 - player.x) >= SPAWN_CLEARANCE));
+        || Math.abs(d.x + DOOR_W / 2 - player.x) >= clearance));
     const near = rooms.filter((d) => Math.abs(d.floor - player.floor) <= 2);
     const pool = near.length ? near : rooms;
     if (!pool.length) return;
     const room = pool[Math.floor(random() * pool.length)];
     const x = room.x + DOOR_W / 2;
-    spawnGuard(room.floor, x, player.x < x ? -1 : 1, pickKind());
+    spawnGuard(room.floor, x, player.x < x ? -1 : 1, kind);
 }
 
 function walkGuard(g, distance) {

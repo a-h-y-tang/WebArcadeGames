@@ -45,7 +45,10 @@ test.describe('Down in a Basket on a phone', () => {
                 const b = await T.control(page, k).boundingBox();
                 expect(apart(b, board), `${k} and the board at ${where}`).toBe(true);
                 for (const id of ['#score', '#scrolls', '#level', '#lives']) {
-                    expect(apart(b, await page.locator(id).boundingBox()), `${k} and ${id} at ${where}`).toBe(true);
+                    const stat = await page.locator(id).boundingBox();
+                    expect(stat.x, `${id} at ${where}`).toBeGreaterThanOrEqual(0);
+                    expect(apart(b, stat), `${k} and ${id} at ${where}`).toBe(true);
+                    expect(apart(board, stat), `${id} and the board at ${where}`).toBe(true);
                 }
             }
         }

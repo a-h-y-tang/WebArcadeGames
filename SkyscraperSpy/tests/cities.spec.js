@@ -171,6 +171,28 @@ test.describe('guards', () => {
         expect(await kinds(12)).toEqual(['runner', 'shield', 'watch']);
     });
 
+    test('a runner comes out only where there is time to see him', async ({ page }) => {
+        const nearest = await page.evaluate(() => {
+            startGame(12);
+            let least = Infinity;
+            // Every spot on every floor that has a guardroom.
+            for (const f of new Set(doors.filter((d) => d.kind === 'guard').map((d) => d.floor))) {
+                for (let x = 20; x < TOWER_W; x += 20) {
+                    Object.assign(player, { floor: f, y: floorY(f), x, riding: -1 });
+                    for (let i = 0; i < 20; i++) {
+                        guards.length = spawnTimer = 0;
+                        updateSpawner(0);
+                        const [g] = guards;
+                        if (g && g.kind === 'runner' && g.floor === f) least = Math.min(least, Math.abs(g.x - x));
+                    }
+                }
+            }
+            return least;
+        });
+        expect(nearest).toBeGreaterThanOrEqual(240);
+        expect(nearest).toBeLessThan(720); // some did come out
+    });
+
     test('being caught gives a moment before the next guard comes', async ({ page }) => {
         await page.evaluate(() => { spawnTimer = 0.01; caught(); });
         expect(await page.evaluate(() => spawnTimer === city().spawnInterval)).toBe(true);
@@ -430,7 +452,7 @@ test.describe('saves', () => {
 });
 
 test.describe('window sizes', () => {
-    for (const [w, h] of [[1920, 1080], [1280, 720], [1024, 600], [800, 480], [600, 900], [320, 568]]) {
+    for (const [w, h] of [[1920, 1080], [1280, 720], [1024, 600], [800, 480], [640, 480], [600, 400], [600, 900], [320, 568]]) {
         test(`everything fits at ${w}×${h}`, async ({ page }) => {
             await page.setViewportSize({ width: w, height: h });
             await open(page);
@@ -439,8 +461,14 @@ test.describe('window sizes', () => {
             const m = await page.evaluate(() => ({
                 over: [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight],
                 r: canvas.getBoundingClientRect().toJSON(),
-                viewH, camY,
+                hud: [...document.querySelectorAll('.stat')].map((el) => el.getBoundingClientRect().toJSON()),
+                viewH,
             }));
+            for (const stat of m.hud) {
+                expect(stat.left).toBeGreaterThanOrEqual(0);
+                expect(stat.right).toBeLessThanOrEqual(w);
+                expect(stat.bottom).toBeLessThanOrEqual(m.r.top);
+            }
             expect(Math.max(...m.over)).toBeLessThanOrEqual(0);
             expect(m.r.top).toBeGreaterThanOrEqual(0);
             expect(m.r.bottom).toBeLessThanOrEqual(h);

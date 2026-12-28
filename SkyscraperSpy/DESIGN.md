@@ -41,7 +41,8 @@ crouch flies at 10. A shield covers a guard from the front up to 16. So crouchin
 beats a watchman and standing beats a shield bearer.
 
 **Guards.** One comes out every `spawnInterval` seconds, up to `guards` at once,
-from a room within two floors of the player and never within 70 units. On the
+from a room within two floors of the player and never within 70 units, or 240 for a
+runner. On the
 player's floor he walks up to 90 units away and, within 260, lifts his arm for
 0.4 s and throws. Runners do not stop or throw. On other floors guards pace.
 
