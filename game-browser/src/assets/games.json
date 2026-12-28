@@ -135,6 +135,15 @@
     "thumbnail": "games/Bomberman/screenshot.png"
   },
   {
+    "id": "dominoes",
+    "name": "Dominoes",
+    "description": "Classic draw dominoes against the computer - match the ends, empty your hand, first to 100 points",
+    "category": "Cards & Dice",
+    "dir": "Dominoes",
+    "path": "games/Dominoes/index.html",
+    "thumbnail": "games/Dominoes/screenshot.png"
+  },
+  {
     "id": "boulder-dash",
     "name": "Place of Sapphires",
     "description": "Dig for sapphires under falling stones and running water in twelve shafts from Job 28",
@@ -232,15 +241,6 @@
     "dir": "ChineseCheckers",
     "path": "games/ChineseCheckers/index.html",
     "thumbnail": "games/ChineseCheckers/screenshot.png"
-  },
-  {
-    "id": "narrow-path",
-    "name": "The Narrow Path",
-    "description": "Tilt a pilgrim's board to roll a stone past the ditches, gather every waymark and reach the narrow gate",
-    "category": "Action",
-    "dir": "NarrowPath",
-    "path": "games/NarrowPath/index.html",
-    "thumbnail": "games/NarrowPath/screenshot.png"
   },
   {
     "id": "columns",
@@ -388,8 +388,8 @@
   },
   {
     "id": "fox-and-hounds",
-    "name": "Fox and Hounds",
-    "description": "Abstract strategy game - chase or escape",
+    "name": "The Little Foxes",
+    "description": "Fox and Hounds in the vineyard - close in the fox, or slip past the pack",
     "category": "Board Game",
     "dir": "FoxAndHounds",
     "path": "games/FoxAndHounds/index.html",
@@ -605,7 +605,7 @@
   {
     "id": "lamp-unto-my-feet",
     "name": "Lamp unto My Feet",
-    "description": "Turn the mirrors so one lamp's light reaches every oil lamp - and keep it out of the dark pits",
+    "description": "Turn the mirrors so one light reaches every clay lamp and stays out of the dark pits - sixteen boards, and a top five to sign",
     "category": "Puzzle",
     "dir": "LampUntoMyFeet",
     "path": "games/LampUntoMyFeet/index.html",
@@ -1123,6 +1123,15 @@
     "dir": "SlidingPuzzle",
     "path": "games/SlidingPuzzle/index.html",
     "thumbnail": "games/SlidingPuzzle/screenshot.png"
+  },
+  {
+    "id": "narrow-path",
+    "name": "The Narrow Path",
+    "description": "Tilt a pilgrim's board to roll a stone past the ditches, gather every waymark and reach the narrow gate",
+    "category": "Action",
+    "dir": "NarrowPath",
+    "path": "games/NarrowPath/index.html",
+    "thumbnail": "games/NarrowPath/screenshot.png"
   },
   {
     "id": "slime-volley",
