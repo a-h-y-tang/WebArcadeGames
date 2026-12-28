@@ -1,147 +1,138 @@
 # Light of the World — Design
 
-Light of the World is a Bible-themed light-routing puzzle (John 8:12). The code
-keeps the genre's internal names: an `emitter` is the lamp, a `beam` is a ray of
-light, a `filter` is coloured glass and a `target` is a lampstand.
-
-Prism Path is a light-routing puzzle. A laser emitter fires a white beam into a
-10x10 grid; the player rotates the mirrors scattered through the grid so that
-the beam — split by prisms and tinted by colour filters along the way — reaches
-every target in the colour that target demands.
-
 ## Concept
 
-The board is static apart from the mirrors. Everything else (emitters, prisms,
-filters, targets, walls) is fixed furniture, so a level is a pure routing
-problem: there are `n` mirrors, each with two orientations, and the player is
-looking for the combination that lights every target at once. Beams are
-re-traced from scratch after each rotation, so the board is always showing the
-truth — there is no hidden state and no timing element.
+*"I am the light of the world."* — John 8:12
 
-## Board pieces
+A light-routing puzzle. Lamps shine into a board of mirrors, prisms and coloured
+glass; turn the mirrors until every lampstand is lit in the colour it asks for.
+Twelve boards follow light through Scripture, Genesis 1 to Revelation 21.
 
-| Piece | Level char | Behaviour |
-|---|---|---|
-| Empty | `.` | Beam passes through |
-| Wall | `#` | Beam stops |
-| Emitter | `>` `<` `^` `v` | Fires a white beam in that direction; opaque to other beams |
-| Mirror | `/` `\` | Reflects 90°. **The only piece the player can change** — clicking flips it between `/` and `\` |
-| Prism (splitter) | `(` = `/`, `)` = `\` | Reflects *and* passes the beam straight through — one beam in, two out |
-| Filter | `r` `g` `b` `y` `c` `m` | Tints the beam (see colour model). A beam with nothing left after filtering dies here |
-| Target | `R` `G` `B` `Y` `C` `M` `W` | Lights up when a beam of **exactly** its colour arrives; absorbs the beam either way |
+## Mechanics
 
-### Colour model
+- **Turning.** Only mirrors turn, between `/` and `\`. The light is traced again
+  at once, so the board never hides anything.
+- **Colour.** A 3-bit mask: red 1, green 2, blue 4. Lamps are white (7). Glass
+  ANDs its mask with the light's, and light left with nothing stops. A lampstand
+  needs an exact match, and takes in whatever reaches it.
+- **Prism.** Lets the light through and also reflects it. Both rays keep the
+  colour.
+- **Turns, par and stars.** Every turn counts, and undoing one gives it back. Par
+  is the fewest turns possible. Three stars for par, two for up to one and a half
+  times par, one for solving it. A hint limits a board to two, and resetting does
+  not lift that.
+- **Hint.** Rings a mirror on the shortest way from the board as it stands, so it
+  stays right after a mistake.
+- **Boards.** Solving one opens the next; any open board can be replayed. Best
+  and stars are kept per board and only improve.
 
-Colours are 3-bit masks over red/green/blue:
+### The twelve boards
 
-```
-R = 1   G = 2   B = 4
-Y = R|G = 3     C = G|B = 6     M = R|B = 5     W = R|G|B = 7
-```
+| # | Board | Reference | Size | Mirrors | Par | New |
+|---|---|---|---|---|---|---|
+| 1 | Let There Be Light | Genesis 1:3 | 6 | 1 | 1 | A mirror |
+| 2 | The Rainbow | Genesis 9:13 | 6 | 3 | 2 | A prism |
+| 3 | The Pillar of Fire | Exodus 13:21 | 6 | 4 | 3 | Red glass |
+| 4 | The Golden Lampstand | Exodus 25:31 | 7 | 4 | 3 | Mixed colours |
+| 5 | The LORD Is My Light | Psalm 27:1 | 7 | 6 | 3 | An unused mirror |
+| 6 | A Great Light | Isaiah 9:2 | 7 | 6 | 4 | Two lamps |
+| 7 | Arise, Shine | Isaiah 60:1 | 8 | 7 | 4 | |
+| 8 | The Star in the East | Matthew 2:9 | 8 | 8 | 5 | |
+| 9 | A City on a Hill | Matthew 5:14 | 8 | 8 | 5 | |
+| 10 | Light of the World | John 8:12 | 8 | 9 | 6 | |
+| 11 | The Damascus Road | Acts 9:3 | 8 | 9 | 6 | |
+| 12 | No Need of the Sun | Revelation 21:23 | 8 | 9 | 7 | Three lamps |
 
-An emitter fires white (`7`). A filter ANDs the beam's mask with its own, so a
-white beam through a red filter becomes red, and a red beam through a blue
-filter becomes nothing and stops. Targets match on mask equality, so a white
-beam does *not* light a red target — the filter has to be in the path.
+A line under boards 1 to 6 explains what is new. Later boards show how the
+colours mix instead.
 
-### Reflection
+### How the boards were made
 
-`/` is the bottom-left-to-top-right diagonal, `\` is top-left-to-bottom-right:
+Boards 2 to 12 came from a throwaway search script (not in the repository). It
+laid pieces along the light's path, put a lampstand at the end of every ray, and
+kept boards where:
 
-| Incoming | `/` | `\` |
-|---|---|---|
-| right | up | down |
-| left | down | up |
-| up | right | left |
-| down | left | right |
+- there is exactly one answer, apart from a mirror the light never needs;
+- every prism and glass is needed;
+- many wrong arrangements light all but one of the lampstands.
 
-## Beam tracing
+It then picked a start that is `par` turns away. The first two rules and every
+par are checked again by the tests, with their own copy of the rules.
 
-`traceBeams()` is a breadth-first walk over beam states. Each state is
-`(cell, direction, colour)`; the walk starts with one state per emitter and
-stops a branch when it leaves the grid, hits an opaque piece, is filtered to
-nothing, or revisits a state it has already produced. That last rule is what
-makes mirror loops safe: a beam that circles back into a state already in the
-visited set is simply dropped, so a ring of four mirrors terminates instead of
-spinning forever. A hard iteration cap (`MAX_BEAM_STEPS`) is a second belt.
+## Tracing the light
 
-The walk emits a list of drawable segments (centre to centre, so a filter's
-colour change happens visually at the filter) and sets `lit` on every target it
-satisfies. `isSolved()` is then just "every target is lit".
+`traceLight()` follows every ray one cell at a time, breadth first. A ray already
+seen in the same cell, direction and colour is dropped, so a ring of mirrors
+stops. It returns the pieces of light to draw and the lampstands lit, each with
+its *depth*, the number of steps from the lamp.
 
-## Readability
+When different colours share a stretch, each gets a *lane* and they are drawn
+side by side.
 
-Colour is the whole mechanic, so nothing depends on it alone: every filter and
-target is drawn with its colour's letter (`R G B Y C M W`) and the HUD carries a
-`lit / total` target tally, which is also what tells the player how much of a
-multi-target board is already done.
+`solveBoard()` tries every arrangement, fewest turns first. Ten mirrors is the
+most it is meant for: 1,024 arrangements.
 
-## Scoring
+## Movement
 
-Each level has a **par** — the number of rotations in the intended solution.
-Solving a level pays `100 + 25 × max(0, par − moves)`, so an efficient solve is
-worth more but a messy one still progresses. There is no fail state and no
-timer: this is a puzzle, not a reflex game. The best total across a full six
-level run is kept in `localStorage` under `prismpath-best`.
+The rules change at once and the picture catches up. New light runs out from
+where it changed, in order of depth and in under half a second; a lampstand
+brightens when the light reaches it. Nothing waits for this, so a fast player is
+never held up. It is instant under `prefers-reduced-motion`. The canvas is only
+redrawn when something moves or changes.
 
 ## Controls
 
-| Input | Action |
-|---|---|
-| Mouse move | Moves the cursor to the cell under the pointer |
-| Click a mirror | Flips it (counts as a move) |
-| Arrow keys / WASD | Move the cursor |
-| Space / Enter | Flip the mirror under the cursor |
-| Space / Enter / click | Start the game, or advance from a cleared level |
-| R | Restart the current level (mirrors and move count reset) |
-| N | Next level once the current one is cleared |
+Listed in [README.md](README.md). The game's own buttons are used on every
+device, so the shared touch layer adds no bar; it only hides the keyboard help.
 
-## Levels
+## Fitting any screen
 
-Six hand-built levels introduce one idea at a time: a single mirror, then a
-filter, then a prism, then a prism feeding two colours, then a second emitter,
-then everything at once. Every level ships as an array of ten ten-character
-strings plus a name and a par.
+The canvas is a square, `viewSize` CSS pixels a side. `fitBoard()` measures what
+is stacked around it and takes the largest size that fits, from 200 to 720. In a
+short, wide window it puts everything else in a column beside the board. It looks
+again every 150 ms, because a phone's address bar can change the room without
+firing `resize`. The backing store follows `devicePixelRatio`.
 
-The Playwright suite brute-forces all `2^n` mirror combinations for every level
-and asserts both that a solution exists and that the shipped starting
-arrangement is *not* already one — so a level can never be published broken or
-pre-solved.
+Boards are at most 8×8, which gives cells of 46px on a 390px-wide phone.
 
-## Code layout
+## Code shape
 
-- `index.html` — HUD, canvas, overlay, help text
-- `style.css` — dark neon-on-slate theme shared in spirit with the other games
-- `game.js` — constants, level data, grid parsing, beam tracer, input, renderer
-- `tests/prism-path.spec.js` — the Playwright suite
+- `rules.js` — the boards, the tracer and the solver. Never touches the screen.
+- `game.js` — turns, progress, drawing and input, over global state that the
+  tests can set up and read directly.
+- `state` is `idle`, `playing` or `won`. `menuOpen` means the board list is
+  covering a board. `canPlay()` combines the two and guards every action.
+- Progress is saved under `lightoftheworld-progress`.
 
-Game state lives in top-level `let`/`const` bindings (`grid`, `state`, `level`,
-`moves`, `score`, `beams`, `cursor`) and the tests drive the game through
-exactly those names plus `startGame()`, `loadLevel()`, `rotate()`,
-`traceBeams()` and `isSolved()`. Rendering is a pure function of that state, so
-a test can set up a board, trace, and assert without ever waiting on a frame.
+## Bugs found and fixed
+
+1. **There was no puzzle.** On all six levels the only answer was to turn every
+   mirror once. After board 1, that is now never the answer.
+2. **The bonus could not be won.** It paid for beating par, but every par was
+   already the fewest turns possible, so a full run always scored 600.
+3. **The solved board was never seen**, because the overlay covered it in the
+   same instant. There is now a short pause.
+4. **A stray tap skipped the end screen.** Anywhere on the overlay counted as
+   the button.
+5. **Progress was lost on reload**, and there was no way to choose a level.
+6. **A wrong turn could only be fixed by turning back, at the cost of two moves.**
+7. **Ctrl+R also reset the level**, and holding Space rattled a mirror.
+8. **Two colours along one line hid each other**; only the last was drawn.
+9. **The help was wrong.** It said a prism splits light into a rainbow.
+10. **It was drawn at a fixed 480×480**, blurry on phones, with cells smaller
+    than a finger, and it redrew the whole board every frame.
 
 ## Assumptions
 
-These were ambiguous in the brief; the simpler reading was taken in each case
-and recorded here.
+This pass ran unattended, so each ambiguity was settled the simpler way and
+written down here.
 
-1. **Branch name.** The brief asks for a branch named after the game
-   (`prism-path`), but the session's standing instruction pins all work to the
-   assigned branch `claude/compassionate-ramanujan-lkvtth`. The assigned branch
-   wins; the game name shows up in the folder, commit message and PR title
-   instead.
-2. **Only mirrors rotate.** Prisms, filters and emitters are fixed. Making
-   everything rotatable would blow up the search space without making the
-   puzzles more interesting.
-3. **Mirrors have two states, not four.** A 90° rotation of a diagonal mirror
-   is the other diagonal, so "rotate" and "flip" are the same operation here.
-4. **No fail state.** Par only affects the score. A puzzle with a move limit
-   would need an undo system to be fair, which is out of scope.
-5. **Exact colour matching.** A white beam does not light a red target. The
-   alternative (a target lights if its colour is a subset of the beam) makes
-   filters nearly pointless.
-6. **Beams stop at targets.** A target absorbs whatever reaches it, matching or
-   not, so a target can never be a pass-through on the way to another one.
-7. **Fixed 10x10 board at 48px cells.** 480x480 matches the canvas size the
-   other games in this repo use and needs no responsive layout work.
+- **The six old levels were replaced**, not kept, because of bug 1. Most of their
+  names live on.
+- **Stars replace the running score**, which could only ever be 600. The old
+  `prismpath-best` value is not carried over.
+- **The rules are unchanged.** Prisms, glass and lamps still cannot be turned.
+- **Not a duplicate** of *Lamp unto My Feet*, which has pits and no colours, or
+  *Lamps Burning*, which has no rays.
+- **Quotations on the boards are from the King James Version**, some shortened.
+- **The branch is named after the game**, as the task asks.

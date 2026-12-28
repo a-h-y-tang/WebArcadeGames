@@ -1,695 +1,667 @@
-// Prism Path — route a laser through mirrors, prisms and colour filters until
-// every target glows in the colour it asks for.
-//
-// The board is a 10x10 grid of cells. Everything except the mirrors is fixed,
-// so a level is a pure routing puzzle: flip mirrors, re-trace, check targets.
-// State lives in top-level bindings (grid, state, level, moves, score, beams,
-// cursor) on purpose — the Playwright suite drives the game through exactly
-// these names. See DESIGN.md for the rules behind the constants.
+// ---------------------------------------------------------------------------
+// Light of the World: turn the mirrors until every lampstand is lit. This file
+// is the game around the rules in rules.js: turns, progress, drawing, input.
+// See DESIGN.md.
+// ---------------------------------------------------------------------------
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-
-const GRID_W = 10;
-const GRID_H = 10;
-const CELL = 48;                     // canvas is GRID_W * CELL square
-const MAX_BEAM_STEPS = 4000;         // belt to the visited-state braces
-
-// Colours are 3-bit masks over red / green / blue.
-const R = 1, G = 2, B = 4;
-const MASKS = {
-    r: R, g: G, b: B,
-    y: R | G, c: G | B, m: R | B, w: R | G | B,
-};
-const WHITE = MASKS.w;
+const SAVE_KEY = 'lightoftheworld-progress';
+const MIN_SIZE = 200;
+const MAX_SIZE = 720;
+const GAP = 8;                  // the flex gap in style.css
+const SIDE_COLUMN = 230;        // the column beside the board, in style.css
+const FIT_CHECK_MS = 150;
+const WIN_PAUSE_MS = 1100;      // time to see the lit board
+const TURN_MS = 140;
+const GLOW_MS = 220;
+const RAY_STEP_MS = 24;         // new light crosses one cell in this time...
+const RAY_MAX_MS = 420;         // ...but never takes longer than this in all
 
 const INK = {
-    1: '#ff4d4d',                    // red
-    2: '#45e06a',                    // green
-    4: '#5aa9ff',                    // blue
-    3: '#ffd24d',                    // yellow
-    6: '#4de3e3',                    // cyan
-    5: '#ff5ae0',                    // magenta
-    7: '#ffffff',                    // white
+    1: '#ff5a5a', 2: '#4fe077', 3: '#ffd24d', 4: '#6aabff',
+    5: '#ff7ae6', 6: '#4de3e3', 7: '#ffffff',
 };
 
-// One-letter name per mask, drawn on targets and filters so the board reads
-// without relying on colour alone.
-const LETTER = {
-    1: 'R', 2: 'G', 4: 'B', 3: 'Y', 6: 'C', 5: 'M', 7: 'W',
-};
+const el = id => document.getElementById(id);
+const wrap         = el('wrap');
+const stage        = el('stage');
+const canvas       = el('canvas');
+const ctx          = canvas.getContext('2d');
+const overlay      = el('overlay');
+const overlayTitle = el('overlay-title');
+const overlayStars = el('overlay-stars');
+const overlayScore = el('overlay-score');
+const overlaySub   = el('overlay-sub');
+const levelsEl     = el('levels');
+const btnStart     = el('btn-start');
+const btnClose     = el('btn-close');
 
-const DIRS = {
-    right: { dx: 1, dy: 0 },
-    left: { dx: -1, dy: 0 },
-    up: { dx: 0, dy: -1 },
-    down: { dx: 0, dy: 1 },
-};
+// --- State (var so tests can reach it as window.*) -------------------------
+var state = 'idle';         // 'idle' | 'playing' | 'won'
+var level = 1;              // 1-based
+var moves = 0;
+var grid;                   // grid[y][x], cells from parseBoard()
+var light;                  // traceLight(grid), kept up to date
+var history_ = [];          // [x, y] of each mirror turned, for undo
+var hint = null;            // [x, y] of the mirror to turn next
+var hinted = false;         // a hint was used on this board
+var cursor = { x: 0, y: 0, shown: false };
+var menuOpen = false;       // the board list is covering the game
+var progress = loadProgress();
+var viewSize = 400;         // side of the square canvas in CSS pixels
+let winTimer = null;
 
-// A '/' mirror runs bottom-left to top-right, a '\' mirror top-left to
-// bottom-right. Reflection is just a lookup.
-const REFLECT = {
-    '/': { right: 'up', left: 'down', up: 'right', down: 'left' },
-    '\\': { right: 'down', left: 'up', up: 'left', down: 'right' },
-};
+// ---------------------------------------------------------------------------
+// Playing
+// ---------------------------------------------------------------------------
+const canPlay = () => state === 'playing' && !menuOpen;
+const isMirror = (x, y) => Boolean(grid[y] && grid[y][x] && grid[y][x].type === 'mirror');
 
-const EMITTER_DIRS = { '>': 'right', '<': 'left', '^': 'up', 'v': 'down' };
-
-const BEST_KEY = 'prismpath-best';
-const CLEAR_SCORE = 100;             // paid for solving a level at all
-const PAR_BONUS = 25;                // per move saved against par
-
-// --- levels ----------------------------------------------------------------
-// '.' empty   '#' wall   '>' '<' '^' 'v' emitter   '/' '\' mirror (turnable)
-// '(' ')' prism   'r g b y c m' filter   'R G B Y C M W' target
-
-const levels = [
-    {
-        name: 'Let There Be Light',
-        par: 1,
-        rows: [
-            '..........',
-            '..........',
-            '..........',
-            '..........',
-            '>.../.....',
-            '..........',
-            '..........',
-            '....W.....',
-            '..........',
-            '..........',
-        ],
-    },
-    {
-        name: 'Pillar of Fire',
-        par: 2,
-        rows: [
-            '>....../..',
-            '..........',
-            '..........',
-            '...#......',
-            '..........',
-            '.......r..',
-            '..........',
-            '..........',
-            '..R....\\..',
-            '..........',
-        ],
-    },
-    {
-        name: 'The Rainbow',
-        par: 2,
-        rows: [
-            '..........',
-            '........W.',
-            '..........',
-            '..........',
-            '>...)...\\.',
-            '..........',
-            '..........',
-            '..........',
-            '..../...W.',
-            '..........',
-        ],
-    },
-    {
-        name: 'Lamp and Lampstand',
-        par: 3,
-        rows: [
-            '....v.....',
-            '\\..R......',
-            '..........',
-            '..........',
-            '/.r.(.....',
-            '..........',
-            '....b.....',
-            '..........',
-            '..../...B.',
-            '..........',
-        ],
-    },
-    {
-        name: 'City on a Hill',
-        par: 4,
-        rows: [
-            '>../.#....',
-            '..........',
-            '......\\..C',
-            '.#.g......',
-            '..........',
-            '......c...',
-            'G..\\....#.',
-            '..........',
-            '..........',
-            '....../..<',
-        ],
-    },
-    {
-        name: 'Light of the World',
-        par: 5,
-        rows: [
-            '....v.....',
-            '..........',
-            '....).y./.',
-            '..........',
-            '\\.b.(.....',
-            '......Y.\\.',
-            '..#.......',
-            '....r..#..',
-            '/.B.......',
-            '..../...R.',
-        ],
-    },
-];
-
-// --- state -----------------------------------------------------------------
-
-let state = 'idle';                  // idle | playing | levelclear | won
-let level = 1;                       // 1-based, for display
-let levelIndex = 0;
-let moves = 0;
-let score = 0;
-let best = loadBest();
-let grid = [];                       // grid[y][x] cell objects
-let beams = [];                      // drawable segments from the last trace
-let pulse = 0;                       // cosmetic animation clock
-const cursor = { x: 0, y: 0 };
-
-function loadBest() {
-    try {
-        return Number(localStorage.getItem(BEST_KEY)) || 0;
-    } catch (err) {
-        return 0;
-    }
+function flipMirror(x, y) {
+    grid[y][x].orient = flip(grid[y][x].orient);
+    turning.set(`${x},${y}`, performance.now());
+    hint = null;
+    relight();
 }
 
-function saveBest() {
-    try {
-        localStorage.setItem(BEST_KEY, String(best));
-    } catch (err) {
-        /* storage can be blocked; the run still works without it */
-    }
-}
-
-// --- board -----------------------------------------------------------------
-
-function makeCell(ch) {
-    if (ch === '#') return { type: 'wall' };
-    if (EMITTER_DIRS[ch]) return { type: 'emitter', dir: EMITTER_DIRS[ch] };
-    if (ch === '/' || ch === '\\') return { type: 'mirror', orient: ch };
-    if (ch === '(') return { type: 'splitter', orient: '/' };
-    if (ch === ')') return { type: 'splitter', orient: '\\' };
-    if (MASKS[ch] !== undefined) return { type: 'filter', mask: MASKS[ch] };
-    const lower = ch.toLowerCase();
-    if (ch !== lower && MASKS[lower] !== undefined) {
-        return { type: 'target', mask: MASKS[lower], lit: false };
-    }
-    return { type: 'empty' };
-}
-
-// Build the grid from ten ten-character rows. Exposed so a test can stand up
-// a board of its own without going through the level list.
-function loadBoard(rows) {
-    grid = rows.map((row) => {
-        const cells = [];
-        for (let x = 0; x < GRID_W; x++) cells.push(makeCell(row[x] || '.'));
-        return cells;
-    });
-    traceBeams();
-    updateHud();
-    draw();
-    return grid;
-}
-
-function cellAt(x, y) {
-    if (x < 0 || y < 0 || x >= GRID_W || y >= GRID_H) return null;
-    return grid[y][x];
-}
-
-// --- beam tracing ----------------------------------------------------------
-
-function centerOf(x, y) {
-    return { px: x * CELL + CELL / 2, py: y * CELL + CELL / 2 };
-}
-
-// Walk every beam from every emitter, filling `beams` with drawable segments
-// and lighting the targets it reaches. A beam state is (cell, direction,
-// colour); revisiting one ends that branch, which is what keeps mirror and
-// prism loops from spinning forever.
-function traceBeams() {
-    beams = [];
-    grid.forEach((row) => row.forEach((cell) => {
-        if (cell.type === 'target') cell.lit = false;
-    }));
-
-    const queue = [];
-    for (let y = 0; y < GRID_H; y++) {
-        for (let x = 0; x < GRID_W; x++) {
-            const cell = grid[y][x];
-            if (cell.type === 'emitter') queue.push({ x, y, dir: cell.dir, color: WHITE });
-        }
-    }
-
-    const seen = new Set();
-    let steps = 0;
-
-    while (queue.length && steps++ < MAX_BEAM_STEPS) {
-        const { x, y, dir, color } = queue.shift();
-        const { dx, dy } = DIRS[dir];
-        const nx = x + dx;
-        const ny = y + dy;
-        const from = centerOf(x, y);
-
-        const next = cellAt(nx, ny);
-        if (!next) {
-            // run off the edge of the board
-            beams.push({ x1: from.px, y1: from.py, x2: from.px + dx * CELL, y2: from.py + dy * CELL, color });
-            continue;
-        }
-
-        const key = `${nx},${ny},${dir},${color}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-
-        const to = centerOf(nx, ny);
-        beams.push({ x1: from.px, y1: from.py, x2: to.px, y2: to.py, color });
-
-        switch (next.type) {
-            case 'wall':
-            case 'emitter':
-                break;
-            case 'target':
-                if (next.mask === color) next.lit = true;
-                break;
-            case 'filter': {
-                const tinted = color & next.mask;
-                if (tinted) queue.push({ x: nx, y: ny, dir, color: tinted });
-                break;
-            }
-            case 'mirror':
-                queue.push({ x: nx, y: ny, dir: REFLECT[next.orient][dir], color });
-                break;
-            case 'splitter':
-                queue.push({ x: nx, y: ny, dir, color });
-                queue.push({ x: nx, y: ny, dir: REFLECT[next.orient][dir], color });
-                break;
-            default:
-                queue.push({ x: nx, y: ny, dir, color });
-        }
-    }
-
-    return beams;
-}
-
-function isSolved() {
-    const targets = grid.flat().filter((c) => c.type === 'target');
-    return targets.length > 0 && targets.every((c) => c.lit);
-}
-
-// --- play ------------------------------------------------------------------
-
-function loadLevel(index) {
-    levelIndex = Math.max(0, Math.min(levels.length - 1, index));
-    level = levelIndex + 1;
-    moves = 0;
-    state = 'playing';
-    cursor.x = 0;
-    cursor.y = 0;
-    loadBoard(levels[levelIndex].rows);
-    hideOverlay();
-    updateHud();
-    return grid;
-}
-
-function startGame() {
-    score = 0;
-    loadLevel(0);
-}
-
-function restartLevel() {
-    loadLevel(levelIndex);
-}
-
-function nextLevel() {
-    if (levelIndex + 1 < levels.length) loadLevel(levelIndex + 1);
-    else startGame();
-}
-
-// Flip the mirror at (x, y). Returns true when the board actually changed.
-function rotate(x, y) {
-    if (state !== 'playing') return false;
-    const cell = cellAt(x, y);
-    if (!cell || cell.type !== 'mirror') return false;
-
-    cell.orient = cell.orient === '/' ? '\\' : '/';
+function turn(x, y) {
+    if (!canPlay() || !isMirror(x, y)) return;
+    history_.push([x, y]);
     moves++;
-    traceBeams();
-    if (isSolved()) clearLevel();
-    updateHud();
-    draw();
-    return true;
+    flipMirror(x, y);
+    announce(`${light.lit.size} of ${cellsOf(grid, 'target').length} lampstands lit.`);
+    if (isSolved(grid, light)) win();
+    refresh();
 }
 
-function clearLevel() {
-    const par = levels[levelIndex].par;
-    score += CLEAR_SCORE + PAR_BONUS * Math.max(0, par - moves);
-    if (score > best) {
-        best = score;
-        saveBest();
+function undo() {
+    if (!canPlay() || !history_.length) return;
+    moves--;
+    flipMirror(...history_.pop());
+    refresh();
+}
+
+function showHint() {
+    if (!canPlay()) return;
+    hint = solveBoard(grid)[0];
+    hinted = true;
+    announce(`Turn the mirror in row ${hint[1] + 1}, column ${hint[0] + 1}.`);
+    refresh();
+}
+
+function resetBoard() {
+    if (canPlay()) setBoard();
+}
+
+// ---------------------------------------------------------------------------
+// Moving between boards
+// ---------------------------------------------------------------------------
+/** Puts the current board out as it starts. */
+function setBoard() {
+    grid = parseBoard(LEVELS[level - 1].rows);
+    moves = 0;
+    history_ = [];
+    hint = null;
+    relight();
+    refresh();
+}
+
+function startLevel(n) {
+    clearTimeout(winTimer);
+    level = n;
+    state = 'playing';
+    menuOpen = false;
+    hinted = false;
+    rays.clear();   // so the light sets out from the lamp again
+    glow.clear();
+    turning.clear();
+    overlay.classList.remove('visible');
+    setBoard();
+    const [x, y] = mirrorsOf(grid)[0];
+    cursor = { x, y, shown: false };
+}
+
+function win() {
+    state = 'won';
+    const stars = starsFor(moves, LEVELS[level - 1].par, hinted);
+    const i = level - 1;
+    progress.best[i] = progress.best[i] ? Math.min(progress.best[i], moves) : moves;
+    progress.stars[i] = Math.max(progress.stars[i], stars);
+    saveProgress();
+    clearTimeout(winTimer);
+    winTimer = setTimeout(() => showWin(stars), WIN_PAUSE_MS);
+}
+
+function showWin(stars) {
+    const l = LEVELS[level - 1];
+    const last = level === LEVELS.length;
+    const total = progress.stars.reduce((a, b) => a + b, 0);
+    const line = `${moves} ${moves === 1 ? 'turn' : 'turns'}, par ${l.par}`;
+    showOverlay({
+        title: last ? 'All twelve boards are lit' : 'Every lampstand is lit',
+        stars: '★'.repeat(stars) + '☆'.repeat(3 - stars),
+        score: last ? `${line}. You have ${total} of ${LEVELS.length * 3} stars.` : line,
+        sub: `“${l.verse}” — ${l.ref}`,
+        button: last ? 'Choose a board' : 'Next board',
+    });
+    announce(`${overlayTitle.textContent}. ${line}.`);
+}
+
+function showOverlay({ title, stars = '', score = '', sub = '', button }) {
+    overlayTitle.textContent = title;
+    overlayStars.textContent = stars;
+    overlayScore.textContent = score;
+    overlaySub.textContent = sub;
+    btnStart.textContent = button;
+    btnStart.hidden = false;
+    levelsEl.hidden = true;
+    btnClose.hidden = true;
+    overlay.classList.add('visible');
+}
+
+/** What the big overlay button does. */
+function goOn() {
+    if (!overlay.classList.contains('visible') || menuOpen) return;
+    if (state === 'won' && level < LEVELS.length) startLevel(level + 1);
+    else if (state === 'won' || progress.stars.every(Boolean)) showLevels();
+    else startLevel(unlocked());
+}
+
+function showLevels() {
+    // Opened in the pause after a win: count the board as finished with.
+    clearTimeout(winTimer);
+    showOverlay({ title: 'Boards', button: '' });
+    menuOpen = true;
+    btnStart.hidden = true;
+    levelsEl.hidden = false;
+    btnClose.hidden = state !== 'playing';
+    levelsEl.replaceChildren(...LEVELS.map((l, i) => {
+        const b = document.createElement('button');
+        const n = progress.stars[i];
+        const open = i < unlocked();
+        b.type = 'button';
+        b.disabled = !open;
+        b.className = i === level - 1 ? 'now' : '';
+        const s = document.createElement('small');
+        s.textContent = '★'.repeat(n) + '☆'.repeat(3 - n);
+        b.append(String(i + 1), s);
+        b.title = l.name;
+        b.setAttribute('aria-label', `Board ${i + 1}, ${l.name}, ` +
+            (n ? `${n} ${n === 1 ? 'star' : 'stars'}` : open ? 'not lit yet' : 'locked'));
+        b.addEventListener('click', () => startLevel(i + 1));
+        return b;
+    }));
+    refresh();
+}
+
+function closeLevels() {
+    if (!menuOpen || state !== 'playing') return;
+    menuOpen = false;
+    overlay.classList.remove('visible');
+    refresh();
+}
+
+// ---------------------------------------------------------------------------
+// Saved progress. Anything unreadable is treated as "not lit yet", and the
+// game plays on without saving if the browser refuses storage.
+// ---------------------------------------------------------------------------
+function loadProgress() {
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (_) { /* start afresh */ }
+    const at = (name, i) => (raw && Array.isArray(raw[name]) ? raw[name][i] : 0);
+    const out = { best: [], stars: [] };
+    LEVELS.forEach((_, i) => {
+        const best = at('best', i);
+        const stars = at('stars', i);
+        const ok = Number.isInteger(best) && best > 0 && Number.isInteger(stars) && stars >= 1 && stars <= 3;
+        out.best.push(ok ? best : 0);
+        out.stars.push(ok ? stars : 0);
+    });
+    return out;
+}
+
+function saveProgress() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(progress)); } catch (_) { /* play on */ }
+}
+
+/** The highest board that may be opened: the first one not yet lit. */
+function unlocked() {
+    const i = progress.stars.findIndex(s => !s);
+    return i < 0 ? LEVELS.length : i + 1;
+}
+
+// ---------------------------------------------------------------------------
+// HUD
+// ---------------------------------------------------------------------------
+function announce(text) {
+    el('announce').textContent = text;
+}
+
+function refresh() {
+    const l = LEVELS[level - 1];
+    el('level').textContent = `${level} / ${LEVELS.length}`;
+    el('lit').textContent = `${light.lit.size} / ${cellsOf(grid, 'target').length}`;
+    el('moves').textContent = moves;
+    el('par').textContent = l.par;
+    el('best').textContent = progress.best[level - 1] || '—';
+    el('board-name').textContent = `${l.name} · ${l.ref}`;
+    el('tip').textContent = l.tip;
+    el('mixes').hidden = Boolean(l.tip);
+    el('btn-undo').disabled = !canPlay() || !history_.length;
+    for (const id of ['hint', 'reset']) el(`btn-${id}`).disabled = !canPlay();
+    dirty = true;
+}
+
+// ---------------------------------------------------------------------------
+// Fitting the window. The canvas is a square of `viewSize` CSS pixels, as large
+// as the window allows once everything around it has been measured.
+// ---------------------------------------------------------------------------
+let lastFitKey = '';
+let lastFitCheck = -Infinity;
+
+function fitBoard() {
+    const side = innerWidth > innerHeight * 1.2 && innerHeight < 560;
+    wrap.classList.toggle('side', side);
+    const pad = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+    let availW = innerWidth - 16;
+    let availH = innerHeight - pad - 16;
+    if (side) {
+        availW -= SIDE_COLUMN + 16;
+    } else {
+        for (const child of wrap.children) {
+            const cs = getComputedStyle(child);
+            if (child === stage || cs.display === 'none' || cs.position === 'absolute') continue;
+            availH -= child.offsetHeight + GAP;
+        }
     }
-    state = levelIndex + 1 < levels.length ? 'levelclear' : 'won';
-    showOverlay();
+    const size = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.floor(Math.min(availW, availH))));
+    const dpr = window.devicePixelRatio || 1;
+    const key = `${size} ${side} ${dpr}`;
+    if (key === lastFitKey) return;
+    lastFitKey = key;
+    viewSize = size;
+    canvas.width = canvas.height = Math.round(size * dpr);
+    document.documentElement.style.setProperty('--s', size + 'px');
+    draw(performance.now());
 }
 
-// Space / Enter / a click outside play: start, or move on from a cleared level.
-function advance() {
-    if (state === 'idle' || state === 'won') startGame();
-    else if (state === 'levelclear') nextLevel();
+function geometry() {
+    const margin = viewSize * 0.01;
+    const cell = (viewSize - margin * 2) / Math.max(grid.length, grid[0].length);
+    return { cell, x0: (viewSize - grid[0].length * cell) / 2, y0: (viewSize - grid.length * cell) / 2 };
 }
 
-// --- HUD and overlay -------------------------------------------------------
-
-const el = {
-    level: document.getElementById('level'),
-    moves: document.getElementById('moves'),
-    par: document.getElementById('par'),
-    score: document.getElementById('score'),
-    best: document.getElementById('best'),
-    lit: document.getElementById('lit'),
-    name: document.getElementById('level-name'),
-    overlay: document.getElementById('overlay'),
-    title: document.getElementById('overlay-title'),
-    sub: document.getElementById('overlay-sub'),
-    oscore: document.getElementById('overlay-score'),
-    start: document.getElementById('btn-start'),
-};
-
-// How many targets are currently lit, and how many there are in total.
-function targetTally() {
-    const targets = grid.flat().filter((c) => c.type === 'target');
-    return { lit: targets.filter((c) => c.lit).length, total: targets.length };
+function cellCentre(x, y) {
+    const { cell, x0, y0 } = geometry();
+    return { x: x0 + (x + 0.5) * cell, y: y0 + (y + 0.5) * cell };
 }
 
-function updateHud() {
-    const tally = targetTally();
-    el.lit.textContent = `${tally.lit}/${tally.total}`;
-    el.level.textContent = String(level);
-    el.moves.textContent = String(moves);
-    el.par.textContent = String(levels[levelIndex].par);
-    el.score.textContent = String(score);
-    el.best.textContent = String(best);
-    el.name.textContent = state === 'idle' ? '' : levels[levelIndex].name;
-}
+// ---------------------------------------------------------------------------
+// Movement. The rules change at once; the picture catches up. New light runs
+// out from where it changed, a lampstand brightens when the light gets there,
+// and a mirror swings round. None of it is waited for.
+// ---------------------------------------------------------------------------
+let rays = new Map();       // key of each piece of light -> { from, ms }: when it is drawn
+const glow = new Map();     // "x,y" of a lit lampstand -> when its light arrives
+const turning = new Map();  // "x,y" of a mirror -> when it was turned
+let movingUntil = 0;        // redraw every frame until then
+let dirty = true;
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+const segKey = s => [s.x, s.y, s.dx, s.dy, s.color].join();
 
-function hideOverlay() {
-    el.overlay.classList.remove('visible');
-}
-
-function showOverlay() {
-    if (state === 'levelclear') {
-        el.title.textContent = 'LEVEL CLEAR';
-        el.oscore.textContent = `${levels[levelIndex].name} solved in ${moves} ` +
-            `${moves === 1 ? 'move' : 'moves'} — score ${score}`;
-        el.sub.textContent = 'Press N or Space for the next level';
-        el.start.textContent = 'Next Level';
-    } else if (state === 'won') {
-        el.title.textContent = 'LET YOUR LIGHT SHINE — YOU WIN';
-        el.oscore.textContent = `Every level solved — final score ${score} (best ${best})`;
-        el.sub.textContent = 'Press Space to play again';
-        el.start.textContent = 'Play Again';
+/** Works the light out again after the board changed. */
+function relight() {
+    light = traceLight(grid);
+    const now = performance.now();
+    const fresh = light.segs.filter(s => !rays.has(segKey(s)));
+    const first = Math.min(...fresh.map(s => s.depth));
+    const steps = Math.max(...fresh.map(s => s.depth)) - first + 1;
+    const ms = calm.matches ? 0 : Math.min(RAY_STEP_MS, RAY_MAX_MS / steps);
+    const next = new Map();
+    for (const s of light.segs) {
+        const key = segKey(s);
+        next.set(key, rays.get(key) || { from: now + (s.depth - first) * ms, ms });
     }
-    el.overlay.classList.add('visible');
+    rays = next;
+    for (const key of glow.keys()) if (!light.lit.has(key)) glow.delete(key);
+    for (const [key, depth] of light.lit) {
+        if (!glow.has(key)) glow.set(key, fresh.length ? now + Math.max(0, depth - first + 1) * ms : now);
+    }
+    movingUntil = now + RAY_MAX_MS + GLOW_MS + 50;
+    dirty = true;
 }
 
-// --- rendering -------------------------------------------------------------
+const ease = (now, from, ms) => (calm.matches || ms <= 0 ? 1 : Math.max(0, Math.min(1, (now - from) / ms)));
 
-function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+// ---------------------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------------------
+function line(x1, y1, x2, y2) {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+}
 
-    // board
-    ctx.fillStyle = '#140f1f';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = 'rgba(80, 110, 160, 0.16)';
-    ctx.lineWidth = 1;
-    for (let i = 1; i < GRID_W; i++) {
+function letter(text, x, y, size, colour) {
+    ctx.fillStyle = colour;
+    ctx.font = `700 ${size}px "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + size * 0.05);
+}
+
+function drawFloor(cell) {
+    ctx.fillStyle = '#0c0818';
+    ctx.fillRect(0, 0, viewSize, viewSize);
+    grid.forEach((row, y) => row.forEach((c, x) => {
+        const p = cellCentre(x, y);
+        const s = cell * 0.96;
+        ctx.fillStyle = (x + y) % 2 ? '#191129' : '#1d1430';
         ctx.beginPath();
-        ctx.moveTo(i * CELL + 0.5, 0);
-        ctx.lineTo(i * CELL + 0.5, canvas.height);
-        ctx.stroke();
-    }
-    for (let i = 1; i < GRID_H; i++) {
-        ctx.beginPath();
-        ctx.moveTo(0, i * CELL + 0.5);
-        ctx.lineTo(canvas.width, i * CELL + 0.5);
-        ctx.stroke();
-    }
-
-    drawBeams();
-
-    for (let y = 0; y < GRID_H; y++) {
-        for (let x = 0; x < GRID_W; x++) drawCell(x, y, grid[y][x]);
-    }
-
-    if (state === 'playing') drawCursor();
+        ctx.roundRect(p.x - s / 2, p.y - s / 2, s, s, cell * 0.08);
+        ctx.fill();
+    }));
 }
 
-function drawBeams() {
-    ctx.save();
+function drawLight(cell, now) {
+    // A wide soft pass, then a narrow bright one. The soft one has flat ends, as
+    // round ones would overlap and show as a bead in every cell.
+    for (const [width, alpha, cap] of [[0.24, 0.2, 'butt'], [0.075, 1, 'round']]) {
+        ctx.globalAlpha = alpha;
+        ctx.lineCap = cap;
+        for (const s of light.segs) {
+            const r = rays.get(segKey(s));
+            const t = calm.matches ? 1 : r.ms ? (now - r.from) / r.ms : 1;
+            if (t <= 0) continue;
+            // Light stops at the face of a wall or lamp, and at the board's edge.
+            const reach = ['wall', 'emitter'].includes(s.hits) ? 0.58 : s.hits === 'edge' ? 0.5 : 1;
+            const len = cell * Math.min(1, t) * reach;
+            const p = cellCentre(s.x, s.y);
+            const x = p.x + Math.abs(s.dy) * s.lane * cell * 0.06;
+            const y = p.y + Math.abs(s.dx) * s.lane * cell * 0.06;
+            ctx.strokeStyle = INK[s.color];
+            ctx.lineWidth = cell * width;
+            line(x, y, x + s.dx * len, y + s.dy * len);
+        }
+    }
+    ctx.globalAlpha = 1;
+}
+
+function drawWall(p, cell) {
+    const s = cell * 0.88;
+    ctx.fillStyle = '#4a3f5e';
+    ctx.beginPath();
+    ctx.roundRect(p.x - s / 2, p.y - s / 2, s, s, cell * 0.08);
+    ctx.fill();
+    // Courses of dressed stone.
+    ctx.strokeStyle = '#2b2240';
+    ctx.lineWidth = Math.max(1, cell * 0.04);
+    ctx.lineCap = 'butt';
+    for (const k of [-1, 1]) line(p.x - s / 2, p.y + k * s / 6, p.x + s / 2, p.y + k * s / 6);
+    line(p.x, p.y - s / 2, p.x, p.y - s / 6);
+    line(p.x - s / 4, p.y - s / 6, p.x - s / 4, p.y + s / 6);
+    line(p.x + s / 4, p.y - s / 6, p.x + s / 4, p.y + s / 6);
+    line(p.x, p.y + s / 6, p.x, p.y + s / 2);
+}
+
+function drawLamp(p, cell, [dx, dy]) {
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, cell * 0.62);
+    g.addColorStop(0, 'rgba(255, 236, 170, 0.75)');
+    g.addColorStop(1, 'rgba(255, 210, 110, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(p.x - cell * 0.62, p.y - cell * 0.62, cell * 1.24, cell * 1.24);
+    // A bronze housing with an opening on the side the light leaves by.
+    ctx.fillStyle = '#b8792c';
+    ctx.strokeStyle = '#ffd98a';
+    ctx.lineWidth = Math.max(1, cell * 0.035);
+    ctx.beginPath();
+    const a = Math.atan2(dy, dx);
+    ctx.arc(p.x, p.y, cell * 0.34, a + 0.5, a - 0.5 + Math.PI * 2);
+    ctx.lineTo(p.x + dx * cell * 0.46 + dy * cell * 0.2, p.y + dy * cell * 0.46 - dx * cell * 0.2);
+    ctx.lineTo(p.x + dx * cell * 0.46 - dy * cell * 0.2, p.y + dy * cell * 0.46 + dx * cell * 0.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fffbe6';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, cell * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+/** A bar along '/' (or '\'), turned by `angle` from there. */
+function drawBar(p, cell, orient, angle, colours) {
+    const a = (orient === '/' ? -Math.PI / 4 : Math.PI / 4) + angle;
+    const r = cell * 0.38;
     ctx.lineCap = 'round';
-    // a wide soft pass under a tight bright one gives the beams their glow
-    for (const pass of [{ w: 9, a: 0.18 }, { w: 3, a: 0.95 }]) {
-        ctx.lineWidth = pass.w;
-        ctx.globalAlpha = pass.a;
-        for (const seg of beams) {
-            ctx.strokeStyle = INK[seg.color] || '#ffffff';
-            ctx.beginPath();
-            ctx.moveTo(seg.x1, seg.y1);
-            ctx.lineTo(seg.x2, seg.y2);
-            ctx.stroke();
-        }
-    }
-    ctx.restore();
-}
-
-function drawCell(x, y, cell) {
-    const { px, py } = centerOf(x, y);
-    const half = CELL / 2 - 6;
-
-    switch (cell.type) {
-        case 'wall':
-            ctx.fillStyle = '#1b2742';
-            roundRect(x * CELL + 3, y * CELL + 3, CELL - 6, CELL - 6, 6);
-            ctx.fill();
-            ctx.strokeStyle = '#2c3d61';
-            ctx.lineWidth = 2;
-            ctx.stroke();
-            break;
-
-        case 'emitter': {
-            ctx.fillStyle = '#243352';
-            roundRect(x * CELL + 5, y * CELL + 5, CELL - 10, CELL - 10, 8);
-            ctx.fill();
-            ctx.strokeStyle = '#4e6a9c';
-            ctx.lineWidth = 2;
-            ctx.stroke();
-            const d = DIRS[cell.dir];
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.arc(px + d.dx * 7, py + d.dy * 7, 6, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.globalAlpha = 0.35;
-            ctx.beginPath();
-            ctx.arc(px + d.dx * 7, py + d.dy * 7, 11, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.globalAlpha = 1;
-            break;
-        }
-
-        case 'mirror':
-        case 'splitter': {
-            const slash = cell.orient === '/';
-            const x1 = px - half;
-            const y1 = py + (slash ? half : -half);
-            const x2 = px + half;
-            const y2 = py + (slash ? -half : half);
-            if (cell.type === 'splitter') {
-                ctx.strokeStyle = 'rgba(255, 210, 120, 0.9)';
-                ctx.lineWidth = 7;
-                ctx.setLineDash([7, 5]);
-            } else {
-                const grad = ctx.createLinearGradient(x1, y1, x2, y2);
-                grad.addColorStop(0, '#f2f7ff');
-                grad.addColorStop(1, '#8ea7cc');
-                ctx.strokeStyle = grad;
-                ctx.lineWidth = 6;
-            }
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(x1, y1);
-            ctx.lineTo(x2, y2);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            break;
-        }
-
-        case 'filter': {
-            const ink = INK[cell.mask];
-            ctx.save();
-            ctx.translate(px, py);
-            ctx.rotate(Math.PI / 4);
-            ctx.fillStyle = hexToRgba(ink, 0.3);
-            ctx.strokeStyle = ink;
-            ctx.lineWidth = 2;
-            roundRect(-13, -13, 26, 26, 5);
-            ctx.fill();
-            ctx.stroke();
-            ctx.restore();
-            label(px, py, LETTER[cell.mask], ink, 11);
-            break;
-        }
-
-        case 'target': {
-            const ink = INK[cell.mask];
-            const glow = cell.lit ? 1 : 0.28;
-            ctx.save();
-            ctx.globalAlpha = glow;
-            ctx.fillStyle = ink;
-            ctx.beginPath();
-            ctx.arc(px, py, cell.lit ? 11 + Math.sin(pulse) * 1.2 : 9, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-            ctx.strokeStyle = ink;
-            ctx.lineWidth = cell.lit ? 3 : 2;
-            ctx.globalAlpha = cell.lit ? 1 : 0.6;
-            ctx.beginPath();
-            ctx.arc(px, py, 17, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.globalAlpha = 1;
-            if (cell.lit) {
-                ctx.save();
-                ctx.globalAlpha = 0.22;
-                ctx.fillStyle = ink;
-                ctx.beginPath();
-                ctx.arc(px, py, 22 + Math.sin(pulse) * 2, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.restore();
-            }
-            label(px, py, LETTER[cell.mask], cell.lit ? '#06101d' : ink, 13);
-            break;
-        }
-
-        default:
-            break;
+    for (const [colour, width] of colours) {
+        ctx.strokeStyle = colour;
+        ctx.lineWidth = cell * width;
+        line(p.x - Math.cos(a) * r, p.y - Math.sin(a) * r, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
     }
 }
 
-function drawCursor() {
-    const x = cursor.x * CELL;
-    const y = cursor.y * CELL;
-    const cell = cellAt(cursor.x, cursor.y);
-    const turnable = cell && cell.type === 'mirror';
-    ctx.strokeStyle = turnable ? '#7ad7ff' : 'rgba(122, 215, 255, 0.35)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash(turnable ? [] : [4, 4]);
-    roundRect(x + 2, y + 2, CELL - 4, CELL - 4, 7);
+function drawMirror(p, cell, x, y, now) {
+    // The round plate says "this one turns".
+    ctx.fillStyle = 'rgba(150, 175, 230, 0.13)';
+    ctx.strokeStyle = 'rgba(170, 195, 245, 0.5)';
+    ctx.lineWidth = Math.max(1, cell * 0.025);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, cell * 0.44, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    const t = turning.has(`${x},${y}`) ? ease(now, turning.get(`${x},${y}`), TURN_MS) : 1;
+    drawBar(p, cell, grid[y][x].orient, -(1 - t) * Math.PI / 2, [['#5d7199', 0.17], ['#eaf2ff', 0.1]]);
+}
+
+function drawPrism(p, cell, orient) {
+    ctx.fillStyle = 'rgba(255, 214, 130, 0.16)';
+    ctx.strokeStyle = 'rgba(255, 214, 130, 0.75)';
+    ctx.lineWidth = Math.max(1, cell * 0.03);
+    const s = cell * 0.74;
+    ctx.beginPath();
+    ctx.rect(p.x - s / 2, p.y - s / 2, s, s);
+    ctx.fill();
+    ctx.stroke();
+    const d = orient === '/' ? 1 : -1;
+    ctx.lineWidth = cell * 0.07;
+    ctx.strokeStyle = '#ffc85a';
+    ctx.setLineDash([cell * 0.13, cell * 0.09]);
+    ctx.lineCap = 'butt';
+    line(p.x - s / 2, p.y + d * s / 2, p.x + s / 2, p.y - d * s / 2);
+    ctx.setLineDash([]);
+}
+
+function drawGlass(p, cell, mask) {
+    const r = cell * 0.4;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - r);
+    ctx.lineTo(p.x + r, p.y);
+    ctx.lineTo(p.x, p.y + r);
+    ctx.lineTo(p.x - r, p.y);
+    ctx.closePath();
+    ctx.fillStyle = '#1a1230';
+    ctx.fill();
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = INK[mask];
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = INK[mask];
+    ctx.lineWidth = Math.max(1.5, cell * 0.05);
+    ctx.stroke();
+    letter(LETTER[mask], p.x, p.y, cell * 0.32, '#fff');
+}
+
+function drawStand(p, cell, mask, lit) {
+    const ink = INK[mask];
+    if (lit > 0) {
+        const r = cell * (0.55 + 0.2 * lit);
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+        g.addColorStop(0, ink);
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.globalAlpha = 0.55 * lit;
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+    }
+    // Stem and foot.
+    ctx.strokeStyle = lit ? '#ffd98a' : '#8d7650';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = cell * 0.08;
+    line(p.x, p.y + cell * 0.2, p.x, p.y + cell * 0.38);
+    line(p.x - cell * 0.18, p.y + cell * 0.4, p.x + cell * 0.18, p.y + cell * 0.4);
+    // The bowl carries the letter of the colour it asks for.
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, cell * 0.25, 0, Math.PI * 2);
+    ctx.fillStyle = '#171029';
+    ctx.fill();
+    ctx.globalAlpha = lit;
+    ctx.fillStyle = ink;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = Math.max(1.5, cell * 0.055);
+    ctx.stroke();
+    letter(LETTER[mask], p.x, p.y, cell * 0.32, lit > 0.5 ? '#160e26' : ink);
+    if (lit > 0) {
+        const h = cell * 0.26 * lit;
+        const base = p.y - cell * 0.22;
+        ctx.fillStyle = ink;
+        ctx.beginPath();
+        ctx.moveTo(p.x, base - h);
+        ctx.quadraticCurveTo(p.x + cell * 0.15, base - h * 0.25, p.x, base);
+        ctx.quadraticCurveTo(p.x - cell * 0.15, base - h * 0.25, p.x, base - h);
+        ctx.fill();
+    }
+}
+
+function ring(x, y, cell, colour, dash) {
+    const p = cellCentre(x, y);
+    const s = cell * 0.92;
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = Math.max(2.5, cell * 0.055);
+    ctx.lineCap = 'butt';
+    ctx.setLineDash(dash ? [cell * 0.14, cell * 0.08] : []);
+    ctx.beginPath();
+    ctx.roundRect(p.x - s / 2, p.y - s / 2, s, s, cell * 0.12);
     ctx.stroke();
     ctx.setLineDash([]);
 }
 
-function label(px, py, text, ink, size) {
-    ctx.save();
-    ctx.fillStyle = ink;
-    ctx.font = `700 ${size}px "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, px, py + 0.5);
-    ctx.restore();
+function draw(now) {
+    const k = canvas.width / viewSize;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    const { cell } = geometry();
+    drawFloor(cell);
+    drawLight(cell, now);
+    grid.forEach((row, y) => row.forEach((c, x) => {
+        const p = cellCentre(x, y);
+        if (c.type === 'wall') drawWall(p, cell);
+        else if (c.type === 'emitter') drawLamp(p, cell, c.dir);
+        else if (c.type === 'mirror') drawMirror(p, cell, x, y, now);
+        else if (c.type === 'splitter') drawPrism(p, cell, c.orient);
+        else if (c.type === 'filter') drawGlass(p, cell, c.mask);
+        else if (c.type === 'target') {
+            const from = glow.get(`${x},${y}`);
+            drawStand(p, cell, c.mask, from === undefined ? 0 : ease(now, from, GLOW_MS));
+        }
+    }));
+    if (hint) ring(hint[0], hint[1], cell, '#7ff0c0', true);
+    if (cursor.shown && state === 'playing') ring(cursor.x, cursor.y, cell, '#8fd3ff', false);
 }
 
-function roundRect(x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-}
-
-function hexToRgba(hex, alpha) {
-    const n = parseInt(hex.slice(1), 16);
-    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
-}
-
-// --- input -----------------------------------------------------------------
-
-function moveCursor(dx, dy) {
-    cursor.x = Math.max(0, Math.min(GRID_W - 1, cursor.x + dx));
-    cursor.y = Math.max(0, Math.min(GRID_H - 1, cursor.y + dy));
-    draw();
-}
-
-document.addEventListener('keydown', (e) => {
-    switch (e.code) {
-        case 'ArrowLeft': case 'KeyA': moveCursor(-1, 0); e.preventDefault(); break;
-        case 'ArrowRight': case 'KeyD': moveCursor(1, 0); e.preventDefault(); break;
-        case 'ArrowUp': case 'KeyW': moveCursor(0, -1); e.preventDefault(); break;
-        case 'ArrowDown': case 'KeyS': moveCursor(0, 1); e.preventDefault(); break;
-        case 'Space': case 'Enter':
-            e.preventDefault();
-            if (state === 'playing') rotate(cursor.x, cursor.y);
-            else advance();
-            break;
-        case 'KeyR':
-            if (state === 'playing') restartLevel();
-            break;
-        case 'KeyN':
-            if (state === 'levelclear') nextLevel();
-            break;
-        default:
-            break;
+function loop(now) {
+    // The touch layer and a phone's address bar change the room there is
+    // without always firing a resize event, so look again now and then.
+    if (now - lastFitCheck >= FIT_CHECK_MS) {
+        lastFitCheck = now;
+        fitBoard();
     }
-});
-
-function cellFromEvent(e) {
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    return {
-        x: Math.floor(((e.clientX - rect.left) * scaleX) / CELL),
-        y: Math.floor(((e.clientY - rect.top) * scaleY) / CELL),
-    };
+    if (dirty || now < movingUntil) {
+        dirty = false;
+        draw(now);
+    }
+    requestAnimationFrame(loop);
 }
 
-canvas.addEventListener('mousemove', (e) => {
-    const { x, y } = cellFromEvent(e);
-    if (x < 0 || y < 0 || x >= GRID_W || y >= GRID_H) return;
-    cursor.x = x;
-    cursor.y = y;
-    draw();
+// ---------------------------------------------------------------------------
+// Input
+// ---------------------------------------------------------------------------
+function moveCursor(dx, dy) {
+    // The first arrow only shows where the marker is.
+    if (cursor.shown) {
+        cursor.x = Math.max(0, Math.min(grid[0].length - 1, cursor.x + dx));
+        cursor.y = Math.max(0, Math.min(grid.length - 1, cursor.y + dy));
+    }
+    cursor.shown = true;
+    dirty = true;
+}
+
+canvas.addEventListener('click', e => {
+    const rect = canvas.getBoundingClientRect();
+    const { cell, x0, y0 } = geometry();
+    const x = Math.floor(((e.clientX - rect.left) * viewSize / rect.width - x0) / cell);
+    const y = Math.floor(((e.clientY - rect.top) * viewSize / rect.height - y0) / cell);
+    if (!canPlay() || !isMirror(x, y)) return;
+    cursor = { x, y, shown: false };
+    turn(x, y);
 });
 
-canvas.addEventListener('click', (e) => {
-    if (state !== 'playing') {
-        advance();
+const ARROWS = {
+    arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0],
+    w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0],
+};
+const KEYS = { u: undo, h: showHint, r: resetBoard };
+
+document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const key = e.key.toLowerCase();
+    if (Object.hasOwn(ARROWS, key)) {
+        if (!canPlay()) return;
+        e.preventDefault();
+        moveCursor(...ARROWS[key]);
         return;
     }
-    const { x, y } = cellFromEvent(e);
-    cursor.x = Math.max(0, Math.min(GRID_W - 1, x));
-    cursor.y = Math.max(0, Math.min(GRID_H - 1, y));
-    rotate(x, y);
+    const go = key === 'enter' || key === ' ';
+    if (go && e.target.closest && e.target.closest('button')) return; // the button's own key
+    if (go) e.preventDefault();
+    if (e.repeat) return;
+    if (go) {
+        if (!canPlay()) goOn();
+        else if (cursor.shown) turn(cursor.x, cursor.y);
+        else moveCursor(0, 0);
+    } else if (key === 'n') {
+        if (state === 'won') goOn();
+    } else if (key === 'l') {
+        if (menuOpen) closeLevels();
+        else showLevels();
+    } else if (key === 'escape') {
+        closeLevels();
+    } else if (Object.hasOwn(KEYS, key)) {
+        KEYS[key]();
+    }
 });
 
-el.overlay.addEventListener('click', () => advance());
-
-// --- boot ------------------------------------------------------------------
-
-function frame() {
-    pulse += 0.08;
-    draw();
-    requestAnimationFrame(frame);
+function onClick(button, action) {
+    button.addEventListener('click', e => {
+        // A mouse or finger must not leave the button holding Enter and Space.
+        if (e.detail > 0) button.blur();
+        action();
+    });
 }
+onClick(btnStart, goOn);
+onClick(btnClose, closeLevels);
+onClick(el('btn-undo'), undo);
+onClick(el('btn-hint'), showHint);
+onClick(el('btn-reset'), resetBoard);
+onClick(el('btn-boards'), () => (menuOpen ? closeLevels() : showLevels()));
 
-loadBoard(levels[0].rows);
-updateHud();
-requestAnimationFrame(frame);
+window.addEventListener('resize', fitBoard);
+
+// --- Init ------------------------------------------------------------------
+level = unlocked();
+setBoard();
+if (progress.stars[0]) btnStart.textContent = progress.stars.every(Boolean) ? 'Choose a board' : 'Continue';
+fitBoard();
+requestAnimationFrame(loop);

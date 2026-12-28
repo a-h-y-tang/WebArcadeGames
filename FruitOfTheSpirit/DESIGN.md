@@ -1,87 +1,118 @@
-# Fruit of the Spirit -3 — Design
+# Fruit of the Spirit — Design
 
-Fruit of the Spirit is a Bible-themed match-three puzzle (Galatians 5:22-23).
-The pieces are drawn as six kinds of fruit; the code keeps the genre's name
-"gem" for them.
+A match-three puzzle on the theme of Galatians 5:22-23. The pieces are six kinds of
+fruit; the code keeps the genre's name "gem" for them.
 
 ## Concept
 
-The game is a match-three grid puzzle. The board is an 8×8 grid
-of coloured gems. The player swaps two orthogonally-adjacent gems; if the swap
-creates a line of **three or more** gems of the same colour (horizontally or
-vertically), those gems clear, everything above falls down to fill the gaps, and
-fresh gems drop in from the top. Newly-fallen gems can line up into **further**
-matches, producing chain-reaction *cascades* that score more.
+The player swaps neighbouring fruit on an 8×8 board to line up three or more. There
+is no clock: moves are the limit, so the board is something to read, not to race.
 
-It is deliberately distinct from every other game in the repo: it is not a
-real-time action game (Snake, Breakout, Asteroids…) and not a sliding/merge
-puzzle (2048, Tetris). It is a click-driven, turn-based *swap-to-match* puzzle.
-
-The arcade goal is a classic **move-limited high-score chase**: you start with a
-fixed number of moves (20) and try to score as high as possible before they run
-out. Cascades are the key to a big score, so the board is a puzzle to be read,
-not just a reflex test.
+- **The nine gardens** are the levels, one named for each fruit in the verse, in
+  order. Each has a goal, a number of moves, its own soil colour and a short verse
+  (KJV) that is shown when the garden is done.
+- **Harvest Chase** is the original game, unchanged: 20 moves for the best score.
 
 ## Mechanics
 
-- **Board** — `board[r][c]` holds a gem *type* (integer `0…NUM_TYPES-1`) or `-1`
-  for an empty cell. Grid is `GRID`×`GRID` (8×8); each cell renders at `CELL`
-  (60px) so the canvas is 480×480.
-- **No free matches at start** — `newBoard()` fills the grid so that no three
-  gems already line up, and so that at least one legal move exists.
-- **Swap** — `trySwap(a, b)` is the player action:
-  1. If `a` and `b` are not orthogonally adjacent → reject (no move spent).
-  2. Swap them and look for matches. If none → swap back, reject (no move spent).
-  3. Otherwise resolve the board, spend one move, update the score.
-- **Match detection** — `findMatches()` scans every row and column for runs of
-  ≥3 equal, non-empty gems and returns the set of matched cell coordinates.
-- **Resolve loop** — `resolveBoard()` repeats until the board is stable:
-  clear the current matches, apply gravity, refill the empty cells from the top,
-  then look again. Each pass is a *cascade step*.
-- **Gravity** — `applyGravity()` collapses each column so gems rest at the
-  bottom and empty cells bubble to the top.
-- **Scoring** — each cleared gem is worth 10 points, multiplied by the cascade
-  step number: the first clear scores ×1, a cascade it triggers scores ×2, the
-  next ×3, and so on. Chains are where the points are.
-- **Move limit / game over** — the game starts with `MAX_MOVES` (20) moves.
-  Every accepted swap spends one. At zero moves the game ends and the best score
-  is persisted to `localStorage` (`match3-best`).
-- **Reshuffle** — if, after a resolve, the board has no legal move left, it is
-  reshuffled (in real play) so the player is never stuck.
+- **Swap** — `trySwap(a, b)` is the player's action. A swap that makes no line is
+  undone and costs nothing. Otherwise it spends a move and calls `resolveBoard()`.
+- **Resolve** — `resolveBoard()` finds the runs, scores them, counts them towards the
+  goals, clears them, drops the fruit, refills, and repeats until nothing lines up.
+  Each pass is a step: fruit is worth 10 points × the step number.
+- **Goals** — `need[type]` is the fruit still to gather; `weeds[r][c]` is the layers
+  of weeds on a spot. Weeds belong to the ground and do not move with the fruit.
+  Fruit gathered by a chain counts the same as fruit gathered by a swap.
+- **Spare moves** — in a garden, every run of four or more adds a move. Moves left at
+  the end pay 50 points each.
+- **Order at the end of a move** — goals are checked first, so meeting them on the
+  last move is a win.
+- **Stuck boards** — if no swap can make a line the fruit is shuffled and the player
+  is told. Weeds stay where they are.
+- **Hint** — `bestMove()` picks the swap that helps the goals most at once. It does
+  not look ahead at chains, so a careful player can beat it.
+
+States: `idle` (title card), `running`, `paused`, `won`, `lost`, `complete` (all nine
+done) and `over` (end of a Harvest Chase).
+
+## Difficulty
+
+Tuned by playing 60 rounds of each garden with scripted players. "Mixed" takes the
+hinted swap half the time and any legal swap the other half.
+
+| Garden | Hinted swaps only | Mixed | Any legal swap |
+|---|---|---|---|
+| 1 Love | 98% | 100% | 95% |
+| 2 Joy | 97% | 87% | 62% |
+| 3 Peace | 92% | 82% | 47% |
+| 4 Forbearance | 92% | 93% | 20% |
+| 5 Kindness | 98% | 82% | 52% |
+| 6 Goodness | 72% | 78% | 27% |
+| 7 Faithfulness | 70% | 60% | 42% |
+| 8 Gentleness | 80% | 82% | 45% |
+| 9 Self-Control | 33% | 52% | 13% |
+
+Sixty rounds is a rough measure: expect a few points either way. No people have play-tested the curve.
 
 ## Controls
 
-- **Mouse / touch** — click (or tap) a gem to select it, then click an adjacent
-  gem to swap. Clicking the selected gem again deselects it; clicking a
-  non-adjacent gem moves the selection there.
-- **Space / Enter / Start button** — start (or restart) the game from the
-  idle / game-over overlay.
+Mouse, finger and pen share one set of pointer events: a press that stays put is a
+click on a cell, and one dragged half a cell swaps that fruit with its neighbour. The
+keyboard moves a dashed cursor. The full table is in the README.
 
-## Testable surface
+## Animation
 
-To support TDD with Playwright the game logic is exposed as top-level
-functions/state (matching the convention used by the other games — no IIFE), and
-two deterministic test hooks are provided:
+The rules run at once and never wait for the drawing. `trySwap` and `resolveBoard`
+queue *phases* (`swap`, `refuse`, `clear`, `fall`, `grow`), each with a copy of the
+board as it was, and `draw()` plays them back. The readouts follow the phase being
+shown. Presses are ignored until the fruit lands, and the result card waits too.
+With "reduce motion" set on the device no phases are queued and the board just updates.
 
-- `setSeed(n)` — seed the internal PRNG so gem generation is reproducible.
-- `loadBoard(rows)` — load an exact board from an array of 8 strings (digits are
-  gem types, `.` is an empty cell).
-- `autoRefill` — a flag (default `true`). Tests set it to `false` so the resolve
-  loop does **not** drop in random gems, making clears, gravity, cascades and
-  scoring fully deterministic.
+## Layout
+
+- The board is a square sized in CSS as the smaller of the page width and the height
+  left over by the rest of the page (`--chrome`), up to 720px. The canvas is resized to
+  match in device pixels, so it is sharp; the drawing uses 480×480 logical units.
+- A short landscape screen (a phone on its side) puts the board on the left and
+  everything else beside it.
+- The fruit is drawn with canvas paths instead of emoji: the blueberry emoji is
+  missing on older devices, and shapes can be told apart without relying on colour.
+
+## Persistence
+
+| Key | Meaning |
+|---|---|
+| `match3-best` | best Harvest Chase score (old name kept so nobody loses theirs) |
+| `fruit-gardens` | JSON: `open`, the furthest garden open, and `best`, a score per garden |
+
+## Bugs fixed
+
+1. The game did not load when browser storage was blocked.
+2. A damaged saved best score became `NaN`, and no score could ever beat it.
+3. The right and middle mouse buttons picked up fruit.
+4. A swap that made no line gave no sign that it had been refused.
+5. A stuck board was reshuffled without telling the player.
+6. `reshuffle()` looped for ever on a mix of fruit with no valid arrangement.
+7. Holding Space could skip the result card.
+8. The board was a fixed 480px: too tall for small windows, and shrunk on phones.
+
+## Test hooks
+
+`setSeed(n)` seeds the fruit, `loadBoard(rows)` loads an exact board (digits are
+fruit, `.` is empty), and `autoRefill = false` stops new fruit falling in.
+`tests/fruit-of-the-spirit.spec.js` covers the core rules, `tests/gardens.spec.js` the
+gardens, saving, controls, feedback and layout, and
+`tests/fruit-of-the-spirit.touch.spec.js` plays by touch on an emulated iPhone 13.
 
 ## Assumptions
 
-- **Move-limited, not time-limited.** A move counter is fully deterministic and
-  therefore cleanly testable, and it makes cascades a strategic choice rather
-  than a race. (Simpler interpretation of "arcade high-score chase".)
-- **Instant resolve, no fall animation.** Matches clear and gravity applies in a
-  single logical step, then the board is redrawn. This keeps game logic and
-  rendering decoupled so the same functions the player drives are the ones the
-  tests assert on — no timing races. Selection highlighting still gives visual
-  feedback.
-- **6 gem colours, 8×8 board, 20 moves.** Round, familiar numbers; 6 colours
-  keeps accidental matches common enough for satisfying cascades without making
-  the board trivial.
-- **Canvas is 480×480** (not the 500×500 some other games use) so that an 8-wide
-  grid divides into clean 60px cells.
+- **Nine gardens**, because the verse names nine.
+- **The garden names are places, not prizes.** Finishing one says the garden was
+  tended; it never says the player has earned love or joy.
+- **Score and best are per garden**, so replaying or picking a garden is fair.
+- **Losing costs nothing but the round.** There are no lives to run out of.
+- **Spare moves are only in the gardens**, so old Harvest Chase scores stay comparable.
+- **Hints are free.** This is a family game, and following them does not win every time.
+- **Presses during the fall are ignored**, not queued, as the fruit being aimed at may
+  be about to move.
+- **Forbearance** follows the wording of the verse already shown in the game.

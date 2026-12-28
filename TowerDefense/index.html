@@ -11,13 +11,15 @@
         <header class="hud">
             <h1>TOWER DEFENSE</h1>
             <div class="stats">
-                <div class="stat"><span class="label">Wave</span><span id="wave">1 / 10</span></div>
+                <div class="stat"><span class="label">Wave</span><span id="wave">1 / 20</span></div>
                 <div class="stat"><span class="label">Gold</span><span id="gold">100</span></div>
                 <div class="stat"><span class="label">Lives</span><span id="lives">20</span></div>
                 <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
                 <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
             </div>
         </header>
+
+        <p class="wave-name" id="wave-name">First Scouts</p>
 
         <div class="board-wrap">
             <canvas id="canvas" width="640" height="480"></canvas>
@@ -27,6 +29,12 @@
                 <p id="overlay-sub">Press Space or click Start to play</p>
                 <button id="btn-start">Start Game</button>
             </div>
+        </div>
+
+        <div class="build-bar" id="build-bar" hidden>
+            <span id="build-info">Build Arrow — 20g</span>
+            <button id="btn-build" class="build-btn">Build</button>
+            <button id="btn-cancel" class="cancel-btn" aria-label="Cancel">✕</button>
         </div>
 
         <div class="palette">
@@ -45,6 +53,7 @@
                 <span class="name">Frost <kbd>3</kbd></span>
                 <span class="cost">35g</span>
             </button>
+            <button id="btn-speed" class="speed-btn" aria-label="Game speed">▶ 1×</button>
             <button id="btn-wave" class="wave-btn">Send Wave <kbd>Space</kbd></button>
         </div>
 
@@ -53,11 +62,30 @@
             <p>click a tower to upgrade</p>
             <p><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> pick tower</p>
             <p><kbd>Space</kbd> send wave</p>
+            <p><kbd>F</kbd> fast forward</p>
             <p><kbd>P</kbd> pause</p>
             <p><kbd>R</kbd> restart</p>
         </div>
     </main>
 
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({
+            hide: ['#btn-wave kbd'],
+            buttons: [
+                { label: 'Restart', key: 'r', small: true },
+                { label: '▶▶', key: 'f', aria: 'Fast forward', small: true },
+                { label: '❚❚', key: 'p', aria: 'Pause', small: true },
+            ],
+            hint: 'Pick a tower, tap a cell to aim, then tap Build · tap a tower to upgrade · ▶▶ fast forward · ❚❚ pause',
+            help: '.help',
+            say: [
+                ['Press Space or click Start to play', 'Tap Start to play'],
+                [/Press Space/g, 'Tap Start'],
+                [/click/g, 'tap'],
+            ],
+        });
+    </script>
 </body>
 </html>
