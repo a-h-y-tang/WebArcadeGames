@@ -3,8 +3,8 @@
 *"Can two walk together, except they be agreed?"* Amos 3:3 (KJV)
 
 Dominoes with a friend. The bones make a road, and where two of them touch their
-numbers must agree. Walk twelve roads that people in the Bible walked side by
-side, from Abraham and Isaac to Paul and Silas.
+numbers must agree. Walk twelve roads that people in the Bible travelled together,
+from Abraham and Isaac to Paul and Silas.
 
 ![Walk Together](screenshot.png)
 

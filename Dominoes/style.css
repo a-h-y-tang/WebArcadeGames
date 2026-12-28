@@ -125,7 +125,8 @@ kbd { padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; backgro
     background: var(--page);
     text-align: center;
 }
-#panel:focus { outline: none; }
+#panel:focus, #hand:focus { outline: none; }
+#panel.opening { pointer-events: none; }
 h1 { font-family: Georgia, "Times New Roman", serif; font-size: 28px; line-height: 1.2; color: var(--main); }
 #panel-text { display: flex; flex-direction: column; gap: 8px; text-wrap: pretty; }
 #panel-text:empty { display: none; }

@@ -444,3 +444,79 @@ test.describe('Walk Together: robustness', () => {
         expect(inside).toBe(true);
     });
 });
+
+test.describe('Walk Together: slips of the hand', () => {
+    test('a double click on the winning bone does not skip the result', async ({ page }) => {
+        await open(page);
+        await setUp(page, { ...WINNING, points: [0, 0] });
+        await bone(page, 2, 6).click();
+        const at = await page.getByRole('button', { name: 'Next hand' }).boundingBox();
+        await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+        await expect(page.locator('#panel-title')).toHaveText('You win the hand');
+        await page.getByRole('button', { name: 'Next hand' }).click();
+        await expect(page.locator('#overlay')).toBeHidden();
+    });
+
+    test('holding Enter on a bone does not choose its end', async ({ page }) => {
+        await open(page);
+        await setUp(page, MID);
+        await bone(page, 2, 5).focus();
+        await page.keyboard.down('Enter');
+        await page.keyboard.down('Enter');
+        await page.keyboard.down('Enter');
+        await page.keyboard.up('Enter');
+        expect(await roadNow(page)).toHaveLength(1);
+        await expect(page.locator('#end-left')).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(bone(page, 2, 5)).toBeFocused();
+    });
+
+    test('focus comes back to where it was when the menu closes', async ({ page }) => {
+        await open(page);
+        await setUp(page, MID);
+        await bone(page, 2, 5).focus();
+        await page.keyboard.press('m');
+        await page.keyboard.press('Escape');
+        await expect(bone(page, 2, 5)).toBeFocused();
+    });
+
+    test('focus follows a drawn bone that fits', async ({ page }) => {
+        await open(page);
+        await setUp(page, { ...MID, hands: [[[0, 0]], [[1, 1]]], pile: [[5, 6]] });
+        await page.locator('#btn-draw').focus();
+        await page.keyboard.press('Enter');
+        await expect(bone(page, 5, 6)).toBeFocused();
+    });
+
+    test('Enter still answers a panel after a click beside it', async ({ page }) => {
+        await open(page);
+        await page.mouse.click(5, 5);
+        await page.waitForTimeout(450);
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#panel-title')).toHaveText('Abraham and Isaac');
+        await expect(page.locator('#you')).toHaveText('0/30');
+    });
+
+    test('a match that does not belong to its road is dealt again', async ({ page }) => {
+        await open(page);
+        const r = await page.evaluate(() => {
+            const won = newMatch(ROADS[0]);
+            while (won.winner === null) { if (won.result) dealHand(won); else takeTurn(won); }
+            const read = (road, m) => {
+                store.set(RUN_KEY, JSON.stringify({ run: { road, score: 0, tries: 3, over: null }, match: m }));
+                return loadJourney().match;
+            };
+            won.goals = [30, 40];
+            const early = read(1, { ...won, winner: 0, points: [30, 0], result: { winner: 0, gained: 1, by: 'last' } });
+            const other = read(5, newMatch(ROADS[11]));
+            return [early.winner, other.rule, other.goals];
+        });
+        expect(r).toEqual([null, 'draw', [50, 60]]);
+    });
+
+    test('starting a plain game says when it will replace one', async ({ page }) => {
+        await open(page);
+        await page.evaluate(() => { beginPlain(1); showHome(); showPlain(); });
+        await expect(page.locator('#panel')).toContainText('replaces it');
+    });
+});

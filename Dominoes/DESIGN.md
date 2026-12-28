@@ -5,7 +5,7 @@
 Draw dominoes for one player against the computer. It began as Dominoes, a single
 match to 100 points. The rules are the same. The theme comes from the rule that
 touching numbers must agree (Amos 3:3): the train of bones is a road, and each of
-the twelve levels is a road two people in the Bible walked together. The other
+the twelve levels is a road two people in the Bible travelled together. The other
 player is a friend, not an enemy.
 
 ## Files
@@ -67,8 +67,9 @@ draws, and then opens a panel or wakes the friend. It is the only place that cha
 the score and tries, so reloading on a results panel cannot pay or charge twice.
 
 There is one panel; `showPanel` says what is in it. The rest of the page is `inert`
-behind it and the friend waits. Enter does nothing for the first 0.4 s, so a press
-meant for the table cannot skip a panel.
+behind it and the friend waits. For the first 0.4 s, a panel that play has opened
+ignores taps, clicks and Enter, so a press meant for the table cannot skip it.
+Closing a panel puts focus back where it was.
 
 ## High scores and saves
 
@@ -93,8 +94,8 @@ is kept in memory until the page closes.
   key first and laid a bone instead.
 - A long train jumped to a new row like text, and every bone moved whenever one was
   added at the left.
-- Nothing was saved.
-- New Game threw the match away without asking.
+- Nothing was saved, and New Game threw the match away. It is now saved, and the
+  plain game says when a new one will replace it.
 
 ## Assumptions
 

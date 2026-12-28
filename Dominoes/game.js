@@ -8,6 +8,7 @@ const PLAIN_GOAL = 100;
 let run = null;             // { road, score, tries, over }, or null in a plain game
 let match = null;           // see rules.js
 let selected = -1;          // a bone waiting for you to choose its end
+let lastSelected = 0;       // where focus goes back to from the ends
 let message = '';
 let fresh = null;           // the bone just laid, by its place on the road, to bring it in
 const view = { across: 0, unit: 0, width: 0, height: 0 };
@@ -28,6 +29,8 @@ function beginRoad() {
     match = newMatch(ROADS[run.road - 1]);
     openHand();
     save();
+    render();
+    fresh = match.first; // brought in again once the panel is out of the way
     showIntro();
 }
 
@@ -42,8 +45,9 @@ function beginPlain(level) {
 function nextHand() {
     dealHand(match);
     openHand();
-    closePanel();
+    hidePanel();
     settle();
+    restoreFocus();
 }
 
 /** Says who led, after a deal. */
@@ -134,8 +138,10 @@ function drawOne() {
     if (!yourTurn()) return;
     const bone = draw(match);
     if (!bone) return;
+    const pressed = document.activeElement === el('btn-draw');
     message = `You drew the ${nameOf(bone)}.`;
     settle();
+    if (pressed && el('btn-draw').disabled) el('hand').lastElementChild.focus();
 }
 
 function passTurn() {
@@ -229,7 +235,8 @@ function renderHand() {
     const hand = el('hand');
     const active = document.activeElement;
     const had = [...hand.children].indexOf(active);
-    const focus = active.classList.contains('end') && selected < 0 ? 0 : had;
+    const focus = active.classList.contains('end') && selected < 0 ? lastSelected : had;
+    if (selected >= 0) lastSelected = selected;
     const fitting = playable(match.hands[0], match.road);
     hand.replaceChildren(...match.hands[0].map((bone, i) => {
         const fits = fitting.includes(i);
@@ -285,7 +292,10 @@ function renderTable() {
 // --- Panels -----------------------------------------------------------------------------------
 
 const PARTS = ['left-over', 'name-form', 'scores', 'roads'];
+const GUARD = 400;          // ms in which a press meant for the table is ignored
 let shownAt = 0;
+let focusBefore = null;     // what had focus on the table: an id, or a place in the hand
+let openingTimer = 0;
 let paused = false;         // the open panel is only the menu, so Escape may close it
 
 /**
@@ -294,6 +304,7 @@ let paused = false;         // the open panel is only the menu, so Escape may cl
  */
 function showPanel({ title, text = [], verse = '', cite = '', show = [], buttons, plain = false, menu = false }) {
     clearTimeout(friendTimer);
+    if (el('overlay').hidden) leaveTable(menu);
     el('panel-title').textContent = title;
     el('panel-text').replaceChildren(...[].concat(text).map((words) => {
         const p = document.createElement('p');
@@ -321,11 +332,36 @@ function showPanel({ title, text = [], verse = '', cite = '', show = [], buttons
     paused = menu;
 }
 
-function closePanel() {
+/** A panel is about to cover the table. */
+function leaveTable(asked) {
+    const active = document.activeElement;
+    const place = [...el('hand').children].indexOf(active);
+    focusBefore = place >= 0 ? place : active.id;
+    // The second tap of a double tap on a bone must not land on a button of a
+    // panel that the player did not ask for.
+    clearTimeout(openingTimer);
+    el('panel').classList.toggle('opening', !asked);
+    openingTimer = setTimeout(() => el('panel').classList.remove('opening'), GUARD);
+}
+
+function hidePanel() {
     el('overlay').hidden = true;
     document.body.classList.remove('at-home');
     el('play').inert = false;
+}
+
+/** Puts focus back where it was, or else on the hand as a whole, so that Tab and the arrows go on from there. */
+function restoreFocus() {
+    if (!el('overlay').hidden) return;
+    const hand = el('hand');
+    const before = typeof focusBefore === 'number' ? hand.children[focusBefore] : focusBefore && el(focusBefore);
+    (before && !before.disabled && !before.hidden && el('play').contains(before) ? before : hand).focus();
+}
+
+function closePanel() {
+    hidePanel();
     render();
+    restoreFocus();
     wakeFriend();
 }
 
@@ -342,7 +378,7 @@ function showHome() {
         title: 'Walk Together',
         text: saved
             ? `Your journey is on road ${saved.run.road} of ${ROADS.length}, with ${saved.run.score} points.`
-            : 'A game of dominoes. Lay a road with a friend, matching number to number, along twelve roads that people in the Bible walked side by side.',
+            : 'A game of dominoes. Lay a road with a friend, matching number to number, along twelve roads that people in the Bible travelled together.',
         verse: 'Can two walk together, except they be agreed?',
         cite: 'Amos 3:3',
         buttons: [
@@ -405,7 +441,10 @@ function showPlain() {
     const levels = LEVELS.map((name, i) => [name, () => beginPlain(i + 1)]);
     showPanel({
         title: 'Plain game',
-        text: `One game of draw dominoes, first to ${PLAIN_GOAL}. It is not scored. How well should your friend play?`,
+        text: [
+            `One game of draw dominoes, first to ${PLAIN_GOAL}. It is not in the high scores.`,
+            saved ? `Your last game stands at ${saved.match.points.join(' to ')}. A new one replaces it.` : 'How well should your friend play?',
+        ],
         buttons: [...(saved ? [['Go on with the last game', () => resume(saved)]] : []), ...levels, ['Back', showHome]],
         plain: !saved,
     });
@@ -563,11 +602,13 @@ window.addEventListener('keydown', (event) => {
         // Enter stands for the main button, but a press meant for the table must
         // not answer a panel that has only just opened.
         const main = el('panel-buttons').querySelector('.primary');
-        if (event.key !== 'Enter' || document.activeElement !== el('panel') || !main) return;
+        if (event.key !== 'Enter' || ![el('panel'), document.body].includes(document.activeElement) || !main) return;
         event.preventDefault();
-        if (!event.repeat && performance.now() - shownAt > 400) main.click();
+        if (!event.repeat && performance.now() - shownAt > GUARD) main.click();
         return;
     }
+    // Holding Enter on a bone must not go on to press the end it moves to.
+    if (event.repeat && event.key === 'Enter') event.preventDefault();
     const action = KEYS[event.key.toLowerCase()];
     if (!action || (event.repeat && !event.key.startsWith('Arrow'))) return;
     event.preventDefault();

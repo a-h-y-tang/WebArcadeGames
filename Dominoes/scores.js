@@ -63,14 +63,18 @@ function saveGame(run, match) {
     store.set(run ? RUN_KEY : PLAIN_KEY, JSON.stringify({ run, match }));
 }
 
-/** The journey in hand, or null. If only its match is damaged, its road is dealt again. */
+/** The journey in hand, or null. If its match is damaged or from another road, its road is dealt again. */
 function loadJourney() {
     const raw = store.getObject(RUN_KEY);
     if (!raw || !raw.run) return null;
     const { road, score, tries, over } = raw.run;
     if (!isRoad(road) || !isCount(score) || !isCount(tries) || tries > MAX_TRIES) return null;
     if (![null, 'won', 'lost', 'ended'].includes(over) || (over === null && tries === 0)) return null;
-    return { run: { road, score, tries, over }, match: soundMatch(raw.match) || newMatch(ROADS[road - 1]) };
+    const match = soundMatch(raw.match);
+    // After a road is won, `road` is already the next one.
+    const place = match && ROADS[road - (match.winner === 0 && over !== 'won' ? 2 : 1)];
+    const belongs = place && ['rule', 'level', 'goals'].every((k) => String(match[k]) === String(place[k]));
+    return { run: { road, score, tries, over }, match: belongs ? match : newMatch(ROADS[road - 1]) };
 }
 
 function loadPlain() {
