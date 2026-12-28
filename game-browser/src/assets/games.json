@@ -171,15 +171,6 @@
     "thumbnail": "games/BubbleShooter/screenshot.png"
   },
   {
-    "id": "burger-time",
-    "name": "BurgerTime",
-    "description": "Trip burger ingredients down the girders while food-monsters chase you",
-    "category": "Action",
-    "dir": "BurgerTime",
-    "path": "games/BurgerTime/index.html",
-    "thumbnail": "games/BurgerTime/screenshot.png"
-  },
-  {
     "id": "calcudoku",
     "name": "Calcudoku",
     "description": "Math logic puzzle with grid and operations",
@@ -556,6 +547,15 @@
     "dir": "JordanCrossing",
     "path": "games/JordanCrossing/index.html",
     "thumbnail": "games/JordanCrossing/screenshot.png"
+  },
+  {
+    "id": "burger-time",
+    "name": "Joseph's Storehouse",
+    "description": "Drop the harvest from loft to cart through seven years of plenty and seven of famine",
+    "category": "Action",
+    "dir": "BurgerTime",
+    "path": "games/BurgerTime/index.html",
+    "thumbnail": "games/BurgerTime/screenshot.png"
   },
   {
     "id": "joust",
