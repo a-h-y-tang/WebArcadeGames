@@ -2,55 +2,49 @@
 
 *"He wanted to see who Jesus was, but because he was short he could not see over
 the crowd. So he ran ahead and climbed a sycamore-fig tree to see him."*
-— Luke 19:3-4
+Luke 19:3-4
 
-An endless vertical jumper on an HTML5 canvas. Zacchaeus bounces forever — you
-just steer left and right. Land on the branches of the sycamore tree to keep
-climbing; the higher you go, the higher your score. Miss and fall off the
-bottom, and it's over.
+Zacchaeus bounces from branch to branch by himself; you steer. Climb the twelve
+boughs of the sycamore-fig, resting on a lookout at the end of each, until he can
+see the road.
 
 ![Zacchaeus Climb](screenshot.png)
 
 ## How to play
 
-Open `index.html` directly in a browser — no build step or server needed.
+Open `index.html` in a browser. There is nothing to build.
 
-### Controls
+| Action | Keyboard or mouse | Phone or tablet |
+|---|---|---|
+| Steer | **←** **→** or **A** **D**, or hold the mouse on a side of the tree | ◀ ▶, or hold a side of the tree |
+| Start, go on | **Space**, **Enter** or the button (an arrow key also starts from the menu) | The button |
+| Pause | **P** (leaving the window also pauses) | ❚❚ |
 
-| Action | Keys |
+### Branches
+
+| Branch | What it does |
 |---|---|
-| Steer left / right | **←** / **→** or **A** / **D** |
-| Start | **Space**, **←**, **→**, **A**, **D**, or the **Start** button |
-| Pause / resume | **P** |
+| Green leaves | Bounces him |
+| Pale leaves, with arrows | The same, but sways from side to side |
+| Curled shoot under the leaves | Throws him twice as high |
+| Brown and cracked | Bounces him once, then breaks. It grows back if he lands lower down |
+| Bare grey twig | Snaps at once: no bounce |
 
-### Rules
+Going off one side of the tree brings him back on the other. On some boughs the
+wind blows in gusts, first one way and then the other.
 
-- Zacchaeus bounces automatically. Every bounce reaches the same height, so
-  the game is all about steering onto the next platform.
-- Move off one edge of the screen to **wrap around** to the other side.
-- Branches come in three kinds:
-  - **Dark green leaves** — normal, solid, static.
-  - **Light green leaves** — solid but sways sideways, reversing at the walls.
-  - **Bare brown twig** — snaps the instant you touch it: no bounce, you fall straight
-    through. A safe leafy branch is always generated alongside it, so a
-    break is a trap to avoid, never a dead end.
-- The world scrolls only once you climb past the camera line (40% from the
-  top). **Your score is the total height climbed**, in pixels, and it never
-  goes down.
-- Falling below the bottom of the screen ends the run.
-- Your best score is saved in the browser via `localStorage`.
+### Lives and points
 
-## Files
+- He has three lives. After a fall the lowest branch in view catches him. Each
+  lookout gives one life back.
+- 1 point for each pixel climbed, 50 for a fig, and 500 for each life left at the
+  top of the tree.
+- The five best scores are kept in your browser, with the name you sign, even if you
+  leave before the climb ends. See them
+  with **High scores** on the menu.
+- Once you have reached a bough you can start from it, with a score of 0.
 
-| File | Purpose |
-|---|---|
-| `index.html` | Page markup, canvas, and HUD |
-| `style.css` | Styling and the start / pause / game-over overlay |
-| `game.js` | Game logic, physics, platform generation, rendering, and input |
-| `DESIGN.md` | Design notes: concept, mechanics, and assumptions |
-| `tests/zacchaeus-climb.spec.js` | Playwright test suite |
-
-## Development
+## Tests
 
 From the repository root:
 
@@ -59,4 +53,4 @@ npm install
 npx playwright test ZacchaeusClimb/tests/
 ```
 
-See the root [README](../README.md) for full setup instructions.
+[DESIGN.md](DESIGN.md) explains how the code works.

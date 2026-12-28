@@ -22,7 +22,7 @@ test.describe('Zacchaeus Climb', () => {
         });
 
         test('overlay prompts to press a key', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText('Press');
+            await expect(page.locator('#overlay-help')).toContainText('Press');
         });
 
         test('score starts at 0', async ({ page }) => {
@@ -33,10 +33,10 @@ test.describe('Zacchaeus Climb', () => {
             await expect(page.locator('#best')).toHaveText('0');
         });
 
-        test('canvas is 400×600', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '400');
-            await expect(canvas).toHaveAttribute('height', '600');
+        test('the world is 400×600, whatever size it is drawn at', async ({ page }) => {
+            expect(await page.evaluate(() => [WIDTH, HEIGHT])).toEqual([400, 600]);
+            const box = await page.locator('#canvas').boundingBox();
+            expect(box.width / box.height).toBeCloseTo(400 / 600, 1);
         });
 
         test('state is idle before starting', async ({ page }) => {
@@ -359,9 +359,10 @@ test.describe('Zacchaeus Climb', () => {
     // Game over
     // -----------------------------------------------------------------------
     test.describe('game over', () => {
-        test('falling below the bottom ends the game', async ({ page }) => {
+        test('falling with no lives to spare ends the game', async ({ page }) => {
             await page.keyboard.press('Space');
             const s = await page.evaluate(() => {
+                lives = 1;
                 platforms.length = 0;
                 player.y = HEIGHT + 10;
                 player.vy = 0.3;
@@ -394,10 +395,11 @@ test.describe('Zacchaeus Climb', () => {
             await page.keyboard.press('Space');
             await page.evaluate(() => {
                 score = 123;
-                scoreEl.textContent = score;
                 endGame();
             });
-            await page.keyboard.press('Space');
+            await page.waitForTimeout(600); // presses left over from play are ignored
+            await page.locator('#name-form button').click();
+            await page.locator('#btn-start').click();
             await expect(page.locator('#score')).toHaveText('0');
         });
 
