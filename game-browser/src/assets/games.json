@@ -803,7 +803,7 @@
   {
     "id": "noahs-ark-pairs",
     "name": "Noah's Ark Pairs",
-    "description": "The animals came two by two - find every matching pair and lead them into the ark",
+    "description": "Remember where the animals are hiding and bring them into the ark two by two, over twelve boards from Genesis",
     "category": "Puzzle",
     "dir": "NoahsArkPairs",
     "path": "games/NoahsArkPairs/index.html",

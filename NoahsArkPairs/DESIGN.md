@@ -1,92 +1,114 @@
-# Noah's Ark Pairs — Design
-
-Noah's Ark Pairs is a Bible-themed memory game (Genesis 7). The eight "symbols"
-in the code are animal emoji, and the card backs show the ark's planks with a
-small rainbow (Genesis 9:13).
+# Noah's Ark Pairs: design
 
 ## Concept
 
-Memory matching (a.k.a. *Concentration* / *Pairs*) is the classic card‑flipping
-memory game rendered on an HTML5 canvas. Sixteen cards lie face‑down in a 4×4
-grid, hiding eight pairs of symbols. The player flips two cards at a time: a
-matching pair stays face‑up, a mismatch flips back down. Clear all eight pairs
-in as few moves as possible.
-
-It is the only card / pair‑matching game in the arcade. It is deliberately
-distinct from *Simon* (which tests recall of a growing **sequence**) — Memory
-Match tests **spatial** recall of where symbols are hidden.
+The classic game of pairs, set in Genesis 6 to 9. The animals come two by two, the
+rain falls, and the last board is played under the rainbow. A skilful player is one
+who remembers, so the score measures remembering rather than luck.
 
 ## Mechanics
 
-- **4×4 board, 8 pairs.** Sixteen cards, each of eight symbols appearing twice,
-  shuffled into a random layout at the start of every game.
-- **Two‑card flips.** Click (or use the keyboard cursor) to turn a card face‑up.
-  - The **first** pick simply reveals a card.
-  - The **second** pick reveals another and scores a *move*:
-    - **Match** → both cards lock face‑up and the pair counter rises.
-    - **Mismatch** → the board briefly locks, then both cards flip back down.
-- **Move economy.** Every completed two‑card attempt counts as one move; the
-  goal is the fewest moves. The best (lowest) move count is saved to
-  `localStorage`.
-- **Timer.** A running clock adds a little pressure and is shown on the win
-  screen.
-- **Win.** When all eight pairs are matched the game is won; the overlay shows
-  the moves and time and offers a replay. If the run beat the stored record, the
-  best is updated.
+### Boards
+
+`BOARDS` in `rules.js` lists twelve boards. Each has a number of pairs (4 to 20), the
+shape of its grid, the groups its pictures come from, a sky and a verse (King James
+Version). The pictures are drawn at random from those groups each time. A narrow group
+is harder than its size suggests: boards 2 and 8 are all cattle and other farm animals,
+where a ram, a goat and a sheep must be told apart.
+
+### Turning cards
+
+`turnOver(board, i)` is the whole rule. It changes the board and says whether the card
+was a first card, a pair or a miss. A missed pair is turned back after 900 ms, or by
+turning the next card once 250 ms have passed. Before that, the third card of a quick
+triple tap is ignored.
+
+### Slips and points
+
+A miss is a slip if the first card's partner had been seen, or the second card had
+been. `boardPoints()` gives 100 a pair less 25 a slip, with a floor of 20 a pair.
+Scoring by moves alone, as the game used to, mostly rewards a lucky deal.
+
+### Voyages and high scores
+
+A voyage is all twelve boards in order. It is saved after every card, with the deck,
+the cards seen and the card just turned, so reloading the page gives neither a new
+deal nor a free look. A board in a voyage cannot be restarted.
+
+The list holds five scores, ranked by points, then time, then age. Time counts only
+while a board is in play. A score that makes the list asks for a name; the voyage stays
+saved, marked `over`, until the name is in.
 
 ## Controls
 
 | Input | Action |
 |---|---|
-| Mouse click | flip the card under the pointer |
-| ← ↑ → ↓ | move the selection cursor |
-| Enter / Space | flip the selected card |
-| Space / Enter | start / replay (from the overlay) |
-| P | pause / resume |
-| Start button | start / replay |
+| Click or tap | Turn a card |
+| Arrow keys, then Enter or Space | Move between cards, turn one |
+| `P` or `Esc` | Pause and resume |
 
-## Logic model
+## Layout
 
-The core is deterministic and side‑effect free enough to drive from tests:
+The cards are buttons in a CSS grid, not a canvas, so they stay sharp at any size and
+work with a keyboard and a screen reader. `fitBoard()` makes them as large as the space
+allows. On a wide screen the grid lies on its side, with rows and columns swapped, so
+that a card keeps the same neighbours when a phone is turned. It changes only if the
+cards would grow by 15%, so small changes in the window do not move them.
 
-- `cards[]` — each `{ symbol, faceUp, matched }`.
-- `flipAt(i)` — the single entry point for revealing a card. It enforces every
-  rule: ignores clicks when not running, when the board is locked after a
-  mismatch, on already‑matched or already‑face‑up cards, and resolves matches or
-  arms the mismatch flip‑back.
-- `resolveMismatch()` — flips the two mismatched cards back down and unlocks the
-  board. In the live game the main loop calls this automatically after a short
-  delay; tests call it directly so behaviour is deterministic and timer‑free.
-- Winning is detected inside `flipAt` the moment the final pair matches.
+In a short, wide window the counts go in a column beside the cards.
 
-Key globals are exposed at file scope for the Playwright suite: `state`,
-`cards`, `moves`, `matchedPairs`, `best`, `firstPick`, `secondPick`,
-`lockBoard`, `cursor`, `flipAt()`, `resolveMismatch()`, `startGame()`,
-`winGame()`, `pauseGame()`, `resumeGame()`, `cardRect()`, and the constants
-(`WIDTH`, `HEIGHT`, `COLS`, `ROWS`, `TOTAL_PAIRS`).
+## Code layout
 
-## Code structure
+| File | Contents |
+|---|---|
+| `rules.js` | The pictures, the boards, dealing, turning and points; never touches the page |
+| `scores.js` | Everything saved in the browser, checked as it is read |
+| `game.js` | State, panels, drawing, fitting and input |
+| `tests/noahs-ark-pairs.spec.js` | Boards, turning, slips, keyboard, pausing, screen readers |
+| `tests/voyage.spec.js` | Title, voyages, saves, high scores, window sizes |
+| `tests/noahs-ark-pairs.touch.spec.js` | Play on an emulated phone |
 
-- `index.html` — canvas, HUD (moves / pairs / time / best), overlay, controls hint.
-- `style.css` — shared visual language with the rest of the arcade.
-- `game.js` — all game logic and rendering.
-- `tests/memory-match.spec.js` — the Playwright suite, written first (TDD).
+`state` is `title`, `playing`, `paused` or `cleared`. One card (`showPanel()`) serves as
+title, result, board list, name form and high scores; while it is up, the board behind
+it is `inert`. State lives on the global scope, as in the other games here, so that the
+tests can drive the game directly.
+
+### Saved in localStorage
+
+| Key | Contents |
+|---|---|
+| `noahsarkpairs-run` | The voyage in hand |
+| `noahsarkpairs-scores` | The top five |
+| `noahsarkpairs-name` | The last name signed |
+| `noahsarkpairs-bests` | Fewest moves for each board |
+| `noahsarkpairs-progress` | Highest board reached |
+| `memory-match-best` | The best from the old single-board game. Read only; it counts for board 3, which has the same eight pairs |
+
+If the browser refuses storage, all of this is kept in memory until the page closes.
+
+## Bugs fixed
+
+1. The game did not start in a browser that blocks storage.
+2. A damaged best was shown as `NaN`, and no win could then replace it.
+3. The winning panel covered the last pair before it could be seen.
+4. Every miss made the player wait, however quickly they wanted to go on.
+5. Pausing just after a miss left both cards on show for as long as you liked.
+6. Time ran on while the page was in the background, all added at once on return.
+7. `Ctrl+P` paused the game as well as printing.
+8. The board was a fixed 500 x 500 picture: blurred on phones, cut off in short windows,
+   and nothing in it could be read by a screen reader.
 
 ## Assumptions
 
-The task left several details open; the simpler interpretation was taken in each
-case and recorded here:
-
-- **Fixed 4×4 board (8 pairs).** A single difficulty keeps the first version
-  focused; larger boards were left as a future extension.
-- **Fewer moves is “better”.** The best score is the lowest move count, shown as
-  “—” until the first win. A slower/higher‑move game never replaces a better
-  record.
-- **Real random shuffle** (`Math.random`) for genuine replay variety. Tests do
-  not depend on any particular layout — they either assert layout‑independent
-  invariants or set a known deck directly.
-- **Mismatch flip‑back is delay‑based in play, immediate on demand in tests.**
-  The rule lives in `resolveMismatch()`; the loop merely schedules it, so the
-  logic is fully testable without real timers.
-- **Symbols are emoji** drawn as canvas text — no external image assets, keeping
-  the game a single self‑contained folder like the others.
+- **"Home screen" is the game's title screen.** The high scores are one press away
+  there. The game browser has no place for scores.
+- **Only voyages go on the list.** Single boards are for practice.
+- **Starting from a card you know, whose partner you have not seen, is no slip.** It
+  wastes a look but forgets nothing.
+- **Points of an unfinished board do not count** when a voyage is ended early.
+- **Names are up to twelve characters**; a blank one becomes "Pilgrim".
+- **One pair of each kind is shown.** Genesis 7:2 takes the clean animals by sevens,
+  which would not make a game of pairs.
+- **Food has a board of its own**, from Genesis 6:21, for variety.
+- **The order of difficulty follows the number of pairs.** It has not been play-tested.
+- **The pictures are the device's own emoji**, so they look a little different on each.
