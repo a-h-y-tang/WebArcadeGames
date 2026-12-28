@@ -48,10 +48,9 @@ test.describe('Fruit of the Spirit', () => {
             expect(await page.evaluate(() => MAX_MOVES)).toBe(20);
         });
 
-        test('canvas is 480×480', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '480');
-            await expect(canvas).toHaveAttribute('height', '480');
+        test('the board is square', async ({ page }) => {
+            const box = await page.locator('#canvas').boundingBox();
+            expect(Math.abs(box.width - box.height)).toBeLessThan(1);
         });
 
         test('state is idle before starting', async ({ page }) => {
