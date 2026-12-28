@@ -1,70 +1,83 @@
-* { box-sizing: border-box; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { background: #22384f; }
 
 body {
-    margin: 0;
-    min-height: 100vh;
+    height: 100vh;
+    height: 100dvh;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: radial-gradient(circle at 50% 0%, #14324e 0%, #050b14 70%);
-    color: #eaf4ff;
+    /* --bar-*: room for the touch buttons, set by fitBoard(); zero on a desktop. */
+    padding: 6px calc(6px + var(--bar-r, 0px)) calc(6px + var(--bar-b, 0px)) calc(6px + var(--bar-l, 0px));
+    overflow: hidden;
+    background: linear-gradient(#4b6985, #22384f 75%);
+    color: #f4f8fc;
     font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
     -webkit-user-select: none;
     user-select: none;
 }
 
 #container {
-    text-align: center;
-    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
 }
 
 h1 {
-    margin: 0 0 14px;
-    font-size: 36px;
-    letter-spacing: 8px;
-    font-weight: 800;
-    color: #8fd6ff;
-    text-shadow: 0 0 18px rgba(80, 180, 255, 0.5);
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: clamp(1.15rem, 5vw, 1.9rem);
+    line-height: 1.15;
+    color: #ffe2ae;
+    white-space: nowrap;
 }
 
 #hud {
     display: flex;
     justify-content: center;
-    gap: 26px;
-    margin-bottom: 14px;
+    gap: clamp(12px, 4vw, 30px);
 }
 
-#hud div {
+.stat {
     display: flex;
     flex-direction: column;
-    min-width: 60px;
+    align-items: center;
+    min-width: 34px;
+    line-height: 1.15;
 }
 
-#hud .label {
-    font-size: 11px;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-    color: #6f92b3;
-}
-
-#hud strong {
-    font-size: 24px;
-    font-weight: 800;
-    color: #fff;
-}
+.stat span { font-size: 0.72rem; color: #c9d9e8; }
+.stat strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 
 #playfield {
     position: relative;
-    display: inline-block;
+    touch-action: none;
 }
 
 #canvas {
     display: block;
-    border: 3px solid #2f5a7d;
-    border-radius: 10px;
-    box-shadow: 0 0 40px rgba(80, 180, 255, 0.15), inset 0 0 30px rgba(0, 0, 0, 0.5);
-    background: #0d2438;
+    border-radius: 8px;
+    box-shadow: 0 0 0 3px #6d5a48, 0 8px 28px rgba(0, 0, 0, 0.4);
 }
+
+#banner {
+    position: absolute;
+    top: 40%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 94%;
+    padding: 0.4em 1em;
+    border-radius: 1.2em;
+    background: rgba(28, 44, 62, 0.88);
+    font-size: calc(var(--size, 468px) / 22);
+    font-weight: 700;
+    text-align: center;
+    pointer-events: none;
+}
+
+#banner:empty { display: none; }
 
 #overlay {
     position: absolute;
@@ -73,54 +86,83 @@ h1 {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 14px;
-    padding: 20px;
-    background: rgba(5, 11, 20, 0.85);
-    border-radius: 10px;
-    backdrop-filter: blur(2px);
+    gap: 0.7em;
+    padding: 0 1em;
+    border-radius: 8px;
+    background: rgba(28, 44, 62, 0.93);
+    text-align: center;
+    line-height: 1.3;
+    /* Text follows the size of the board, so it never spills out of a small one. */
+    font-size: calc(var(--size, 468px) / 23);
 }
 
 #overlay.visible { display: flex; }
 
 #overlay h2 {
-    margin: 0;
-    font-size: 32px;
-    letter-spacing: 4px;
-    color: #8fd6ff;
-    text-shadow: 0 0 16px rgba(80, 180, 255, 0.5);
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 1.7em;
+    line-height: 1.15;
+    color: #ffe2ae;
 }
 
-#overlay p {
-    margin: 0;
-    max-width: 260px;
-    font-size: 14px;
-    line-height: 1.5;
-    color: #a9c2da;
+#overlay-sub { max-width: 24em; }
+#overlay-verse { font-size: 0.8em; font-style: italic; color: #c9d9e8; }
+
+#picker {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    max-width: 21em;
 }
+
+#picker[hidden] { display: none; }
+
+#picker button {
+    flex: none;
+    width: max(2.3em, 38px);
+    height: max(2.3em, 38px);
+    font-size: 1em;
+    color: #f4f8fc;
+    background: #3d5a76;
+    border: 1px solid #8fabc4;
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+#pick strong { display: block; font-size: 1.15em; }
+#pick span { display: block; font-size: 0.82em; color: #c9d9e8; }
 
 #btn-start {
-    margin-top: 6px;
-    padding: 10px 30px;
-    font-size: 16px;
-    font-weight: 700;
-    letter-spacing: 1px;
-    color: #052034;
-    background: linear-gradient(90deg, #6fd0ff, #7affd6);
+    min-height: 38px;
+    padding: 0.4em 1.8em;
+    font: 700 1em 'Segoe UI', system-ui, sans-serif;
+    color: #33200a;
+    background: #ffc766;
     border: none;
     border-radius: 8px;
     cursor: pointer;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
-#btn-start:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 18px rgba(80, 180, 255, 0.4);
+#btn-start:hover { background: #ffd78f; }
+
+button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+#hint { font-size: 0.8rem; color: #c9d9e8; }
+
+/* A phone on its side: the numbers go above the d-pad, beside the board. */
+.side h1 { display: none; }
+
+.side #hud {
+    position: fixed;
+    top: 6px;
+    left: 8px;
+    width: calc(var(--bar-l) - 12px);
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px 4px;
 }
 
-#hint {
-    margin: 16px auto 0;
-    max-width: 440px;
-    font-size: 12px;
-    line-height: 1.7;
-    color: #6f92b3;
-}
+/* A short or narrow window gives the board every pixel it can spare. */
+@media (max-height: 480px) { h1, #hint { display: none; } }
+@media (max-width: 560px) { #hint { display: none; } }

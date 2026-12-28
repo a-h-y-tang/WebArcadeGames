@@ -2,29 +2,59 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Air Hockey</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Air Hockey</h1>
-        <div id="hud">
-            <span>You: <strong id="score-player">0</strong></span>
-            <span>CPU: <strong id="score-cpu">0</strong></span>
-            <span>Wins: <strong id="wins">0</strong></span>
-        </div>
+    <main class="game">
+        <header class="hud">
+            <h1>Air Hockey</h1>
+            <div class="stats">
+                <div class="stat you"><span class="label">You</span><strong id="score-player">0</strong></div>
+                <div class="stat them"><span class="label" id="rival-name">CPU</span><strong id="score-cpu">0</strong></div>
+                <div class="stat"><span class="label">Table</span><strong id="table-no">1/12</strong></div>
+                <div class="stat"><span class="label">Wins</span><strong id="wins">0</strong></div>
+                <button id="btn-pause" type="button" aria-label="Pause">❚❚</button>
+            </div>
+        </header>
+
         <div id="canvas-wrapper">
-            <canvas id="canvas" width="460" height="700"></canvas>
+            <canvas id="canvas" width="508" height="748" aria-label="Air hockey table"></canvas>
+            <p id="toast" role="status"></p>
             <div id="overlay" class="visible">
-                <p id="overlay-title">Air Hockey</p>
+                <h2 id="overlay-title">Air Hockey</h2>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Move your mallet with the mouse or ← → ↑ ↓ · first to 7 wins</p>
-                <button id="btn-start">Start Game</button>
+                <p id="overlay-sub"></p>
+                <div id="picker">
+                    <button id="btn-prev" type="button" aria-label="Previous table">◀</button>
+                    <div id="pick" aria-live="polite">
+                        <strong id="pick-name"></strong>
+                        <span id="pick-note"></span>
+                        <span id="pick-stars" role="img"></span>
+                    </div>
+                    <button id="btn-next" type="button" aria-label="Next table">▶</button>
+                </div>
+                <button id="btn-start" type="button">Start Game</button>
             </div>
         </div>
-        <p id="controls-hint">← → ↑ ↓ / W A S D or mouse &nbsp;·&nbsp; P to pause</p>
-    </div>
+
+        <footer class="help">
+            <p id="controls-hint">Mouse or ← → ↑ ↓ / W A S D &nbsp;·&nbsp; P to pause</p>
+            <p class="verse">“Outdo one another in showing honor.” Romans 12:10</p>
+        </footer>
+    </main>
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({
+            fit: false,                 // the game sizes its own table: see fitTable()
+            hint: 'Slide a finger anywhere to move your mallet',
+            say: [
+                ['Move your mallet with the mouse or the arrow keys', 'Slide a finger anywhere to move your mallet'],
+                ['Press P or Space to resume', 'Tap Resume to carry on'],
+            ],
+        });
+    </script>
 </body>
 </html>

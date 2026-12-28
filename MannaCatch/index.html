@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Manna Catch</title>
     <link rel="stylesheet" href="style.css">
 </head>
@@ -12,18 +12,27 @@
             <h1>MANNA CATCH</h1>
             <div class="stats">
                 <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Day</span><span id="wave">1</span></div>
+                <div class="stat"><span class="label">Morning</span><span id="wave">1/12</span></div>
+                <div class="stat"><span class="label">Omer</span><span id="omer">0/10</span></div>
                 <div class="stat"><span class="label">Baskets</span><span id="buckets">3</span></div>
                 <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
             </div>
         </header>
 
         <div class="board-wrap">
-            <canvas id="canvas" width="600" height="400"></canvas>
+            <canvas id="canvas" width="600" height="400" aria-label="Baskets under a cloud raining manna"></canvas>
             <div id="overlay" class="overlay visible">
                 <h2 id="overlay-title">MANNA CATCH</h2>
                 <p id="overlay-score"></p>
                 <p id="overlay-sub">Press Space or click Start to play</p>
+                <div id="picker" class="picker">
+                    <button id="btn-prev" aria-label="Previous morning">◀</button>
+                    <div class="pick" aria-live="polite">
+                        <strong id="pick-name"></strong>
+                        <span id="pick-note"></span>
+                    </div>
+                    <button id="btn-next" aria-label="Next morning">▶</button>
+                </div>
                 <button id="btn-start">Start Game</button>
             </div>
         </div>
@@ -31,12 +40,23 @@
         <div class="help">
             <p><kbd>←</kbd> <kbd>→</kbd> move baskets</p>
             <p>mouse to slide</p>
-            <p><kbd>Space</kbd> start</p>
+            <p><kbd>Space</kbd> start / go on</p>
             <p><kbd>P</kbd> pause</p>
             <p class="verse">&ldquo;I will rain down bread from heaven for you.&rdquo; &mdash; Exodus 16:4</p>
         </div>
     </main>
 
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({
+            fit: false,                     // the game sizes its own board: see fitBoard()
+            help: '.help',
+            pad: 'leftright',
+            buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
+            hint: 'Drag a finger anywhere, or use ◀ ▶ · ❚❚ pause',
+            say: [['Press Space or click Start to play', 'Tap Start to play'], [/Press Space/g, 'Tap the button'], [/Press P/g, 'Tap ❚❚']],
+        });
+    </script>
 </body>
 </html>

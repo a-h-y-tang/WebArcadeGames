@@ -2,29 +2,57 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Boulder Dash</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Place of Sapphires</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Boulder Dash</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Diamonds: <strong id="collected">0</strong>/<strong id="required">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
-        </div>
+    <main class="game">
+        <header>
+            <h1>Place of Sapphires</h1>
+            <div id="hud">
+                <span>Shaft <strong id="shaft">1/12</strong></span>
+                <span id="stat-gems">Sapphires <strong><span id="collected">0</span>/<span id="required">0</span></strong></span>
+                <span id="stat-lamp">Lamp <strong id="lamp">0</strong></span>
+                <span>Lives <strong id="lives">3</strong></span>
+                <span>Score <strong id="score">0</strong></span>
+                <span>Best <strong id="best">0</strong></span>
+            </div>
+        </header>
         <div id="canvas-wrapper">
-            <canvas id="canvas" width="640" height="448"></canvas>
+            <canvas id="canvas" width="640" height="448" aria-label="A mine shaft"></canvas>
             <div id="overlay" class="visible">
-                <p id="overlay-title">Boulder Dash</p>
+                <h2 id="overlay-title">Place of Sapphires</h2>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Dig with the arrows &middot; grab diamonds &middot; mind the falling boulders, then reach the exit</p>
-                <button id="btn-start">Start Game</button>
+                <p id="overlay-sub">Dig for sapphires, mind the falling stones, and reach the way out before your lamp burns low</p>
+                <div id="picker">
+                    <button id="btn-prev" aria-label="Previous shaft">◀</button>
+                    <div class="pick" aria-live="polite">
+                        <strong id="pick-name"></strong>
+                        <span id="pick-note"></span>
+                    </div>
+                    <button id="btn-next" aria-label="Next shaft">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start">Start Digging</button>
+                    <button id="btn-restart" hidden>Restart Shaft</button>
+                </div>
             </div>
         </div>
-        <p id="controls-hint">← ↑ ↓ → / W A S D to dig &nbsp;·&nbsp; push boulders sideways &nbsp;·&nbsp; P to pause</p>
-    </div>
+        <p id="caption"><strong id="caption-name"></strong> <span id="caption-verse"></span></p>
+        <p id="controls-hint">Arrows or W A S D dig &middot; push stones sideways &middot; P pauses</p>
+    </main>
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({
+            fit: false,                     // the game sizes its own board: see fitBoard()
+            pad: 'dpad',                    // held buttons repeat in update(), so no padRepeat
+            swipe: { target: '#canvas', continuous: true, min: 24 },
+            buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
+            hint: 'Pad or swipe to dig · push stones sideways · ❚❚ pauses',
+            say: [['Press Space to dig again', 'Tap Play Again to dig again']],
+        });
+    </script>
 </body>
 </html>

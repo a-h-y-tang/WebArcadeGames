@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Slime Volley</title>
     <link rel="stylesheet" href="style.css">
 </head>
@@ -12,18 +12,27 @@
             <h1>SLIME VOLLEY</h1>
             <div class="stats">
                 <div class="stat"><span class="label">You</span><span id="score-p1">0</span></div>
-                <div class="stat"><span class="label">Rival</span><span id="score-p2">0</span></div>
+                <div class="stat"><span class="label" id="rival-name">Rival</span><span id="score-p2">0</span></div>
+                <div class="stat"><span class="label">Round</span><span id="round">1/12</span></div>
                 <div class="stat"><span class="label">Rally</span><span id="rally">0</span></div>
-                <div class="stat"><span class="label">Best Rally</span><span id="best">0</span></div>
+                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
             </div>
         </header>
 
         <div class="board-wrap">
-            <canvas id="canvas" width="600" height="400"></canvas>
+            <canvas id="canvas" width="600" height="400" aria-label="Volleyball court"></canvas>
             <div id="overlay" class="overlay visible">
                 <h2 id="overlay-title">SLIME VOLLEY</h2>
                 <p id="overlay-score"></p>
                 <p id="overlay-sub">Press Space or click Start to play</p>
+                <div id="picker" class="picker">
+                    <button id="btn-prev" aria-label="Previous rival">◀</button>
+                    <div class="pick" aria-live="polite">
+                        <strong id="pick-name"></strong>
+                        <span id="pick-note"></span>
+                    </div>
+                    <button id="btn-next" aria-label="Next rival">▶</button>
+                </div>
                 <button id="btn-start">Start Match</button>
             </div>
         </div>
@@ -33,10 +42,22 @@
             <p><kbd>↑</kbd> jump</p>
             <p><kbd>Space</kbd> start / jump</p>
             <p><kbd>P</kbd> pause</p>
-            <p>First to 7 wins</p>
+            <p>First to 7 wins · twelve rivals to beat</p>
         </div>
     </main>
 
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({
+            fit: false,                     // the game sizes its own court: see fitCourt()
+            pad: 'leftright',
+            tap: { target: '#canvas', key: 'ArrowUp' },
+            buttons: [{ label: 'Jump', key: 'ArrowUp' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
+            hint: '◀ ▶ move · Jump · ❚❚ pause',
+            help: '.help',
+            say: [['Press Space or click Start to play', 'Tap Start to play'], [/Press Space/g, 'Tap the button'], [/Press P/g, 'Tap ❚❚']],
+        });
+    </script>
 </body>
 </html>
