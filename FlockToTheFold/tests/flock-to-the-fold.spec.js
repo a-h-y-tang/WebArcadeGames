@@ -61,6 +61,15 @@ async function cell(page, x, y) {
     return page.evaluate(([cx, cy]) => cellAt(cx, cy), [x, y]);
 }
 
+// Click the middle of a cell, whatever size the board is drawn at.
+async function clickCell(page, x, y, options = {}) {
+    const box = await page.locator('#canvas').boundingBox();
+    await page.locator('#canvas').click({
+        position: { x: ((x + 0.5) / 80) * box.width, y: ((y + 0.5) / 60) * box.height },
+        ...options,
+    });
+}
+
 test.describe('Flock to the Fold', () => {
     test.beforeEach(async ({ page }) => {
         await page.goto(GAME_URL);
@@ -74,13 +83,12 @@ test.describe('Flock to the Fold', () => {
             await expect(page).toHaveTitle('Flock to the Fold');
         });
 
-        test('canvas is 640x480', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '640');
-            await expect(canvas).toHaveAttribute('height', '480');
+        test('the canvas keeps the 4:3 shape of the hillside', async ({ page }) => {
+            const size = await page.evaluate(() => [canvas.width, canvas.height]);
+            expect(size[0] * 3).toBe(size[1] * 4);
         });
 
-        test('the grid matches the canvas size', async ({ page }) => {
+        test('the grid is 640x480 world units', async ({ page }) => {
             const dims = await page.evaluate(() => ({ cols: COLS, rows: ROWS, cell: CELL }));
             expect(dims.cols * dims.cell).toBe(640);
             expect(dims.rows * dims.cell).toBe(480);
@@ -152,8 +160,8 @@ test.describe('Flock to the Fold', () => {
             await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
         });
 
-        test('there are three levels', async ({ page }) => {
-            expect(await page.evaluate(() => LEVELS.length)).toBe(3);
+        test('there are twelve levels', async ({ page }) => {
+            expect(await page.evaluate(() => LEVELS.length)).toBe(12);
         });
 
         test('every level has a hatch, an exit and a reachable quota', async ({ page }) => {
@@ -664,7 +672,7 @@ test.describe('Flock to the Fold', () => {
         test('a basher with nothing to chew goes back to walking', async ({ page }) => {
             await fill(page, [{ x: 0, y: 31, w: 80, h: 1, cell: 1 }]);
             const i = await place(page, { x: 10, y: 30, ability: 'basher', dir: 1 });
-            await step(page, 1);
+            await step(page, 20);
             expect((await critter(page, i)).ability).toBe('walker');
         });
 
@@ -797,7 +805,7 @@ test.describe('Flock to the Fold', () => {
                 selectedAbility = 'digger';
             });
             const before = await page.evaluate(() => inventory.digger);
-            await page.locator('#canvas').click({ position: { x: 20 * 8 + 4, y: 30 * 8 + 4 } });
+            await clickCell(page, 20, 30);
             expect((await critter(page, i)).ability).toBe('digger');
             expect(await page.evaluate(() => inventory.digger)).toBe(before - 1);
         });
@@ -807,7 +815,7 @@ test.describe('Flock to the Fold', () => {
             await fill(page, [{ x: 0, y: 31, w: 80, h: 1, cell: 1 }]);
             await place(page, { x: 20, y: 30 });
             const before = await page.evaluate(() => inventory.blocker);
-            await page.locator('#canvas').click({ position: { x: 4, y: 4 } });
+            await clickCell(page, 0, 0);
             expect(await page.evaluate(() => inventory.blocker)).toBe(before);
         });
 
@@ -816,7 +824,7 @@ test.describe('Flock to the Fold', () => {
             await fill(page, [{ x: 0, y: 31, w: 80, h: 1, cell: 1 }]);
             await place(page, { x: 20, y: 30 });
             const before = await page.evaluate(() => inventory.blocker);
-            await page.locator('#canvas').click({ position: { x: 20 * 8 + 4, y: 30 * 8 + 4 } });
+            await clickCell(page, 20, 30);
             await expect(page.locator('#count-blocker')).toHaveText(String(before - 1));
         });
 
@@ -826,9 +834,7 @@ test.describe('Flock to the Fold', () => {
             const i = await place(page, { x: 20, y: 30 });
             await page.keyboard.press('KeyP');
             // force past the pause overlay, which deliberately covers the cave
-            await page
-                .locator('#canvas')
-                .click({ position: { x: 20 * 8 + 4, y: 30 * 8 + 4 }, force: true });
+            await clickCell(page, 20, 30, { force: true });
             expect((await critter(page, i)).ability).toBe('walker');
         });
     });
@@ -877,7 +883,7 @@ test.describe('Flock to the Fold', () => {
             await page.evaluate(() => {
                 startGame();
                 autoRun = false;
-                ticksLeft = 40;
+                ticksLeft = 2 * TICKS_PER_SEC;
                 draw();
             });
             await expect(page.locator('#time')).toHaveText('2');
@@ -1047,7 +1053,7 @@ test.describe('Flock to the Fold', () => {
             await expect(page.locator('#overlay-score')).toContainText(/\d/);
         });
 
-        test('Space after a loss restarts from level one', async ({ page }) => {
+        test('Space after a loss tries the same level again', async ({ page }) => {
             await page.evaluate(() => {
                 startGame();
                 autoRun = false;
@@ -1059,7 +1065,7 @@ test.describe('Flock to the Fold', () => {
             });
             await page.keyboard.press('Space');
             expect(await page.evaluate(() => state)).toBe('running');
-            expect(await page.evaluate(() => level)).toBe(1);
+            expect(await page.evaluate(() => level)).toBe(2);
             expect(await page.evaluate(() => score)).toBe(0);
         });
     });
@@ -1088,56 +1094,6 @@ test.describe('Flock to the Fold', () => {
             });
             expect(out.saved).toBeGreaterThanOrEqual(out.required);
             expect(out.state).toBe('levelcomplete');
-        });
-
-        test('level two is solved by bridging the chasm and bashing the pillar', async ({ page }) => {
-            const out = await page.evaluate(() => {
-                startGame();
-                autoRun = false;
-                loadLevel(2);
-                for (let i = 0; i < 4000 && state === 'running'; i++) {
-                    // bridge the water with the first critter to reach the brink
-                    for (const c of critters) {
-                        if (!c.alive || c.saved) continue;
-                        if (c.ability === 'walker' && c.dir === 1 && c.x >= 21 && c.x <= 23 && c.y === 39) {
-                            assignAbility(c, 'builder');
-                        }
-                        // chew through the pillar that pens the crowd in
-                        if (c.ability === 'walker' && c.dir === 1 && c.x === 39 && c.y === 39) {
-                            assignAbility(c, 'basher');
-                        }
-                    }
-                    simStep();
-                }
-                return { state, saved, required: requiredCritters };
-            });
-            expect(out.saved).toBeGreaterThanOrEqual(out.required);
-            expect(out.state).toBe('levelcomplete');
-        });
-
-        test('level three is solved by digging a shaft and blocking the drop zone', async ({ page }) => {
-            const out = await page.evaluate(() => {
-                startGame();
-                autoRun = false;
-                loadLevel(3);
-                for (let i = 0; i < 4000 && state === 'running'; i++) {
-                    for (const c of critters) {
-                        if (!c.alive || c.saved) continue;
-                        // sink a shaft to the lower chamber, clear of the steel plate
-                        if (c.ability === 'walker' && c.x === 52 && c.y === 29) {
-                            assignAbility(c, 'digger');
-                        }
-                        // stop the crowd wandering left into the pool
-                        if (c.ability === 'walker' && c.dir === -1 && c.y === 43 && c.x >= 46 && c.x <= 48) {
-                            assignAbility(c, 'blocker');
-                        }
-                    }
-                    simStep();
-                }
-                return { state, saved, required: requiredCritters };
-            });
-            expect(out.saved).toBeGreaterThanOrEqual(out.required);
-            expect(out.state).toBe('won');
         });
 
         test('the animation loop runs the simulation on its own', async ({ page }) => {

@@ -3,33 +3,60 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SameGame</title>
+    <title>Harvest Heaps</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main class="wrap" id="wrap">
         <header class="hud">
-            <h1>SAME<span>GAME</span></h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Group</span><span id="preview">0</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-            </div>
+            <div class="stat"><span class="label">Harvest</span><span id="level">1 / 12</span></div>
+            <div class="stat"><span class="label">Left</span><span id="left">0</span></div>
+            <div class="stat"><span class="label">Goal</span><span id="goal">≤ 4</span></div>
+            <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
+            <div class="stat"><span class="label">Best</span><span id="best">—</span></div>
         </header>
 
-        <div class="board-wrap">
-            <canvas id="canvas" width="504" height="360"></canvas>
+        <p id="board-name"></p>
+
+        <div class="stage" id="stage">
+            <canvas id="canvas" role="img" aria-label="The field of crops"></canvas>
+
             <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">SAMEGAME</h2>
+                <h1 id="overlay-title"></h1>
+                <p id="overlay-stars"></p>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Clear groups of 2+ matching tiles. Bigger groups score more!</p>
-                <button id="btn-start">Start Game</button>
+                <p id="overlay-sub"></p>
+                <div id="levels" hidden></div>
+                <button id="btn-start" type="button">Begin</button>
+                <button id="btn-again" type="button" hidden>Undo last pick</button>
+                <button id="btn-close" type="button" hidden>Back</button>
             </div>
         </div>
 
-        <p class="tip">Click any group of two or more touching tiles of the same colour to clear it. Tiles fall to fill gaps and empty columns close up. Clear the whole board for a big bonus.</p>
+        <div class="tools">
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-hint" type="button">Hint</button>
+            <button id="btn-reset" type="button">Reset</button>
+            <button id="btn-new" type="button">New</button>
+            <button id="btn-stages" type="button">List</button>
+        </div>
+
+        <footer class="help">
+            <span><kbd>↑↓←→</kbd> <kbd>Enter</kbd> pick a heap</span>
+            <span><kbd>U</kbd> undo</span>
+            <span><kbd>H</kbd> hint</span>
+            <span><kbd>R</kbd> reset</span>
+            <span><kbd>N</kbd> new</span>
+            <span><kbd>L</kbd> list</span>
+        </footer>
+        <div id="announce" aria-live="polite"></div>
     </main>
 
+    <script src="rules.js"></script>
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({ hide: '.help' });
+    </script>
 </body>
 </html>
