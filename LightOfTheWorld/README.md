@@ -1,95 +1,72 @@
 # Light of the World
 
 *"I am the light of the world. Whoever follows me will never walk in darkness,
-but will have the light of life."* — John 8:12
+but will have the light of life."* — John 8:12 (NIV)
 
-A lamp shines into a grid of mirrors, prisms and coloured glass. Turn the
-mirrors until every lampstand on the board glows in the colour it is asking
-for. A prism splits the light into the colours of the rainbow.
-
-Nothing moves on its own, nothing is on a timer, and the board always shows you
-the truth: every ray of light is re-traced the moment you turn a mirror.
+A lamp shines into a board of mirrors, prisms and coloured glass. Turn the
+mirrors until every lampstand is lit, each in the colour it asks for.
 
 ![Light of the World](screenshot.png)
 
 ## How to play
 
-1. Press **Space**, or click **Start Game**.
-2. Click a mirror — or move the cursor onto it and press **Space** — to turn it
-   between `/` and `\`.
-3. Light every lampstand at once to clear the level. Six levels make a full run.
+Open `index.html` in any modern browser. There is nothing to build or install.
 
-## The pieces
+There are **twelve boards**, from *Let There Be Light* (Genesis 1:3) to *No Need
+of the Sun* (Revelation 21:23). Solving one opens the next, and your progress is
+saved in the browser. Nothing is timed, and the light is always shown as it is.
+
+### The pieces
 
 | Piece | Looks like | What it does |
 |---|---|---|
-| Lamp | a glowing nozzle in a steel block | Shines a **white** light. Opaque to other rays |
-| Mirror | a bright diagonal bar | Reflects the light 90°. **The only piece you can change** |
-| Prism | a dashed amber diagonal | Reflects *and* passes the light through — one light in, two out |
-| Coloured glass | a coloured diamond | Tints the light. A light with no colour left dies here |
-| Lampstand | a coloured ring | Lights up when a light of **exactly** its colour arrives |
-| Wall | a slate block | Stops the light dead |
+| Lamp | Bronze, with an opening | Shines white light. Blocks other light |
+| Mirror | A bar on a round plate | Turns the light 90°. **The only piece you can turn** |
+| Prism | A gold square with a dashed diagonal | Lets the light through *and* turns it aside |
+| Glass | A coloured diamond | Keeps only its own colours |
+| Lampstand | A ring on a stand | Lights when light of **exactly** its colour arrives |
+| Wall | Stone | Stops the light |
 
-### Colours
+White light is red, green and blue together. Yellow is red and green, cyan is
+green and blue, magenta is red and blue. So yellow glass then cyan glass leaves
+green, and red glass then blue glass leaves nothing. Every glass and lampstand
+carries its letter — **R G B Y C M W** — so colour is never the only clue.
 
-Rays carry red, green and blue channels. A coloured glass keeps only the channels it
-shares with the light:
+### Stars
 
-- white through **red** → red
-- white through **yellow** then **cyan** → green (yellow is R+G, cyan is G+B)
-- red through **blue** → nothing, and the light stops
+**Par** is the fewest turns that can solve the board.
 
-Lampstands match exactly, so a white light will *not* light a red lampstand. If a
-lampstand wants red, the light has to pass a red coloured glass on the way.
-
-Every coloured glass and lampstand carries its colour's letter — **R G B Y C M W** — so the
-board reads without relying on colour alone. The **LIT** counter in the HUD
-shows how many lampstands you have lit out of the total.
-
-## Controls
-
-| Input | Action |
+| Stars | For |
 |---|---|
-| Mouse | Moves the cursor; click a mirror to turn it |
-| Arrow keys / **WASD** | Move the cursor |
-| **Space** / **Enter** | Turn the mirror under the cursor |
-| **Space** / **Enter** / click | Start the game, or move on from a cleared level |
-| **R** | Restart the current level |
-| **N** | Next level once the board is solved |
+| ★★★ | Solving it in par |
+| ★★☆ | Up to one and a half times par, or par with a hint |
+| ★☆☆ | Solving it at all |
 
-## Scoring
+### Controls
 
-Every level has a **par** — the number of turns in the intended solution.
-Clearing a level pays **100**, plus **25 for every turn you came in under par**.
-There is no way to lose: a messy solve still moves you on, it just pays less.
-The best total for a full six-level run is remembered between sessions.
+| Action | Mouse / touch | Keyboard |
+|---|---|---|
+| Turn a mirror | Click or tap it | Arrows or WASD, then Enter or Space |
+| Undo a turn | Undo | U |
+| Show a mirror to turn | Hint | H |
+| Start the board again | Reset | R |
+| Choose a board | Boards | L (Esc closes it) |
+| Next board | The gold button | Enter, Space or N |
 
-## Levels
+The board sizes itself to the window. On a phone turned sideways, the buttons
+move beside it.
 
-| # | Name | Par | Introduces |
-|---|---|---|---|
-| 1 | Let There Be Light | 1 | A single mirror |
-| 2 | Pillar of Fire | 2 | Colour coloured glass |
-| 3 | The Rainbow | 2 | Prisms, and two lampstands at once |
-| 4 | Lamp and Lampstand | 3 | One prism feeding two different colours |
-| 5 | City on a Hill | 4 | A second emitter |
-| 6 | Light of the World | 5 | Everything, three colours deep |
+### Two tips
 
-## Running the tests
+- Work backwards: a red lampstand must have red glass, or yellow and magenta,
+  somewhere before it.
+- Some mirrors are already right, and some boards have one the light never needs.
 
-From the repository root:
+## Development
 
-```powershell
+See [DESIGN.md](DESIGN.md) for how it works. From the repository root:
+
+```bash
+npm install
 npx playwright test LightOfTheWorld/tests/
 ```
-
-The suite covers reflection in all four directions, coloured glass mask arithmetic,
-prism splitting, loop termination, the cursor and click handling, scoring and
-progression. It also brute-forces all `2^n` mirror combinations of every
-shipped level to prove each one is solvable, is *not* already solved on load,
-and is solvable within its stated par.
-
-## How it works
-
-See [DESIGN.md](DESIGN.md) for the light tracer, the colour model and the design
-decisions behind them.

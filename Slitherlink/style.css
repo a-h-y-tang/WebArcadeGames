@@ -1,120 +1,138 @@
 * { box-sizing: border-box; }
 
+html, body { height: 100%; }
+
 body {
     margin: 0;
-    min-height: 100vh;
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
     background: #101823;
     color: #e9f1ff;
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
+button { font-family: inherit; touch-action: manipulation; }
+button:focus-visible { outline: 3px solid #6fd3ff; outline-offset: 2px; }
+
+/* A column that is exactly as tall as the window: the board takes what is left. */
 #container {
-    padding: 20px;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+        max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     text-align: center;
 }
 
 h1 {
-    margin: 8px 0 12px;
+    margin: 0 0 8px;
     font-weight: 700;
     letter-spacing: 4px;
     text-transform: uppercase;
-    font-size: 28px;
+    font-size: 26px;
+    line-height: 1.1;
     color: #ffd166;
 }
 
 #hud {
     display: flex;
-    gap: 24px;
+    flex-wrap: wrap;
+    gap: 2px 20px;
     justify-content: center;
-    margin-bottom: 12px;
-    font-size: 16px;
+    margin-bottom: 8px;
+    font-size: 15px;
     color: #9fb1cd;
 }
 
-#hud strong { color: #6fd3ff; }
+#hud strong { color: #6fd3ff; font-variant-numeric: tabular-nums; }
 
 #levels {
-    display: flex;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 40px));
+    gap: 6px;
     justify-content: center;
-    margin-bottom: 12px;
-    flex-wrap: wrap;
 }
 
-.level-btn {
+.level-btn, #toolbar button {
     background: #1a2536;
     color: #e9f1ff;
     border: 1px solid #2c405c;
     border-radius: 6px;
-    padding: 6px 12px;
-    font-size: 14px;
+    height: 34px;
+    padding: 0;
+    font-size: 15px;
     cursor: pointer;
     transition: background 0.15s, border-color 0.15s;
 }
 
-.level-btn:hover { background: #24344c; }
+.level-btn.done { color: #7ef2a5; border-color: #3c7a5a; }
+.level-btn.done::after { content: " ✓"; font-size: 11px; }
 
 .level-btn.active {
     background: #e08b1f;
     border-color: #ffb84f;
     color: #17202c;
-    font-weight: 600;
+    font-weight: 700;
 }
 
-#canvas-wrapper {
+#board {
+    flex: 1 1 0;
+    min-height: 0;
+    min-width: 0;
     position: relative;
-    width: 560px;
-    max-width: 92vw;
-    margin: 0 auto;
+    display: flex;
+    justify-content: center;
+    align-items: center;
 }
 
 #canvas {
     display: block;
-    width: 100%;
-    height: auto;
+    flex: none;
     background: #16202e;
     border-radius: 10px;
     touch-action: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
     cursor: crosshair;
 }
 
 #overlay {
     position: absolute;
     inset: 0;
+    margin: auto;
+    max-width: 700px;
     display: none;
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    background: rgba(10, 16, 24, 0.92);
+    background: rgba(10, 16, 24, 0.93);
     border-radius: 10px;
-    padding: 20px;
+    padding: 12px;
 }
 
 #overlay.visible { display: flex; }
 
 #overlay-title {
-    font-size: 32px;
+    font-size: 30px;
     font-weight: 700;
-    margin: 0 0 8px;
+    margin: 0 0 6px;
     color: #ffd166;
 }
 
 #overlay-score {
     font-size: 18px;
     color: #6fd3ff;
-    margin: 0 0 8px;
-    min-height: 22px;
+    margin: 0 0 6px;
 }
 
 #overlay-sub {
     font-size: 15px;
     color: #a9bce0;
-    margin: 0 0 18px;
+    margin: 0 0 16px;
     max-width: 400px;
-    line-height: 1.5;
+    line-height: 1.45;
 }
 
 #btn-start {
@@ -129,11 +147,35 @@ h1 {
     transition: background 0.15s;
 }
 
-#btn-start:hover { background: #ffb84f; }
+/* Two or three lines are always kept free, so a hint never moves the board. */
+#message {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 8px;
+    max-width: 640px;
+    min-height: 2.7em;
+    font-size: 14px;
+    line-height: 1.35;
+    color: #a9bce0;
+}
+
+#message.strong { color: #6fd3ff; }
+
+#toolbar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 110px));
+    gap: 8px;
+    justify-content: center;
+}
+
+#toolbar button { height: 40px; }
+#toolbar button:disabled { opacity: 0.45; cursor: default; }
 
 #controls-hint {
-    margin-top: 14px;
+    margin-top: 8px;
     font-size: 13px;
+    line-height: 1.7;
     color: #7f92b8;
 }
 
@@ -141,7 +183,50 @@ kbd {
     background: #1a2536;
     border: 1px solid #2c405c;
     border-radius: 4px;
-    padding: 1px 5px;
+    padding: 0 5px;
     font-family: inherit;
-    font-size: 12px;
+    font-size: 0.92em;
+    line-height: 1.3;
+    white-space: nowrap;
+    display: inline-block;
+}
+
+@media (hover: hover) {
+    .level-btn:not(.active):hover, #toolbar button:not(:disabled):hover { background: #24344c; }
+    #btn-start:hover { background: #ffb84f; }
+}
+
+/* Phones held upright */
+@media (max-width: 520px) {
+    #container { gap: 6px; padding-left: 8px; padding-right: 8px; }
+    h1 { font-size: 20px; margin-bottom: 4px; }
+    #hud { font-size: 14px; gap: 0 14px; margin-bottom: 6px; }
+    #hud .wide { flex-basis: 100%; }
+    #levels { grid-template-columns: repeat(6, minmax(0, 60px)); gap: 5px; }
+    .level-btn { height: 30px; }
+    #message { min-height: 4.05em; font-size: 13px; margin-bottom: 4px; }
+    #controls-hint { margin-top: 5px; font-size: 12px; line-height: 1.5; }
+}
+
+/* Short, wide windows and phones held sideways: the board goes beside the rest */
+@media (orientation: landscape) and (max-height: 600px) {
+    #container {
+        display: grid;
+        grid-template-columns: minmax(220px, 34%) minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+        gap: 6px 10px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+    }
+    #board { grid-column: 2; grid-row: 1 / 3; }
+    #foot { display: flex; flex-direction: column; justify-content: flex-end; min-height: 0; }
+    h1 { font-size: 18px; margin-bottom: 2px; letter-spacing: 2px; }
+    #hud { font-size: 13px; gap: 0 10px; margin-bottom: 4px; }
+    #hud .wide { flex-basis: 100%; }
+    #levels { grid-template-columns: repeat(6, minmax(0, 60px)); gap: 4px; }
+    .level-btn { height: 28px; font-size: 14px; }
+    #message { min-height: 0; flex: 1 1 0; margin-bottom: 4px; font-size: 13px; }
+    #toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+    #toolbar button { height: 34px; }
+    #controls-hint { margin-top: 4px; font-size: 11px; }
 }

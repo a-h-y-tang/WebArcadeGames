@@ -1,60 +1,56 @@
-# Droid Arena
+# The Lion and the Bear
 
-A single-screen twin-stick arena shooter. You are dropped into a sealed robot
-testing arena with waves of hostile droids and a handful of stranded civilians.
-Move with one hand, shoot with the other, clear every destructible droid to
-advance — and grab the civilians before the hulks flatten them.
+"Thy servant kept his father's sheep, and there came a lion, and a bear, and took
+a lamb out of the flock: and I went out after him, and smote him, and delivered it
+out of his mouth" (1 Samuel 17:34-35).
 
-Open `index.html` in any browser. No build step, no server.
+David keeps his flock through twelve nights, each named from Psalm 23. **Walk one
+way and sling another**: the two are quite separate.
 
-## Controls
+![The Lion and the Bear](screenshot.png)
 
-| Input | Action |
-|---|---|
-| `W` `A` `S` `D` | Move (eight directions) |
-| `←` `↑` `→` `↓` | Shoot in that direction |
-| `Space` | Start / restart |
-| `P` | Pause / resume |
-
-Movement and aiming are completely independent — that is the game. You never
-stop firing to run, and you can back-pedal while covering the way you came.
+(The folder is still called `DroidArena`, the game's earlier name, so that links
+and best scores keep working.)
 
 ## How to play
 
-- **Clear the wave.** A wave ends when every destructible droid is gone. Grey
-  hulks are indestructible and do not hold the wave open — ignore them, or use
-  your shots to shove them out of the way.
-- **Stay off everything.** Touching any droid, or catching a sentry's shot,
-  costs a life. You start with three and earn another every 25,000 points.
-- **Rescue civilians.** Walk into one to save them: 1000 points, then 2000,
-  3000, 4000 and 5000 for a chain of rescues in the same wave. The chain resets
-  each wave and whenever you lose a life, so a full five-rescue sweep is worth
-  15,000 points.
+Open `index.html` in any browser. There is nothing to build or install.
 
-## The droids
-
-| Droid | Behaviour | Score |
+| Action | Keyboard and mouse | Touch |
 |---|---|---|
-| **Grunt** (red) | Walks straight at you and speeds up every wave. One shot kills it. | 100 |
-| **Sentry** (violet) | Drifts around the arena and fires slow aimed shots. The ring around it shows how close the next shot is. | 200 |
-| **Hulk** (grey) | Indestructible. Slides along one axis at a time and tramples any civilian it touches. Your shots only knock it back. | — |
+| Move | `W` `A` `S` `D` | Left thumb, anywhere on the left half |
+| Sling | Arrow keys, or hold the mouse button and point | Right thumb, anywhere on the right half |
+| Pause / resume | `P`, `Esc` or ❚❚ | ❚❚ |
+| Choose a night | `←` `→` or ◀ ▶ | ◀ ▶ |
+| Start | `Space`, `Enter` or Start | Start |
 
-Waves get bigger as you go: more grunts, more sentries, and up to four hulks.
+## Rules
 
-## Files
+- **Drive off every wolf, thief and lion** to end the night. From night 3, more
+  packs follow the first.
+- **Walk to a lamb** to bring it to safety: 1000 points, then 2000, up to 5000 for
+  each one after it. Lambs still out when the field is clear are safe for 1000 each.
+- **Stay clear of raiders and thrown stones.** You have three lives, and earn
+  another every 25,000 points. The night carries on from where it was.
+- **Rocks** stop everyone and every stone. **Pools** stop only those on foot.
 
-| File | Purpose |
-|---|---|
-| `index.html` | Page shell — HUD, canvas and overlay |
-| `style.css` | Presentation |
-| `game.js` | All game logic and rendering |
-| `DESIGN.md` | How the code works, and the design decisions behind it |
-| `tests/droid-arena.spec.js` | Playwright test suite |
+| Raider | What it does | Points |
+|---|---|---|
+| **Wolf** | Runs straight at David, faster each night | 100 |
+| **Thief** | Wanders and throws stones; the raised arm shows when | 200 |
+| **Bear** | Too strong to drive off. Takes a lamb and makes for the edge of the field: four stones make it drop the lamb | 500 for the lamb |
+| **Lion** | Nights 4, 8 and 12. Crouches, then springs along the dotted line. Takes many stones | 1500 |
+
+Each night earns up to three stars: one for the night, one for losing no lamb and
+one for losing no life. You can start from any night you have reached.
+**The Long Watch** is the endless game, open from the start.
 
 ## Tests
 
 From the repository root:
 
-```powershell
+```
 npx playwright test DroidArena/tests/
 ```
+
+`DESIGN.md` explains how the code works.
