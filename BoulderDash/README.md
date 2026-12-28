@@ -1,36 +1,43 @@
-# Boulder Dash
+# Place of Sapphires
 
-A dig-and-collect underground arcade game built with HTML5 Canvas. Tunnel
-through the earth, scoop up diamonds, and reach the exit — without letting a
-falling boulder land on your head.
+*"The stones of it are the place of sapphires: and it hath dust of gold."* — Job 28:6
 
-![Boulder Dash screenshot](screenshot.png)
+A dig-and-collect game about the miners of Job 28, built with HTML5 Canvas.
+Tunnel through the earth, gather sapphires and reach the way out, without a
+falling stone landing on you. (It was called Boulder Dash before, which is why
+the folder still is.)
 
-## How to Play
+![Place of Sapphires](screenshot.png)
 
-Open `index.html` in any modern browser — no build step, no dependencies.
+## How to play
 
-| Input | Action |
-|---|---|
-| ← ↑ ↓ → arrows (or W A S D) | Move / dig in that direction |
-| ← / → into a boulder | Push it sideways (if there's room behind it) |
-| P | Pause / resume |
-| Space / Start button | Start or restart |
+Open `index.html` in any modern browser. There is no build step.
 
-**Objective:** Dig through the brown **dirt** to move around. Collect
-**diamonds** (cyan) to raise your count — once you reach the target shown in
-the HUD, the **exit** unlocks. Reach the open exit to escape and win.
+| Keyboard | Phone | Action |
+|---|---|---|
+| Arrows or W A S D | Pad, or swipe the board | Dig and walk; hold to keep going |
+| ← / → into a stone | ◀ / ▶ into a stone | Push it, if there is room behind it |
+| P or Esc | ❚❚ | Pause / resume |
+| R, while paused | Restart Shaft | Start the shaft again, for a life |
+| Space or Enter | The button on screen | Start / carry on |
+| ← / → on the start screen | ◀ ▶ | Choose any shaft you have reached |
 
-**Boulders:** Grey **boulders** don't fall while something solid holds them up
-(dirt, a wall, another boulder). But dig the ground out from under one and it
-**falls** — and a boulder that falls onto you is fatal. You can also **push**
-a boulder sideways into an empty space to clear a path or set up a trap.
+- **Sapphires** open the way out once you have the number shown. Any beyond
+  that are worth double.
+- **Stones** stay put while something holds them up. Dig away what is under one
+  and it falls. One resting just above you is safe; one already falling is not.
+  Sapphires fall too, and are just as heavy.
+- **Rolling:** a stone on top of another stone or sapphire rolls off to a side
+  that is open.
+- **Water** runs down and sideways through open tunnels, but earth holds it back
+  and it never rises. You cannot walk into it, and it sweeps you away if it
+  reaches you. A stone will dam it.
+- **The lamp** has only so much oil. Whatever is left when you get out is worth
+  points.
+- **Three lives.** Losing one starts the shaft again; losing the last ends the
+  run, and the next can begin at the same shaft.
 
-**Rolling:** A boulder (or diamond) resting on top of another rounded object
-will **roll off** to the side if there's an empty gap there — so stacks don't
-stay balanced forever.
+There are twelve shafts, one for each of the first twelve verses of the chapter.
+Your best score and furthest shaft are saved in the browser.
 
-**Best:** Your best score is saved in `localStorage` and shown as **Best**, so
-your personal record persists between sessions.
-
-See [design.md](design.md) for how the code works.
+See [DESIGN.md](DESIGN.md) for how it works.

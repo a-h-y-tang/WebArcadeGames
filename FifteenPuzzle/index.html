@@ -3,30 +3,67 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>15 Puzzle</title>
+    <title>Story Mosaic</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>15 Puzzle</h1>
-        <div id="hud">
-            <span>Moves: <strong id="moves">0</strong></span>
-            <span>Time: <strong id="time">00:00</strong></span>
-            <span>Best: <strong id="best">--</strong></span>
-        </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="500" height="500"></canvas>
-            <div id="overlay">
-                <p id="overlay-title">Solved!</p>
-                <p id="overlay-sub"></p>
-                <button id="btn-overlay-new">Play Again</button>
+    <main class="wrap" id="wrap">
+        <header class="hud">
+            <div class="stat"><span class="label">Picture</span><span id="level">1 / 12</span></div>
+            <div class="stat"><span class="label">Moves</span><span id="moves">0</span></div>
+            <div class="stat"><span class="label">Goal</span><span id="goal">—</span></div>
+            <div class="stat"><span class="label">Time</span><span id="time">00:00</span></div>
+            <div class="stat"><span class="label">Best</span><span id="best">—</span></div>
+        </header>
+
+        <p id="scene-name"></p>
+
+        <div class="stage" id="stage">
+            <canvas id="canvas" role="img" aria-label="The board of sliding tiles"></canvas>
+
+            <div id="overlay" class="overlay visible">
+                <h1 id="overlay-title">Story Mosaic</h1>
+                <p id="overlay-stars"></p>
+                <p id="overlay-score">“We will tell the next generation the praiseworthy deeds of the LORD.” — Psalm 78:4 (NIV)</p>
+                <p id="overlay-sub">Slide the tiles into the gap until the picture is whole. There are twelve, each from a story in the Bible.</p>
+                <button id="btn-start" type="button">Begin</button>
+                <div id="levels" hidden></div>
+                <div class="row" id="menu-row" hidden>
+                    <button id="btn-classic" type="button">Classic 15</button>
+                    <button id="btn-close" type="button">Back</button>
+                </div>
             </div>
         </div>
-        <div id="controls">
-            <button id="btn-new">New Game</button>
+
+        <div class="tools">
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-hint" type="button">Hint</button>
+            <button id="btn-reset" type="button">Reset</button>
+            <button id="btn-peek" type="button" aria-pressed="false">Peek</button>
+            <button id="btn-numbers" type="button" aria-pressed="true">Numbers</button>
+            <button id="btn-new" type="button" hidden>New</button>
+            <button id="btn-levels" type="button">Pictures</button>
         </div>
-        <p id="controls-hint">Click a tile next to the gap &nbsp;·&nbsp; or use the arrow keys</p>
-    </div>
+
+        <footer class="help">
+            <span><kbd>↑↓←→</kbd> slide</span>
+            <span><kbd>U</kbd> undo</span>
+            <span><kbd>H</kbd> hint</span>
+            <span><kbd>R</kbd> reset</span>
+            <span class="story-only"><kbd>P</kbd> peek</span>
+            <span class="story-only"><kbd>T</kbd> numbers</span>
+            <span class="classic-only"><kbd>N</kbd> new</span>
+            <span><kbd>L</kbd> pictures</span>
+        </footer>
+        <div id="announce" aria-live="polite"></div>
+    </main>
+
+    <script src="solver.js"></script>
+    <script src="scenes.js"></script>
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({ hide: '.help' });
+    </script>
 </body>
 </html>

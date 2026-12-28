@@ -5,129 +5,175 @@
 }
 
 body {
-    background: #0d1117;
-    color: #e6edf3;
+    background: radial-gradient(circle at 50% -20%, #4a3040, #150f18 70%);
+    color: #f5ead6;
     font-family: 'Segoe UI', system-ui, sans-serif;
     display: flex;
     justify-content: center;
     align-items: center;
     min-height: 100vh;
+    min-height: 100dvh;
+    padding: 10px;
+    overflow-x: hidden;
 }
 
+/* As wide as the field, whose size fitField() works out; the text wraps to it. */
 #container {
+    --view: 500px;
+    width: var(--view);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 14px;
+    gap: 8px;
 }
 
 h1 {
-    font-size: 2.4rem;
+    font-size: clamp(1.2rem, calc(var(--view) / 15), 2.2rem);
+    line-height: 1.2;
     font-weight: 800;
     letter-spacing: 0.08em;
-    color: #38bdf8;
+    color: #fbbf24;
     text-transform: uppercase;
-    text-shadow: 0 0 20px #38bdf888;
+    text-align: center;
+    text-shadow: 0 0 20px #fbbf2455;
 }
 
 #hud {
+    width: 100%;
     display: flex;
-    gap: 28px;
-    font-size: 1rem;
-    color: #8b949e;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px clamp(6px, 3%, 28px);
+    font-size: clamp(11px, calc(var(--view) / 30), 16px);
+    color: #b9a78f;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
-#hud strong {
-    color: #e6edf3;
-}
+#hud strong { color: #f5ead6; }
 
 #canvas-wrapper {
     position: relative;
-    line-height: 0;
+    width: var(--view);
+    height: var(--view);
 }
 
 #canvas {
     display: block;
-    border: 2px solid #21262d;
-    border-radius: 4px;
-    background: #0d1117;
+    width: 100%;
+    height: 100%;
+    border-radius: 6px;
+    background: #2b1a3d;
     cursor: none;
 }
 
+/* Text scales with the field, so it never spills out of a small one. */
 #overlay {
     position: absolute;
     inset: 0;
-    background: rgba(13, 17, 23, 0.88);
+    background: rgba(21, 15, 24, 0.84);
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    gap: 16px;
-    border-radius: 4px;
+    gap: 0.7em;
+    padding: 0 4%;
+    border-radius: 6px;
+    font-size: clamp(12px, calc(var(--view) / 30), 20px);
+    line-height: 1.25;
+    text-align: center;
     opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.2s;
+    visibility: hidden;
+    pointer-events: none;   /* at once, not after the fade */
+    transition: opacity 0.2s, visibility 0.2s;
 }
 
 #overlay.visible {
     opacity: 1;
+    visibility: visible;
     pointer-events: auto;
 }
 
 #overlay-title {
-    font-size: 2rem;
+    font-size: 1.9em;
     font-weight: 700;
-    color: #38bdf8;
+    color: #fbbf24;
 }
 
 #overlay-score {
-    font-size: 2.8rem;
+    font-size: 2em;
     font-weight: 800;
-    color: #e6edf3;
     line-height: 1;
 }
 
-#overlay-score:empty {
-    display: none;
+#overlay-score:empty { display: none; }
+
+#overlay-sub { color: #cdbda6; }
+
+#overlay button {
+    font: inherit;
+    font-weight: 600;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: filter 0.15s, transform 0.1s;
 }
 
-#overlay-sub {
-    font-size: 0.95rem;
-    color: #8b949e;
-    text-align: center;
-    padding: 0 16px;
-}
+#overlay button:hover { filter: brightness(1.1); }
+#overlay button:active { transform: scale(0.97); }
+#overlay button:focus-visible { outline: 3px solid #f5ead6; outline-offset: 2px; }
 
 #btn-start {
-    margin-top: 8px;
-    padding: 10px 28px;
-    font-size: 1rem;
-    font-weight: 600;
-    background: #38bdf8;
-    color: #0d1117;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: background 0.15s, transform 0.1s;
+    min-height: 44px;
+    padding: 0.5em 1.75em;
+    background: #fbbf24;
+    color: #2a1a10;
 }
 
-#btn-start:hover {
-    background: #0ea5e9;
+#picker {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
 }
 
-#btn-start:active {
-    transform: scale(0.97);
+#picker[hidden] { display: none; }
+
+#picker button {
+    width: 44px;
+    height: 44px;
+    color: #f5ead6;
+    background: #57404a;
 }
+
+#picker button:disabled { opacity: 0.3; cursor: default; filter: none; }
+
+#pick {
+    display: flex;
+    flex-direction: column;
+    width: 12em;
+}
+
+#pick span { color: #cdbda6; }
 
 #controls-hint {
     font-size: 0.8rem;
-    color: #484f58;
+    color: #a08f7c;
+    text-align: center;
 }
 
 .verse {
-    margin: 8px 0 0;
     font-size: 0.85rem;
     font-style: italic;
     color: #fde68a;
     text-align: center;
+}
+
+/* A small window gives the field every pixel it can. */
+@media (max-width: 640px), (max-height: 560px) {
+    body { padding: 4px; }
+    #container { gap: 5px; }
+}
+
+@media (max-height: 480px) {
+    h1, #controls-hint, .verse { display: none; }
 }
