@@ -1,113 +1,83 @@
-# Pengo — Design
+# Benaiah's Snowy Day: Design
 
 ## Concept
 
-**Pengo** is a canvas re-creation of the 1982 Sega maze-action arcade classic. You
-play a penguin trapped in a field of ice blocks, hunted by wandering **Sno-Bee**
-enemies. Your only weapon is the environment: **push a block and it slides across
-the ice until it hits something** — and any Sno-Bee caught in its path is crushed.
-Flatten every Sno-Bee to clear the level. Line up the three sparkling **diamond
-blocks** for a big bonus. Touch a Sno-Bee and you lose a life.
+A real-time maze game whose one weapon is the scenery: push a block and it slides
+as a projectile. The hero, setting and stages come from 2 Samuel 23, where Benaiah
+faces a lion in a pit on a snowy day. The lions vanish in a puff of snow; nothing
+gorier is shown.
 
-It fills a genre gap in this repo: a real-time maze game whose core verb is
-"**slide a block as a projectile**", distinct from Sokoban (push one cell, no
-sliding, no enemies) and Boulder Dash (gravity-driven falling rocks).
+It replaces an earlier version named after an arcade title. The name, characters,
+art and stage maps are now this game's own. The folder, the catalogue `id` and the
+storage key `pengo-best` keep the old name so links and saved scores survive.
 
-## The field and coordinates
+## The board
 
-- The field is a grid **13 columns × 13 rows**. `grid[r][c]` holds a tile:
-  `EMPTY (0)`, `ICE (1)` (a breakable pushable block), or `DIAMOND (2)` (an
-  unbreakable pushable block). Row `0` is the top.
-- The outer edge of the grid is a solid wall (anything outside `0..12`).
-- Rendering uses `CELL = 36` px, so the canvas is `468 × 468`.
-- The penguin (`player = {r, c}`) and the Sno-Bees (`enemies = [{r, c, alive}]`)
-  live *on top of* the grid; they occupy `EMPTY` cells, never block cells.
+- `grid[r][c]`, 13 by 13: `EMPTY 0`, `SNOW 1`, `SHIELD 2`, `ROCK 3`. Row 0 is the top.
+- `player = {r, c}` and `enemies = [{r, c, alive, digger}]` stand on `EMPTY` cells.
+- `STAGES` holds twelve maps, each written as its left half and centre column and
+  mirrored by `buildLevel()`. A test checks that every map is sound.
 
 ## Mechanics
 
-### Moving and pushing (immediate, on key press)
+- **Pushing** (`pushBlock`): the rules are settled at once, and the slide is only
+  drawn afterwards (`slides`), so the logic never depends on the animation.
+- **Holding a direction** (`held`): one step at once, then one every 110 ms after a
+  230 ms wait. The game does this itself, so it is the same for keys, buttons and
+  swipes. A held direction pushes a block once and never breaks one.
+- **Lions** (`enemyStep`): each takes the shortest way round the blocks
+  (`distances`). Every fifth step, or when there is no way, it wanders. For a digger
+  snow is passable at a cost of 4 steps, and clearing a block takes its turn.
+- **Calm** (`calm`): the lions wait 1.3 s when a stage or life starts, and 4 s when
+  the shields are lined up.
+- **Snowfall**: below 8 snow blocks, one falls every 2.5 s, never on a lion or
+  within two cells of Benaiah. So a stage can always be finished.
 
-`movePlayer(dr, dc)` attempts to step the penguin one cell in a cardinal direction:
+| Stages | Lions | Step | New |
+|---|---|---|---|
+| 1 to 2 | 3 | 600 to 570 ms | |
+| 3 to 4 | 3 to 4 | 550 to 530 ms | rocks |
+| 5 to 8 | 3 to 5 | 520 to 460 ms | diggers |
+| 9 to 12 | 5 to 7 | 450 to 390 ms | |
+| Open Field | 3 to 6 | 580 down to 200 ms | the original endless layout |
 
-- **Into an empty cell:** the penguin moves. If a Sno-Bee is standing there, the
-  penguin loses a life.
-- **Into a block:** the penguin *pushes* it (`pushBlock`). The block **slides**
-  in the push direction across consecutive empty cells until the next cell is a
-  block or the wall. Any Sno-Bee the sliding block passes over is **crushed**
-  (killed); the block continues through. If the block slid at least one cell, the
-  penguin advances into the block's old cell.
-- **A block with no room to slide** (a wall or another block immediately behind
-  it): an `ICE` block **breaks** and vanishes; a `DIAMOND` block is immovable and
-  nothing happens. The penguin stays put.
+## States
 
-### The Sno-Bees (real-time, on a fixed tick)
+`idle` → `playing` ⇄ `paused`; `playing` → `cleared` (1 s) → `playing`; the last
+stage goes `winning` → `won`; losing the last life goes to `over`.
+All time passes through `update(dt)`, which tests call directly after `stopLoop()`.
 
-`enemyStep()` advances every living Sno-Bee one cell. Each greedily chases the
-penguin: it moves along whichever axis it is farther from the penguin on (vertical
-first on a tie), into an empty cell it can enter; if that is blocked it tries the
-other axis, otherwise it waits. A Sno-Bee cannot enter a block or a cell holding
-another Sno-Bee, but it *can* step onto the penguin — which costs a life. The step
-runs on a level-scaled timer, so enemies speed up as you advance.
+## Any screen
 
-### Diamonds
+`fitBoard()` gives the board all the room left by the title, the numbers and the
+touch buttons, and draws at the screen's own pixel density. On a phone held sideways
+the numbers sit above the d-pad and the board fills the height.
 
-`diamondsAligned()` is true when the three diamond blocks share a row (or column)
-in three consecutive cells. Achieving that alignment awards a one-time bonus per
-level.
+## Bugs fixed
 
-### Lives, levels, scoring
+Each has a regression test.
 
-- Crushing a Sno-Bee scores `100`; breaking an ice block scores `10`; aligning the
-  diamonds scores `500`; clearing a level scores a `level × 200` bonus.
-- Clearing all Sno-Bees (`levelCleared()`) advances to the next level: a fresh
-  field with one more Sno-Bee (capped) and a faster tick.
-- You start with **3 lives**. Losing one respawns the penguin at its start and
-  returns the Sno-Bees to their spawns (the field of blocks persists). Losing the
-  last life ends the game. The best score persists in `localStorage` (`pengo-best`).
-
-## Controls
-
-| Input | Action |
-|---|---|
-| ← ↑ → ↓ or W A S D | Move / push in that direction |
-| **P** | Pause / resume |
-| **R** | Restart |
-| Any arrow / WASD, or **Start** | Begin from the idle screen |
-
-## Game states
-
-`state` is `idle` (start overlay), `playing`, `paused`, or `over` (game-over
-overlay). The animation loop only advances the Sno-Bees while `playing`.
-
-## Testable API (globals for Playwright)
-
-The game runs as a classic (non-module) script so its state and pure helpers are
-reachable as globals, mirroring the other games in this repo:
-
-- State: `grid`, `player`, `enemies`, `score`, `lives`, `level`, `best`, `state`.
-- Tiles: `EMPTY`, `ICE`, `DIAMOND`.
-- Logic: `movePlayer(dr, dc)`, `pushBlock(r, c, dr, dc)`, `enemyAt(r, c)`,
-  `enemyStep()`, `diamondsAligned()`, `levelCleared()`.
-- Flow: `startGame()`, `reset()`, `stopLoop()`.
-
-The push/slide/crush logic and the enemy step are pure functions of the exposed
-state with no dependence on wall-clock time or randomness, so tests carve an exact
-field, call one function, and assert the outcome. `stopLoop()` lets a test freeze
-the real-time tick while it sets up a precise scenario.
+1. Losing a life brought back every lion already buried.
+2. Benaiah or a lion could come back inside a block that had slid onto their
+   starting place; that lion was then stuck and the stage could not be finished.
+3. With every block broken, a stage could not be finished.
+4. Lions stopped for good behind the first block in their way.
+5. Coming back to a hidden tab let the lions take all the missed steps at once.
+   Hiding the tab now pauses.
+6. Pausing repeatedly held the lions back, as each pause reset their clock.
+7. Clicking Start on the pause screen restarted the game. It now says Resume.
+8. Ctrl+R, Ctrl+P, Ctrl+S and Ctrl+D were taken by the game.
+9. Holding P flickered, holding R restarted over and over, and a held arrow
+   skipped the game over screen.
+10. The best score was lost on a restart or when the page was closed mid-game.
+11. Clearing stage 1 paid the bonus for stage 2.
 
 ## Assumptions
 
-Chosen to keep the first version focused; each is a reasonable reading of an
-ambiguous requirement:
-
-1. **13×13 field, 3 lives, 3 starting Sno-Bees** (+1 per level, capped at 6).
-2. **Sliding blocks crush every Sno-Bee in their path and pass through**, rather
-   than modelling a Sno-Bee being shoved along — the classic crush feel, simplified.
-3. **Sno-Bees chase greedily and do not break blocks or hatch from eggs.** The
-   original's wall-stun and egg mechanics are omitted for simplicity.
-4. **A fixed, deterministic starting layout per level** (an even-grid lattice of ice
-   with three diamonds) rather than a randomised maze, so play is reproducible.
-5. **Diamond alignment** requires three *consecutive* cells in a line, and awards a
-   one-time bonus per level.
-6. **Deterministic tests drive `movePlayer` / `enemyStep` directly** and set the
-   grid/entities explicitly instead of seeding an RNG.
+1. The site's rules ask for original names, so a polish of this game includes a new
+   name and theme. Only names that affect links and saved data are kept.
+2. The stages are places and moments near Benaiah and David. The lions there are the
+   game's invention; only the snowy pit is in the text.
+3. Restarting after a game over begins at the stage where you fell, with no score.
+4. The best score is shared between the stages and the Open Field.
+5. The difficulty was tuned with a simulated player, not with people.

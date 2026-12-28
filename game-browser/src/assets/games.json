@@ -20,7 +20,7 @@
   {
     "id": "air-hockey",
     "name": "Air Hockey",
-    "description": "Fast-paced air hockey match against the computer",
+    "description": "Fast-paced air hockey tournament: twelve tables, each with its own rival",
     "category": "Sports",
     "dir": "AirHockey",
     "path": "games/AirHockey/index.html",
@@ -70,6 +70,15 @@
     "dir": "Asteroids",
     "path": "games/Asteroids/index.html",
     "thumbnail": "games/Asteroids/screenshot.png"
+  },
+  {
+    "id": "backgammon",
+    "name": "Backgammon",
+    "description": "Race your checkers home and bear them off before the computer, hitting blots along the way, at three levels of play",
+    "category": "Board Game",
+    "dir": "Backgammon",
+    "path": "games/Backgammon/index.html",
+    "thumbnail": "games/Backgammon/screenshot.png"
   },
   {
     "id": "barrel-climb",
@@ -126,9 +135,18 @@
     "thumbnail": "games/Bomberman/screenshot.png"
   },
   {
+    "id": "lost-coin",
+    "name": "Lost Coin",
+    "description": "Sweep the house by lamplight for the coin that was lost - jump the beams, ride the scaffolds, gather every silver piece",
+    "category": "Action",
+    "dir": "LostCoin",
+    "path": "games/LostCoin/index.html",
+    "thumbnail": "games/LostCoin/screenshot.png"
+  },
+  {
     "id": "boulder-dash",
-    "name": "Boulder Dash",
-    "description": "Dig and collect diamonds while avoiding dangers",
+    "name": "Place of Sapphires",
+    "description": "Dig for sapphires under falling stones and running water in twelve shafts from Job 28",
     "category": "Action",
     "dir": "BoulderDash",
     "path": "games/BoulderDash/index.html",
@@ -146,7 +164,7 @@
   {
     "id": "breastplate-gems",
     "name": "Breastplate Gems",
-    "description": "Match the precious stones of the high priest's breastplate - ruby, topaz, emerald, sapphire and more",
+    "description": "Match the precious stones of the high priest's breastplate - twelve stages, one for each stone of Exodus 28",
     "category": "Puzzle",
     "dir": "BreastplateGems",
     "path": "games/BreastplateGems/index.html",
@@ -160,15 +178,6 @@
     "dir": "BubbleShooter",
     "path": "games/BubbleShooter/index.html",
     "thumbnail": "games/BubbleShooter/screenshot.png"
-  },
-  {
-    "id": "burger-time",
-    "name": "BurgerTime",
-    "description": "Trip burger ingredients down the girders while food-monsters chase you",
-    "category": "Action",
-    "dir": "BurgerTime",
-    "path": "games/BurgerTime/index.html",
-    "thumbnail": "games/BurgerTime/screenshot.png"
   },
   {
     "id": "calcudoku",
@@ -225,9 +234,18 @@
     "thumbnail": "games/Checkers/screenshot.png"
   },
   {
+    "id": "chinese-checkers",
+    "name": "Chinese Checkers",
+    "description": "Race ten pegs across the star against the computer, one step or a long chain of jumps at a time",
+    "category": "Board Game",
+    "dir": "ChineseCheckers",
+    "path": "games/ChineseCheckers/index.html",
+    "thumbnail": "games/ChineseCheckers/screenshot.png"
+  },
+  {
     "id": "columns",
-    "name": "Columns",
-    "description": "Match falling blocks to clear the board",
+    "name": "Twelve Foundations",
+    "description": "Line up falling jewels through the twelve stones of Revelation 21, or play on without end",
     "category": "Puzzle",
     "dir": "Columns",
     "path": "games/Columns/index.html",
@@ -245,7 +263,7 @@
   {
     "id": "curling",
     "name": "Curling",
-    "description": "Slide stones down the ice and outscore the computer",
+    "description": "Slide stones down the ice and outscore the computer, at three levels of play",
     "category": "Sports",
     "dir": "Curling",
     "path": "games/Curling/index.html",
@@ -281,7 +299,7 @@
   {
     "id": "dino-run",
     "name": "Dino Run",
-    "description": "Guide a dinosaur through obstacles and escape",
+    "description": "Jump and duck through the twelve landscapes of Psalm 104, from First Light to the Great Wide Sea",
     "category": "Action",
     "dir": "DinoRun",
     "path": "games/DinoRun/index.html",
@@ -298,8 +316,8 @@
   },
   {
     "id": "droid-arena",
-    "name": "Droid Arena",
-    "description": "Twin-stick arena shooter - clear waves of droids and rescue civilians",
+    "name": "The Lion and the Bear",
+    "description": "David guards his lambs - walk one way and sling another through twelve nights of Psalm 23",
     "category": "Action",
     "dir": "DroidArena",
     "path": "games/DroidArena/index.html",
@@ -325,17 +343,26 @@
   },
   {
     "id": "fifteen-puzzle",
-    "name": "Fifteen Puzzle",
-    "description": "Slide numbered tiles into correct order",
+    "name": "Story Mosaic",
+    "description": "Slide the tiles to make whole twelve mosaics of Bible stories",
     "category": "Puzzle",
     "dir": "FifteenPuzzle",
     "path": "games/FifteenPuzzle/index.html",
     "thumbnail": "games/FifteenPuzzle/screenshot.png"
   },
   {
+    "id": "fishers-of-men",
+    "name": "Fishers of Men",
+    "description": "Cast your net into the shoals of Galilee and haul the catch home before the morning is gone",
+    "category": "Action",
+    "dir": "FishersOfMen",
+    "path": "games/FishersOfMen/index.html",
+    "thumbnail": "games/FishersOfMen/screenshot.png"
+  },
+  {
     "id": "flock-to-the-fold",
     "name": "Flock to the Fold",
-    "description": "Guide a wandering flock of sheep safely home to the sheepfold by giving individual sheep special jobs",
+    "description": "Guide a wandering flock home over twelve hillsides by giving sheep special jobs - playable on a phone",
     "category": "Puzzle",
     "dir": "FlockToTheFold",
     "path": "games/FlockToTheFold/index.html",
@@ -344,7 +371,7 @@
   {
     "id": "flood-it",
     "name": "Flood It",
-    "description": "Flood the board with one color to win",
+    "description": "Flood the board with one colour - twelve levels, playable on a phone",
     "category": "Puzzle",
     "dir": "FloodIt",
     "path": "games/FloodIt/index.html",
@@ -389,7 +416,7 @@
   {
     "id": "fruit-of-the-spirit",
     "name": "Fruit of the Spirit",
-    "description": "Swap fruit to line up three or more - love, joy, peace and more ripen on the vine",
+    "description": "Swap fruit to line up three or more and tend nine gardens, one for each fruit of the Spirit",
     "category": "Puzzle",
     "dir": "FruitOfTheSpirit",
     "path": "games/FruitOfTheSpirit/index.html",
@@ -461,7 +488,7 @@
   {
     "id": "gopher-wood",
     "name": "Gopher Wood",
-    "description": "Help Noah chop cypress wood for the ark - chop fast from left or right and dodge the falling branches",
+    "description": "Help Noah chop cypress wood for the ark across twelve stages from Genesis - chop fast from left or right and dodge the falling branches",
     "category": "Action",
     "dir": "GopherWood",
     "path": "games/GopherWood/index.html",
@@ -477,6 +504,15 @@
     "thumbnail": "games/Hashi/screenshot.png"
   },
   {
+    "id": "hearts",
+    "name": "Hearts",
+    "description": "The classic trick-avoiding card game against three computer players at three levels \u2014 dodge the hearts and the queen of spades",
+    "category": "Cards & Dice",
+    "dir": "Hearts",
+    "path": "games/Hearts/index.html",
+    "thumbnail": "games/Hearts/screenshot.png"
+  },
+  {
     "id": "hex",
     "name": "Hex",
     "description": "Strategic hexagonal board game",
@@ -488,7 +524,7 @@
   {
     "id": "hitori",
     "name": "Hitori",
-    "description": "Logic puzzle - eliminate duplicate cells",
+    "description": "Logic puzzle - shade out the repeats in twelve boards, 5×5 to 10×10, with hints that explain why",
     "category": "Puzzle",
     "dir": "Hitori",
     "path": "games/Hitori/index.html",
@@ -497,7 +533,7 @@
   {
     "id": "hnefatafl",
     "name": "Hnefatafl",
-    "description": "Ancient Norse strategy board game",
+    "description": "Ancient Norse siege game on three boards \u2014 escort your King to a corner refuge past three levels of attackers",
     "category": "Board Game",
     "dir": "Hnefatafl",
     "path": "games/Hnefatafl/index.html",
@@ -506,7 +542,7 @@
   {
     "id": "jacobs-ladder",
     "name": "Jacob's Ladder",
-    "description": "Climb the golden ladders of Jacob's dream and slip past the serpents in a race to square 100",
+    "description": "Climb golden ladders and dodge serpents in a race to square 100, across twelve boards from Bethel to Goshen",
     "category": "Board Game",
     "dir": "JacobsLadder",
     "path": "games/JacobsLadder/index.html",
@@ -515,11 +551,20 @@
   {
     "id": "jordan-crossing",
     "name": "Jordan Crossing",
-    "description": "Guide a little lamb across the caravan road and the River Jordan to the safety of the sheepfold",
+    "description": "Hop a little lamb over the caravan road and the River Jordan to the sheepfolds, through twelve named crossings",
     "category": "Action",
     "dir": "JordanCrossing",
     "path": "games/JordanCrossing/index.html",
     "thumbnail": "games/JordanCrossing/screenshot.png"
+  },
+  {
+    "id": "burger-time",
+    "name": "Joseph's Storehouse",
+    "description": "Drop the harvest from loft to cart through seven years of plenty and seven of famine",
+    "category": "Action",
+    "dir": "BurgerTime",
+    "path": "games/BurgerTime/index.html",
+    "thumbnail": "games/BurgerTime/screenshot.png"
   },
   {
     "id": "joust",
@@ -529,6 +574,15 @@
     "dir": "Joust",
     "path": "games/Joust/index.html",
     "thumbnail": "games/Joust/screenshot.png"
+  },
+  {
+    "id": "joyful-noise",
+    "name": "Joyful Noise",
+    "description": "Strike the harp, lyre, timbrel and trumpet in time to play twelve hymns of praise",
+    "category": "Action",
+    "dir": "JoyfulNoise",
+    "path": "games/JoyfulNoise/index.html",
+    "thumbnail": "games/JoyfulNoise/screenshot.png"
   },
   {
     "id": "kakuro",
@@ -578,7 +632,7 @@
   {
     "id": "light-of-the-world",
     "name": "Light of the World",
-    "description": "Turn mirrors to carry the light through prisms and coloured glass until every lampstand glows",
+    "description": "Turn mirrors to carry the light through prisms and coloured glass - light every lampstand on twelve boards from Genesis to Revelation",
     "category": "Puzzle",
     "dir": "LightOfTheWorld",
     "path": "games/LightOfTheWorld/index.html",
@@ -595,8 +649,8 @@
   },
   {
     "id": "lights-out",
-    "name": "Lights Out",
-    "description": "Toggle lights to turn them all off",
+    "name": "Lamps Burning",
+    "description": "Press a lamp and its neighbours change too - light every lamp on twelve boards from Genesis to Revelation",
     "category": "Puzzle",
     "dir": "LightsOut",
     "path": "games/LightsOut/index.html",
@@ -621,18 +675,9 @@
     "thumbnail": "games/LocustSwarm/screenshot.png"
   },
   {
-    "id": "lost-coin",
-    "name": "Lost Coin",
-    "description": "Sweep the house by lamplight for the coin that was lost - jump the beams, ride the scaffolds, gather every silver piece",
-    "category": "Action",
-    "dir": "LostCoin",
-    "path": "games/LostCoin/index.html",
-    "thumbnail": "games/LostCoin/screenshot.png"
-  },
-  {
     "id": "lost-sheep",
     "name": "Lost Sheep",
-    "description": "Lead the shepherd's flock and gather every lost lamb - the flock grows with each one",
+    "description": "Gather the lambs of twelve pastures - the flock grows behind the shepherd and the walls close in",
     "category": "Action",
     "dir": "LostSheep",
     "path": "games/LostSheep/index.html",
@@ -668,7 +713,7 @@
   {
     "id": "manna-catch",
     "name": "Manna Catch",
-    "description": "Bread from heaven! Slide your baskets to gather every flake of manna before it touches the ground",
+    "description": "Bread from heaven! Slide your baskets to gather the manna through twelve mornings of Exodus 16",
     "category": "Action",
     "dir": "MannaCatch",
     "path": "games/MannaCatch/index.html",
@@ -767,7 +812,7 @@
   {
     "id": "noahs-dove",
     "name": "Noah's Dove",
-    "description": "Fly Noah's dove between the mountain peaks over the flood waters, searching for dry land",
+    "description": "Guide Noah's dove through twelve flights over the flood, gathering olive leaves on the way to dry land",
     "category": "Action",
     "dir": "NoahsDove",
     "path": "games/NoahsDove/index.html",
@@ -776,7 +821,7 @@
   {
     "id": "nonogram",
     "name": "Nonogram",
-    "description": "Logic puzzle - fill cells based on number clues",
+    "description": "Reveal twelve hidden pictures from Scripture using the row and column clues",
     "category": "Puzzle",
     "dir": "Nonogram",
     "path": "games/Nonogram/index.html",
@@ -838,8 +883,8 @@
   },
   {
     "id": "pengo",
-    "name": "Pengo",
-    "description": "Arcade game - navigate maze and defeat enemies",
+    "name": "Benaiah's Snowy Day",
+    "description": "Slide snow blocks to bury the lions in twelve wintry stages from the life of David's mighty man",
     "category": "Action",
     "dir": "Pengo",
     "path": "games/Pengo/index.html",
@@ -920,7 +965,7 @@
   {
     "id": "rally-chase",
     "name": "Rally Chase",
-    "description": "Drive a scrolling maze for flags and shake pursuers with smoke",
+    "description": "Gather the banners of the twelve tribes and lose the raiders in the dust",
     "category": "Action",
     "dir": "RallyChase",
     "path": "games/RallyChase/index.html",
@@ -991,8 +1036,8 @@
   },
   {
     "id": "same-game",
-    "name": "Same Game",
-    "description": "Clear same-colored groups of stones",
+    "name": "Harvest Heaps",
+    "description": "Gather touching crops in heaps through twelve Bible harvests, and leave nothing in the field",
     "category": "Puzzle",
     "dir": "SameGame",
     "path": "games/SameGame/index.html",
@@ -1082,7 +1127,7 @@
   {
     "id": "slime-volley",
     "name": "Slime Volley",
-    "description": "Physics volleyball - outjump a slime rival to 7 points",
+    "description": "Physics volleyball - climb a ladder of twelve slime rivals, each on their own beach",
     "category": "Sports",
     "dir": "SlimeVolley",
     "path": "games/SlimeVolley/index.html",
@@ -1091,7 +1136,7 @@
   {
     "id": "slitherlink",
     "name": "Slitherlink",
-    "description": "Loop logic puzzle - draw one closed loop that fits every clue",
+    "description": "Twelve loop puzzles - draw one closed loop that fits every number",
     "category": "Puzzle",
     "dir": "Slitherlink",
     "path": "games/Slitherlink/index.html",
@@ -1107,6 +1152,15 @@
     "thumbnail": "games/Solitaire/screenshot.png"
   },
   {
+    "id": "sparrows-garden",
+    "name": "Sparrow's Garden",
+    "description": "Peck every seed in twelve walled gardens while four cats prowl - sunflowers turn them shy",
+    "category": "Action",
+    "dir": "SparrowsGarden",
+    "path": "games/SparrowsGarden/index.html",
+    "thumbnail": "games/SparrowsGarden/screenshot.png"
+  },
+  {
     "id": "split-ball",
     "name": "Split Ball",
     "description": "Grow walls to partition the arena and fence the bouncing balls in",
@@ -1118,7 +1172,7 @@
   {
     "id": "stacker",
     "name": "Stacker",
-    "description": "Stack falling blocks with precision",
+    "description": "Time each drop to raise a tower through twelve storeys",
     "category": "Action",
     "dir": "Stacker",
     "path": "games/Stacker/index.html",
@@ -1163,7 +1217,7 @@
   {
     "id": "temple-stones",
     "name": "Temple Stones",
-    "description": "Fit the hewn stones of Solomon's temple together - complete a course to clear it",
+    "description": "Fit the hewn stones of Solomon's temple together - clear a course, climb twenty levels",
     "category": "Puzzle",
     "dir": "TempleStones",
     "path": "games/TempleStones/index.html",
@@ -1190,7 +1244,7 @@
   {
     "id": "tower-defense",
     "name": "Tower Defense",
-    "description": "Build and upgrade towers to stop ten waves of creeps",
+    "description": "Build and upgrade towers to stop twenty waves of creeps",
     "category": "Strategy",
     "dir": "TowerDefense",
     "path": "games/TowerDefense/index.html",
@@ -1226,7 +1280,7 @@
   {
     "id": "turbo-racer",
     "name": "Turbo Racer",
-    "description": "Arcade racing game with high-speed action",
+    "description": "Weave through the traffic over twelve stages of highway",
     "category": "Action",
     "dir": "TurboRacer",
     "path": "games/TurboRacer/index.html",
@@ -1262,7 +1316,7 @@
   {
     "id": "walls-of-jericho",
     "name": "Walls of Jericho",
-    "description": "Sound the trumpet blast against the walls of Jericho until every stone comes tumbling down",
+    "description": "Thirteen times round Jericho - bounce the trumpet blast into the wall until every stone falls, sparing Rahab's house",
     "category": "Action",
     "dir": "WallsOfJericho",
     "path": "games/WallsOfJericho/index.html",

@@ -1,10 +1,9 @@
 :root {
-    --bg: #100a06;
-    --panel: #1d1410;
-    --ink: #f3e7d8;
-    --muted: #a08b76;
-    --accent: #f5b942;
-    --danger: #ef5b4c;
+    --bg: #120b06;
+    --panel: #21160e;
+    --ink: #f6ecd9;
+    --muted: #b39c7e;
+    --accent: #f5c451;
 }
 
 * { box-sizing: border-box; }
@@ -12,28 +11,36 @@
 body {
     margin: 0;
     min-height: 100vh;
+    min-height: 100dvh;
+    padding: 10px;
+    overflow-x: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: radial-gradient(circle at 50% -20%, #3a2415, var(--bg));
+    background: radial-gradient(circle at 50% -20%, #4a2f17, var(--bg));
     color: var(--ink);
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
 .game {
     background: var(--panel);
-    padding: 20px;
+    padding: 16px;
     border-radius: 16px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
-    border: 1px solid #33241a;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+    border: 1px solid #3b2818;
 }
+
+/* As wide as the board, whatever its own text would like: the board is sized
+   by fitBoard(), and the heading wraps above it. */
+.hud, .help { width: 0; min-width: 100%; }
 
 .hud {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 24px;
-    margin-bottom: 14px;
+    gap: 6px 24px;
+    margin-bottom: 10px;
 }
 
 .hud h1 {
@@ -60,22 +67,28 @@ body {
 }
 
 .stat span:last-child {
-    font-size: 18px;
+    font-size: 20px;
     font-variant-numeric: tabular-nums;
-    font-weight: 600;
+    font-weight: 700;
 }
+
+.stat .label { white-space: nowrap; }
+
+.stat:first-child span:last-child { color: var(--accent); }
 
 .board-wrap {
     position: relative;
-    line-height: 0;
+    width: 560px;               /* until fitBoard() has measured the window */
+    height: 460px;
+    margin: 0 auto;
 }
 
 canvas {
     display: block;
+    width: 100%;
+    height: 100%;
     border-radius: 10px;
-    background: #0b0705;
-    border: 1px solid #33241a;
-    max-width: 100%;
+    background: #2a1b10;
 }
 
 .overlay {
@@ -85,67 +98,103 @@ canvas {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 10px;
-    border-radius: 10px;
-    background: rgba(11, 7, 5, 0.86);
+    gap: 0.45em;
+    padding: 0 4%;
     text-align: center;
-    line-height: 1.4;
+    background: rgba(24, 14, 7, 0.8);
+    border-radius: 10px;
+    /* Text scales with the board, so it never spills out of a small one. */
+    font-size: clamp(12px, calc(var(--view-w, 560px) / 38), 20px);
+    line-height: 1.2;
 }
 
 .overlay.visible { display: flex; }
 
 .overlay h2 {
     margin: 0;
-    font-size: 30px;
-    letter-spacing: 5px;
+    font-size: 1.8em;
+    letter-spacing: 0.1em;
     color: var(--accent);
 }
 
-.overlay p {
-    margin: 0;
-    color: var(--muted);
-    font-size: 14px;
-}
-
-.overlay #overlay-score {
-    color: var(--ink);
-    font-size: 16px;
-}
+.overlay p { margin: 0; color: #d8c6a6; }
+.overlay p:empty { display: none; }
+#overlay-score { color: var(--ink); font-size: 1.1em; font-weight: 600; }
 
 .overlay button {
-    margin-top: 8px;
-    padding: 10px 22px;
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: 1px;
-    color: #24170f;
-    background: var(--accent);
+    font: inherit;
+    font-weight: 700;
     border: none;
-    border-radius: 999px;
+    border-radius: 8px;
     cursor: pointer;
+    transition: transform 0.08s ease, filter 0.15s ease;
 }
 
-.overlay button:hover { filter: brightness(1.08); }
+.overlay button:hover { filter: brightness(1.1); }
+.overlay button:active { transform: translateY(1px); }
+.overlay button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+#btn-start {
+    min-height: 40px;
+    padding: 0.5em 1.5em;
+    color: #2a1a08;
+    background: var(--accent);
+}
+
+.picker { display: flex; align-items: center; gap: 0.6em; }
+.picker[hidden] { display: none; }
+
+.picker button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: var(--ink);
+    background: #5a3c22;
+}
+
+.picker button:disabled { opacity: 0.3; cursor: default; filter: none; }
+
+.pick { display: flex; flex-direction: column; width: 15em; }
+.pick strong { font-size: 1.15em; }
+.pick span { color: #d8c6a6; }
 
 .help {
     display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
+    gap: 18px;
     justify-content: center;
     margin-top: 14px;
-    font-size: 12px;
     color: var(--muted);
+    font-size: 12px;
+    flex-wrap: wrap;
 }
 
 .help p { margin: 0; }
 
 kbd {
-    display: inline-block;
-    padding: 1px 6px;
+    background: #3a2616;
+    border: 1px solid #5a3c22;
+    border-bottom-width: 2px;
     border-radius: 4px;
-    border: 1px solid #4a3526;
-    background: #291c14;
-    color: var(--ink);
+    padding: 1px 6px;
     font-family: inherit;
-    font-size: 11px;
+    color: var(--ink);
+}
+
+.tc-hint { text-align: center; }
+
+/* A small window gives the board every pixel it can. */
+@media (max-width: 640px), (max-height: 560px) {
+    body { padding: 4px; }
+    .game { padding: 6px; border-radius: 12px; }
+    .hud { margin-bottom: 6px; justify-content: center; }
+    .hud h1 { font-size: 17px; letter-spacing: 3px; }
+    .stat span:last-child { font-size: 17px; }
+    .help { margin-top: 8px; }
+}
+
+@media (max-height: 480px) {
+    .hud h1, .help { display: none; }
+    .hud { margin-bottom: 4px; }
+    .stats { gap: 22px; }
+    .stat { flex-direction: row; align-items: baseline; gap: 6px; }
 }
