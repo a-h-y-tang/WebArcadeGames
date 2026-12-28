@@ -704,7 +704,7 @@
   {
     "id": "manna-catch",
     "name": "Manna Catch",
-    "description": "Bread from heaven! Slide your baskets to gather every flake of manna before it touches the ground",
+    "description": "Bread from heaven! Slide your baskets to gather the manna through twelve mornings of Exodus 16",
     "category": "Action",
     "dir": "MannaCatch",
     "path": "games/MannaCatch/index.html",
