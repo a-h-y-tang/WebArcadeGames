@@ -2,40 +2,49 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Walls of Jericho</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
+    <main id="container">
         <h1>Walls of Jericho</h1>
         <div id="hud">
             <span>Score: <strong id="score">0</strong></span>
             <span>Best: <strong id="best">0</strong></span>
             <span>Lives: <strong id="lives">3</strong></span>
-            <span>Level: <strong id="level">1</strong></span>
+            <span>Circuit: <strong id="level">1</strong>/13</span>
         </div>
         <div id="canvas-wrapper">
-            <canvas id="canvas" width="500" height="500"></canvas>
+            <canvas id="canvas" width="500" height="500" aria-label="The wall of Jericho, with a trumpet below it"></canvas>
             <div id="overlay" class="visible">
                 <p id="overlay-title">Walls of Jericho</p>
                 <p id="overlay-score"></p>
                 <p id="overlay-sub">Press Space or an arrow key to start</p>
+                <div id="picker" hidden>
+                    <button id="btn-prev" aria-label="Previous circuit">◀</button>
+                    <div id="pick" aria-live="polite">
+                        <strong id="pick-name"></strong>
+                        <span id="pick-note"></span>
+                    </div>
+                    <button id="btn-next" aria-label="Next circuit">▶</button>
+                </div>
                 <button id="btn-start">Start Game</button>
             </div>
         </div>
         <p id="controls-hint">← → / A D / mouse &nbsp;·&nbsp; Space to launch &nbsp;·&nbsp; P to pause</p>
-        <p class="verse">&ldquo;When the trumpets sounded, the army shouted, and the wall collapsed.&rdquo; &mdash; Joshua 6:20</p>
-    </div>
+        <p class="verse">&ldquo;The people shouted with a great shout, that the wall fell down flat.&rdquo; &mdash; Joshua 6:20</p>
+    </main>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false,                     // the game sizes its own field: see fitField()
             pad: 'leftright',
             drag: '#canvas',
             buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Drag on the field or use ◀ ▶ to move · ❚❚ pause',
-            say: [['Press Space or an arrow key to start', 'Tap Start or an arrow'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            hint: 'Drag on the field or use ◀ ▶ to move · tap to launch',
+            say: [['Press Space or an arrow key to start', 'Tap Start to begin'], [/Press Space/g, 'Tap the button'], [/Press P/g, 'Tap ❚❚']],
         });
     </script>
 </body>

@@ -1,43 +1,38 @@
-# Pengo
+# Benaiah's Snowy Day
 
-A canvas re-creation of Sega's 1982 maze-action arcade classic. You are a penguin
-trapped in a field of ice blocks, hunted by wandering **Sno-Bees**. Your only
-weapon is the ice itself: **push a block and it slides across the field until it
-hits something** — and any Sno-Bee caught in its path is flattened. Crush every
-Sno-Bee to clear the level.
+Benaiah, one of David's mighty men, "went down also and slew a lion in the midst
+of a pit in time of snow" (2 Samuel 23:20). Here he has nothing but the snow:
+**push a block and it slides until it hits something**, burying any lion in its
+way. Bury them all to clear the stage.
+
+(The folder is still called `Pengo`, the game's earlier name, so that links and
+saved scores keep working.)
 
 ## How to play
 
-Open `index.html` in any browser — no build step or server required.
+Open `index.html` in any browser. There is nothing to build or install.
 
-| Action | Input |
-|---|---|
-| Move / push | Arrow keys or `W` `A` `S` `D` |
-| Pause / resume | `P` |
-| Restart | `R` |
-| Start | any arrow / WASD, or the **Start** button |
+| Action | Keyboard | Touch |
+|---|---|---|
+| Move / push | Arrow keys or `W` `A` `S` `D`; hold to walk on | The arrow buttons, or slide a finger on the board and keep it down to walk on |
+| Pause / resume | `P` | ❚❚ |
+| Restart | `R` | Reload the page |
+| Choose a stage | `←` `→` on the start screen | ◀ ▶ |
+| Start | `↑`, `↓`, `Enter` or `Space` | Start |
 
 ## Rules
 
-- **Push a block** by walking into it. It slides in that direction across empty ice
-  until it meets another block or the wall.
-- A **sliding block crushes** every Sno-Bee in its path (100 points each) and keeps
-  going.
-- Push an **ice block** with no room to slide and it **breaks** (10 points). A
-  **diamond block** never breaks — it only slides.
-- Line up the **three diamond blocks** in a row or column for a **500-point bonus**.
-- Touch a Sno-Bee — or let one walk into you — and you lose one of your **3 lives**.
-  Losing a life respawns you and the Sno-Bees; the ice field stays as it was.
-- Crush every Sno-Bee to advance to the next level: a fresh field with one more,
-  faster Sno-Bee.
-- Your best score is saved to `localStorage`.
+- **Snow blocks** slide when pushed. With no room to slide they break (10 points).
+- **Shield stones** slide but never break. Line up all three, side by side, for 500
+  points and four seconds in which the lions stand still.
+- **Rocks** never move.
+- **Lions** come round the blocks after you. The dark-maned ones also **dig through snow**.
+- One lion buried is 100 points, two in one slide 300, three 600.
+- Clearing a stage is worth 200 times its number.
+- Touch a lion and you lose one of three lives. Lions already buried stay buried.
+- When few blocks are left, more snow falls.
 
-## Files
+There are **twelve stages**, and the furthest one you reach is remembered. The
+**Open Field** goes on without end. Your best score is saved.
 
-- `index.html` — page layout and HUD.
-- `style.css` — presentation.
-- `game.js` — all game logic (field, pushing/sliding, crushing, enemy AI, rendering).
-- `DESIGN.md` — design notes, mechanics, and the testable architecture.
-- `tests/pengo.spec.js` — Playwright test suite.
-
-See `DESIGN.md` for how the code is structured and why it's easy to test.
+See `DESIGN.md` for how it works, and `tests/` for the Playwright tests.

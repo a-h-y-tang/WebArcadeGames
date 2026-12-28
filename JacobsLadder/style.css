@@ -3,61 +3,70 @@
 body {
     margin: 0;
     min-height: 100vh;
+    min-height: 100dvh;
+    padding: 8px;
+    overflow-x: hidden;
     display: flex;
     justify-content: center;
-    align-items: flex-start;
+    align-items: center;
     background: radial-gradient(circle at 50% 0%, #2a3350, #0b0e18 70%);
     color: #eef1f7;
-    font-family: "Segoe UI", system-ui, sans-serif;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
-#container {
-    padding: 20px 16px 40px;
+.game {
+    display: grid;
+    justify-content: center;
+    gap: 10px;
     text-align: center;
-    width: 100%;
-    max-width: 560px;
 }
+
+/* As wide as the board, whatever their own text would like. */
+.hud, .controls, footer { width: 0; min-width: 100%; }
 
 h1 {
-    margin: 8px 0 14px;
-    font-size: 30px;
+    margin: 0 0 6px;
+    font-size: 26px;
     letter-spacing: 1px;
     color: #ffd76a;
     text-shadow: 0 2px 0 #6a4d08;
 }
 
-#hud {
-    display: flex;
-    justify-content: center;
-    gap: 16px;
-    flex-wrap: wrap;
-    font-size: 15px;
-    margin-bottom: 12px;
+.stats { display: flex; justify-content: center; gap: 6px; }
+
+.stat {
+    flex: 1;
+    max-width: 120px;
+    padding: 3px 4px;
+    border: 2px solid transparent;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    line-height: 1.2;
 }
 
-#hud strong { color: #ffd76a; }
+.stat.turn { border-color: #ffd76a; }
+.stat .label { display: block; font-size: 12px; color: #a9b6d6; white-space: nowrap; }
+.stat strong { font-size: 18px; color: #ffd76a; font-variant-numeric: tabular-nums; }
 
 .dot {
     display: inline-block;
-    width: 11px;
-    height: 11px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
     margin-right: 4px;
-    vertical-align: middle;
 }
 .dot.you { background: #3d8bff; }
 .dot.cpu { background: #ff5a5a; }
 
-#canvas-wrapper {
+.board-wrap {
     position: relative;
-    display: inline-block;
-    width: 100%;
-    max-width: 500px;
+    width: 280px;               /* until fitBoard() has measured the window */
+    height: 300px;
 }
 
 canvas {
     width: 100%;
-    height: auto;
+    height: 100%;
     display: block;
     border-radius: 10px;
     box-shadow: 0 8px 30px rgba(0, 0, 0, 0.55);
@@ -71,30 +80,28 @@ canvas {
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    gap: 8px;
-    padding: 20px;
+    gap: 0.6em;
+    padding: 0 4%;
     border-radius: 10px;
-    background: rgba(8, 11, 22, 0.88);
+    background: rgba(8, 11, 22, 0.86);
+    /* Text scales with the board, so it never spills out of a small one. */
+    font-size: clamp(12px, calc(var(--view-w, 500px) / 29), 21px);
+    line-height: 1.25;
 }
 
 #overlay.visible { display: flex; }
-
-#overlay-title {
-    font-size: 28px;
-    margin: 0;
-    color: #ffd76a;
-    letter-spacing: 1px;
-}
-
-#overlay-score { font-size: 19px; margin: 0; color: #a9b6d6; }
-#overlay-sub { margin: 0; max-width: 400px; color: #c7d1ea; }
+#overlay-title { margin: 0; font-size: 1.7em; color: #ffd76a; letter-spacing: 1px; }
+#overlay p { margin: 0; max-width: 26em; color: #c7d1ea; }
+#overlay p:empty { display: none; }
+#overlay #overlay-score { font-size: 1.1em; font-weight: 600; color: #eef1f7; }
 
 button {
     font: inherit;
     cursor: pointer;
     border: none;
     border-radius: 8px;
-    padding: 12px 22px;
+    min-height: 44px;
+    padding: 8px 16px;
     background: #2c3a63;
     color: #eef1f7;
     transition: transform 0.05s ease, background 0.15s ease;
@@ -102,37 +109,98 @@ button {
 
 button:hover { background: #3a4d82; }
 button:active { transform: translateY(1px); }
+button:focus-visible { outline: 3px solid #eef1f7; outline-offset: 2px; }
+button:disabled { opacity: 0.3; cursor: default; }
 
 button.primary {
     background: #d9a521;
     color: #241800;
     font-weight: 700;
-    font-size: 18px;
-    padding: 12px 34px;
+    padding: 8px 26px;
 }
 button.primary:hover { background: #f0bb34; }
+button.primary[aria-disabled="true"] { background: #6b5a2c; color: #d8ccaa; cursor: default; }
 
-#overlay button {
-    margin-top: 8px;
-    background: #d9a521;
-    color: #241800;
-    font-weight: 700;
-    padding: 12px 28px;
-    font-size: 18px;
+.picker { display: flex; align-items: center; gap: 0.6em; }
+.picker button { flex: none; width: 44px; padding: 0; }
+.pick { display: flex; flex-direction: column; justify-content: center; width: 16em; min-height: 5em; }
+.pick strong { font-size: 1.15em; color: #ffd76a; }
+.pick span { color: #c7d1ea; }
+
+.row { display: flex; justify-content: center; align-items: center; gap: 12px; }
+#btn-roll { font-size: 18px; }
+
+#die {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    padding: 6px;
+    border-radius: 10px;
+    background: #f4ecd8;
+    box-shadow: inset 0 -3px 0 #cbbd98;
 }
+#die i { width: 9px; height: 9px; border-radius: 50%; }
+#die i.on { background: #2b2140; }
 
-#controls { margin: 16px 0 8px; }
-
+/* Two lines are always reserved, so a longer message never moves the board. */
 #status {
-    min-height: 20px;
-    color: #a9b6d6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.6em;
     margin: 6px 0 0;
+    font-size: 15px;
+    line-height: 1.3;
+    color: #d3dcf3;
 }
 
-.verse {
-    margin: 8px 0 0;
-    font-size: 0.85rem;
-    font-style: italic;
-    color: #fde68a;
-    text-align: center;
+footer p { margin: 0 0 4px; font-size: 13px; }
+.help { color: #a9b6d6; }
+.verse { font-style: italic; color: #fde68a; }
+
+kbd {
+    padding: 1px 6px;
+    border: 1px solid #46568a;
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: #1d2747;
+    font-family: inherit;
+}
+
+/* Wide windows: everything else goes beside the board. fitBoard() sets this. */
+.game.side {
+    grid-template-columns: auto 236px;
+    grid-template-rows: auto auto auto;
+    align-content: center;
+    column-gap: 16px;
+    row-gap: 18px;
+}
+.side .board-wrap { grid-column: 1; grid-row: 1 / -1; }
+.side .hud, .side .controls, .side footer { grid-column: 2; }
+.side .hud { align-self: end; }
+.side .stats { display: grid; grid-template-columns: 1fr 1fr; }
+.side .stat { max-width: none; }
+.side .row { flex-wrap: wrap; }
+.side #btn-menu { flex-basis: 100%; }
+.side #status { min-height: 4em; }
+
+@media (max-width: 420px) {
+    body { padding: 6px; }
+    .game { gap: 6px; }
+    h1 { font-size: 21px; margin-bottom: 4px; }
+}
+
+@media (max-height: 720px) {
+    .game:not(.side) .verse { display: none; }
+}
+
+@media (max-height: 520px) {
+    footer { display: none; }
+    .game.side { row-gap: 6px; }
+    h1 { font-size: 20px; }
+    .side .stat strong { font-size: 16px; }
+    .side #status { font-size: 14px; }
 }
