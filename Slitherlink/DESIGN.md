@@ -10,153 +10,160 @@ unconstrained.
 
 A board is solved when both conditions hold at once:
 
-1. **Every clue is exact** — a `2` has exactly two of its sides drawn, a `0` has
-   none, and so on.
-2. **The drawn segments form one closed loop** — every dot touches either zero
-   or exactly two segments, and all segments belong to a single connected
-   component. Two separate loops, a dead-end path, or a dot with three
-   segments all fail.
+1. **Every clue is exact.** A `2` has exactly two of its sides drawn, a `0` none.
+2. **The lines form one closed loop.** Every dot touches zero or two lines, and
+   all the lines are joined together.
 
 ## Mechanics
 
 ### Board model
 
-Dots sit on an `(rows + 1) x (cols + 1)` lattice. Each edge between adjacent
-dots has one of three states:
+Dots sit on an `(rows + 1) x (cols + 1)` lattice. Each edge between neighbouring
+dots is empty (`0`), a line (`1`) or a cross (`2`, the player's "not part of the
+loop" note). Edges have string keys:
 
-| State | Value | Meaning |
-|---|---|---|
-| empty | `0` | undecided |
-| line | `1` | part of the loop |
-| cross | `2` | the player's "this is definitely not part of the loop" mark |
+- `H:r:c` is horizontal, `dot(r, c) → dot(r, c+1)`: the **top** side of cell `(r, c)`
+- `V:r:c` is vertical, `dot(r, c) → dot(r+1, c)`: the **left** side of cell `(r, c)`
 
-Edges are addressed by string keys:
+`isSolved()` is `allCluesSatisfied() && isSingleLoop()`. It checks the rules, not
+the stored answer. Crosses never count.
 
-- `H:r:c` — horizontal, `dot(r, c) → dot(r, c+1)`; equivalently the **top** side of cell `(r, c)`
-- `V:r:c` — vertical, `dot(r, c) → dot(r+1, c)`; equivalently the **left** side of cell `(r, c)`
+### Levels
 
-So the four sides of cell `(r, c)` are `H:r:c`, `H:r+1:c`, `V:r:c`, `V:r:c+1` —
-which is what `linesAroundCell()` counts, ignoring crosses.
+Twelve boards from 4 × 4 to 10 × 10. In `LEVELS` each row is written as
+`'21..  ###.'`: the clues, then `#` for the cells inside the finished loop.
+`puzzle()` turns that into a clue grid and a `solution` list of edges.
 
-### Loop validation
+They were generated offline:
 
-`isSingleLoop()` builds an adjacency map over dots using only `line` edges and
-then checks three things: at least one line exists, every dot in the map has
-degree exactly 2, and a flood fill from any dot reaches every other dot in the
-map. Degree-2-everywhere plus connectedness is exactly "one simple closed
-curve", so no separate topology check is needed.
+1. Grow a random connected patch of cells that never encloses a hole or touches
+   itself at a corner. It prefers to grow thin arms, so the loop winds. Its outline
+   is the loop, which must reach all four sides of the board.
+2. Take every clue, then remove them in pairs, opposite each other through the
+   centre, for as long as `solver.js` can still finish the puzzle.
+3. Keep the puzzle if the reasoning it needs suits its place in the list. That is
+   the number of "suppose" steps (1 on level 1, 23 on level 12) and how long the
+   longest one is (3 marks up to 15).
 
-`isSolved()` is `allCluesSatisfied() && isSingleLoop()`. Crosses are purely a
-player annotation and are ignored by both.
+### The solver and hints (`solver.js`)
 
-### Puzzle generation (offline)
+`SlitherSolver` works from the marks on the board and never sees the answer:
 
-The five bundled puzzles were produced by an offline generator rather than
-being hand-authored, using the cell-colouring view of Slitherlink:
+- **Plain rules.** A clue with all its lines blocks its other sides, and a clue that
+  needs every side left takes them. The same goes for dots, which have zero or two
+  lines. A line that would close the loop too soon is blocked.
+- **Suppose steps.** When the plain rules run out, it tries each open edge both ways
+  and picks the *shortest* chain that ends in a contradiction.
 
-- Colour each cell *inside* or *outside* the loop (the region beyond the grid is
-  outside). An edge is a loop segment exactly when the two cells it separates
-  differ in colour.
-- Grow a random connected blob of *inside* cells, keeping only blobs whose
-  boundary passes the same `isSingleLoop()` test used at runtime. That
-  guarantees the stored `solution` really is one closed loop.
-- Derive the full clue grid from the blob, then blank clues one at a time in
-  random order, keeping a blank only while an exhaustive depth-first solver
-  (row-major cell colouring, with clue-bound pruning) still finds **exactly
-  one** solution.
+`solve()` uses only rules that are proofs, so a puzzle it finishes has exactly one
+solution. `nextStep()` returns one deduction with its reason, which `explain()`
+puts into words.
 
-Each level therefore ships with a clue grid that has a *unique* solution, plus
-the `solution` edge list, which the test suite replays to verify the puzzle.
+`hint()` first looks for a mark that disagrees with the answer and rubs it out.
+Otherwise it makes the next deduction. The number or dot it relied on is shaded.
 
-### Difficulty ramp
+### Drawing
 
-Levels grow 4x4 → 5x5 → 6x6 → 7x7 → 8x8, with the fraction of given clues
-falling as the grid grows.
+All pointer input goes through one *press* (`stroke`):
 
-### Rendering
+- let go without moving: cycle the nearest edge (backwards with the right button);
+- hold a finger still for `HOLD_MS`: mark a cross;
+- travel: draw along the dots passed. The first edge decides whether the drag draws
+  or rubs out, and sliding back over the last piece undoes it. The path between
+  two pointer reports is walked in small steps, so a fast drag leaves no gaps.
 
-A single 560x560 canvas. Cell size is `min(108, (560 - 88) / max(rows, cols))`
-and the grid is centred, so small boards stay chunky and large ones still fit.
-Clue numbers are tinted by status — white when unsatisfied, green when exact,
-red when over-drawn — which gives continuous feedback without spoiling
-anything. The edge under the cursor gets a translucent preview stripe. On a
-win, the loop turns green and the enclosed cells are tinted; the interior is
-found by ray casting each row and counting vertical lines crossed (odd = inside).
+A second finger is ignored while the first is down. Taps count to the nearest edge
+within `0.42 * cell`.
 
-### HUD and scoring
+### Undo, moves and saving
 
-Level name, unsatisfied clue count, move count, and best-ever move count for
-that level (`localStorage`, key `slitherlink-best-<index>`). One edge state
-change is one move, so a lower score means a more decisive solve; the best is
-only overwritten when beaten.
+`undoStack` holds one entry per tap, drag, hint or restart. Undoing does not give
+moves back, except that undoing a restart brings back the old counters.
+
+Everything is saved under one `localStorage` key, `slitherlink-save`: the last
+level, best move counts, solved ticks and half-done boards, all by level name so
+that levels could be reordered later. Each part is checked when it is read, and the
+game plays on without saving if storage is blocked.
+
+### Fitting any screen
+
+The page is a column exactly as tall as the window, and `#board` takes whatever the
+rest leaves. `layout()` picks the largest cell that fits (up to 96 px), and a
+`ResizeObserver` calls it again whenever that room changes. In short, wide windows
+the board moves beside the text. The canvas is backed by real device pixels, and
+all board coordinates are CSS pixels.
+
+The shared touch layer normally zooms the page out to fit. This game turns that off
+(`fit: false`) and uses the layer only to swap in touch wording.
 
 ## Controls
 
-| Input | Action |
-|---|---|
-| Left-click an edge | Cycle empty → line → cross → empty |
-| Right-click an edge | Cycle empty → cross → line → empty |
-| Tap (touch) | Same as left-click |
-| **R** | Restart the current level |
-| **N** | Next level (wraps) |
-| **Space** | Start / continue |
-| Level buttons | Jump straight to a level |
-
-Clicks map to edges by nearest point-to-segment distance, accepted within
-`0.42 * cell`, so there is a comfortable hit target around each edge without
-neighbouring edges overlapping.
+See the table in `README.md`. The game has its own Undo, Hint, Restart and Next
+buttons on every device, so nothing depends on a keyboard, and the keyboard alone
+can play the whole game.
 
 ## Code layout
 
 | File | Contents |
 |---|---|
-| `index.html` | HUD, level buttons, canvas, overlay, control hints |
-| `style.css` | Dark slate theme with an amber loop accent |
-| `game.js` | Level data, board state, rules, rendering, input |
-| `tests/slitherlink.spec.js` | Playwright suite (57 tests) |
+| `index.html` | HUD, level buttons, board, message line, toolbar |
+| `style.css` | Theme and the three layouts (desktop, upright phone, sideways) |
+| `solver.js` | The logic solver behind hints |
+| `game.js` | Levels, board state, rules, saving, drawing, input |
+| `tests/slitherlink.spec.js` | Desktop tests |
+| `tests/slitherlink.touch.spec.js` | Phone tests, upright and sideways |
+| `tests/count-solutions.js` | Independent solution counter |
 
-`game.js` deliberately exposes its state and helpers as globals
-(`LEVELS`, `state`, `level`, `moves`, `edges`, `startGame`, `setEdge`,
-`cycleEdge`, `isSingleLoop`, `isSolved`, `pointerToEdge`, `edgeMidpoint`, …)
-so the Playwright suite can drive and inspect the game directly, matching the
-convention used by the other games in this repo.
+`game.js` keeps its state and helpers as globals, like the other games here, so the
+tests can reach them.
 
-## Testing approach
+## Testing
 
-Written test-first: the whole spec was authored and run red before `game.js`
-existed, then implemented until green. The suite covers initial state, level
-data integrity (dimensions, clue ranges, in-bounds solution keys, and that
-**every stored solution actually solves its level**), edge cycling in both
-directions, move accounting, the clue/degree/loop rules including the negative
-cases (open path, two disjoint loops, a dot with three lines, a loop that
-ignores the clues), winning and best-score persistence, keyboard shortcuts,
-pointer-to-edge mapping including real mouse clicks on the canvas, and
-rendering.
+The tests were written first and run red. Besides the rules and controls they check:
+
+- **Every puzzle has exactly one solution**, using `count-solutions.js`. It sweeps the
+  dots row by row and shares no code or method with `solver.js`. It is itself checked
+  against the known number of loops on blank grids (1, 13, 213, 9349).
+- **Every hint on every level is right**, from an empty board to the win.
+- **Everything fits**, without scrolling, at ten window sizes.
+
+```powershell
+npx playwright test Slitherlink/tests/
+```
+
+## Bugs found and fixed
+
+In the original game:
+
+1. **One level needed guesswork.** "Winding" (7 × 7) could not be finished by the
+   solver's reasoning. All five loops were also small, with many `0`s around them.
+   The puzzles were replaced.
+2. **Opening another level wiped the board** without warning, and so did a reload.
+3. **A second finger marked the first finger's edge again.**
+4. **The middle mouse button drew lines.**
+5. **Ctrl+R and Ctrl+N counted as R and N.** Holding N ran through the levels.
+6. **Space skipped the finished loop** before it could be seen.
+7. **Nothing explained a board that looked finished but was not:** all the numbers
+   right without one loop, or a closed loop with numbers wrong.
+8. **The board was a fixed 560 px**, shrunk and blurry on a phone.
+
+In this version, caught by the tests before release:
+
+9. **The "last line" hint could be wrong.** It only checked that an edge joined two
+   dots on the same path, not that they were its two ends.
+10. **The solver assumed there was one answer** when closing the loop, so it once
+    accepted a puzzle with several. The separate counter caught it.
 
 ## Assumptions
 
-These were decisions made without being able to ask, taking the simpler reading
-each time:
-
-1. **Branch name.** The task asked for a branch named after the game
-   (`slitherlink`), but this session's standing instructions pin all work to the
-   assigned branch `claude/loving-euler-lo674v`. The standing instruction wins,
-   so the work lives there rather than on a `slitherlink` branch.
-2. **Fixed puzzles, not runtime generation.** Generating a uniquely-solvable
-   Slitherlink in the browser needs a solver in the hot path. Five pre-generated,
-   verified puzzles are simpler and make the tests deterministic.
-3. **Win detection is rule-based, not answer-matching.** The game checks the
-   clue and loop rules rather than comparing against the stored solution, so any
-   valid loop wins. (The bundled puzzles are unique, so in practice this is the
-   same set of boards.)
-4. **Crosses are optional bookkeeping.** They never block drawing a line and
-   never affect solving.
-5. **Scoring is move count, lower is better.** No timer — this is an untimed
-   logic puzzle, and a clock would push players toward guessing.
-6. **No auto-solve or hint button.** Kept out to keep the surface small; the
-   colour feedback on clues is the assist.
-7. **No mis-move rejection.** Players may draw an obviously illegal
-   configuration (three lines at a dot, say); the puzzle simply is not solved.
-   Slitherlink is normally played this way on paper.
-8. **The win panel is delayed ~0.7s** so the finished loop is visible before the
-   overlay covers the board.
+1. **Branch name.** This pass was made on `slitherlink`, as its task asked.
+2. **No Bible theme.** `CLAUDE.md` lets abstract logic puzzles stay plain when a theme
+   would only be decoration.
+3. **All levels are open.** A player stuck on one puzzle can try another.
+4. **Old best scores are not carried over.** They belonged to puzzles that are gone.
+5. **Hints cost the best score, not the tick.** The level still counts as solved.
+6. **Score is moves, not time.** A clock would push players toward guessing.
+7. **Illegal drawings are allowed.** The game shows the trouble but does not stop it,
+   as on paper.
+8. **The generator is not in the repository.** The tests prove what matters about the
+   puzzles, however they were made.

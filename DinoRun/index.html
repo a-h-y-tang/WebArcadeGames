@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Dino Run</title>
     <link rel="stylesheet" href="style.css">
 </head>
@@ -13,26 +13,48 @@
             <div class="stats">
                 <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
                 <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
+                <div class="stat"><span class="label">Stage</span><span id="stage">1/12</span></div>
+                <div class="stat"><span class="label">Lives</span><span id="lives" role="img" aria-label="3 of 3">♥♥♥</span></div>
             </div>
         </header>
 
         <div class="board-wrap">
-            <canvas id="canvas" width="600" height="200"></canvas>
+            <canvas id="canvas" width="600" height="220" aria-label="A dinosaur running through the landscapes of Psalm 104"></canvas>
             <div id="overlay" class="overlay visible">
                 <h2 id="overlay-title">DINO RUN</h2>
-                <p id="overlay-score"></p>
+                <p id="overlay-score">A run through creation</p>
                 <p id="overlay-sub">Press Space to jump and start</p>
+                <div id="picker" class="picker" hidden>
+                    <button id="btn-prev" aria-label="Previous stage">◀</button>
+                    <div class="pick" aria-live="polite">
+                        <strong id="pick-name"></strong>
+                        <span id="pick-ref"></span>
+                    </div>
+                    <button id="btn-next" aria-label="Next stage">▶</button>
+                </div>
                 <button id="btn-start">Start Game</button>
             </div>
         </div>
 
         <div class="help">
-            <p><kbd>Space</kbd> / <kbd>↑</kbd> jump</p>
+            <p><kbd>Space</kbd> / <kbd>↑</kbd> / click jump</p>
             <p><kbd>↓</kbd> duck</p>
             <p><kbd>P</kbd> pause</p>
+            <p class="verse">“O LORD, how manifold are thy works!” — Psalm 104:24</p>
         </div>
     </main>
 
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({
+            fit: false,                     // the game sizes its own view: see fitView()
+            buttons: [{ label: 'Duck', key: 'ArrowDown', side: 'left' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }, { label: 'Jump', key: ' ' }],
+            tap: { target: '.board-wrap', key: ' ', ignore: 'button' },
+            hint: 'Tap the picture or Jump to jump · hold Duck to duck',
+            help: '.help',
+            say: [['Press Space to jump and start', 'Tap to jump and start'], ['Press Space or P', 'Tap'], [/Press Space/g, 'Tap']],
+        });
+    </script>
 </body>
 </html>

@@ -7,23 +7,47 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
+    <main id="container">
         <h1>Stacker</h1>
+
         <div id="hud">
-            <span>Blocks: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
+            <div class="stat"><span class="label">Blocks</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Storey</span><strong id="stage">1</strong></div>
         </div>
+
+        <p id="stage-name">Foundation</p>
+
         <div id="canvas-wrapper">
-            <canvas id="canvas" width="480" height="640"></canvas>
+            <canvas id="canvas" width="360" height="480"></canvas>
             <div id="overlay" class="visible">
                 <p id="overlay-title">Stacker</p>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Tap or press Space to drop the block · line it up!</p>
+                <p id="overlay-sub">Twelve storeys &middot; three lives &middot; Press Space to drop a block</p>
                 <button id="btn-start">Start Game</button>
             </div>
         </div>
-        <p id="controls-hint">Space / ↓ / click to drop &nbsp;·&nbsp; P to pause</p>
-    </div>
+
+        <p id="controls-hint">Space / &darr; / click to drop &nbsp;&middot;&nbsp; 12 storeys, 3 lives &nbsp;&middot;&nbsp; P to pause</p>
+    </main>
+
     <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({
+            buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
+            hint: 'Tap the tower to drop the block · 12 storeys, 3 lives · ❚❚ pauses',
+            say: [
+                [/Press Space to drop a block/g, 'Tap the tower to drop a block'],
+                [/Press Space to play again/g, 'Tap Play Again'],
+                [/Press Space to climb again/g, 'Tap Play Again'],
+                [/Press P to resume/g, 'Tap ❚❚ to resume'],
+                [/Tap or press Space/g, 'Tap'],
+                [/Press Space/g, 'Tap Start'],
+                [/Press P/g, 'Tap ❚❚'],
+            ],
+        });
+    </script>
 </body>
 </html>
