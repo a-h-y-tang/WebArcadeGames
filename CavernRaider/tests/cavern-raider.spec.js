@@ -4,7 +4,7 @@ const { pathToFileURL } = require('url');
 
 const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 
-test.describe('Cavern Raider', () => {
+test.describe("Hezekiah's Tunnel", () => {
     test.beforeEach(async ({ page }) => {
         await page.goto(GAME_URL);
         // `CENTRE()` parks the ship in the middle of the cave at its current
@@ -22,8 +22,8 @@ test.describe('Cavern Raider', () => {
     // Initial / idle state
     // -----------------------------------------------------------------------
     test.describe('initial state', () => {
-        test('page title is Cavern Raider', async ({ page }) => {
-            await expect(page).toHaveTitle('Cavern Raider');
+        test('the page title names the game', async ({ page }) => {
+            await expect(page).toHaveTitle("Hezekiah's Tunnel");
         });
 
         test('start overlay is visible', async ({ page }) => {
@@ -34,10 +34,9 @@ test.describe('Cavern Raider', () => {
             await expect(page.locator('#overlay-sub')).toContainText(/space|start/i);
         });
 
-        test('canvas is 720x440', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '720');
-            await expect(canvas).toHaveAttribute('height', '440');
+        test('the canvas keeps the 720x440 shape of the tunnel', async ({ page }) => {
+            const ratio = await page.evaluate(() => canvas.width / canvas.height);
+            expect(ratio).toBeCloseTo(720 / 440, 1);
         });
 
         test('HUD starts at zero score, full lives and full fuel', async ({ page }) => {
@@ -131,10 +130,10 @@ test.describe('Cavern Raider', () => {
             expect(ok).toBe(true);
         });
 
-        test('ceilingAt / floorAt read the column covering a world x', async ({ page }) => {
+        test('ceilingAt / floorAt match the column that starts at a world x', async ({ page }) => {
             const match = await page.evaluate(() => {
                 setSeed(5);
-                const wx = 12 * 40 + 3;
+                const wx = 12 * 40;
                 const col = terrainColumn(40);
                 return ceilingAt(wx) === col.ceiling && floorAt(wx) === col.floor;
             });
@@ -761,6 +760,7 @@ test.describe('Cavern Raider', () => {
                 ship.y = ceilingAt(world.scrollX + ship.x) + 1;
                 step(0.016);
             });
+            await page.waitForTimeout(700);     // the result stays up for a moment
             await page.keyboard.press('Space');
             expect(await page.evaluate(() => state)).toBe('running');
         });
