@@ -99,9 +99,11 @@ test.describe('voyage', () => {
         await expect(page.locator('#btn-again')).toBeHidden();
     });
 
-    test('all twelve boards end it, and ask for a name', async ({ page }) => {
+    test('the twelfth board ends it, and asks for a name', async ({ page }) => {
+        await put(page, RUN, { level: 10, points: 9900, ms: 600000, board: null, over: false });
+        await page.reload();
         await page.locator('#btn-voyage').click();
-        await sail(page, 12);
+        await sail(page, 2);
         await expect(page.locator('#overlay-title')).toHaveText('Dry land!');
         await page.locator('#btn-next').click();
         await expect(page.locator('#name-form')).toBeVisible();
@@ -119,10 +121,21 @@ test.describe('voyage', () => {
         await page.locator('#btn-home').click();
         await expect(page.locator('#btn-voyage')).toHaveText('Continue the voyage');
         await page.locator('#btn-end').click();
+        await page.locator('#btn-finish').click();
         await expect(page.locator('#overlay-sub')).toContainText('400 points');
         await page.locator('#name-input').fill('Joel');
         await page.locator('#name-form button').click();
         await expect(page.locator('#scores tbody tr')).toHaveCount(1);
+    });
+
+    test('ending asks first, and can be called off', async ({ page }) => {
+        await page.locator('#btn-voyage').click();
+        await sail(page, 1);
+        await page.locator('#btn-home').click();
+        await page.locator('#btn-end').click();
+        await expect(page.locator('#overlay-title')).toHaveText('End the voyage?');
+        await page.locator('#btn-voyage').click();
+        await expect(page.locator('#level')).toHaveText('2/12');
     });
 
     test('ending with no points asks for no name', async ({ page }) => {
@@ -130,6 +143,7 @@ test.describe('voyage', () => {
         await page.locator('#btn-pause').click();
         await page.locator('#btn-home').click();
         await page.locator('#btn-end').click();
+        await page.locator('#btn-finish').click();
         await expect(page.locator('#name-form')).toBeHidden();
         await expect(page.locator('#btn-voyage')).toHaveText('Begin the voyage');
         expect(await read(page, RUN)).toBeNull();
@@ -175,6 +189,7 @@ test.describe('saved voyage', () => {
         await sail(page, 1);
         await page.locator('#btn-home').click();
         await page.locator('#btn-end').click();
+        await page.locator('#btn-finish').click();
         await expect(page.locator('#name-form')).toBeVisible();
         await page.reload();
         await page.locator('#btn-voyage').click();
@@ -286,6 +301,7 @@ test('the game plays on when the browser refuses storage', async ({ page }) => {
     await sail(page, 1);
     await page.locator('#btn-home').click();
     await page.locator('#btn-end').click();
+    await page.locator('#btn-finish').click();
     await page.locator('#name-input').fill('Dan');
     await page.keyboard.press('Enter');
     await expect(page.locator('#scores tr.mine')).toContainText('Dan');
@@ -301,7 +317,7 @@ test.describe('layout', () => {
                 await page.evaluate(() => fitBoard());
                 const m = await page.evaluate(() => {
                     const rects = [...document.querySelectorAll('.card-tile, #btn-pause')].map((e) => e.getBoundingClientRect());
-                    const tile = rects[0];
+                    const tile = document.querySelector('.card-tile').getBoundingClientRect();
                     return {
                         inside: rects.every((r) => r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5),
                         square: Math.abs(tile.width - tile.height) < 1,

@@ -41,6 +41,7 @@ test.describe("Noah's Ark Pairs on a phone", () => {
         await clearBoard(page);
         await page.locator('#btn-home').tap();
         await page.locator('#btn-end').tap();
+        await page.locator('#btn-finish').tap();
         await expect(page.locator('#name-input')).not.toBeFocused();
         await page.locator('#name-input').tap();
         await page.locator('#name-input').fill('Tabitha');
