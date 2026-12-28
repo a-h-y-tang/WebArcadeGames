@@ -462,6 +462,53 @@ test.describe('high scores', () => {
         await expect(page.locator('#scores')).toContainText('Archer');
     });
 
+    test('a run that has just ended is kept even if the page closes at once', async ({ page }) => {
+        await open(page, { 'darts-name': 'Ruth' });
+        await page.evaluate(() => {
+            startRun(0);
+            run.points = 700;
+            run.quivers = 1;
+            emptyQuiver();
+        });
+        await page.reload();
+        await text(page, 'btn-scores').click();
+        await expect(page.locator('#scores')).toContainText('700');
+        await expect(page.locator('#scores')).toContainText('Ruth');
+    });
+
+    test('coming back to a page already signed shows the list, not a dead form', async ({ page }) => {
+        await open(page);
+        await endWith(page, 500);
+        await page.evaluate(() => {
+            window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+            window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        });
+        await expect(text(page, 'name-form')).toBeHidden();
+        await expect(page.locator('#scores')).toContainText('500');
+    });
+
+    test('a run is listed once, even if the page goes and comes back as it ends', async ({ page }) => {
+        await open(page);
+        await page.evaluate(() => {
+            startRun(0);
+            run.points = 700;
+            run.quivers = 1;
+            emptyQuiver();
+            window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+        });
+        await expect(text(page, 'overlay-points')).toContainText('700');
+        await text(page, 'btn-scores').click();
+        await expect(page.locator('#scores tbody tr')).toHaveCount(1);
+    });
+
+    test('the name can be typed at once', async ({ page }) => {
+        await open(page);
+        // Selecting text need not move the focus; browsers differ.
+        await page.evaluate(() => { HTMLInputElement.prototype.select = () => {}; });
+        await endWith(page, 500);
+        await expect(text(page, 'name-input')).toBeFocused();
+    });
+
     test('the last name is remembered', async ({ page }) => {
         await open(page);
         await endWith(page, 500);
@@ -521,6 +568,17 @@ test.describe('the screen', () => {
             expect(box.width).toBeGreaterThan(Math.min(width, height) * 0.5);
         });
     }
+
+    test('still fits after one large change of window size', async ({ page }) => {
+        await page.setViewportSize({ width: 1920, height: 1080 });
+        await open(page);
+        await page.evaluate(() => startRun(8));
+        await page.setViewportSize({ width: 600, height: 500 });
+        await expect.poll(() => page.evaluate(() => {
+            const r = document.getElementById('play').getBoundingClientRect();
+            return [r.top >= 0, r.bottom <= innerHeight];
+        })).toEqual([true, true]);
+    });
 
     test('the target is drawn at the full sharpness of the screen', async ({ browser }) => {
         const context = await browser.newContext({ deviceScaleFactor: 2 });

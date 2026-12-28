@@ -14,7 +14,7 @@ const SIDE_COLUMN = 254;         // the column beside the target on a phone on i
 
 // --- State -------------------------------------------------------------------
 let state = 'idle';              // idle | running | paused | over (the field has ended)
-let run = null;                  // { field, points, quivers, classic }
+let run = null;                  // { field, points, quivers, classic, signed }
 let remaining = 0;
 let turnStart = 0;               // what a bust goes back to
 let turns = 0;                   // turns finished on this field; the wind depends on it
@@ -101,8 +101,8 @@ function draw() {
 
 let lastFit = '';
 
-/** Makes the target as large as the window allows. */
-function fitBoard() {
+/** The width the window leaves for the target, with the page as it is laid out now. */
+function roomForTarget() {
     const play = $('play');
     const side = innerWidth > innerHeight * 1.2 && innerHeight < 480;
     play.classList.toggle('side', side);
@@ -115,12 +115,24 @@ function fitBoard() {
             if (child !== canvas && child.offsetHeight) availH -= child.offsetHeight + GAP;
         }
     }
-    const width = Math.floor(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, availW, availH)));
+    return Math.floor(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, availW, availH)));
+}
+
+const setWidth = (width) => document.documentElement.style.setProperty('--w', `${width}px`);
+
+/** Makes the target as large as the window allows. */
+function fitBoard() {
+    let width = roomForTarget();
+    setWidth(width);
+    // A narrower page can wrap its words onto more lines, which leaves less room.
+    for (let i = 0; i < 4 && roomForTarget() < width; i++) {
+        width = roomForTarget();
+        setWidth(width);
+    }
     const dpr = window.devicePixelRatio || 1;
     const fit = `${width} ${dpr}`;
     if (fit === lastFit) return;
     lastFit = fit;
-    document.documentElement.style.setProperty('--w', `${width}px`);
     canvas.width = Math.round(width * dpr);
     canvas.height = canvas.width;
     draw();
@@ -229,6 +241,7 @@ function winField() {
     const earned = fieldPoints(left);
     run.points += earned;
     if (run.field === FIELDS.length - 1) {
+        holdScore();
         closeField(() => endRun('won'));
         return;
     }
@@ -238,7 +251,12 @@ function winField() {
 
 function loseField() {
     run.quivers -= 1;
-    closeField(run.quivers > 0 ? showEmpty : () => endRun('lost'));
+    if (run.quivers > 0) {
+        closeField(showEmpty);
+        return;
+    }
+    holdScore();
+    closeField(() => endRun('lost'));
 }
 
 // --- Runs -------------------------------------------------------------------------
@@ -260,7 +278,7 @@ function beginField() {
 }
 
 function startRun(field) {
-    run = { field, points: 0, quivers: QUIVERS, classic: false };
+    run = { field, points: 0, quivers: QUIVERS, classic: false, signed: false };
     beginField();
 }
 
@@ -294,12 +312,19 @@ function resume() {
     startLoop();
 }
 
+/** Holds the run's score, if it makes the list, until it is signed. */
+function holdScore() {
+    const ranks = !run.signed && rankOf(run.points) >= 0;
+    pending = ranks ? { score: run.points, field: run.field + 1 } : null;
+    $('name-input').value = loadName();
+}
+
 /** how: 'won', 'lost', or nothing when the player ended it. */
 function endRun(how) {
     clearTimeout(panelTimer);
     state = 'idle';
-    const ranks = rankOf(run.points) >= 0;
-    pending = ranks ? { score: run.points, field: run.field + 1 } : null;
+    holdScore();
+    const ranks = Boolean(pending);
     const endings = {
         won: ['The king’s table', 'All twelve fields are finished.', FIELDS[FIELDS.length - 1]],
         lost: ['The last quiver is empty', `You came as far as ${rules().name}.`, null],
@@ -320,6 +345,7 @@ function signScore() {
     if (!pending) return -1;
     const { score, field } = pending;
     pending = null;
+    run.signed = true;
     return addScore($('name-input').value, score, field);
 }
 
@@ -346,9 +372,11 @@ function showPanel({ title, sub = '', points = '', verse = null, name = false, b
     $('play').inert = true;      // Tab stays in the panel
     $('overlay').scrollTop = 0;
     if (name) {
-        $('name-input').value = loadName();
         // On a phone, focus would bring the keyboard up over the result.
-        if (matchMedia('(pointer: fine)').matches) $('name-input').select();
+        if (matchMedia('(pointer: fine)').matches) {
+            $('name-input').focus();
+            $('name-input').select();
+        }
     } else {
         $(Object.keys(buttons)[0]).focus();
     }
@@ -481,6 +509,10 @@ $('name-form').addEventListener('submit', (e) => {
 
 window.addEventListener('resize', fitBoard);
 window.addEventListener('pagehide', signScore);
+// The browser can bring back the page as it was, with the name form still open.
+window.addEventListener('pageshow', (e) => {
+    if (e.persisted && !$('name-form').hidden) showScores();
+});
 
 // --- Start ------------------------------------------------------------------------------
 remaining = rules().start;
