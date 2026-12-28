@@ -63,6 +63,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Hex | [Hex/](Hex/) | Complete |
 | Benaiah's Snowy Day | [Pengo/](Pengo/) | Complete |
 | Blob Drop | [BlobDrop/](BlobDrop/) | Complete |
+| Lost Coin | [LostCoin/](LostCoin/) | Complete |
 | FreeCell | [FreeCell/](FreeCell/) | Complete |
 | Story Mosaic | [FifteenPuzzle/](FifteenPuzzle/) | Complete |
 | Bible Words | [BibleWords/](BibleWords/) | Complete |
@@ -92,7 +93,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Frostbite | [Frostbite/](Frostbite/) | Complete |
 | Calcudoku | [Calcudoku/](Calcudoku/) | Complete |
 | Pinball | [Pinball/](Pinball/) | Complete |
-| Fox and Hounds | [FoxAndHounds/](FoxAndHounds/) | Complete |
+| The Little Foxes | [FoxAndHounds/](FoxAndHounds/) | Complete |
 | Hitori | [Hitori/](Hitori/) | Complete |
 | Golf Solitaire | [GolfSolitaire/](GolfSolitaire/) | Complete |
 | Chain Reaction | [ChainReaction/](ChainReaction/) | Complete |
@@ -158,7 +159,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Hearts | [Hearts/](Hearts/) | Complete |
 | Chinese Checkers | [ChineseCheckers/](ChineseCheckers/) | Complete |
 | Geo Dash | [GeoDash/](GeoDash/) | Complete |
-| Lost Coin | [LostCoin/](LostCoin/) | Complete |
+| Dominoes | [Dominoes/](Dominoes/) | Complete |
 
 ## Playing
 
