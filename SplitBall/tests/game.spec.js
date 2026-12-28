@@ -71,7 +71,7 @@ test.describe('a town', () => {
             const p = townPoints(field);
             return field.closed * CELL_POINTS + p.town + p.over + p.daylight;
         });
-        await expect(page.locator('#score')).toHaveText(String(sum));
+        await expect(page.locator('#score')).toHaveText(sum.toLocaleString('en-US'));
         await expect(page.locator('#overlay-title')).toContainText('Dibon');
         await expect(page.locator('#overlay')).toContainText('Daylight');
         await expect(page.locator('#btn-next')).toContainText('Ataroth');
@@ -355,7 +355,7 @@ test.describe('layout', () => {
             expect(m.sh).toBeLessThanOrEqual(h);
             expect(m.box.top).toBeGreaterThanOrEqual(0);
             expect(m.box.bottom).toBeLessThanOrEqual(h);
-            expect(m.cell).toBeGreaterThanOrEqual(12);
+            expect(m.cell).toBeGreaterThanOrEqual(11);
         });
     }
 

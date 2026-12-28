@@ -221,7 +221,7 @@ test.describe('points', () => {
     test('a finished town pays for its number, for land past the goal, and for daylight', async ({ page }) => {
         expect(await page.evaluate(() => {
             const f = emptyField(4);
-            f.closed = Math.ceil(f.size * 0.7999);  // 75 needed, 79 and a bit closed
+            f.closed = Math.floor(f.size * 0.7999);  // 75 needed, 79 and a bit closed
             f.time = 30;
             return townPoints(f);
         })).toEqual({ town: 1000, over: 200, daylight: 600 });
