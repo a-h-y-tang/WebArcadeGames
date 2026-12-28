@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Hitori</title>
     <link rel="stylesheet" href="style.css">
 </head>
@@ -11,35 +11,58 @@
         <h1>Hitori</h1>
 
         <div id="hud">
-            <div class="stat"><span class="label">Puzzle</span><strong id="puzzle-label">A</strong></div>
-            <div class="stat"><span class="label">Status</span><strong id="status">No conflicts — keep going.</strong></div>
+            <button id="btn-prev" aria-label="Previous puzzle">◀</button>
+            <div id="puzzle">
+                <strong id="puzzle-label">Puzzle 1 / 12</strong>
+                <span id="puzzle-note"></span>
+            </div>
+            <button id="btn-next" aria-label="Next puzzle">▶</button>
         </div>
 
+        <p id="status" role="status"></p>
+
         <div id="canvas-wrapper">
-            <canvas id="canvas" width="420" height="420"></canvas>
+            <canvas id="canvas" tabindex="0" role="img"></canvas>
             <div id="overlay">
                 <h2 id="overlay-title">Solved!</h2>
                 <p id="overlay-sub"></p>
+                <button id="btn-new">Next puzzle</button>
             </div>
         </div>
 
         <div id="controls">
+            <button id="btn-undo">Undo</button>
+            <button id="btn-circle" aria-pressed="false">Circle</button>
+            <button id="btn-hint">Hint</button>
             <button id="btn-reset">Reset</button>
-            <button id="btn-new">New Puzzle</button>
         </div>
 
-        <div id="rules">
-            <p>Click a cell to <strong>shade</strong> it black; click again to clear it.</p>
-            <p>Solve so that: no number repeats in any row or column among the
-               white cells, no two black cells touch, and all white cells stay
-               connected.</p>
-        </div>
+        <details id="rules">
+            <summary>How to play</summary>
+            <ul>
+                <li>Shade cells until no number repeats in any row or column.</li>
+                <li>Shaded cells must not touch side to side. Corners are fine.</li>
+                <li>All the white cells must stay joined together.</li>
+                <li>Click a cell to shade it, and again to clear it.
+                    <span class="keys">Right-click</span><span class="touch">Hold</span>
+                    a cell, or turn on Circle, to circle one you know stays white.</li>
+                <li>A red number still repeats. Blue cells are cut off.</li>
+                <li class="keys">Keys: arrows move, Space shades, X circles, U undo, H hint, R reset.</li>
+            </ul>
+        </details>
+        <div id="panel-width" aria-hidden="true"></div>
     </main>
 
+    <script src="logic.js"></script>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({ say: [[/Click/g, 'Tap'], [/click/g, 'tap']] });
+        TouchControls.init({
+            fit: false,                 // the game sizes its own board: see fitBoard()
+            longPress: '#canvas',       // sends the right-click that draws a circle
+            hide: '.keys',
+            say: [[/Click/g, 'Tap'], [/click/g, 'tap']],
+        });
     </script>
 </body>
 </html>
