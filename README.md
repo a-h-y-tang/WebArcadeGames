@@ -28,6 +28,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Bubble Shooter | [BubbleShooter/](BubbleShooter/) | Complete |
 | Gleaning Fields | [GleaningFields/](GleaningFields/) | Complete |
 | Bomberman | [Bomberman/](Bomberman/) | Complete |
+| Sandlot Slugger | [SandlotSlugger/](SandlotSlugger/) | Complete |
 | Vineyard Keeper | [VineyardKeeper/](VineyardKeeper/) | Complete |
 | Tron Light Cycles | [Tron/](Tron/) | Complete |
 | Lunar Lander | [LunarLander/](LunarLander/) | Complete |
@@ -92,7 +93,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Frostbite | [Frostbite/](Frostbite/) | Complete |
 | Calcudoku | [Calcudoku/](Calcudoku/) | Complete |
 | Pinball | [Pinball/](Pinball/) | Complete |
-| Fox and Hounds | [FoxAndHounds/](FoxAndHounds/) | Complete |
+| The Little Foxes | [FoxAndHounds/](FoxAndHounds/) | Complete |
 | Hitori | [Hitori/](Hitori/) | Complete |
 | Golf Solitaire | [GolfSolitaire/](GolfSolitaire/) | Complete |
 | Chain Reaction | [ChainReaction/](ChainReaction/) | Complete |
@@ -158,7 +159,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Hearts | [Hearts/](Hearts/) | Complete |
 | Chinese Checkers | [ChineseCheckers/](ChineseCheckers/) | Complete |
 | Geo Dash | [GeoDash/](GeoDash/) | Complete |
-| Sandlot Slugger | [SandlotSlugger/](SandlotSlugger/) | Complete |
+| Dominoes | [Dominoes/](Dominoes/) | Complete |
 
 ## Playing
 
