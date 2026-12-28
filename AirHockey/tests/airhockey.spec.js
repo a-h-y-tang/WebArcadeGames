@@ -38,10 +38,10 @@ test.describe('Air Hockey', () => {
             await expect(page.locator('#wins')).toHaveText('0');
         });
 
-        test('canvas is 460×700 (portrait)', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '460');
-            await expect(canvas).toHaveAttribute('height', '700');
+        test('the table is 460×700 and drawn upright', async ({ page }) => {
+            expect(await page.evaluate(() => [WIDTH, HEIGHT])).toEqual([460, 700]);
+            const box = await page.locator('#canvas').boundingBox();
+            expect(box.height).toBeGreaterThan(box.width);
         });
 
         test('the player mallet is on the bottom, the CPU on the top', async ({ page }) => {
@@ -65,8 +65,8 @@ test.describe('Air Hockey', () => {
     // Starting the game
     // -----------------------------------------------------------------------
     test.describe('starting the game', () => {
-        test('an arrow key dismisses the overlay', async ({ page }) => {
-            await page.keyboard.press('ArrowUp');
+        test('Space dismisses the overlay', async ({ page }) => {
+            await page.keyboard.press(' ');
             await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
         });
 
@@ -80,10 +80,19 @@ test.describe('Air Hockey', () => {
             expect(await page.evaluate(() => state)).toBe('running');
         });
 
-        test('the puck has a velocity after serving', async ({ page }) => {
+        test('the puck waits a moment, then is served', async ({ page }) => {
             await page.locator('#btn-start').click();
-            const v = await page.evaluate(() => Math.hypot(puck.vx, puck.vy));
-            expect(v).toBeGreaterThan(0);
+            const r = await page.evaluate(() => {
+                state = 'paused';
+                servePuck(false);
+                update(SERVE_DELAY / 2);
+                const held = { x: puck.x, y: puck.y };
+                update(SERVE_DELAY);
+                return { held, v: Math.hypot(puck.vx, puck.vy), y: puck.y };
+            });
+            expect(r.held).toEqual({ x: 230, y: 350 });
+            expect(r.v).toBeGreaterThan(0);
+            expect(r.y).toBeGreaterThan(350);
         });
     });
 
@@ -94,7 +103,7 @@ test.describe('Air Hockey', () => {
         test('Left / A moves the player mallet left', async ({ page }) => {
             await page.locator('#btn-start').click();
             const r = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 player.x = 230; player.px = 230;
                 const x0 = player.x;
                 keys.left = true; keys.right = false;
@@ -108,7 +117,7 @@ test.describe('Air Hockey', () => {
         test('Right / D moves the player mallet right', async ({ page }) => {
             await page.locator('#btn-start').click();
             const r = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 player.x = 230; player.px = 230;
                 const x0 = player.x;
                 keys.right = true; keys.left = false;
@@ -122,7 +131,7 @@ test.describe('Air Hockey', () => {
         test('Down / Up moves the player mallet vertically', async ({ page }) => {
             await page.locator('#btn-start').click();
             const r = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 player.y = 550; player.py = 550;
                 const y0 = player.y;
                 keys.up = true; keys.down = false;
@@ -136,7 +145,7 @@ test.describe('Air Hockey', () => {
         test('the player mallet cannot cross the centre line into the top half', async ({ page }) => {
             await page.locator('#btn-start').click();
             const r = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 player.y = HEIGHT / 2 + 20; player.py = player.y;
                 keys.up = true;
                 for (let i = 0; i < 60; i++) update(0.1);
@@ -149,7 +158,7 @@ test.describe('Air Hockey', () => {
         test('the player mallet is clamped inside the side walls', async ({ page }) => {
             await page.locator('#btn-start').click();
             const r = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 player.x = 40; player.px = 40;
                 keys.left = true;
                 for (let i = 0; i < 60; i++) update(0.1);
@@ -167,7 +176,7 @@ test.describe('Air Hockey', () => {
         test('the puck moves over time', async ({ page }) => {
             await page.locator('#btn-start').click();
             const moved = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 puck.x = 230; puck.y = 350; puck.vx = 200; puck.vy = 100;
                 const x0 = puck.x, y0 = puck.y;
                 update(0.05);
@@ -179,7 +188,7 @@ test.describe('Air Hockey', () => {
         test('the puck bounces off the left wall', async ({ page }) => {
             await page.locator('#btn-start').click();
             const vx = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 puck.x = puck.r + 2; puck.y = 350; puck.vx = -300; puck.vy = 0;
                 update(0.05);
                 return puck.vx;
@@ -190,7 +199,7 @@ test.describe('Air Hockey', () => {
         test('the puck bounces off the right wall', async ({ page }) => {
             await page.locator('#btn-start').click();
             const vx = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 puck.x = WIDTH - puck.r - 2; puck.y = 350; puck.vx = 300; puck.vy = 0;
                 update(0.05);
                 return puck.vx;
@@ -201,7 +210,7 @@ test.describe('Air Hockey', () => {
         test('the puck bounces off the top wall away from the goal mouth', async ({ page }) => {
             await page.locator('#btn-start').click();
             const vy = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 puck.x = 50; puck.y = puck.r - 2; puck.vx = 0; puck.vy = -300;
                 update(0.05);
                 return puck.vy;
@@ -212,7 +221,7 @@ test.describe('Air Hockey', () => {
         test('the puck passes through the top goal mouth without bouncing', async ({ page }) => {
             await page.locator('#btn-start').click();
             const vy = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 playerScore = 0; cpuScore = 0;
                 puck.x = WIDTH / 2; puck.y = puck.r - 2; puck.vx = 0; puck.vy = -300;
                 update(0.016);
@@ -224,7 +233,7 @@ test.describe('Air Hockey', () => {
         test('friction slows the puck down', async ({ page }) => {
             await page.locator('#btn-start').click();
             const r = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 puck.x = 230; puck.y = 350; puck.vx = 400; puck.vy = 0;
                 const before = Math.hypot(puck.vx, puck.vy);
                 update(0.1);
@@ -242,7 +251,7 @@ test.describe('Air Hockey', () => {
         test('the puck rebounds off the player mallet', async ({ page }) => {
             await page.locator('#btn-start').click();
             const vy = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 player.x = 230; player.y = 600; player.px = 230; player.py = 600;
                 keys.up = keys.down = keys.left = keys.right = false;
                 // puck just above the mallet, moving down into it
@@ -257,7 +266,7 @@ test.describe('Air Hockey', () => {
         test('the puck is pushed clear of the mallet (no overlap left)', async ({ page }) => {
             await page.locator('#btn-start').click();
             const r = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 player.x = 230; player.y = 600; player.px = 230; player.py = 600;
                 puck.x = 230; puck.y = 600 - (puck.r + player.r) + 3;
                 puck.vx = 0; puck.vy = 250;
@@ -276,7 +285,7 @@ test.describe('Air Hockey', () => {
         test('the player scores when the puck exits the top goal', async ({ page }) => {
             await page.locator('#btn-start').click();
             const r = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 playerScore = 0; cpuScore = 0;
                 puck.x = WIDTH / 2; puck.y = -puck.r - 5; puck.vx = 0; puck.vy = -200;
                 update(0.016);
@@ -289,7 +298,7 @@ test.describe('Air Hockey', () => {
         test('the CPU scores when the puck exits the bottom goal', async ({ page }) => {
             await page.locator('#btn-start').click();
             const r = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 playerScore = 0; cpuScore = 0;
                 puck.x = WIDTH / 2; puck.y = HEIGHT + puck.r + 5; puck.vx = 0; puck.vy = 200;
                 update(0.016);
@@ -302,7 +311,7 @@ test.describe('Air Hockey', () => {
         test('the puck re-centres after a goal', async ({ page }) => {
             await page.locator('#btn-start').click();
             const r = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 playerScore = 0; cpuScore = 0;
                 puck.x = WIDTH / 2; puck.y = -puck.r - 5; puck.vx = 0; puck.vy = -200;
                 update(0.016);
@@ -315,7 +324,7 @@ test.describe('Air Hockey', () => {
         test('the score display updates in the DOM', async ({ page }) => {
             await page.locator('#btn-start').click();
             await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 playerScore = 0; cpuScore = 0;
                 puck.x = WIDTH / 2; puck.y = -puck.r - 5; puck.vx = 0; puck.vy = -200;
                 update(0.016);
@@ -331,7 +340,7 @@ test.describe('Air Hockey', () => {
         test('the CPU mallet tracks the puck in its half', async ({ page }) => {
             await page.locator('#btn-start').click();
             const r = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 cpu.x = WIDTH / 2; cpu.px = WIDTH / 2;
                 // puck in the CPU's half, over to the left
                 puck.x = 90; puck.y = 150; puck.vx = 0; puck.vy = 0;
@@ -350,7 +359,7 @@ test.describe('Air Hockey', () => {
         test('reaching the winning score ends the match', async ({ page }) => {
             await page.locator('#btn-start').click();
             const s = await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 playerScore = WIN_SCORE - 1; cpuScore = 0;
                 puck.x = WIDTH / 2; puck.y = -puck.r - 5; puck.vx = 0; puck.vy = -200;
                 update(0.016);
@@ -362,7 +371,7 @@ test.describe('Air Hockey', () => {
         test('winning shows a "You Win" overlay', async ({ page }) => {
             await page.locator('#btn-start').click();
             await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 playerScore = WIN_SCORE - 1; cpuScore = 0;
                 puck.x = WIDTH / 2; puck.y = -puck.r - 5; puck.vx = 0; puck.vy = -200;
                 update(0.016);
@@ -374,7 +383,7 @@ test.describe('Air Hockey', () => {
         test('losing shows a game-over overlay', async ({ page }) => {
             await page.locator('#btn-start').click();
             await page.evaluate(() => {
-                state = 'paused';
+                state = 'paused'; serveTimer = 0;
                 cpuScore = WIN_SCORE - 1; playerScore = 0;
                 puck.x = WIDTH / 2; puck.y = HEIGHT + puck.r + 5; puck.vx = 0; puck.vy = 200;
                 update(0.016);
@@ -382,10 +391,12 @@ test.describe('Air Hockey', () => {
             await expect(page.locator('#overlay-title')).toContainText('Game Over');
         });
 
-        test('Play Again button is shown after the match ends', async ({ page }) => {
+        test('the button offers the next table after a win and another try after a loss', async ({ page }) => {
             await page.locator('#btn-start').click();
             await page.evaluate(() => endGame('player'));
-            await expect(page.locator('#btn-start')).toHaveText('Play Again');
+            await expect(page.locator('#btn-start')).toHaveText('Next Table');
+            await page.evaluate(() => { startGame(); endGame('cpu'); });
+            await expect(page.locator('#btn-start')).toHaveText('Try Again');
         });
 
         test('restarting resets both scores to 0', async ({ page }) => {
