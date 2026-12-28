@@ -3,42 +3,73 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fox and Hounds</title>
+    <title>The Little Foxes</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div class="wrap">
+    <main class="wrap" id="wrap">
         <header class="hud">
-            <div class="stat">
-                <span class="label">TURN</span>
-                <span id="turn" class="turn-fox">Fox</span>
-            </div>
+            <div class="stat"><span class="label">Night</span><span id="where">1 / 12</span></div>
+            <div class="stat"><span class="label">You play</span><span id="side">Hounds</span></div>
+            <div class="stat"><span class="label">To move</span><span id="turn">Fox</span></div>
+            <div class="stat"><span class="label">Helps</span><span id="helps">0</span></div>
         </header>
 
-        <div class="stage">
-            <canvas id="canvas"></canvas>
+        <p id="board-name"></p>
+
+        <div class="stage" id="stage">
+            <canvas id="canvas" role="img" aria-label="The board: a vineyard with one fox and four hounds"></canvas>
 
             <div id="overlay" class="overlay visible">
-                <h1 id="overlay-title">FOX &amp; HOUNDS</h1>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">One <b>fox</b>, four hounds. The hounds march down to trap the fox; the fox slips past them to reach the top row. Nobody is ever captured — it's all about blocking.</p>
-                <button id="btn-start">Start</button>
+                <h1 id="overlay-title"></h1>
+                <p id="overlay-stars"></p>
+                <p id="overlay-verse"></p>
+                <p id="overlay-text"></p>
+                <div id="nights" hidden></div>
+                <div id="free" hidden>
+                    <div class="pick" role="group" aria-label="Side">
+                        <button type="button" data-side="hounds">Hounds</button>
+                        <button type="button" data-side="fox">Fox</button>
+                        <button type="button" data-side="both">2 players</button>
+                    </div>
+                    <div class="pick" role="group" aria-label="Computer">
+                        <button type="button" data-skill="gentle">Gentle</button>
+                        <button type="button" data-skill="steady">Steady</button>
+                        <button type="button" data-skill="perfect">Perfect</button>
+                    </div>
+                </div>
+                <div class="choices" id="choices">
+                    <button id="btn-start" type="button">Begin</button>
+                    <button id="btn-back" type="button">Back</button>
+                    <button id="btn-free" type="button">Free game</button>
+                </div>
             </div>
         </div>
 
-        <footer class="help">
-            <span><kbd>Click</kbd> a piece, then a highlighted square</span>
-            <span><kbd>R</kbd> restart</span>
-        </footer>
-    </div>
+        <p id="tip"></p>
 
+        <div class="tools">
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-hint" type="button">Hint</button>
+            <button id="btn-restart" type="button">Restart</button>
+            <button id="btn-menu" type="button">Nights</button>
+        </div>
+
+        <footer class="help">
+            <span><kbd>↑↓←→</kbd> <kbd>Enter</kbd> move</span>
+            <span><kbd>U</kbd> undo</span>
+            <span><kbd>H</kbd> hint</span>
+            <span><kbd>R</kbd> restart</span>
+            <span><kbd>M</kbd> nights</span>
+        </footer>
+        <div id="announce" aria-live="polite"></div>
+    </main>
+
+    <script src="rules.js"></script>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            buttons: [{ label: 'Restart', key: 'r', small: true }],
-            say: [[/Click/g, 'Tap'], [/click/g, 'tap']],
-        });
+        TouchControls.init({ hide: '.help' });
     </script>
 </body>
 </html>
