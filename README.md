@@ -92,7 +92,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Frostbite | [Frostbite/](Frostbite/) | Complete |
 | Calcudoku | [Calcudoku/](Calcudoku/) | Complete |
 | Pinball | [Pinball/](Pinball/) | Complete |
-| Fox and Hounds | [FoxAndHounds/](FoxAndHounds/) | Complete |
+| The Little Foxes | [FoxAndHounds/](FoxAndHounds/) | Complete |
 | Hitori | [Hitori/](Hitori/) | Complete |
 | Golf Solitaire | [GolfSolitaire/](GolfSolitaire/) | Complete |
 | Chain Reaction | [ChainReaction/](ChainReaction/) | Complete |
@@ -123,6 +123,8 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Marble Shooter | [MarbleShooter/](MarbleShooter/) | Complete |
 | Slime Volley | [SlimeVolley/](SlimeVolley/) | Complete |
 | Marble Spiral | [MarbleSpiral/](MarbleSpiral/) | Complete |
+| Dry Land | [DryLand/](DryLand/) | Complete |
+| Gather the Stones | [GatherTheStones/](GatherTheStones/) | Complete |
 | Barrel Climb | [BarrelClimb/](BarrelClimb/) | Complete |
 | Joseph's Storehouse | [BurgerTime/](BurgerTime/) | Complete |
 | Peg Pop | [PegPop/](PegPop/) | Complete |
@@ -158,8 +160,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Hearts | [Hearts/](Hearts/) | Complete |
 | Chinese Checkers | [ChineseCheckers/](ChineseCheckers/) | Complete |
 | Geo Dash | [GeoDash/](GeoDash/) | Complete |
-| Dry Land | [DryLand/](DryLand/) | Complete |
-| Gather the Stones | [GatherTheStones/](GatherTheStones/) | Complete |
+| Dominoes | [Dominoes/](Dominoes/) | Complete |
 
 ## Playing
 
