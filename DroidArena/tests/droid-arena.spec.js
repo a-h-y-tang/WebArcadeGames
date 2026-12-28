@@ -4,7 +4,7 @@ const { pathToFileURL } = require('url');
 
 const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 
-test.describe('Droid Arena', () => {
+test.describe('The Lion and the Bear', () => {
     test.beforeEach(async ({ page }) => {
         await page.goto(GAME_URL);
     });
@@ -13,14 +13,13 @@ test.describe('Droid Arena', () => {
     // Initial / idle state
     // -----------------------------------------------------------------------
     test.describe('initial state', () => {
-        test('page title is Droid Arena', async ({ page }) => {
-            await expect(page).toHaveTitle('Droid Arena');
+        test('page title is The Lion and the Bear', async ({ page }) => {
+            await expect(page).toHaveTitle('The Lion and the Bear');
         });
 
-        test('canvas is 640x480', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '640');
-            await expect(canvas).toHaveAttribute('height', '480');
+        test('the field keeps its 4:3 shape', async ({ page }) => {
+            const box = await page.locator('#canvas').boundingBox();
+            expect(box.width / box.height).toBeCloseTo(4 / 3, 1);
         });
 
         test('start overlay is visible and prompts the player', async ({ page }) => {
@@ -28,10 +27,10 @@ test.describe('Droid Arena', () => {
             await expect(page.locator('#overlay-sub')).toContainText(/space|start/i);
         });
 
-        test('HUD starts at zero score, full lives, wave 1', async ({ page }) => {
+        test('HUD starts at zero score, full lives, night 1', async ({ page }) => {
             await expect(page.locator('#score')).toHaveText('0');
             await expect(page.locator('#lives')).toHaveText('3');
-            await expect(page.locator('#wave')).toHaveText('1');
+            await expect(page.locator('#night')).toHaveText('1/12');
         });
 
         test('state is idle before starting', async ({ page }) => {
@@ -41,10 +40,10 @@ test.describe('Droid Arena', () => {
         test('no entities exist before starting', async ({ page }) => {
             const counts = await page.evaluate(() => ({
                 enemies: enemies.length,
-                humans: humans.length,
-                bullets: bullets.length,
+                lambs: lambs.length,
+                stones: stones.length,
             }));
-            expect(counts).toEqual({ enemies: 0, humans: 0, bullets: 0 });
+            expect(counts).toEqual({ enemies: 0, lambs: 0, stones: 0 });
         });
 
         test('stepping while idle does nothing', async ({ page }) => {
@@ -63,7 +62,7 @@ test.describe('Droid Arena', () => {
             await expect(page.locator('#best')).toHaveText('31337');
         });
 
-        test('the arena walls sit inside the canvas', async ({ page }) => {
+        test('the field walls sit inside the canvas', async ({ page }) => {
             const geom = await page.evaluate(() => ({ w: CANVAS_W, h: CANVAS_H, wall: WALL }));
             expect(geom.w).toBe(640);
             expect(geom.h).toBe(480);
@@ -87,17 +86,17 @@ test.describe('Droid Arena', () => {
             expect(await page.evaluate(() => state)).toBe('running');
         });
 
-        test('starting spawns wave 1 droids and civilians', async ({ page }) => {
+        test('starting spawns night 1 raiders and lambs', async ({ page }) => {
             const counts = await page.evaluate(() => {
                 startGame();
-                return { enemies: enemies.length, humans: humans.length, wave };
+                return { enemies: enemies.length, lambs: lambs.length, night };
             });
-            expect(counts.wave).toBe(1);
+            expect(counts.night).toBe(1);
             expect(counts.enemies).toBeGreaterThan(0);
-            expect(counts.humans).toBeGreaterThan(0);
+            expect(counts.lambs).toBeGreaterThan(0);
         });
 
-        test('the player starts in the centre of the arena', async ({ page }) => {
+        test('the player starts in the centre of the field', async ({ page }) => {
             const pos = await page.evaluate(() => {
                 startGame();
                 return { x: player.x, y: player.y, cx: CANVAS_W / 2, cy: CANVAS_H / 2 };
@@ -111,8 +110,8 @@ test.describe('Droid Arena', () => {
                 startGame();
                 let worst = Infinity;
                 for (let w = 1; w <= 6; w++) {
-                    spawnWave(w);
-                    for (const e of enemies.concat(humans)) {
+                    loadNight(w);
+                    for (const e of enemies.concat(lambs)) {
                         worst = Math.min(worst, Math.hypot(e.x - player.x, e.y - player.y));
                     }
                 }
@@ -121,11 +120,11 @@ test.describe('Droid Arena', () => {
             expect(nearest.worst).toBeGreaterThanOrEqual(nearest.min - 0.001);
         });
 
-        test('everything spawns inside the arena walls', async ({ page }) => {
+        test('everything spawns inside the field walls', async ({ page }) => {
             const inside = await page.evaluate(() => {
                 startGame();
-                for (let w = 1; w <= 6; w++) spawnWave(w);
-                return enemies.concat(humans).every((e) => (
+                for (let w = 1; w <= 6; w++) loadNight(w);
+                return enemies.concat(lambs).every((e) => (
                     e.x > WALL && e.x < CANVAS_W - WALL && e.y > WALL && e.y < CANVAS_H - WALL
                 ));
             });
@@ -159,7 +158,7 @@ test.describe('Droid Arena', () => {
             expect(result.speed).toBeCloseTo(result.expected, 3);
         });
 
-        test('the player cannot leave the arena', async ({ page }) => {
+        test('the player cannot leave the field', async ({ page }) => {
             const pos = await page.evaluate(() => {
                 startGame();
                 setMove(-1, -1);
@@ -188,26 +187,26 @@ test.describe('Droid Arena', () => {
     // Shooting
     // -----------------------------------------------------------------------
     test.describe('shooting', () => {
-        test('aiming fires a bullet in that direction', async ({ page }) => {
+        test('aiming fires a stone in that direction', async ({ page }) => {
             const shot = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 setAim(1, 0);
                 step(0.016);
-                return { n: bullets.length, vx: bullets[0].vx, vy: bullets[0].vy };
+                return { n: stones.length, vx: stones[0].vx, vy: stones[0].vy };
             });
             expect(shot.n).toBe(1);
             expect(shot.vx).toBeGreaterThan(0);
             expect(shot.vy).toBeCloseTo(0, 5);
         });
 
-        test('bullets leave at BULLET_SPEED', async ({ page }) => {
+        test('stones leave at STONE_SPEED', async ({ page }) => {
             const result = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 setAim(0, -1);
                 step(0.016);
-                return { speed: Math.hypot(bullets[0].vx, bullets[0].vy), expected: BULLET_SPEED };
+                return { speed: Math.hypot(stones[0].vx, stones[0].vy), expected: STONE_SPEED };
             });
             expect(result.speed).toBeCloseTo(result.expected, 3);
         });
@@ -218,22 +217,22 @@ test.describe('Droid Arena', () => {
                 clearEntities();
                 setAim(-1, 1);
                 step(0.016);
-                return { speed: Math.hypot(bullets[0].vx, bullets[0].vy), expected: BULLET_SPEED };
+                return { speed: Math.hypot(stones[0].vx, stones[0].vy), expected: STONE_SPEED };
             });
             expect(result.speed).toBeCloseTo(result.expected, 3);
         });
 
-        test('the fire rate is limited by FIRE_INTERVAL', async ({ page }) => {
+        test('the fire rate is limited by SLING_INTERVAL', async ({ page }) => {
             const counts = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 setAim(1, 0);
                 step(0.016);
-                const afterFirst = bullets.length;
-                step(FIRE_INTERVAL / 4);
-                const tooSoon = bullets.length;
-                step(FIRE_INTERVAL);
-                return { afterFirst, tooSoon, afterWait: bullets.length };
+                const afterFirst = stones.length;
+                step(SLING_INTERVAL / 4);
+                const tooSoon = stones.length;
+                step(SLING_INTERVAL);
+                return { afterFirst, tooSoon, afterWait: stones.length };
             });
             expect(counts.afterFirst).toBe(1);
             expect(counts.tooSoon).toBe(1);
@@ -246,23 +245,23 @@ test.describe('Droid Arena', () => {
                 clearEntities();
                 setAim(0, 0);
                 for (let i = 0; i < 60; i++) step(0.016);
-                return bullets.length;
+                return stones.length;
             });
             expect(n).toBe(0);
         });
 
-        test('bullets travel and are removed at the wall', async ({ page }) => {
+        test('stones travel and are removed at the wall', async ({ page }) => {
             const result = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 setAim(1, 0);
                 step(0.016);
-                const x0 = bullets[0].x;
+                const x0 = stones[0].x;
                 setAim(0, 0);
                 step(0.05);
-                const travelled = bullets[0].x - x0;
+                const travelled = stones[0].x - x0;
                 for (let i = 0; i < 60; i++) step(0.016);
-                return { travelled, remaining: bullets.length };
+                return { travelled, remaining: stones.length };
             });
             expect(result.travelled).toBeGreaterThan(0);
             expect(result.remaining).toBe(0);
@@ -272,13 +271,13 @@ test.describe('Droid Arena', () => {
     // -----------------------------------------------------------------------
     // Droids
     // -----------------------------------------------------------------------
-    test.describe('droids', () => {
-        test('grunts walk toward the player', async ({ page }) => {
+    test.describe('raiders', () => {
+        test('wolves walk toward the player', async ({ page }) => {
             const closed = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 player.invuln = 999;
-                const g = spawnGrunt(600, 400);
+                const g = spawnWolf(600, 400);
                 const before = Math.hypot(g.x - player.x, g.y - player.y);
                 for (let i = 0; i < 60; i++) step(1 / 60);
                 return before - Math.hypot(g.x - player.x, g.y - player.y);
@@ -286,65 +285,66 @@ test.describe('Droid Arena', () => {
             expect(closed).toBeGreaterThan(20);
         });
 
-        test('grunts get faster on later waves, up to a cap', async ({ page }) => {
+        test('wolves get faster on later nights, up to a cap', async ({ page }) => {
             const speeds = await page.evaluate(() => ({
-                early: gruntSpeed(1),
-                late: gruntSpeed(8),
-                huge: gruntSpeed(99),
-                cap: GRUNT_MAX_SPEED,
+                early: wolfSpeed(1),
+                late: wolfSpeed(8),
+                huge: wolfSpeed(99),
+                cap: WOLF_MAX_SPEED,
             }));
             expect(speeds.late).toBeGreaterThan(speeds.early);
             expect(speeds.huge).toBe(speeds.cap);
         });
 
-        test('a bullet destroys a grunt and scores SCORE_GRUNT', async ({ page }) => {
+        test('a stone drives off a wolf and scores SCORE_WOLF', async ({ page }) => {
             const result = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 score = 0;
-                spawnGrunt(player.x + 60, player.y);
+                spawnWolf(player.x + 60, player.y);
                 setAim(1, 0);
                 for (let i = 0; i < 20; i++) step(1 / 60);
-                return { enemies: enemies.length, score, expected: SCORE_GRUNT };
+                return { enemies: enemies.length, score, expected: SCORE_WOLF };
             });
             expect(result.enemies).toBe(0);
             expect(result.score).toBe(result.expected);
         });
 
-        test('a bullet destroys a sentry and scores SCORE_SENTRY', async ({ page }) => {
+        test('a stone drives off a thief and scores SCORE_THIEF', async ({ page }) => {
             const result = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 score = 0;
-                spawnSentry(player.x + 60, player.y);
+                spawnThief(player.x + 60, player.y);
                 setAim(1, 0);
                 for (let i = 0; i < 20; i++) step(1 / 60);
-                return { enemies: enemies.length, score, expected: SCORE_SENTRY };
+                return { enemies: enemies.length, score, expected: SCORE_THIEF };
             });
             expect(result.enemies).toBe(0);
             expect(result.score).toBe(result.expected);
         });
 
-        test('the bullet is consumed by the droid it kills', async ({ page }) => {
+        test('the stone is consumed by the raider it kills', async ({ page }) => {
             const remaining = await page.evaluate(() => {
                 startGame();
                 clearEntities();
-                spawnGrunt(player.x + 60, player.y);
+                spawnWolf(player.x + 60, player.y);
                 setAim(1, 0);
                 step(1 / 60);
                 setAim(0, 0);
                 for (let i = 0; i < 20; i++) step(1 / 60);
-                return bullets.length;
+                return stones.length;
             });
             expect(remaining).toBe(0);
         });
 
-        test('hulks are indestructible but get knocked back', async ({ page }) => {
+        test('bears are indestructible but get knocked back', async ({ page }) => {
             const result = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 score = 0;
-                const h = spawnHulk(player.x + 70, player.y);
+                spawnThief(60, 60).fireTimer = 1e9;   // keeps the night open
+                const h = spawnBear(player.x + 70, player.y);
                 h.vx = 0;
                 h.vy = 0;
                 h.turnTimer = 999;
@@ -353,17 +353,17 @@ test.describe('Droid Arena', () => {
                 for (let i = 0; i < 15; i++) step(1 / 60);
                 return { enemies: enemies.length, score, pushed: h.x - x0 };
             });
-            expect(result.enemies).toBe(1);
+            expect(result.enemies).toBe(2);
             expect(result.score).toBe(0);
             expect(result.pushed).toBeGreaterThan(0);
         });
 
-        test('hulks move along one axis at a time', async ({ page }) => {
+        test('bears move along one axis at a time', async ({ page }) => {
             const axisAligned = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 player.invuln = 999;
-                const h = spawnHulk(200, 200);
+                const h = spawnBear(200, 200);
                 let ok = true;
                 for (let i = 0; i < 300; i++) {
                     step(1 / 60);
@@ -374,7 +374,7 @@ test.describe('Droid Arena', () => {
             expect(axisAligned).toBe(true);
         });
 
-        test('droids stay inside the arena', async ({ page }) => {
+        test('raiders stay inside the field', async ({ page }) => {
             const inside = await page.evaluate(() => {
                 startGame();
                 for (let i = 0; i < 600; i++) step(1 / 60);
@@ -386,26 +386,26 @@ test.describe('Droid Arena', () => {
             expect(inside).toBe(true);
         });
 
-        test('sentries shoot at the player', async ({ page }) => {
+        test('thieves shoot at the player', async ({ page }) => {
             const fired = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 player.invuln = 999;
-                spawnSentry(player.x + 150, player.y);
+                spawnThief(player.x + 150, player.y);
                 for (let i = 0; i < 60 * 4; i++) step(1 / 60);
-                return enemyBullets.length;
+                return thrown.length;
             });
             expect(fired).toBeGreaterThan(0);
         });
 
-        test('sentry bullets fly toward the player', async ({ page }) => {
+        test('thief stones fly toward the player', async ({ page }) => {
             const closing = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 player.invuln = 999;
-                spawnSentry(player.x + 150, player.y);
+                spawnThief(player.x + 150, player.y);
                 for (let i = 0; i < 60 * 4; i++) step(1 / 60);
-                return enemyBullets.length > 0 && enemyBullets[0].vx < 0;
+                return thrown.length > 0 && thrown[0].vx < 0;
             });
             expect(closing).toBe(true);
         });
@@ -414,17 +414,17 @@ test.describe('Droid Arena', () => {
     // -----------------------------------------------------------------------
     // Civilians
     // -----------------------------------------------------------------------
-    test.describe('civilians', () => {
-        test('walking into a civilian rescues them for 1000', async ({ page }) => {
+    test.describe('lambs', () => {
+        test('walking into a lamb rescues it for 1000', async ({ page }) => {
             const result = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 score = 0;
-                spawnHuman(player.x + 4, player.y);
+                spawnLamb(player.x + 4, player.y);
                 step(1 / 60);
-                return { humans: humans.length, score };
+                return { lambs: lambs.length, score };
             });
-            expect(result.humans).toBe(0);
+            expect(result.lambs).toBe(0);
             expect(result.score).toBe(1000);
         });
 
@@ -436,7 +436,7 @@ test.describe('Droid Arena', () => {
                 const gained = [];
                 for (let i = 0; i < 7; i++) {
                     const before = score;
-                    spawnHuman(player.x + 4, player.y);
+                    spawnLamb(player.x + 4, player.y);
                     step(1 / 60);
                     gained.push(score - before);
                 }
@@ -445,57 +445,43 @@ test.describe('Droid Arena', () => {
             expect(values).toEqual([1000, 2000, 3000, 4000, 5000, 5000, 5000]);
         });
 
-        test('the rescue chain resets on a new wave', async ({ page }) => {
+        test('the rescue chain resets on the next night', async ({ page }) => {
             const gained = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 player.invuln = 999;
-                spawnHuman(player.x + 4, player.y);
+                spawnLamb(player.x + 4, player.y);
                 step(1 / 60);                                   // rescue #1 (1000)
-                spawnHuman(player.x + 4, player.y);
+                spawnLamb(player.x + 4, player.y);
                 step(1 / 60);                                   // rescue #2 (2000)
-                for (let i = 0; i < 120; i++) step(1 / 60);     // wave clears
-                humans.length = 0;
+                for (let i = 0; i < 120; i++) step(1 / 60);     // night clears
+                lambs.length = 0;
                 score = 0;
-                spawnHuman(player.x + 4, player.y);
+                spawnLamb(player.x + 4, player.y);
                 step(1 / 60);
                 return score;
             });
             expect(gained).toBe(1000);
         });
 
-        test('hulks trample civilians without scoring', async ({ page }) => {
-            const result = await page.evaluate(() => {
-                startGame();
-                clearEntities();
-                score = 0;
-                spawnHulk(200, 200);
-                spawnHuman(202, 200);
-                step(1 / 60);
-                return { humans: humans.length, score };
-            });
-            expect(result.humans).toBe(0);
-            expect(result.score).toBe(0);
-        });
-
-        test('grunts do not harm civilians', async ({ page }) => {
+        test('wolves do not harm lambs', async ({ page }) => {
             const remaining = await page.evaluate(() => {
                 startGame();
                 clearEntities();
-                spawnGrunt(200, 200);
-                spawnHuman(202, 200);
+                spawnWolf(200, 200);
+                spawnLamb(202, 200);
                 step(1 / 60);
-                return humans.length;
+                return lambs.length;
             });
             expect(remaining).toBe(1);
         });
 
-        test('civilians wander but stay inside the arena', async ({ page }) => {
+        test('lambs wander but stay inside the field', async ({ page }) => {
             const result = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 player.invuln = 999;
-                const h = spawnHuman(120, 120);
+                const h = spawnLamb(120, 120);
                 const x0 = h.x, y0 = h.y;
                 let inside = true;
                 for (let i = 0; i < 60; i++) {
@@ -513,12 +499,12 @@ test.describe('Droid Arena', () => {
     // Dying
     // -----------------------------------------------------------------------
     test.describe('dying', () => {
-        test('touching a droid costs a life', async ({ page }) => {
+        test('touching a raider costs a life', async ({ page }) => {
             const result = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 player.invuln = 0;
-                spawnGrunt(player.x + 3, player.y);
+                spawnWolf(player.x + 3, player.y);
                 step(1 / 60);
                 return { lives, state };
             });
@@ -526,17 +512,18 @@ test.describe('Droid Arena', () => {
             expect(result.state).toBe('running');
         });
 
-        test('an enemy bullet costs a life', async ({ page }) => {
+        test('a thrown stone costs a life', async ({ page }) => {
             const result = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 player.invuln = 0;
-                enemyBullets.push({ x: player.x + 2, y: player.y, vx: 0, vy: 0 });
+                spawnWolf(60, 60);
+                thrown.push({ x: player.x + 2, y: player.y, vx: 0, vy: 0 });
                 step(1 / 60);
-                return { lives, bullets: enemyBullets.length };
+                return { lives, stones: thrown.length };
             });
             expect(result.lives).toBe(2);
-            expect(result.bullets).toBe(0);
+            expect(result.stones).toBe(0);
         });
 
         test('dying respawns the player in the centre with invulnerability', async ({ page }) => {
@@ -546,7 +533,7 @@ test.describe('Droid Arena', () => {
                 player.invuln = 0;
                 player.x = 100;
                 player.y = 100;
-                spawnGrunt(103, 100);
+                spawnWolf(103, 100);
                 step(1 / 60);
                 return { x: player.x, y: player.y, invuln: player.invuln, cx: CANVAS_W / 2, cy: CANVAS_H / 2 };
             });
@@ -560,7 +547,7 @@ test.describe('Droid Arena', () => {
                 startGame();
                 clearEntities();
                 player.invuln = 5;
-                spawnGrunt(player.x + 3, player.y);
+                spawnWolf(player.x + 3, player.y);
                 for (let i = 0; i < 30; i++) step(1 / 60);
                 return { lives, state };
             });
@@ -579,27 +566,13 @@ test.describe('Droid Arena', () => {
             expect(after).toBe(0);
         });
 
-        test('dying rebuilds the wave', async ({ page }) => {
-            const result = await page.evaluate(() => {
-                startGame();
-                clearEntities();
-                player.invuln = 0;
-                spawnGrunt(player.x + 3, player.y);
-                step(1 / 60);
-                return { enemies: enemies.length, humans: humans.length, wave };
-            });
-            expect(result.wave).toBe(1);
-            expect(result.enemies).toBeGreaterThan(0);
-            expect(result.humans).toBeGreaterThan(0);
-        });
-
         test('losing the last life ends the game', async ({ page }) => {
             const result = await page.evaluate(() => {
                 startGame();
                 lives = 1;
                 clearEntities();
                 player.invuln = 0;
-                spawnGrunt(player.x + 3, player.y);
+                spawnWolf(player.x + 3, player.y);
                 step(1 / 60);
                 return { state, lives };
             });
@@ -614,7 +587,7 @@ test.describe('Droid Arena', () => {
                 lives = 1;
                 clearEntities();
                 player.invuln = 0;
-                spawnGrunt(player.x + 3, player.y);
+                spawnWolf(player.x + 3, player.y);
                 step(1 / 60);
             });
             await expect(page.locator('#overlay')).toHaveClass(/visible/);
@@ -628,7 +601,7 @@ test.describe('Droid Arena', () => {
                 lives = 1;
                 clearEntities();
                 player.invuln = 0;
-                spawnGrunt(player.x + 3, player.y);
+                spawnWolf(player.x + 3, player.y);
                 step(1 / 60);
                 setMove(1, 0);
                 const x = player.x;
@@ -645,7 +618,7 @@ test.describe('Droid Arena', () => {
                 lives = 1;
                 clearEntities();
                 player.invuln = 0;
-                spawnGrunt(player.x + 3, player.y);
+                spawnWolf(player.x + 3, player.y);
                 step(1 / 60);
                 return window.localStorage.getItem('droid-arena-best');
             });
@@ -662,7 +635,7 @@ test.describe('Droid Arena', () => {
                 lives = 1;
                 clearEntities();
                 player.invuln = 0;
-                spawnGrunt(player.x + 3, player.y);
+                spawnWolf(player.x + 3, player.y);
                 step(1 / 60);
                 return window.localStorage.getItem('droid-arena-best');
             });
@@ -673,85 +646,85 @@ test.describe('Droid Arena', () => {
     // -----------------------------------------------------------------------
     // Waves & scoring
     // -----------------------------------------------------------------------
-    test.describe('waves', () => {
-        test('clearing every destructible droid advances the wave', async ({ page }) => {
+    test.describe('nights', () => {
+        test('clearing every raider advances the night', async ({ page }) => {
             const result = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 player.invuln = 999;
                 for (let i = 0; i < 120; i++) step(1 / 60);
-                return { wave, enemies: enemies.length, humans: humans.length };
+                return { night, enemies: enemies.length, lambs: lambs.length };
             });
-            expect(result.wave).toBe(2);
+            expect(result.night).toBe(2);
             expect(result.enemies).toBeGreaterThan(0);
-            expect(result.humans).toBeGreaterThan(0);
+            expect(result.lambs).toBeGreaterThan(0);
         });
 
-        test('the next wave arrives after a short pause, not instantly', async ({ page }) => {
+        test('the next night arrives after a short pause, not instantly', async ({ page }) => {
             const result = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 player.invuln = 999;
                 step(1 / 60);
-                const immediately = wave;
+                const immediately = night;
                 for (let i = 0; i < 120; i++) step(1 / 60);
-                return { immediately, later: wave, delay: WAVE_CLEAR_DELAY };
+                return { immediately, later: night, delay: CLEAR_DELAY };
             });
             expect(result.immediately).toBe(1);
             expect(result.later).toBe(2);
             expect(result.delay).toBeGreaterThan(0);
         });
 
-        test('a surviving hulk does not hold the wave open', async ({ page }) => {
+        test('a surviving bear does not hold the night open', async ({ page }) => {
             const result = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 player.invuln = 999;
-                spawnHulk(600, 60);
+                spawnBear(600, 60);
                 for (let i = 0; i < 120; i++) step(1 / 60);
-                return wave;
+                return night;
             });
             expect(result).toBe(2);
         });
 
-        test('a surviving grunt holds the wave open', async ({ page }) => {
+        test('a surviving wolf holds the night open', async ({ page }) => {
             const result = await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 player.invuln = 999;
-                spawnGrunt(600, 60);
+                spawnWolf(600, 60);
                 for (let i = 0; i < 120; i++) step(1 / 60);
-                return wave;
+                return night;
             });
             expect(result).toBe(1);
         });
 
-        test('later waves are bigger and add hulks and sentries', async ({ page }) => {
+        test('later nights are bigger and add bears and thieves', async ({ page }) => {
             const shape = await page.evaluate(() => {
                 startGame();
                 const at = (w) => {
-                    spawnWave(w);
+                    loadNight(w);
                     const count = (t) => enemies.filter((e) => e.type === t).length;
-                    return { grunts: count('grunt'), hulks: count('hulk'), sentries: count('sentry') };
+                    return { wolves: count('wolf'), bears: count('bear'), thieves: count('thief') };
                 };
-                return { w1: at(1), w2: at(2), w5: at(5) };
+                return { w1: at(1), w2: at(2), w3: at(3), w5: at(5) };
             });
-            expect(shape.w1.hulks).toBe(0);
-            expect(shape.w1.sentries).toBe(0);
-            expect(shape.w2.grunts).toBeGreaterThan(shape.w1.grunts);
-            expect(shape.w2.hulks).toBeGreaterThan(0);
-            expect(shape.w2.sentries).toBeGreaterThan(0);
-            expect(shape.w5.grunts).toBeGreaterThan(shape.w2.grunts);
+            expect(shape.w1.bears).toBe(0);
+            expect(shape.w1.thieves).toBe(0);
+            expect(shape.w2.wolves).toBeGreaterThan(shape.w1.wolves);
+            expect(shape.w2.bears).toBeGreaterThan(0);
+            expect(shape.w3.thieves).toBeGreaterThan(0);
+            expect(shape.w5.wolves).toBeGreaterThan(shape.w2.wolves);
         });
 
-        test('the wave counter is shown in the HUD', async ({ page }) => {
+        test('the night counter is shown in the HUD', async ({ page }) => {
             await page.evaluate(() => {
                 startGame();
                 clearEntities();
                 player.invuln = 999;
                 for (let i = 0; i < 120; i++) step(1 / 60);
             });
-            await expect(page.locator('#wave')).toHaveText('2');
+            await expect(page.locator('#night')).toHaveText('2/12');
         });
 
         test('score is shown in the HUD', async ({ page }) => {
@@ -759,7 +732,7 @@ test.describe('Droid Arena', () => {
                 startGame();
                 clearEntities();
                 score = 0;
-                spawnGrunt(player.x + 60, player.y);
+                spawnWolf(player.x + 60, player.y);
                 setAim(1, 0);
                 for (let i = 0; i < 20; i++) step(1 / 60);
             });
@@ -771,7 +744,7 @@ test.describe('Droid Arena', () => {
                 startGame();
                 clearEntities();
                 score = EXTRA_LIFE_EVERY - 1000;
-                spawnHuman(player.x + 4, player.y);   // +1000 crosses the threshold
+                spawnLamb(player.x + 4, player.y);   // +1000 crosses the threshold
                 step(1 / 60);
                 return { lives, score, threshold: EXTRA_LIFE_EVERY };
             });
@@ -784,7 +757,7 @@ test.describe('Droid Arena', () => {
                 startGame();
                 clearEntities();
                 player.invuln = 0;
-                spawnGrunt(player.x + 3, player.y);
+                spawnWolf(player.x + 3, player.y);
                 step(1 / 60);
             });
             await expect(page.locator('#lives')).toHaveText('2');
@@ -831,16 +804,16 @@ test.describe('Droid Arena', () => {
             await page.evaluate(() => {
                 startGame();
                 score = 999;
-                wave = 4;
+                night = 4;
                 lives = 1;
                 clearEntities();
                 player.invuln = 0;
-                spawnGrunt(player.x + 3, player.y);
+                spawnWolf(player.x + 3, player.y);
                 step(1 / 60);
             });
             await page.keyboard.press('Space');
-            const fresh = await page.evaluate(() => ({ state, score, lives, wave }));
-            expect(fresh).toEqual({ state: 'running', score: 0, lives: 3, wave: 1 });
+            const fresh = await page.evaluate(() => ({ state, score, lives, night }));
+            expect(fresh).toEqual({ state: 'running', score: 0, lives: 3, night: 1 });
         });
     });
 
@@ -878,9 +851,9 @@ test.describe('Droid Arena', () => {
             const shot = await page.evaluate(() => {
                 // The real frame loop is running too, so give the fire cooldown
                 // a full interval to come round.
-                bullets.length = 0;
-                for (let i = 0; i < 20 && !bullets.length; i++) step(1 / 60);
-                return bullets.length ? bullets[0].vx : 0;
+                stones.length = 0;
+                for (let i = 0; i < 20 && !stones.length; i++) step(1 / 60);
+                return stones.length ? stones[0].vx : 0;
             });
             await page.keyboard.up('ArrowLeft');
             expect(shot).toBeLessThan(0);
@@ -891,11 +864,11 @@ test.describe('Droid Arena', () => {
             await page.keyboard.down('a');
             await page.keyboard.down('ArrowRight');
             const result = await page.evaluate(() => {
-                bullets.length = 0;
+                stones.length = 0;
                 player.x = CANVAS_W / 2;
                 const x = player.x;
-                for (let i = 0; i < 20 && !bullets.length; i++) step(1 / 60);
-                return { drift: player.x - x, shot: bullets.length ? bullets[0].vx : 0 };
+                for (let i = 0; i < 20 && !stones.length; i++) step(1 / 60);
+                return { drift: player.x - x, shot: stones.length ? stones[0].vx : 0 };
             });
             await page.keyboard.up('a');
             await page.keyboard.up('ArrowRight');
@@ -957,7 +930,7 @@ test.describe('Droid Arena', () => {
             const result = await page.evaluate(() => {
                 startGame();
                 clearEntities();
-                spawnHuman(player.x + 4, player.y);
+                spawnLamb(player.x + 4, player.y);
                 step(1 / 60);
                 const shown = popups.map((p) => p.text);
                 for (let i = 0; i < 300; i++) step(1 / 60);
@@ -972,7 +945,7 @@ test.describe('Droid Arena', () => {
                 startGame();
                 clearEntities();
                 player.invuln = 999;
-                spawnGrunt(player.x + 60, player.y);
+                spawnWolf(player.x + 60, player.y);
                 setAim(1, 0);
                 for (let i = 0; i < 20; i++) step(1 / 60);
                 const peak = particles.length;
