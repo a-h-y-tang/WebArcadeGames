@@ -12,28 +12,42 @@ body {
     justify-content: center;
     align-items: center;
     min-height: 100vh;
+    padding: 10px;
+    overflow-x: hidden;
 }
 
+/* The container never grows past the window, so the long verse cannot make
+   the page wider than the screen and force a zoom-out on a phone. */
 #container {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 14px;
+    gap: 10px;
+    width: 100%;
+    max-width: 560px;
+}
+
+#container > * {
+    max-width: 100%;
 }
 
 h1 {
-    font-size: 2.4rem;
+    font-size: clamp(1.3rem, 6vw, 2.4rem);
     font-weight: 800;
     letter-spacing: 0.1em;
     color: #4ade80;
     text-transform: uppercase;
     text-shadow: 0 0 20px #4ade8088;
+    text-align: center;
+    line-height: 1.1;
 }
 
 #hud {
     display: flex;
-    gap: 32px;
-    font-size: 1rem;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px clamp(12px, 4vw, 32px);
+    font-size: clamp(0.8rem, 3.4vw, 1rem);
     color: #8b949e;
 }
 
@@ -41,13 +55,28 @@ h1 {
     color: #e6edf3;
 }
 
+/* The name of the stage the player is on. */
+#stage {
+    margin-top: -4px;
+    font-size: clamp(0.75rem, 3.2vw, 0.95rem);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #fde68a;
+    text-align: center;
+}
+
 #canvas-wrapper {
     position: relative;
     line-height: 0;
+    width: var(--board-w, 520px);
+    max-width: 100%;
 }
 
 #canvas {
     display: block;
+    width: 100%;
+    height: auto;
     border: 2px solid #21262d;
     border-radius: 4px;
     background: #05070d;
@@ -61,11 +90,12 @@ h1 {
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    gap: 16px;
+    gap: 2.5%;
     border-radius: 4px;
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.2s;
+    line-height: 1.3;
 }
 
 #overlay.visible {
@@ -73,15 +103,18 @@ h1 {
     pointer-events: auto;
 }
 
+/* Everything in the overlay is sized from the board's own width, so it fits
+   whatever size the board has been given. */
 #overlay-title {
-    font-size: 2rem;
+    font-size: clamp(15px, calc(var(--board-w, 520px) * 0.072), 32px);
     font-weight: 700;
     color: #4ade80;
     letter-spacing: 0.05em;
+    text-align: center;
 }
 
 #overlay-score {
-    font-size: 2.8rem;
+    font-size: clamp(20px, calc(var(--board-w, 520px) * 0.1), 45px);
     font-weight: 800;
     color: #e6edf3;
     line-height: 1;
@@ -91,17 +124,28 @@ h1 {
     display: none;
 }
 
+#overlay-stage {
+    font-size: clamp(10px, calc(var(--board-w, 520px) * 0.036), 16px);
+    color: #fde68a;
+    text-align: center;
+    padding: 0 6%;
+}
+
+#overlay-stage:empty {
+    display: none;
+}
+
 #overlay-sub {
-    font-size: 0.95rem;
+    font-size: clamp(10px, calc(var(--board-w, 520px) * 0.034), 15px);
     color: #8b949e;
     text-align: center;
-    padding: 0 16px;
+    padding: 0 6%;
 }
 
 #btn-start {
-    margin-top: 8px;
-    padding: 10px 28px;
-    font-size: 1rem;
+    margin-top: 2%;
+    padding: clamp(6px, calc(var(--board-w, 520px) * 0.02), 10px) clamp(14px, calc(var(--board-w, 520px) * 0.055), 28px);
+    font-size: clamp(11px, calc(var(--board-w, 520px) * 0.035), 16px);
     font-weight: 600;
     background: #4ade80;
     color: #05070d;
@@ -120,14 +164,66 @@ h1 {
 }
 
 #controls-hint {
-    font-size: 0.8rem;
+    font-size: clamp(0.68rem, 2.8vw, 0.8rem);
     color: #484f58;
+    text-align: center;
 }
 
 .verse {
-    margin: 8px 0 0;
-    font-size: 0.85rem;
+    margin: 4px 0 0;
+    font-size: clamp(0.68rem, 2.8vw, 0.85rem);
     font-style: italic;
     color: #fde68a;
     text-align: center;
+}
+
+#overlay-verse {
+    margin-top: 2%;
+    font-size: clamp(9px, calc(var(--board-w, 520px) * 0.028), 13px);
+    font-style: italic;
+    color: #fde68a;
+    text-align: center;
+    padding: 0 8%;
+}
+
+#rotate-hint {
+    font-size: clamp(0.7rem, 3vw, 0.85rem);
+    color: #fbbf24;
+    text-align: center;
+}
+
+#rotate-hint[hidden] {
+    display: none;
+}
+
+/* On a phone the on-screen buttons take the bottom third of the screen, so
+   the trimmings give way to the board. The verse still greets the player on
+   the title screen inside the overlay. */
+html.tc-touch #container {
+    gap: 6px;
+}
+
+html.tc-touch h1 {
+    font-size: clamp(1.05rem, 5.2vw, 1.35rem);
+}
+
+html.tc-touch #stage {
+    margin-top: -2px;
+    font-size: 0.72rem;
+}
+
+html.tc-touch > body .verse,
+html.tc-touch .verse {
+    display: none;
+}
+
+/* A short window — a phone held sideways, or a small laptop — has no room for
+   the trimmings. Drop them so the board itself stays as big as it can be. */
+@media (max-height: 560px) {
+    body { padding: 4px; }
+    #container { gap: 5px; }
+    h1 { font-size: clamp(1rem, 3.4vh, 1.4rem); }
+    #stage, #controls-hint, .verse { display: none; }
+    /* A sideways phone zooms the page out, so the hint needs the room. */
+    #rotate-hint { font-size: 1.3rem; font-weight: 600; }
 }

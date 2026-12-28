@@ -2,40 +2,59 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Jacob's Ladder</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Jacob's Ladder</h1>
-        <div id="hud">
-            <span>Turn: <strong id="turn">You</strong></span>
-            <span>Last roll: <strong id="lastroll">–</strong></span>
-            <span><span class="dot you"></span>You: <strong id="pos-you">0</strong></span>
-            <span><span class="dot cpu"></span>CPU: <strong id="pos-cpu">0</strong></span>
-            <span>Wins: <strong id="best">0</strong></span>
-        </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="500" height="500"></canvas>
+    <main class="game">
+        <header class="hud">
+            <h1>Jacob's Ladder</h1>
+            <div class="stats">
+                <div class="stat" id="stat-you"><span class="label"><span class="dot you"></span>You</span><strong id="pos-you">0</strong></div>
+                <div class="stat" id="stat-cpu"><span class="label"><span class="dot cpu"></span>Computer</span><strong id="pos-cpu">0</strong></div>
+                <div class="stat"><span class="label">Board</span><strong id="stage">1/12</strong></div>
+                <div class="stat"><span class="label">Wins</span><strong id="best">0</strong></div>
+            </div>
+        </header>
+
+        <div class="board-wrap">
+            <canvas id="canvas" width="500" height="536" role="img" aria-label="Board of 100 squares"></canvas>
             <div id="overlay" class="visible">
-                <p id="overlay-title">Jacob's Ladder</p>
+                <h2 id="overlay-title">Jacob's Ladder</h2>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Race the computer to square 100. Land on a
-                    golden ladder to climb, avoid the serpents!</p>
-                <button id="btn-start">Start Game</button>
+                <p id="overlay-sub"></p>
+                <div class="picker">
+                    <button id="btn-prev" aria-label="Previous board">◀</button>
+                    <div class="pick" aria-live="polite">
+                        <strong id="pick-name"></strong>
+                        <span id="pick-note"></span>
+                    </div>
+                    <button id="btn-next" aria-label="Next board">▶</button>
+                </div>
+                <button id="btn-start" class="primary">Start Game</button>
             </div>
         </div>
-        <div id="controls">
-            <button id="btn-roll" class="primary">Roll Die</button>
+
+        <div class="controls">
+            <div class="row">
+                <div id="die" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                <button id="btn-roll" class="primary">Roll Die</button>
+                <button id="btn-menu">Boards</button>
+            </div>
+            <p id="status" role="status"></p>
         </div>
-        <p id="status">Press Roll (or Space) on your turn.</p>
-        <p class="verse">&ldquo;He had a dream in which he saw a stairway resting on the earth, with its top reaching to heaven.&rdquo; &mdash; Genesis 28:12</p>
-    </div>
+
+        <footer>
+            <p class="help"><kbd>Space</kbd> or <kbd>Enter</kbd> rolls · <kbd>←</kbd> <kbd>→</kbd> choose a board</p>
+            <p class="verse">&ldquo;He had a dream in which he saw a stairway resting on the earth, with its top reaching to heaven.&rdquo; &mdash; Genesis 28:12</p>
+        </footer>
+    </main>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({ say: [[/Press Roll \(or Space\)/g, 'Tap Roll']] });
+        // The game sizes its own board: see fitBoard().
+        TouchControls.init({ fit: false, text: { '.help': 'Tap Roll Die on your turn · ◀ ▶ choose a board' } });
     </script>
 </body>
 </html>

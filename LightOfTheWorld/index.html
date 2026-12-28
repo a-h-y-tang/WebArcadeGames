@@ -7,50 +7,58 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main class="wrap" id="wrap">
         <header class="hud">
-            <h1>LIGHT OF THE WORLD</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Level</span><span id="level">1</span></div>
-                <div class="stat"><span class="label">Moves</span><span id="moves">0</span></div>
-                <div class="stat"><span class="label">Par</span><span id="par">0</span></div>
-                <div class="stat"><span class="label">Lit</span><span id="lit">0/0</span></div>
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-            </div>
-            <p id="level-name" class="level-name"></p>
+            <div class="stat"><span class="label">Board</span><span id="level">1 / 12</span></div>
+            <div class="stat"><span class="label">Lit</span><span id="lit">0 / 1</span></div>
+            <div class="stat"><span class="label">Turns</span><span id="moves">0</span></div>
+            <div class="stat"><span class="label">Par</span><span id="par">1</span></div>
+            <div class="stat"><span class="label">Best</span><span id="best">—</span></div>
         </header>
 
-        <div class="board-wrap">
-            <canvas id="canvas" width="480" height="480"></canvas>
+        <p id="board-name"></p>
+
+        <div class="stage" id="stage">
+            <canvas id="canvas" role="img" aria-label="The board of mirrors, glass and lampstands"></canvas>
+
             <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">LIGHT OF THE WORLD</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Game</button>
+                <h1 id="overlay-title">Light of the World</h1>
+                <p id="overlay-stars"></p>
+                <p id="overlay-score">“I am the light of the world. Whoever follows me will never walk in darkness, but will have the light of life.” — John 8:12 (NIV)</p>
+                <p id="overlay-sub">Turn the mirrors to carry the lamp’s light to every lampstand, each in the colour it asks for.</p>
+                <button id="btn-start" type="button">Begin</button>
+                <div id="levels" hidden></div>
+                <button id="btn-close" type="button" hidden>Back</button>
             </div>
         </div>
 
-        <div class="help">
-            <p><kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> / <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move the cursor &mdash; or just use the mouse</p>
-            <p><kbd>Space</kbd> or click a mirror to turn it &mdash; <kbd>R</kbd> restart level &mdash; <kbd>N</kbd> next level</p>
-            <p>Turn the mirrors until every lampstand glows in the colour it asks for.</p>
-            <p class="verse">&ldquo;I am the light of the world.&rdquo; &mdash; John 8:12</p>
-            <div class="legend">
-                <span class="key"><i class="sw mirror"></i>mirror &mdash; turn it</span>
-                <span class="key"><i class="sw prism"></i>prism &mdash; splits the light into a rainbow</span>
-                <span class="key"><i class="sw filter"></i>glass &mdash; tints the light</span>
-                <span class="key"><i class="sw target"></i>lampstand &mdash; light it up</span>
-            </div>
+        <div class="notes">
+            <p id="tip"></p>
+            <p id="mixes"><b class="y">Y</b> = R + G <b class="c">C</b> = G + B <b class="m">M</b> = R + B <b>W</b> = all</p>
         </div>
+
+        <div class="tools">
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-hint" type="button">Hint</button>
+            <button id="btn-reset" type="button">Reset</button>
+            <button id="btn-boards" type="button">Boards</button>
+        </div>
+
+        <footer class="help">
+            <span><kbd>↑↓←→</kbd> <kbd>Enter</kbd> turn a mirror</span>
+            <span><kbd>U</kbd> undo</span>
+            <span><kbd>H</kbd> hint</span>
+            <span><kbd>R</kbd> reset</span>
+            <span><kbd>L</kbd> boards</span>
+        </footer>
+        <div id="announce" aria-live="polite"></div>
     </main>
 
+    <script src="rules.js"></script>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            say: [[/Press N or Space/g, 'Tap'], ['Press Space or click Start to play', 'Tap Start to play'], [/Space or click a mirror to turn it/g, 'Tap a mirror to turn it'], [/\s*—\s*R restart level\s*—\s*N next level/g, ''], [/Press Space( or click)?/g, 'Tap'], [/Click/g, 'Tap'], [/click/g, 'tap']],
-        });
+        TouchControls.init({ hide: '.help' });
     </script>
 </body>
 </html>

@@ -1,0 +1,317 @@
+:root {
+    --ink: #eef1ff;
+    --dim: #a9b0d6;
+    --night: #10152e;
+    --panel: #1b2347;
+    --edge: #313b6d;
+    --gold: #f5d47a;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 24px 16px 48px;
+    background: radial-gradient(circle at 50% -10%, #263066 0%, #10152e 55%, #080b1c 100%);
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    display: flex;
+    justify-content: center;
+}
+
+#container {
+    width: 100%;
+    max-width: 640px;
+}
+
+h1 {
+    margin: 0 0 4px;
+    text-align: center;
+    font-size: 2.1rem;
+    letter-spacing: 0.04em;
+    color: var(--gold);
+    text-shadow: 0 2px 14px rgba(245, 212, 122, 0.3);
+}
+
+#verse {
+    margin: 0 0 18px;
+    text-align: center;
+    font-size: 0.86rem;
+    font-style: italic;
+    color: var(--dim);
+}
+
+#hud {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.stat {
+    flex: 1 1 110px;
+    min-width: 100px;
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    padding: 8px 10px;
+    text-align: center;
+}
+
+.stat .label {
+    display: block;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--dim);
+}
+
+.stat strong {
+    font-size: 1.05rem;
+    color: var(--ink);
+}
+
+#status {
+    margin: 0 0 12px;
+    text-align: center;
+    min-height: 1.2em;
+    font-size: 0.9rem;
+    color: var(--gold);
+}
+
+/* The canvas sizes itself to the window (see fitStage in game.js) and the
+   wrapper takes its size from the canvas — so one canvas pixel is always one
+   CSS pixel and a click or a tap lands exactly where it looks. */
+#canvas-wrapper {
+    position: relative;
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto;
+    border: 1px solid var(--edge);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* The border lives on the wrapper, not here: with a border of its own the
+   canvas's CSS width would cover the border too and one canvas pixel would no
+   longer be one CSS pixel, so a tap would land a little off. */
+#canvas {
+    display: block;
+    max-width: 100%;
+    background: #141b3a;
+    touch-action: manipulation;
+}
+
+#overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 28px;
+    text-align: center;
+    border-radius: 14px;
+    background: rgba(10, 14, 32, 0.86);
+}
+
+#overlay.hidden {
+    display: none;
+}
+
+#overlay h2 {
+    margin: 0;
+    font-size: 1.5rem;
+    color: var(--gold);
+}
+
+#overlay p {
+    margin: 0;
+    max-width: 320px;
+    font-size: 0.92rem;
+    color: var(--dim);
+    line-height: 1.5;
+}
+
+button {
+    font: inherit;
+    cursor: pointer;
+    border-radius: 9px;
+    border: 1px solid var(--edge);
+    background: var(--panel);
+    color: var(--ink);
+    padding: 8px 14px;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+
+button:hover {
+    background: #26315f;
+    border-color: #4a579a;
+}
+
+button:active {
+    transform: translateY(1px);
+}
+
+#btn-play {
+    background: var(--gold);
+    border-color: #ffe9ad;
+    color: #241c04;
+    font-weight: 600;
+    padding: 10px 22px;
+    font-size: 1rem;
+}
+
+#btn-play:hover {
+    background: #ffe39a;
+}
+
+#controls,
+#songs,
+#speeds {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 14px;
+}
+
+#speeds {
+    margin-top: 8px;
+}
+
+#controls button {
+    min-width: 96px;
+    font-size: 0.9rem;
+}
+
+#controls button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+#controls button:disabled:hover {
+    background: var(--panel);
+    border-color: var(--edge);
+}
+
+/* Twelve stages, numbered, wrapping onto as many rows as the screen needs. */
+#songs {
+    gap: 6px;
+}
+
+.song-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.78rem;
+    padding: 6px 10px;
+    min-height: 34px;
+}
+
+.song-btn .num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.35em;
+    height: 1.35em;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--dim);
+}
+
+.song-btn.played .num {
+    background: rgba(245, 212, 122, 0.25);
+    color: var(--gold);
+}
+
+.song-btn.active,
+.speed-btn.active {
+    background: #34407a;
+    border-color: var(--gold);
+    color: var(--gold);
+}
+
+.song-btn.active .num {
+    background: var(--gold);
+    color: #241c04;
+}
+
+.speed-btn {
+    font-size: 0.86rem;
+    padding: 6px 12px;
+}
+
+#rules {
+    margin: 26px auto 0;
+    max-width: 560px;
+    font-size: 0.86rem;
+    line-height: 1.6;
+    color: var(--dim);
+    background: rgba(27, 35, 71, 0.6);
+    border: 1px solid var(--edge);
+    border-radius: 12px;
+    padding: 14px 18px;
+}
+
+#rules p {
+    margin: 0 0 10px;
+}
+
+#rules ul {
+    margin: 0 0 10px;
+    padding-left: 20px;
+}
+
+#rules li {
+    margin-bottom: 4px;
+}
+
+#rules strong {
+    color: var(--ink);
+}
+
+#rules .hint {
+    margin: 0;
+    font-size: 0.82rem;
+    color: #8f97c2;
+}
+
+/* The board itself is sized in JavaScript, so the only thing left to do on a
+   narrow screen is give the page chrome a little less room. */
+@media (max-width: 520px) {
+    body {
+        padding: 16px 12px 36px;
+    }
+
+    h1 {
+        font-size: 1.7rem;
+    }
+
+    #verse {
+        margin-bottom: 12px;
+        font-size: 0.8rem;
+    }
+
+    .stat {
+        flex: 1 1 86px;
+        min-width: 76px;
+        padding: 6px 8px;
+    }
+
+    .stat strong {
+        font-size: 0.95rem;
+    }
+
+    #container {
+        max-width: 100%;
+    }
+}

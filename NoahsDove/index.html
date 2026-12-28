@@ -7,31 +7,42 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
+    <main id="container">
         <h1>Noah's Dove</h1>
         <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+            <div class="stat"><span class="label">Leaves</span><strong id="leaves">0</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives" role="img" aria-label="3 lives">♥♥♥</strong></div>
+            <div class="stat"><span class="label">Flight</span><strong id="stage">1/12</strong></div>
         </div>
+        <p id="stage-name">A Wind over the Waters · Genesis 8:1</p>
         <div id="canvas-wrapper">
-            <canvas id="canvas" width="400" height="600"></canvas>
+            <canvas id="canvas" width="400" height="600" role="img" aria-label="A dove flying over the flood waters"></canvas>
             <div id="overlay" class="visible">
                 <p id="overlay-title">Noah's Dove</p>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space to flap and start</p>
-                <button id="btn-start">Start Game</button>
+                <p id="overlay-sub">Twelve flights over the flood to find dry land. Press Space to flap and start</p>
+                <div id="overlay-buttons">
+                    <button id="btn-start">Start Game</button>
+                    <button id="btn-continue" hidden></button>
+                </div>
             </div>
         </div>
-        <p id="controls-hint">Space / ↑ / W / click to flap &nbsp;·&nbsp; P to pause</p>
-        <p class="verse">&ldquo;When the dove returned to him, there in its beak was a freshly plucked olive leaf!&rdquo; &mdash; Genesis 8:11</p>
-    </div>
+        <p id="controls-hint">Space / ↑ / W / click to flap &nbsp;·&nbsp; P to pause &nbsp;·&nbsp; ten olive leaves restore a life</p>
+        <p class="verse">&ldquo;When the dove returned to him in the evening, there in its beak was a freshly plucked olive leaf!&rdquo; &mdash; Genesis 8:11</p>
+    </main>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
             buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Tap to flap · ❚❚ pause',
-            say: [[/Press Space to flap and start/g, 'Tap to flap and start'], [/Press Space/g, 'Tap'], [/Press P/g, 'Tap ❚❚']],
+            hint: 'Tap anywhere to flap · ten olive leaves restore a life',
+            say: [
+                [/Press Space to flap and start/g, 'Tap to flap and start'],
+                [/Press Space/g, 'Tap'],
+                [/Press P/g, 'Tap ❚❚'],
+            ],
         });
     </script>
 </body>

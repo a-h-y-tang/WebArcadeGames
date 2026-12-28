@@ -2,35 +2,52 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Breastplate Gems</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
+    <main id="container">
         <h1>Breastplate Gems</h1>
         <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Moves: <strong id="moves">25</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
+            <span>Stage <strong id="stage">1/12</strong></span>
+            <span>Score <strong id="score">0</strong></span>
+            <span>Moves <strong id="moves">0</strong></span>
+            <span>Best <strong id="best">0</strong></span>
         </div>
+        <div id="goals" aria-label="Goals"></div>
         <div id="canvas-wrapper">
-            <canvas id="canvas" width="480" height="480"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Breastplate Gems</p>
+            <canvas id="canvas" role="img" aria-label="Board of eight rows of eight stones"></canvas>
+        </div>
+        <div id="controls">
+            <button id="btn-menu">Menu</button>
+            <button id="btn-hint">Hint</button>
+        </div>
+        <p id="message" role="status"></p>
+
+        <div id="overlay" class="visible">
+            <div id="picker" role="group" aria-label="Choose a stage"></div>
+            <div id="panel">
+                <h2 id="overlay-title">Breastplate Gems</h2>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Swap two adjacent gems to line up 3 or more · 25 moves</p>
-                <button id="btn-start">Start Game</button>
+                <p id="overlay-sub">Swap two neighbouring gems to line up 3 or more. Each stage sets one stone in the breastplate.</p>
+                <p id="pick"><strong id="pick-name"></strong><span id="pick-goal"></span></p>
+                <div id="actions">
+                    <button id="btn-resume" hidden>Keep Playing</button>
+                    <button id="btn-start">Start</button>
+                    <button id="btn-free">Free Play</button>
+                </div>
+                <p id="verse" class="verse"></p>
             </div>
         </div>
-        <p id="controls-hint">Click a gem, then a neighbour to swap &nbsp;·&nbsp; arrows + space for keyboard</p>
-        <p class="verse">&ldquo;Then mount four rows of precious stones on it.&rdquo; &mdash; Exodus 28:17</p>
-    </div>
+    </main>
+    <script src="stages.js"></script>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            hint: 'Tap a gem, then a neighbour to swap',
+            fit: false,             // the game sizes its own board: see fitBoard()
+            say: [[/Click a gem, then a neighbour, or drag.*/, 'Tap a gem, then a neighbour, or swipe it']],
         });
     </script>
 </body>

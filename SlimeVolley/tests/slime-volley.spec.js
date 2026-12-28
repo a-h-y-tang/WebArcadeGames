@@ -35,10 +35,13 @@ test.describe('Slime Volley', () => {
             await expect(page.locator('#best')).toHaveText('0');
         });
 
-        test('canvas is 600x400', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '600');
-            await expect(canvas).toHaveAttribute('height', '400');
+        test('the world is 600x400 and the canvas keeps that shape', async ({ page }) => {
+            const r = await page.evaluate(() => {
+                const b = canvas.getBoundingClientRect();
+                return { w: CANVAS_W, h: CANVAS_H, ratio: b.width / b.height };
+            });
+            expect([r.w, r.h]).toEqual([600, 400]);
+            expect(r.ratio).toBeCloseTo(1.5, 1);
         });
 
         test('state is idle before starting', async ({ page }) => {
@@ -539,7 +542,7 @@ test.describe('Slime Volley', () => {
             });
             await expect(page.locator('#overlay')).toHaveClass(/visible/);
             await expect(page.locator('#overlay-title')).toContainText(/win|won/i);
-            await expect(page.locator('#btn-start')).toHaveText('Play Again');
+            await expect(page.locator('#btn-start')).toHaveText('Next Rival');
         });
 
         test('the opponent can win too', async ({ page }) => {
@@ -719,8 +722,318 @@ test.describe('Slime Volley', () => {
 
         test('Space restarts after the match is over', async ({ page }) => {
             await page.evaluate(() => { startGame(); endGame('p1'); });
+            await page.waitForTimeout(700);                 // past the result's grace period
             await page.keyboard.press('Space');
             expect(await page.evaluate(() => state)).toBe('running');
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // The ladder of rivals
+    // -----------------------------------------------------------------------
+    test.describe('the ladder', () => {
+        test('there are twelve rivals, each with a name and a court', async ({ page }) => {
+            const rivals = await page.evaluate(() => RIVALS.map((r) => [r.name, r.court]));
+            expect(rivals).toHaveLength(12);
+            expect(new Set(rivals.map((r) => r[0])).size).toBe(12);
+            expect(new Set(rivals.map((r) => r[1])).size).toBe(12);
+        });
+
+        test('rivals never get slower or less accurate up the ladder', async ({ page }) => {
+            const r = await page.evaluate(() => RIVALS.map((x) => [x.speed, x.error]));
+            for (let i = 1; i < r.length; i++) {
+                expect(r[i][0]).toBeGreaterThanOrEqual(r[i - 1][0]);
+                expect(r[i][1]).toBeLessThanOrEqual(r[i - 1][1]);
+            }
+        });
+
+        test('a new player starts at the first rival with the rest locked', async ({ page }) => {
+            await expect(page.locator('#round')).toHaveText('1/12');
+            await expect(page.locator('#btn-prev')).toBeDisabled();
+            await expect(page.locator('#btn-next')).toBeDisabled();
+            const name = await page.evaluate(() => RIVALS[0].name);
+            await expect(page.locator('#pick-name')).toContainText(name);
+        });
+
+        test('beating a rival unlocks and lines up the next one', async ({ page }) => {
+            await page.evaluate(() => { startGame(); endGame('p1'); });
+            expect(await page.evaluate(() => localStorage.getItem('slime-volley-unlocked'))).toBe('1');
+            await page.locator('#btn-start').click();
+            await expect(page.locator('#round')).toHaveText('2/12');
+            expect(await page.evaluate(() => level)).toBe(1);
+        });
+
+        test('losing keeps you on the same rival and unlocks nothing', async ({ page }) => {
+            await page.evaluate(() => { startGame(); endGame('p2'); });
+            await expect(page.locator('#btn-start')).toHaveText('Try Again');
+            await page.locator('#btn-start').click();
+            expect(await page.evaluate(() => [level, unlocked])).toEqual([0, 0]);
+        });
+
+        test('progress survives a reload and beaten rivals can be replayed', async ({ page }) => {
+            await page.evaluate(() => localStorage.setItem('slime-volley-unlocked', '4'));
+            await page.reload();
+            await expect(page.locator('#round')).toHaveText('5/12');
+            await expect(page.locator('#btn-next')).toBeDisabled();
+            await page.locator('#btn-prev').click();
+            await expect(page.locator('#round')).toHaveText('4/12');
+            await page.locator('#btn-start').click();
+            expect(await page.evaluate(() => level)).toBe(3);
+        });
+
+        test('replaying an early rival never loses later progress', async ({ page }) => {
+            const u = await page.evaluate(() => {
+                unlocked = 6;
+                selectRival(1);
+                startGame();
+                endGame('p1');
+                return unlocked;
+            });
+            expect(u).toBe(6);
+        });
+
+        test('nonsense in storage is ignored', async ({ page }) => {
+            for (const bad of ['banana', '-3', '99']) {
+                await page.evaluate((v) => localStorage.setItem('slime-volley-unlocked', v), bad);
+                await page.reload();
+                const l = await page.evaluate(() => level);
+                expect(l).toBeGreaterThanOrEqual(0);
+                expect(l).toBeLessThan(12);
+            }
+        });
+
+        test('beating the last rival makes you champion', async ({ page }) => {
+            await page.evaluate(() => {
+                unlocked = 11;
+                selectRival(11);
+                startGame();
+                endGame('p1');
+            });
+            await expect(page.locator('#overlay-title')).toContainText(/champion/i);
+            await expect(page.locator('#btn-start')).toHaveText('Play Again');
+            await page.locator('#btn-start').click();
+            expect(await page.evaluate(() => [level, unlocked])).toEqual([0, 11]);
+        });
+
+        test('the picker is hidden while paused', async ({ page }) => {
+            await page.evaluate(() => { startGame(); togglePause(); });
+            await expect(page.locator('#picker')).toBeHidden();
+        });
+
+        test('wind pushes the ball on a windy court only', async ({ page }) => {
+            const r = await page.evaluate(() => {
+                const drift = (i) => {
+                    unlocked = 11;
+                    selectRival(i);
+                    startGame();
+                    setBall(150, 60, 0, 0);
+                    for (let k = 0; k < 15; k++) step(0.016);
+                    return ball.x - 150;
+                };
+                return { calm: drift(0), windy: drift(4), wind: RIVALS[4].wind };
+            });
+            expect(r.calm).toBe(0);
+            expect(r.wind).not.toBe(0);
+            expect(Math.sign(r.windy)).toBe(Math.sign(r.wind));
+        });
+
+        test('some courts raise the net, and the taller net is solid', async ({ page }) => {
+            const r = await page.evaluate(() => {
+                const i = RIVALS.findIndex((x) => x.net > NET_H);
+                unlocked = 11;
+                selectRival(i);
+                startGame();
+                setBall(NET_X - 30, GROUND_Y - RIVALS[i].net + 4, 300, 0);
+                for (let k = 0; k < 8; k++) step(0.016);
+                return { i, vx: ball.vx };
+            });
+            expect(r.i).toBeGreaterThan(0);
+            expect(r.vx).toBeLessThan(0);
+        });
+
+        // One steady scripted player meets every rival; the top of the ladder
+        // must concede fewer points to it than the bottom does.
+        test('the ladder really gets harder', async ({ page }) => {
+            test.setTimeout(60_000);
+            const share = await page.evaluate(() => {
+                const bot = { speed: MOVE_SPEED, error: 26, jump: 45 };
+                const out = [];
+                unlocked = 11;
+                for (let i = 0; i < 12; i++) {
+                    let mine = 0;
+                    let all = 0;
+                    for (let m = 0; m < 6; m++) {
+                        selectRival(i);
+                        startGame();
+                        rngState = 1000 + m * 77;
+                        const mind = newMind();
+                        for (let k = 0; k < 60 * 240 && state === 'running'; k++) {
+                            const d = think(player, -1, bot, mind);
+                            movePlayer(d.dir);
+                            if (d.jump) jump();
+                            step(1 / 60);
+                        }
+                        mine += scoreP1;
+                        all += scoreP1 + scoreP2;
+                    }
+                    out.push(mine / all);
+                }
+                return out;
+            });
+            const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+            const [a, b, c] = [avg(share.slice(0, 4)), avg(share.slice(4, 8)), avg(share.slice(8))];
+            expect(a).toBeGreaterThan(b);
+            expect(b).toBeGreaterThan(c);
+            expect(share[0]).toBeGreaterThan(0.6);
+            expect(share[11]).toBeGreaterThan(0.1);         // hard, but not a wall
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // Fitting the window
+    // -----------------------------------------------------------------------
+    test.describe('fitting the window', () => {
+        for (const [w, h] of [[1280, 720], [1920, 1080], [800, 500], [1024, 420], [360, 640]]) {
+            test(`the whole game is visible at ${w}x${h}`, async ({ page }) => {
+                await page.setViewportSize({ width: w, height: h });
+                await page.waitForTimeout(300);
+                const r = await page.evaluate(() => {
+                    const b = canvas.getBoundingClientRect();
+                    return {
+                        sw: document.documentElement.scrollWidth,
+                        sh: document.documentElement.scrollHeight,
+                        left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width,
+                    };
+                });
+                expect(r.sw).toBeLessThanOrEqual(w);
+                expect(r.sh).toBeLessThanOrEqual(h);
+                expect(r.left).toBeGreaterThanOrEqual(0);
+                expect(r.right).toBeLessThanOrEqual(w);
+                expect(r.top).toBeGreaterThanOrEqual(0);
+                expect(r.bottom).toBeLessThanOrEqual(h);
+                expect(r.width).toBeGreaterThan(Math.min(w * 0.85, (h - 180) * 1.5, 900) - 1);
+            });
+        }
+
+        test('the start overlay fits inside a small court', async ({ page }) => {
+            await page.setViewportSize({ width: 360, height: 640 });
+            await page.waitForTimeout(300);
+            const ok = await page.evaluate(() => {
+                const o = overlay.getBoundingClientRect();
+                return [...overlay.querySelectorAll('h2, p, button')]
+                    .map((e) => e.getBoundingClientRect())
+                    .every((b) => !b.height || (b.top >= o.top - 1 && b.bottom <= o.bottom + 1));
+            });
+            expect(ok).toBe(true);
+        });
+
+        test('resizing mid-match does not disturb the match', async ({ page }) => {
+            const before = await page.evaluate(() => {
+                startGame();
+                setBall(150, 100, 0, 0);
+                togglePause();
+                return [ball.x, ball.y, player.x];
+            });
+            await page.setViewportSize({ width: 500, height: 500 });
+            await page.waitForTimeout(300);
+            expect(await page.evaluate(() => [ball.x, ball.y, player.x])).toEqual(before);
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // Regressions
+    // -----------------------------------------------------------------------
+    test.describe('regressions', () => {
+        test('one jumping hit counts once in the rally', async ({ page }) => {
+            const most = await page.evaluate(() => {
+                let worst = 0;
+                for (let gap = 0; gap <= 60; gap += 5) {
+                    startGame();
+                    player.x = 150;
+                    ai.x = 560;
+                    setBall(150, GROUND_Y - SLIME_R - BALL_R - 5 - gap, 0, 0);
+                    jump();
+                    for (let i = 0; i < 12; i++) step(0.016);
+                    worst = Math.max(worst, rally);
+                }
+                return worst;
+            });
+            expect(most).toBe(1);
+        });
+
+        test('holding Space through the last point does not skip the result', async ({ page }) => {
+            await page.evaluate(() => startGame());
+            await page.keyboard.down('Space');
+            await page.evaluate(() => endGame('p1'));
+            await page.waitForTimeout(700);
+            await page.keyboard.down('Space');              // auto-repeat
+            expect(await page.evaluate(() => state)).toBe('over');
+            await page.keyboard.up('Space');
+        });
+
+        test('a jump mashed right after the last point does not skip the result', async ({ page }) => {
+            await page.evaluate(() => { startGame(); endGame('p2'); });
+            await page.keyboard.press('Space');
+            expect(await page.evaluate(() => state)).toBe('over');
+        });
+
+        test('letting go of A with Shift down still stops the slime', async ({ page }) => {
+            await page.evaluate(() => startGame());
+            await page.evaluate(() => {
+                window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+                window.dispatchEvent(new KeyboardEvent('keyup', { key: 'A' }));
+            });
+            expect(await page.evaluate(() => player.dir)).toBe(0);
+        });
+
+        test('losing window focus lets go of the keys', async ({ page }) => {
+            await page.evaluate(() => startGame());
+            await page.keyboard.down('ArrowLeft');
+            await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+            expect(await page.evaluate(() => player.dir)).toBe(0);
+        });
+
+        test('hiding the tab pauses the match', async ({ page }) => {
+            await page.evaluate(() => {
+                startGame();
+                Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+                document.dispatchEvent(new Event('visibilitychange'));
+            });
+            expect(await page.evaluate(() => state)).toBe('paused');
+        });
+
+        test('a direction held across a restart still counts', async ({ page }) => {
+            await page.evaluate(() => startGame());
+            await page.keyboard.down('ArrowRight');
+            await page.evaluate(() => { endGame('p2'); startGame(); });
+            expect(await page.evaluate(() => player.dir)).toBe(1);
+        });
+
+        test('a ball balanced on the net tape always falls to one side', async ({ page }) => {
+            const settled = await page.evaluate(() => {
+                startGame();
+                setBall(NET_X, 100, 0, 0);
+                for (let i = 0; i < 600; i++) {
+                    step(0.016);
+                    if (Math.abs(ball.x - NET_X) > 30) return true;
+                }
+                return false;
+            });
+            expect(settled).toBe(true);
+        });
+
+        test('the game still loads when storage is blocked', async ({ page }) => {
+            const errors = [];
+            page.on('pageerror', (e) => errors.push(e.message));
+            await page.addInitScript(() => {
+                Storage.prototype.getItem = () => { throw new Error('blocked'); };
+                Storage.prototype.setItem = () => { throw new Error('blocked'); };
+            });
+            await page.reload();
+            await page.keyboard.press('Space');
+            await page.evaluate(() => { rally = 5; endGame('p1'); });
+            expect(await page.evaluate(() => state)).toBe('over');
+            expect(errors).toEqual([]);
         });
     });
 });
