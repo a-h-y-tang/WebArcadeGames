@@ -330,8 +330,7 @@ function fitBoard() {
     let side = 0;
     let below = 0;
     if (bar && window.innerWidth > window.innerHeight) {
-        side = bar.querySelector('.tc-right').getBoundingClientRect();
-        side = window.innerWidth - side.left + 6;
+        side = window.innerWidth - bar.querySelector('.tc-right').getBoundingClientRect().left + 6;
     } else if (bar) {
         below = Math.ceil(bar.getBoundingClientRect().height);
     }
@@ -343,9 +342,9 @@ function fitBoard() {
     const roomW = window.innerWidth - Math.max(2 * side, num(body.paddingLeft) + num(body.paddingRight));
     const wide = BOARD_W / BOARD_H;
     const across = tryBoard(wide, roomW, roomH);
-    const upright = tryBoard(1 / wide, roomW, roomH);
-    turned = upright * upright * wide > (across * across) / wide;
-    const width = turned ? upright : tryBoard(wide, roomW, roomH);
+    const turnedWidth = tryBoard(1 / wide, roomW, roomH);
+    turned = turnedWidth * turnedWidth * wide > (across * across) / wide; // compare areas
+    const width = turned ? turnedWidth : tryBoard(wide, roomW, roomH);
 
     // Back the canvas with real device pixels so it stays sharp.
     canvas.width = Math.round(width * Math.min(window.devicePixelRatio || 1, 3));

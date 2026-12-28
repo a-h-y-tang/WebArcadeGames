@@ -258,6 +258,36 @@ test.describe('marked stones', () => {
     });
 });
 
+test.describe('random play', () => {
+    test('stones never overlap, vanish or leave the sums wrong, whatever is thrown', async ({ page }) => {
+        const bad = await page.evaluate(() => {
+            const out = new Set();
+            for (let road = 1; road <= 12; road++) {
+                setSeed(road * 31);
+                startGame(road);
+                for (let t = 0; t < 700 && state === 'running'; t++) {
+                    if (t % 12 === 0) {
+                        launcher.angle = rand() * Math.PI * 2;
+                        if (rand() < 0.3) swapMarble();
+                        shoot();
+                    }
+                    const total = spawnQueue + chain.length + projectiles.length;
+                    const points = score;
+                    step(0.05);
+                    if (spawnQueue + chain.length + projectiles.length > total) out.add('stones from nowhere');
+                    if (state === 'running' && score < points) out.add('points lost');
+                    if (!chain.every((m) => Number.isFinite(m.dist) && COLORS[m.color])) out.add('a broken stone');
+                    for (let i = 1; i < chain.length; i++) {
+                        if (chain[i - 1].dist - chain[i].dist < MARBLE_D - 1e-6) out.add(`overlap on road ${road}`);
+                    }
+                }
+            }
+            return [...out];
+        });
+        expect(bad).toEqual([]);
+    });
+});
+
 test.describe('the launcher', () => {
     test('a loaded colour that has left the road is changed for one still on it', async ({ page }) => {
         const loaded = await page.evaluate(() => {
@@ -416,6 +446,13 @@ test.describe('high scores', () => {
         await page.evaluate(() => { startGame(); score = 250; togglePause(); });
         await page.locator('#btn-home').click();
         expect((await stored(page, SCORES)).map((s) => [s.name, s.score])).toEqual([['Timothy', 250], ['Timothy', 150]]);
+    });
+
+    test('going straight on to play again keeps an unsigned score', async ({ page }) => {
+        await endRun(page, 420);
+        await settle(page);
+        await page.locator('#btn-start').click();
+        expect(await stored(page, SCORES)).toEqual([{ name: 'Traveller', score: 420, road: 1 }]);
     });
 
     test('a run given up on a lost road is kept too, once', async ({ page }) => {
