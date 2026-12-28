@@ -20,7 +20,7 @@
   {
     "id": "air-hockey",
     "name": "Air Hockey",
-    "description": "Fast-paced air hockey match against the computer",
+    "description": "Fast-paced air hockey tournament: twelve tables, each with its own rival",
     "category": "Sports",
     "dir": "AirHockey",
     "path": "games/AirHockey/index.html",

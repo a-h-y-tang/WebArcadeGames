@@ -1,30 +1,32 @@
 # Air Hockey
 
-The arcade table game, built with HTML5 Canvas — you versus the computer on a
-portrait rink.
+The arcade table game, set at a church hall games night: twelve tables, each
+with its own rival, from Junior Church to The Pastor. It runs in any modern
+browser, on a computer or a phone. Open `index.html`; there is nothing to build.
 
-## How to Play
+> “Outdo one another in showing honor.” Romans 12:10
 
-Open `index.html` in any modern browser — no build step, no dependencies.
+## How to play
+
+You have the **pink** mallet at the bottom; the computer has the **blue** one at
+the top. Knock the puck into the far goal and guard your own. **First to 7 wins**
+and opens the next table.
 
 | Input | Action |
 |---|---|
-| ← → ↑ ↓ arrows (or W A S D) | Move your mallet |
-| Mouse over the table | Place your mallet under the cursor |
-| P | Pause / resume |
-| Arrow / Space or the button | Start or restart |
+| Mouse | Your mallet follows the cursor |
+| Finger | Slide anywhere: the mallet moves as far as your finger does |
+| ← → ↑ ↓ or W A S D | Move your mallet |
+| P, Esc or ❚❚ | Pause / resume |
+| Space / Enter | Start, resume, next table |
+| ← → on the start screen | Choose any table you have reached |
 
-**Objective:** You control the **bottom** mallet; the computer controls the
-**top**. Knock the puck through the gap in the computer's (top) wall to score,
-and defend the gap in your own (bottom) wall. **First to 7 goals wins.**
+- **Swing** the mallet into the puck to shoot. A still mallet only deflects it.
+- **Seven-second rule:** a side that keeps the puck for 7 seconds gives it to the
+  other. A ring round the puck counts down the last three.
+- **Stars:** win for ★, concede 4 or fewer for ★★, 2 or fewer for ★★★.
+- On a phone held sideways the table turns too. Your goal is then on the left.
 
-**Physics:** The puck is nearly frictionless — it ricochets off the side walls
-and the solid stretches of the end walls, but sails straight through the goal
-mouths. Swipe your mallet *into* the puck to add your own momentum and fire it
-across the table; a still mallet just deflects it.
+Your wins, stars and the tables you have reached are saved in the browser.
 
-**Wins:** Every match you win is added to a lifetime **Wins** tally saved in
-`localStorage`, so your record persists between sessions.
-
-See [DESIGN.md](DESIGN.md) for the concept, mechanics, controls, and how the
-code works.
+See [DESIGN.md](DESIGN.md) for how it works.
