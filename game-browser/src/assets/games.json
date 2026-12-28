@@ -892,8 +892,8 @@
   },
   {
     "id": "pill-drop",
-    "name": "Pill Drop",
-    "description": "Match falling pills to eliminate viruses",
+    "name": "Balm in Gilead",
+    "description": "Line up four alike to soothe every hurt in twelve Bible places of healing",
     "category": "Puzzle",
     "dir": "PillDrop",
     "path": "games/PillDrop/index.html",

@@ -1,609 +1,412 @@
-'use strict';
+// Balm in Gilead: the rules. Nothing here draws or touches the page, except
+// through updateHud(), showScreen(), showBanner() and the effects in draw.js.
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-const COLS = 8;                 // bottle width
-const ROWS = 16;                // bottle height
-const CELL = 30;                // pixels per cell
-const WIDTH = COLS * CELL;      // 240
-const HEIGHT = ROWS * CELL;     // 480
-const NUM_COLORS = 3;           // red, blue, yellow
-const MATCH_LEN = 4;            // clear 4+ in a line
-const VIRUS_MIN_ROW = 6;        // viruses only spawn at row 6 or below
+const COLS = 8;
+const ROWS = 16;
+const COLORS = 3;
+const MATCH = 4;
+const LIVES = 3;
 
-// Colour palette [red, blue, yellow] with a darker shade for depth.
-const COLORS = ['#f85149', '#58a6ff', '#f2cc60'];
-const COLORS_DARK = ['#a01f1a', '#1f6feb', '#a17f16'];
-const COLORS_LIGHT = ['#ff9d97', '#a5d6ff', '#ffe08a'];
+const BALM_POINTS = 10;
+const HURT_POINTS = 100;   // times the length of the chain
+const PLACE_POINTS = 1000;
+const LIFE_POINTS = 1000;  // for each life left at the very end
 
-// Second-half offset for each of the four capsule orientations.
-const SECOND_OFFSET = [
-    { dr: 0, dc: 1 },   // 0: horizontal, partner to the right
-    { dr: 1, dc: 0 },   // 1: vertical,   partner below
-    { dr: 0, dc: -1 },  // 2: horizontal, partner to the left
-    { dr: -1, dc: 0 },  // 3: vertical,   partner above
-];
+// Seconds.
+const FIRST_REPEAT = 0.18; // a held key waits this long, then repeats
+const NEXT_REPEAT = 0.05;
+const CLEAR_TIME = 0.32;
+const SETTLE_TIME = 0.045; // for loose balm to fall one row
 
-// ---------------------------------------------------------------------------
-// DOM
-// ---------------------------------------------------------------------------
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const levelEl = document.getElementById('level');
-const virusesEl = document.getElementById('viruses');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+/**
+ * grid[row][col] is null or a cell:
+ *   { kind: 'balm', color, pair }   pair is shared by two halves still joined
+ *   { kind: 'hurt', color, deep }
+ *   { kind: 'stone' }
+ */
+let grid = emptyGrid();
+let pair = null;           // { r, c, orient, colors: [a, b] } while one is falling
+let nextColors = [0, 0];
+let state = 'idle';        // idle | playing | paused | cleared | lost | over | won
+let phase = 'falling';     // while playing: falling | clearing | settling
+let clearing = [];         // the cells about to clear, as { r, c }
+let chain = 0;
+let score = 0;
+let lives = LIVES;
+let level = 1;             // the place, from 1
+let best = loadBest();
+let reached = loadReached();
+let autoStep = true;       // tests turn the clock off and call step() themselves
 
-// ---------------------------------------------------------------------------
-// State (exposed as script-scope globals for the Playwright suite)
-// ---------------------------------------------------------------------------
-let grid;                       // grid[r][c] = null | { color, kind:'virus'|'capsule' }
-let capsule;                    // { r, c, orient, colors:[a,b] } | null
-let state;                      // 'idle' | 'playing' | 'won' | 'lost' | 'paused'
-let score;
-let best;
-let level;
-let levelViruses;               // viruses placed when the current level began
-let autoDrop = true;            // test hook: false freezes the gravity timer
-let frame = 0;                  // animation counter (no Date usage)
+let fallTimer = 0;
+let phaseTimer = 0;
+let pairId = 0;
 
-// ---------------------------------------------------------------------------
-// Seeded RNG (deterministic — see design.md)
-// ---------------------------------------------------------------------------
-let rngState = 1;
-function setSeed(n) {
-    rngState = (n >>> 0) || 1;
-}
-function rng() {
-    // Numerical Recipes LCG.
-    rngState = (Math.imul(rngState, 1664525) + 1013904223) >>> 0;
-    return rngState / 4294967296;
-}
-function randInt(n) {
-    return Math.floor(rng() * n);
-}
-function randColor() {
-    return randInt(NUM_COLORS);
-}
-function shuffle(arr) {
-    for (let i = arr.length - 1; i > 0; i--) {
-        const j = randInt(i + 1);
-        [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
-}
+const placeAt = (n) => PLACES[n - 1];
 
-// ---------------------------------------------------------------------------
-// Grid helpers
-// ---------------------------------------------------------------------------
 function emptyGrid() {
     return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
 }
 
-function inBounds(r, c) {
-    return r >= 0 && r < ROWS && c >= 0 && c < COLS;
-}
+// ---------------------------------------------------------------------------
+// Chance: seeded, so that a test can replay a game
+// ---------------------------------------------------------------------------
 
-function virusCount() {
-    let n = 0;
-    for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-            if (grid[r][c] && grid[r][c].kind === 'virus') n++;
-        }
+let seedState = 1;
+function setSeed(n) { seedState = n >>> 0; }
+
+function random() { // mulberry32
+    seedState = (seedState + 0x6D2B79F5) >>> 0;
+    let t = seedState;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const randomColor = () => Math.floor(random() * COLORS);
+
+// ---------------------------------------------------------------------------
+// Setting out a place
+// ---------------------------------------------------------------------------
+
+/** A colour that does not make three in a line with the hurts above and to the left. */
+function hurtColor(r, c) {
+    const barred = [];
+    for (const [dr, dc] of [[0, -1], [-1, 0]]) {
+        const near = grid[r + dr]?.[c + dc];
+        const far = grid[r + 2 * dr]?.[c + 2 * dc];
+        if (near && far && near.color === far.color) barred.push(near.color);
     }
-    return n;
+    const allowed = [0, 1, 2].filter((color) => !barred.includes(color)); // two barred at most
+    return allowed[Math.floor(random() * allowed.length)];
 }
 
-// Does placing the (already-set) cell at (r,c) create a run of 3+ same colour?
-function createsRun3(r, c) {
-    const color = grid[r][c].color;
-    let h = 1;
-    for (let cc = c - 1; cc >= 0 && grid[r][cc] && grid[r][cc].color === color; cc--) h++;
-    for (let cc = c + 1; cc < COLS && grid[r][cc] && grid[r][cc].color === color; cc++) h++;
-    if (h >= 3) return true;
-    let v = 1;
-    for (let rr = r - 1; rr >= 0 && grid[rr][c] && grid[rr][c].color === color; rr--) v++;
-    for (let rr = r + 1; rr < ROWS && grid[rr][c] && grid[rr][c].color === color; rr++) v++;
-    return v >= 3;
+function loadPlace(n) {
+    level = n;
+    grid = emptyGrid();
+    pair = null;
+    phase = 'falling';
+    clearing = [];
+    const { map } = placeAt(n);
+    map.forEach((row, i) => {
+        const r = ROWS - map.length + i;
+        [...row].forEach((ch, c) => {
+            if (ch === '#') grid[r][c] = { kind: 'stone' };
+            else if (ch !== '.') grid[r][c] = { kind: 'hurt', color: hurtColor(r, c), deep: ch === 'O' };
+        });
+    });
 }
 
-function virusesForLevel(lvl) {
-    return Math.min(4 + lvl * 4, 64);
+/** For tests: sets out an exact board; see tests/helpers.js for the letters. */
+function loadBoard(rows) {
+    grid = emptyGrid();
+    rows.forEach((row, i) => [...row].forEach((ch, c) => {
+        const r = ROWS - rows.length + i;
+        if (ch === '#') grid[r][c] = { kind: 'stone' };
+        else if ('rby'.includes(ch)) grid[r][c] = { kind: 'balm', color: 'rby'.indexOf(ch), pair: ++pairId };
+        else if ('RBY'.includes(ch)) grid[r][c] = { kind: 'hurt', color: 'RBY'.indexOf(ch), deep: false };
+        else if ('123'.includes(ch)) grid[r][c] = { kind: 'hurt', color: '123'.indexOf(ch), deep: true };
+    }));
+    updateHud();
 }
 
-function placeViruses(n) {
-    let placed = 0;
-    let attempts = 0;
-    const region = (ROWS - VIRUS_MIN_ROW) * COLS;
-    n = Math.min(n, region - 4);
-    while (placed < n && attempts < 5000) {
-        attempts++;
-        const r = VIRUS_MIN_ROW + randInt(ROWS - VIRUS_MIN_ROW);
-        const c = randInt(COLS);
-        if (grid[r][c]) continue;
-        let chosen = -1;
-        for (const col of shuffle([0, 1, 2])) {
-            grid[r][c] = { color: col, kind: 'virus' };
-            if (!createsRun3(r, c)) { chosen = col; break; }
-            grid[r][c] = null;
-        }
-        if (chosen === -1) continue;
-        placed++;
-    }
-    levelViruses = placed;
+function hurtCount() {
+    return grid.flat().filter((cell) => cell && cell.kind === 'hurt').length;
 }
 
 // ---------------------------------------------------------------------------
-// Capsule geometry
+// The falling pair
 // ---------------------------------------------------------------------------
-function cellsFor(cap) {
-    const off = SECOND_OFFSET[cap.orient];
+
+/**
+ * The two halves of a pair, colors[0] first. Lying down it takes up (r, c) and
+ * (r, c + 1); standing, (r, c) and (r - 1, c). Each turn is a quarter clockwise.
+ */
+function pairCells(p = pair) {
+    const [a, b] = p.colors;
+    const { r, c } = p;
     return [
-        { r: cap.r, c: cap.c, color: cap.colors[0], kind: 'capsule' },
-        { r: cap.r + off.dr, c: cap.c + off.dc, color: cap.colors[1], kind: 'capsule' },
-    ];
+        [{ r, c, color: a }, { r, c: c + 1, color: b }],
+        [{ r: r - 1, c, color: a }, { r, c, color: b }],
+        [{ r, c: c + 1, color: a }, { r, c, color: b }],
+        [{ r, c, color: a }, { r: r - 1, c, color: b }],
+    ][p.orient];
 }
 
-function capsuleCells() {
-    return capsule ? cellsFor(capsule) : [];
+function fits(p) {
+    return pairCells(p).every(({ r, c }) => r >= 0 && r < ROWS && c >= 0 && c < COLS && !grid[r][c]);
 }
 
-// Can the given capsule occupy the board (both halves in bounds & empty)?
-function fits(cap) {
-    for (const cell of cellsFor(cap)) {
-        if (!inBounds(cell.r, cell.c)) return false;
-        if (grid[cell.r][cell.c] !== null) return false;
-    }
+const canSteer = () => state === 'playing' && phase === 'falling' && pair !== null;
+
+/** Moves the falling pair if there is room for the change. */
+function shift(change) {
+    const moved = { ...pair, ...change };
+    if (!fits(moved)) return false;
+    pair = moved;
     return true;
 }
 
-// ---------------------------------------------------------------------------
-// Player actions
-// ---------------------------------------------------------------------------
-function tryMove(dr, dc) {
-    if (!capsule || state !== 'playing') return false;
-    const cand = { ...capsule, r: capsule.r + dr, c: capsule.c + dc };
-    if (fits(cand)) {
-        capsule = cand;
-        draw();
-        return true;
-    }
-    return false;
+function move(dir) {
+    return canSteer() && shift({ c: pair.c + dir });
 }
 
-function moveLeft() { return tryMove(0, -1); }
-function moveRight() { return tryMove(0, 1); }
-
-function rotate(ccw) {
-    if (!capsule || state !== 'playing') return false;
-    const newOrient = (capsule.orient + (ccw ? 3 : 1)) % 4;
-    // Wall/floor kicks: try in place, then nudge one cell.
-    const kicks = [
-        { dr: 0, dc: 0 },
-        { dr: 0, dc: -1 },
-        { dr: 0, dc: 1 },
-        { dr: -1, dc: 0 },
-    ];
-    for (const k of kicks) {
-        const cand = {
-            ...capsule,
-            orient: newOrient,
-            r: capsule.r + k.dr,
-            c: capsule.c + k.dc,
-        };
-        if (fits(cand)) {
-            capsule = cand;
-            draw();
-            return true;
-        }
+/** Turns a quarter, 1 clockwise or -1, stepping aside or down if there is no room. */
+function rotate(dir) {
+    if (!canSteer()) return false;
+    const orient = (pair.orient + dir + 4) % 4;
+    for (const [dr, dc] of [[0, 0], [0, 1], [0, -1], [1, 0]]) {
+        if (shift({ orient, r: pair.r + dr, c: pair.c + dc })) return true;
     }
-    return false;
+    return shift({ orient: (pair.orient + 2) % 4 }); // a slot one wide: end over end
 }
 
-function softDrop() {
-    if (!capsule || state !== 'playing') return;
-    const cand = { ...capsule, r: capsule.r + 1 };
-    if (fits(cand)) {
-        capsule = cand;
-        draw();
-    } else {
-        lockCapsule();
-    }
+/** Lowers the pair one row, or lands it if it is resting on something. */
+function lower() {
+    if (!canSteer()) return;
+    fallTimer = 0;
+    if (!shift({ r: pair.r + 1 })) land();
+}
+
+/** Where the halves would come to rest if dropped now. */
+function landingCells(p = pair) {
+    let low = p;
+    while (fits({ ...low, r: low.r + 1 })) low = { ...low, r: low.r + 1 };
+    return pairCells(low);
 }
 
 function hardDrop() {
-    if (!capsule || state !== 'playing') return;
-    while (true) {
-        const cand = { ...capsule, r: capsule.r + 1 };
-        if (fits(cand)) capsule = cand;
-        else break;
-    }
-    lockCapsule();
+    if (!canSteer()) return;
+    while (shift({ r: pair.r + 1 })) { /* falls to the bottom */ }
+    land();
 }
 
-function lockCapsule() {
-    for (const cell of cellsFor(capsule)) {
-        grid[cell.r][cell.c] = { color: cell.color, kind: 'capsule' };
+function land() {
+    pairId++;
+    for (const { r, c, color } of pairCells()) grid[r][c] = { kind: 'balm', color, pair: pairId };
+    pair = null;
+    keys.down = false; // the next pair waits for a fresh press
+    chain = 0;
+    resolve();
+}
+
+function spawn() {
+    pair = { r: 0, c: 3, orient: 0, colors: nextColors };
+    nextColors = [randomColor(), randomColor()];
+    phase = 'falling';
+    fallTimer = 0;
+    if (!fits(pair)) {
+        pair = null;
+        loseLife();
     }
-    capsule = null;
-    resolveBoard();
-    if (state === 'playing') spawnNext();
-    updateHud();
-    draw();
 }
 
 // ---------------------------------------------------------------------------
-// Matching / gravity / resolution
+// Matching, clearing and falling
 // ---------------------------------------------------------------------------
+
+/** Every cell in a line of four or more alike, across or down, once each. */
 function findMatches() {
-    const marked = new Set();
+    const found = new Set();
+    const scan = (length, at) => {
+        let run = [];
+        for (let i = 0; i <= length; i++) {
+            const spot = i < length ? at(i) : null;
+            const color = spot && grid[spot.r][spot.c]?.color;
+            const alike = run.length && spot && color !== undefined
+                && color === grid[run[0].r][run[0].c].color;
+            if (alike) {
+                run.push(spot);
+                continue;
+            }
+            if (run.length >= MATCH) run.forEach(({ r, c }) => found.add(r * COLS + c));
+            run = spot && color !== undefined && color !== null ? [spot] : [];
+        }
+    };
+    for (let r = 0; r < ROWS; r++) scan(COLS, (c) => ({ r, c }));
+    for (let c = 0; c < COLS; c++) scan(ROWS, (r) => ({ r, c }));
+    return [...found].map((i) => ({ r: Math.floor(i / COLS), c: i % COLS }));
+}
 
-    // Horizontal runs.
-    for (let r = 0; r < ROWS; r++) {
-        let runStart = 0;
-        for (let c = 1; c <= COLS; c++) {
-            const prev = grid[r][c - 1];
-            const cur = c < COLS ? grid[r][c] : null;
-            const same = cur && prev && cur.color === prev.color;
-            if (!same) {
-                if (prev && c - runStart >= MATCH_LEN) {
-                    for (let k = runStart; k < c; k++) marked.add(r * COLS + k);
+/** Clears what matches; when nothing does, brings in the next pair. */
+function resolve() {
+    clearing = findMatches();
+    if (clearing.length) {
+        chain++;
+        phase = 'clearing';
+        phaseTimer = CLEAR_TIME;
+    } else if (hurtCount() === 0) {
+        winPlace();
+    } else {
+        spawn();
+    }
+    updateHud();
+}
+
+function clearMatches() {
+    let points = 0;
+    for (const { r, c } of clearing) {
+        const cell = grid[r][c];
+        const hurt = cell.kind === 'hurt';
+        points += hurt ? HURT_POINTS * chain : BALM_POINTS;
+        grid[r][c] = hurt && cell.deep ? { ...cell, deep: false } : null;
+        sparkle(r, c, cell.color, hurt);
+    }
+    score += points;
+    showPoints(clearing, points, chain);
+    clearing = [];
+    phase = 'settling';
+    phaseTimer = SETTLE_TIME;
+    updateHud();
+}
+
+/** Lets loose balm fall one row; halves still joined fall together or not at all. */
+function settleRow() {
+    let moved = false;
+    const drop = (r, c) => {
+        grid[r + 1][c] = grid[r][c];
+        grid[r][c] = null;
+        moved = true;
+    };
+    // From the bottom up, so that whatever is above a falling half can follow it.
+    for (let r = ROWS - 2; r >= 0; r--) {
+        for (let c = 0; c < COLS; c++) {
+            const cell = grid[r][c];
+            if (!cell || cell.kind !== 'balm') continue;
+            const right = c + 1 < COLS ? grid[r][c + 1] : null;
+            if (right && right.kind === 'balm' && right.pair === cell.pair) {
+                if (!grid[r + 1][c] && !grid[r + 1][c + 1]) {
+                    drop(r, c);
+                    drop(r, c + 1);
                 }
-                runStart = c;
+                c++; // the other half has been dealt with
+            } else if (!grid[r + 1][c]) {
+                drop(r, c);
             }
         }
     }
-
-    // Vertical runs.
-    for (let c = 0; c < COLS; c++) {
-        let runStart = 0;
-        for (let r = 1; r <= ROWS; r++) {
-            const prev = grid[r - 1][c];
-            const cur = r < ROWS ? grid[r][c] : null;
-            const same = cur && prev && cur.color === prev.color;
-            if (!same) {
-                if (prev && r - runStart >= MATCH_LEN) {
-                    for (let k = runStart; k < r; k++) marked.add(k * COLS + c);
-                }
-                runStart = r;
-            }
-        }
-    }
-
-    return [...marked].map((idx) => ({ r: Math.floor(idx / COLS), c: idx % COLS }));
-}
-
-// Only capsule cells fall; viruses are fixed.
-function applyGravity() {
-    let moved = true;
-    while (moved) {
-        moved = false;
-        for (let r = ROWS - 2; r >= 0; r--) {
-            for (let c = 0; c < COLS; c++) {
-                const cell = grid[r][c];
-                if (cell && cell.kind === 'capsule' && grid[r + 1][c] === null) {
-                    grid[r + 1][c] = cell;
-                    grid[r][c] = null;
-                    moved = true;
-                }
-            }
-        }
-    }
-}
-
-function resolveBoard() {
-    const virusesBefore = virusCount();
-    let combo = 0;
-    let cleared = false;
-
-    while (true) {
-        const matches = findMatches();
-        if (matches.length === 0) break;
-        combo++;
-        cleared = true;
-        let virusesHere = 0;
-        for (const { r, c } of matches) {
-            if (grid[r][c].kind === 'virus') virusesHere++;
-            grid[r][c] = null;
-        }
-        score += matches.length * 10 + virusesHere * 100 * combo;
-        applyGravity();
-    }
-
-    if (cleared) updateBest();
-    updateHud();
-
-    if (virusesBefore > 0 && virusCount() === 0) {
-        winLevel();
-    }
-    return cleared;
+    return moved;
 }
 
 // ---------------------------------------------------------------------------
-// Spawning, win / lose
+// A run
 // ---------------------------------------------------------------------------
-function spawnNext() {
-    const cap = { r: 0, c: 3, orient: 0, colors: [randColor(), randColor()] };
-    if (!fits(cap)) {
-        capsule = null;
-        loseGame();
-        return false;
-    }
-    capsule = cap;
-    draw();
-    return true;
-}
 
-function winLevel() {
-    score += 1000;
-    level++;
-    updateBest();
-    state = 'won';
-    capsule = null;
-    updateHud();
-    showOverlay('Level cleared!', `Score: ${score}`, 'Press Space for the next level');
-}
-
-function loseGame() {
-    state = 'lost';
-    updateBest();
-    updateHud();
-    showOverlay('Game Over', `Score: ${score}`, 'Press Space to try again');
-}
-
-// ---------------------------------------------------------------------------
-// Level / game lifecycle
-// ---------------------------------------------------------------------------
-function beginLevel() {
-    grid = emptyGrid();
-    placeViruses(virusesForLevel(level));
-    state = 'playing';
-    hideOverlay();
-    capsule = null;
-    spawnNext();
-    updateHud();
-    draw();
-}
-
-function startGame(seed) {
-    if (seed !== undefined) setSeed(seed);
-    else setSeed(Math.floor(Math.random() * 0xffffffff) + 1);
+function startGame(place) {
     score = 0;
-    level = 1;
-    beginLevel();
+    lives = LIVES;
+    startPlace(place);
 }
 
-// Test hook: install an exact board from a character map.
-// '.' empty · R/B/Y virus (red/blue/yellow) · r/b/y capsule half.
-function loadGrid(rows) {
-    grid = emptyGrid();
-    for (let r = 0; r < rows.length && r < ROWS; r++) {
-        const line = rows[r];
-        for (let c = 0; c < line.length && c < COLS; c++) {
-            const ch = line[c];
-            if (ch === '.') continue;
-            const lower = ch.toLowerCase();
-            const color = lower === 'r' ? 0 : lower === 'b' ? 1 : lower === 'y' ? 2 : -1;
-            if (color < 0) continue;
-            const kind = ch === ch.toUpperCase() ? 'virus' : 'capsule';
-            grid[r][c] = { color, kind };
-        }
-    }
-    capsule = null;
+function startPlace(place) {
+    loadPlace(place);
+    nextColors = [randomColor(), randomColor()];
+    chain = 0;
+    releaseKeys();
+    clearEffects();
     state = 'playing';
+    spawn();
+    hideOverlay();
+    showBanner();
     updateHud();
-    draw();
 }
 
-// ---------------------------------------------------------------------------
-// HUD / overlay
-// ---------------------------------------------------------------------------
-function loadBest() {
-    best = Number(localStorage.getItem('pilldrop.best') || '0') || 0;
+function saveBest() {
+    if (score <= best) return;
+    best = score;
+    store.set(BEST_KEY, String(best));
 }
 
-function updateBest() {
-    if (score > best) {
-        best = score;
-        localStorage.setItem('pilldrop.best', String(best));
+function finish(result) {
+    state = result;
+    releaseKeys();
+    saveBest();
+    updateHud();
+    showScreen(result);
+}
+
+function winPlace() {
+    score += PLACE_POINTS;
+    if (level < PLACES.length) {
+        // Kept now, so that closing the page here does not lose it.
+        reached = Math.max(reached, level + 1);
+        store.set(REACHED_KEY, String(reached));
+        finish('cleared');
+    } else {
+        score += LIFE_POINTS * lives;
+        finish('won');
     }
 }
 
-function updateHud() {
-    scoreEl.textContent = String(score);
-    bestEl.textContent = String(best);
-    levelEl.textContent = String(level);
-    virusesEl.textContent = String(virusCount());
+function loseLife() {
+    lives--;
+    finish(lives > 0 ? 'lost' : 'over');
 }
 
-function showOverlay(title, scoreText, sub) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreText || '';
-    overlaySub.textContent = sub || '';
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
+function togglePause() {
+    if (state === 'playing') {
+        state = 'paused';
+        releaseKeys();
+        showScreen('paused');
+    } else if (state === 'paused') {
+        state = 'playing';
+        hideOverlay();
+    }
 }
 
 // ---------------------------------------------------------------------------
-// Rendering
+// Held keys and the clock
 // ---------------------------------------------------------------------------
-function roundRect(x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
+
+const keys = { dir: 0, dirTimer: 0, down: false, downTimer: 0 };
+
+function pressDir(dir) {
+    keys.dir = dir;
+    keys.dirTimer = FIRST_REPEAT;
+    move(dir);
 }
 
-function drawCapsuleCell(r, c, color) {
-    const x = c * CELL;
-    const y = r * CELL;
-    const pad = 2;
-    ctx.fillStyle = COLORS[color];
-    roundRect(x + pad, y + pad, CELL - pad * 2, CELL - pad * 2, 8);
-    ctx.fill();
-    // glossy highlight
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    roundRect(x + pad + 3, y + pad + 3, CELL - pad * 2 - 6, (CELL - pad * 2) / 2 - 3, 5);
-    ctx.fill();
+function pressDown() {
+    keys.down = true;
+    keys.downTimer = FIRST_REPEAT;
+    lower();
 }
 
-function drawVirus(r, c, color) {
-    const x = c * CELL;
-    const y = r * CELL;
-    const pad = 3;
-    const wobble = Math.sin((frame + (r * 3 + c) * 12) * 0.08) * 1.2;
-    ctx.fillStyle = COLORS_DARK[color];
-    roundRect(x + pad, y + pad + wobble, CELL - pad * 2, CELL - pad * 2, 7);
-    ctx.fill();
-    ctx.fillStyle = COLORS[color];
-    roundRect(x + pad + 2, y + pad + 2 + wobble, CELL - pad * 2 - 4, CELL - pad * 2 - 4, 6);
-    ctx.fill();
-    // eyes
-    ctx.fillStyle = '#010409';
-    const cx = x + CELL / 2;
-    const ey = y + CELL / 2 - 2 + wobble;
-    ctx.beginPath();
-    ctx.arc(cx - 5, ey, 2.4, 0, Math.PI * 2);
-    ctx.arc(cx + 5, ey, 2.4, 0, Math.PI * 2);
-    ctx.fill();
-    // mouth
-    ctx.strokeStyle = '#010409';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(cx, ey + 5, 4, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
+function releaseKeys() {
+    keys.dir = 0;
+    keys.down = false;
 }
 
-function draw() {
-    ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    ctx.fillStyle = '#010409';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    // faint grid
-    ctx.strokeStyle = 'rgba(48,54,61,0.35)';
-    ctx.lineWidth = 1;
-    for (let c = 1; c < COLS; c++) {
-        ctx.beginPath();
-        ctx.moveTo(c * CELL, 0);
-        ctx.lineTo(c * CELL, HEIGHT);
-        ctx.stroke();
-    }
-    for (let r = 1; r < ROWS; r++) {
-        ctx.beginPath();
-        ctx.moveTo(0, r * CELL);
-        ctx.lineTo(WIDTH, r * CELL);
-        ctx.stroke();
-    }
-
-    if (grid) {
-        for (let r = 0; r < ROWS; r++) {
-            for (let c = 0; c < COLS; c++) {
-                const cell = grid[r][c];
-                if (!cell) continue;
-                if (cell.kind === 'virus') drawVirus(r, c, cell.color);
-                else drawCapsuleCell(r, c, cell.color);
+/** Moves the game on by dt seconds, however often it is called. */
+function step(dt) {
+    if (state !== 'playing') return;
+    if (phase === 'falling') {
+        if (keys.dir) {
+            keys.dirTimer -= dt;
+            while (keys.dirTimer <= 0) {
+                keys.dirTimer += NEXT_REPEAT;
+                move(keys.dir);
             }
         }
-    }
-
-    if (capsule) {
-        // connector between the two halves
-        const cells = cellsFor(capsule);
-        for (const cell of cells) {
-            if (inBounds(cell.r, cell.c)) drawCapsuleCell(cell.r, cell.c, cell.color);
+        if (keys.down) {
+            keys.downTimer -= dt;
+            while (keys.down && keys.downTimer <= 0) {
+                keys.downTimer += NEXT_REPEAT;
+                lower();
+            }
         }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-function pressStart() {
-    if (state === 'won') beginLevel();
-    else startGame();
-}
-
-document.addEventListener('keydown', (e) => {
-    const k = e.key;
-
-    // Paused: only P resumes.
-    if (state === 'paused') {
-        if (k === 'p' || k === 'P') {
-            e.preventDefault();
-            hideOverlay();
-            state = 'playing';
+        if (phase !== 'falling' || state !== 'playing') return;
+        fallTimer += dt;
+        const { fall } = placeAt(level);
+        if (fallTimer >= fall) {
+            const over = fallTimer - fall;
+            lower();
+            fallTimer = over;
         }
         return;
     }
-
-    // Not playing (idle / won / lost): Space or Enter starts / continues.
-    if (state !== 'playing') {
-        if (k === ' ' || k === 'Enter') {
-            e.preventDefault();
-            pressStart();
-        }
-        return;
-    }
-
-    switch (k) {
-        case 'ArrowLeft': case 'a': case 'A': e.preventDefault(); moveLeft(); break;
-        case 'ArrowRight': case 'd': case 'D': e.preventDefault(); moveRight(); break;
-        case 'ArrowUp': case 'w': case 'W': case 'x': case 'X': e.preventDefault(); rotate(false); break;
-        case 'z': case 'Z': e.preventDefault(); rotate(true); break;
-        case 'ArrowDown': case 's': case 'S': e.preventDefault(); softDrop(); break;
-        case ' ': e.preventDefault(); hardDrop(); break;
-        case 'p': case 'P': e.preventDefault(); state = 'paused'; showOverlay('Paused', '', 'Press P to resume'); break;
-        default: break;
-    }
-});
-
-btnStart.addEventListener('click', pressStart);
-
-// ---------------------------------------------------------------------------
-// Timers & animation
-// ---------------------------------------------------------------------------
-function dropInterval() {
-    return Math.max(150, 720 - (level - 1) * 60);
+    phaseTimer -= dt;
+    if (phaseTimer > 0) return;
+    if (phase === 'clearing') clearMatches();
+    else if (settleRow()) phaseTimer += SETTLE_TIME;
+    else resolve();
 }
-
-let dropAccumulator = 0;
-let lastStep = 0;
-
-function tick() {
-    frame++;
-    if (state === 'playing' && autoDrop) {
-        dropAccumulator++;
-        // ~60fps; step down every dropInterval ms worth of frames
-        if (dropAccumulator * 16.7 >= dropInterval()) {
-            dropAccumulator = 0;
-            softDrop();
-        }
-    }
-    draw();
-    requestAnimationFrame(tick);
-}
-
-// ---------------------------------------------------------------------------
-// Boot
-// ---------------------------------------------------------------------------
-grid = emptyGrid();
-capsule = null;
-state = 'idle';
-score = 0;
-level = 1;
-loadBest();
-updateHud();
-draw();
-requestAnimationFrame(tick);

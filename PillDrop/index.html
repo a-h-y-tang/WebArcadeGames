@@ -2,42 +2,92 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pill Drop</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Balm in Gilead</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Pill Drop</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
-            <span>Level: <strong id="level">1</strong></span>
-            <span>Viruses: <strong id="viruses">0</strong></span>
+    <main id="game">
+        <header class="info">
+            <h1>Balm in Gilead</h1>
+            <div class="stats">
+                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
+                <div class="stat"><span class="label">Place</span><span id="level">1/12</span></div>
+                <div class="stat"><span class="label">Hurts</span><span id="hurts">0</span></div>
+                <div class="stat"><span class="label">Lives</span><span id="lives">3</span></div>
+                <div class="stat stat-best"><span class="label">Best</span><span id="best">0</span></div>
+            </div>
+        </header>
+
+        <div class="side">
+            <div class="stat"><span class="label">Next</span><canvas id="next" width="60" height="30" role="img" aria-label="The next pair"></canvas></div>
+            <button id="btn-pause" type="button" aria-label="Pause">❚❚</button>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="240" height="480"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Pill Drop</p>
+
+        <div id="board-wrap">
+            <canvas id="canvas" width="240" height="480" role="img" aria-label="Pairs of balm falling onto coloured hurts"></canvas>
+        </div>
+
+        <div class="notes">
+            <p id="tip"></p>
+            <p class="help">
+                <kbd>←</kbd> <kbd>→</kbd> move<br>
+                <kbd>↑</kbd> <kbd>Z</kbd> turn<br>
+                <kbd>↓</kbd> lower<br>
+                <kbd>Space</kbd> drop<br>
+                <kbd>P</kbd> pause
+            </p>
+        </div>
+        <p id="live" class="sr-only" role="status"></p>
+
+        <div id="overlay" class="overlay visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h2 id="overlay-title"></h2>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or Start to play</p>
-                <button id="btn-start">Start Game</button>
+                <p id="overlay-sub"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Traveller" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Place</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous place">◀</button>
+                    <div aria-live="polite"><strong id="pick-name"></strong><span id="pick-note"></span></div>
+                    <button id="btn-next" type="button" aria-label="Next place">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p class="verse">&ldquo;Is there no balm in Gilead? Is there no physician there?&rdquo; Jeremiah 8:22</p>
             </div>
         </div>
-        <p id="controls-hint">
-            ← → move &nbsp;·&nbsp; ↑ / X rotate &nbsp;·&nbsp; ↓ soft drop &nbsp;·&nbsp;
-            Space hard drop &nbsp;·&nbsp; match 4+ to clear viruses
-        </p>
-    </div>
+    </main>
+
+    <script src="places.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            pad: 'dpad',
-            padRepeat: 110,
-            buttons: [{ label: 'Drop', key: ' ' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: '◀ ▶ move · ▲ rotate · ▼ soft drop · Drop · match 4+ to clear the germs',
-            say: [[/Press Space or Start/g, 'Tap Start'], [/Press Space( or Enter)?/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            fit: false, // the game sizes its own board: see fitBoard()
+            pad: 'leftright',
+            buttons: [
+                { label: 'Turn', key: 'ArrowUp' },
+                { label: 'Drop', key: ' ' },
+            ],
+            barStyle: { padding: '0.4em 0.4em calc(0.4em + env(safe-area-inset-bottom))' },
+            hide: ['.help'],
+            say: [['Press Space or click Start to play', 'Tap Start to play']],
         });
     </script>
 </body>

@@ -42,7 +42,7 @@ test.describe('the home screen', () => {
         await page.evaluate(() => localStorage.setItem('pilldrop-reached', '3'));
         await page.reload();
         await expect(page.locator('#pick-name')).toContainText('3.');
-        await page.locator('#btn-next').click();
+        await page.locator('#btn-next').click({ force: true }); // marked disabled, but it can be pressed
         await expect(page.locator('#pick-name')).toContainText('3.');
         await page.locator('#btn-prev').click();
         await expect(page.locator('#pick-name')).toContainText('2.');
@@ -177,12 +177,12 @@ test.describe('landing', () => {
     });
 
     test('Space drops it to the floor, and the pair shown as next comes in', async ({ page }) => {
-        await board(page, '......#.');
+        await board(page, '......#B');
         const next = await get(page, 'nextColors.slice()');
         await give(page, 0, 1);
         await page.keyboard.press('Space');
         await settle(page);
-        expect(await rows(page, 1)).toEqual(['...rb.#.']);
+        expect(await rows(page, 1)).toEqual(['...rb.#B']);
         expect(await get(page, 'pair.colors.slice()')).toEqual(next);
     });
 

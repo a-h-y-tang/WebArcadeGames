@@ -78,7 +78,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Mancala | [Mancala/](Mancala/) | Complete |
 | Xonix | [Xonix/](Xonix/) | Complete |
 | Sudoku | [Sudoku/](Sudoku/) | Complete |
-| Balm in Gilead | [PillDrop/](PillDrop/) | In Progress |
+| Balm in Gilead | [PillDrop/](PillDrop/) | Complete |
 | Road Racer | [RoadRacer/](RoadRacer/) | Complete |
 | Turbo Racer | [TurboRacer/](TurboRacer/) | Complete |
 | Twelve Foundations | [Columns/](Columns/) | Complete |

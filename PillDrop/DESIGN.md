@@ -1,98 +1,109 @@
-# Pill Drop — Design
+# Balm in Gilead: design
 
 ## Concept
 
-Pill Drop is a falling-capsule colour-matching puzzle rendered on an HTML5
-canvas. Coloured **viruses** sit at the bottom of a tall bottle. You drop
-two-cell **capsules** (each half independently coloured) from the top and line
-up **four or more** cells of the same colour in a row or column to clear them.
-Clear every virus in the bottle to win the level; let the capsules pile up to
-the top and you lose.
+A falling-pair colour puzzle. Hurts sit still at the bottom of a board 8 wide
+and 16 high. Pairs of balm fall from the top, each half its own colour, and four
+or more alike in a line clear. Soothing every hurt clears the place.
 
-It belongs to the same family as Dr. Mario / Puyo but is an original
-implementation with its own name, palette and (deliberately simplified)
-physics. It is distinct from the repo's existing puzzles: unlike **Tetris** the
-piece is always two cells and colour — not shape — drives clears; unlike
-**Match-3** / **Columns** you place a falling piece rather than swapping a full
-board, and the win condition is eliminating fixed virus targets.
+The game was Pill Drop, with viruses and capsules. The rules are the same; the
+theme is now the balm of Gilead (Jeremiah 8:22), and each of the twelve places is
+one where the Bible tells of healing. The folder is still `PillDrop`, so that
+links and saved scores go on working.
 
-## The board
+## Files
 
-- A bottle grid of **8 columns × 16 rows** (`COLS`, `ROWS`), each cell
-  `30 px` → a `240 × 480` canvas.
-- Three colours (`NUM_COLORS = 3`): red, blue, yellow.
-- A run of **4 or more** (`MATCH_LEN`) same-colour cells horizontally or
-  vertically clears. Both viruses and settled capsule halves count toward a run.
+| File | What it holds |
+|---|---|
+| `places.js` | The twelve places: name, reference, note, speed and layout |
+| `scores.js` | All that is saved in the browser, and the checks on reading it back |
+| `game.js` | The rules: the board, the pair, matching, falling, a run, the clock |
+| `draw.js` | The canvas: pieces, landing outline, effects, the next pair |
+| `ui.js` | HUD, menus, keyboard, pointer, fitting the screen, the main loop |
 
-## The capsule
+They are plain scripts sharing one scope, loaded in that order, so that the game
+opens straight from disk. The tests reach the same names.
 
-- Spawns horizontally at the top centre: pivot at row 0, column 3, second half
-  to its right (columns 3 & 4).
-- Orientation is one of four states; rotating clockwise cycles
-  horizontal→vertical→horizontal→vertical, moving the second half around the
-  pivot. A simple wall-kick nudges the pivot left when a rotation would push a
-  half through the right wall.
-- Falls one row per drop tick. When it cannot fall further it **locks** into the
-  grid, then the board resolves.
+## Mechanics
 
-## Resolving (clears, gravity, chains)
+- **State** is `idle`, `playing`, `paused`, `cleared`, `lost`, `over` or `won`.
+  While playing, **phase** is `falling`, `clearing` or `settling`.
+- **The pair** is `{ r, c, orient, colors }`. `pairCells()` gives its two cells.
+  Turning tries the spot itself, then one to the right, left and down, and in a
+  slot one cell wide turns the pair end over end.
+- **Landing** writes two cells with the same `pair` number, then `resolve()`
+  looks for lines. If there are any they show for 0.32 s, clear, and whatever is
+  loose falls a row at a time; then it looks again. If not, the next pair comes.
+- **Falling together.** Two neighbours with the same `pair` number are joined. A
+  joined pair lying down falls only if there is room under both halves. Clearing
+  one half leaves the other with no partner, so it falls alone.
+- **Deep hurts** lose their bandage the first time and clear the second.
+- **Time** is in seconds, given to `step(dt)`, so the speed does not depend on the
+  display. Held keys are timed there too, not by the keyboard's own repeat.
+- **Lives.** Three. Losing one starts the place again and keeps the score.
 
-After a capsule locks:
+## Places
 
-1. Find every horizontal/vertical run ≥ `MATCH_LEN` and remove those cells,
-   scoring viruses and capsule halves.
-2. Apply gravity so unsupported capsule cells fall.
-3. Repeat from step 1 — cascades score a rising combo multiplier.
+A layout is a small map of hurts, deep hurts and stone, in `places.js`. Colours
+are dealt afresh each time, never three alike in a line. Each place has more to
+soothe than the last and falls faster, from 0.8 s a row to 0.35 s. No layout is
+higher than ten rows, which leaves six to steer in.
 
-Viruses never move; only capsule cells fall.
+A test plays every place with a simple player that looks one pair ahead, to show
+that each can be cleared. That player takes its time, so it says nothing about
+speed.
 
-## Scoring & levels
+## High scores
 
-- Capsule cell cleared: **10 pts**. Virus cleared: **100 pts**, multiplied by
-  the cascade depth so chains are rewarded.
-- Clearing all viruses awards a level-clear bonus and advances to the next
-  level with more viruses. Best score is saved in `localStorage`.
+The best five runs are kept in `localStorage` as `{ name, score, place }`. A run
+that makes the list asks for a name of up to 12 letters. If nobody signs it, or
+the run is left for the menu, it is kept under the last name used, or
+"Traveller". A save that is damaged or edited is filtered, and if storage is
+blocked the scores last as long as the page is open.
 
-## Controls
+| Key | Holds |
+|---|---|
+| `pilldrop.best` | Best score, carried over from Pill Drop |
+| `pilldrop-scores` | The top five |
+| `pilldrop-reached` | How many places can be chosen on the menu |
+| `pilldrop-name` | The last name signed |
 
-| Input | Action |
-|-------|--------|
-| ← / → or **A** / **D** | Move capsule left / right |
-| ↑ / **W** or **X** | Rotate clockwise |
-| **Z** | Rotate counter-clockwise |
-| ↓ / **S** | Soft drop (fall faster) |
-| **Space** | Hard drop (slam to the bottom) |
-| **P** | Pause / resume |
-| Space / **Start** button | Begin from the title screen |
+## Controls and screens
 
-## Assumptions & simplifications
+`README.md` lists the controls. `fitBoard()` works out the board's size with the
+HUD above it and with a column on either side, and uses whichever is larger. On a
+phone held upright the touch buttons have a strip along the bottom; held sideways
+they sit in the corners. The canvas is backed with real device pixels.
 
-These were chosen per the "pick the simpler interpretation" guidance; each is a
-deliberate, documented simplification of the arcade original:
+On the board a pointer drags the pair by whole cells, and a tap turns it. A drag
+ends with the pair it began on.
 
-1. **Per-cell gravity.** After a clear, every unsupported capsule half falls
-   straight down independently. The arcade original keeps some connected halves
-   moving together; independent falling is simpler, fully deterministic, and
-   still produces satisfying cascades.
-2. **Three colours, fixed 8×16 bottle**, matching the classic proportions.
-3. **Deterministic RNG.** Virus layout and capsule colours come from a seeded
-   pseudo-random generator (`setSeed`) so a given seed always produces the same
-   game — this also makes the Playwright suite reproducible. A default seed is
-   used when the player just presses Start.
-4. **Virus placement** avoids creating any run of 3+ same-colour cells at
-   spawn, so no level begins with a "free" clear.
-5. **Test hooks.** `loadGrid(rows)` installs an exact board from a character
-   map and `autoDrop` disables the gravity timer, letting tests drive the core
-   logic (`findMatches`, `applyGravity`, `resolveBoard`, `lockCapsule`)
-   deterministically. These hooks do not change normal play.
+## Bugs found and fixed
 
-## Code layout
+- The speed was counted in frames, so the game ran over twice as fast on a 144 Hz
+  screen.
+- Loose halves hung in the air until some later line cleared, and then every
+  joined pair on the board came apart.
+- Holding Space poured every following pair to the bottom, and ran straight
+  through the result screens.
+- A pair on the top row stuck after two turns.
+- Pairs could not be turned in a slot one cell wide.
+- With browser storage blocked the game did not start.
+- Ctrl and Alt shortcuts such as Ctrl+D and Ctrl+S were taken as moves.
+- The game went on when its window lost focus.
+- The board was always 240 × 480, tiny on a large screen, and phones shrank the
+  whole page to fit a large pad.
+- The colours could not be told apart without colour vision.
+- Clearing was instant, so a chain could not be seen.
 
-- `index.html` — markup: HUD (score/best/level/viruses), canvas, title/end
-  overlay, controls hint.
-- `style.css` — layout and the bottle/overlay styling.
-- `game.js` — all game logic and rendering. Top-level `let`/`const` bindings
-  (`grid`, `state`, `score`, `level`, `capsule`, constants) and helper
-  functions are exposed to the Playwright tests, matching the repo's other
-  games.
-- `tests/pilldrop.spec.js` — the Playwright suite (written first, TDD).
+## Assumptions
+
+- The task asks for more levels. The old game had endless levels that differed
+  only in number and speed, so twelve designed places and an ending replace them.
+- Keeping joined halves together corrects the falling, which the old design had
+  noted as a simplification. It is how players of this kind of game expect it.
+- A run started from a later place can still make the high scores: it is easier
+  to reach that place, but there are fewer places left to score in.
+- An old Pill Drop best still counts, even though the old game had no end.
+- Closing the page ends a run without scoring it. The place reached is kept.
+- There is no lower button on phones, to leave the board more room: drag down.

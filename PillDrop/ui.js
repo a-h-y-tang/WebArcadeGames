@@ -1,0 +1,395 @@
+// Balm in Gilead: HUD, menus, input, fitting the screen and the main loop.
+
+const byId = (id) => document.getElementById(id);
+const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+const root = document.documentElement;
+const game = byId('game');
+const overlay = byId('overlay');
+const btnStart = byId('btn-start');
+const btnPrev = byId('btn-prev');
+const btnNext = byId('btn-next');
+const btnScores = byId('btn-scores');
+const btnHome = byId('btn-home');
+const nameForm = byId('name-form');
+const nameInput = byId('name-input');
+
+const onTouch = () => root.classList.contains('tc-touch');
+
+/** Sets text only when it changes, so the page is laid out no more than need be. */
+function setText(id, value) {
+    const el = byId(id);
+    const text = String(value);
+    if (el.textContent !== text) el.textContent = text;
+}
+
+/** Tells a screen reader; sighted players see the board. */
+function announce(text) {
+    const live = byId('live');
+    // The same words twice running are only read out again if the text differs.
+    live.textContent = live.textContent === text ? `${text}\u00A0` : text;
+}
+
+// ---------------------------------------------------------------------------
+// HUD
+// ---------------------------------------------------------------------------
+
+function tipText() {
+    if (state === 'idle') return '';
+    const cells = grid.flat().filter(Boolean);
+    if (hurtCount() && cells.some((x) => x.deep)) return 'A bandaged hurt needs soothing twice';
+    if (level < 4) {
+        return onTouch() ? 'Line up four alike. Drag to move, tap to turn' : 'Line up four alike, across or down';
+    }
+    if (cells.some((x) => x.kind === 'stone')) return 'Stones stay where they are';
+    return onTouch() ? 'Drag to move, tap to turn' : 'One clearing that sets off another is a chain';
+}
+
+function updateHud() {
+    setText('score', score);
+    setText('level', `${level}/${PLACES.length}`);
+    setText('hurts', hurtCount());
+    setText('lives', lives);
+    setText('best', best);
+    setText('tip', tipText());
+}
+
+function showBanner() {
+    banner.text = `${level}. ${placeAt(level).name}`;
+    banner.left = BANNER_TIME;
+    announce(`Place ${level}, ${placeAt(level).name}`);
+}
+
+// ---------------------------------------------------------------------------
+// Menus
+// ---------------------------------------------------------------------------
+
+let pick = reached;       // the place chosen on the menu
+let screen = 'menu';
+let shownAt = -Infinity;  // when play last stopped by itself
+let typing = false;       // a key has been pressed afresh in the name box
+let signing = false;      // a top five score is waiting for a name
+
+// Play can stop just as a key goes down. Presses in the first moment after it
+// are left over from play, so they are ignored.
+const SETTLE_MS = 500;
+const settling = () => performance.now() - shownAt < SETTLE_MS;
+
+function screenText(name) {
+    const place = placeAt(level);
+    const total = `Score ${score} · Place ${level} of ${PLACES.length}`;
+    return {
+        menu: ['Balm in Gilead', 'Line up four alike to soothe every hurt.', 'Press Space or click Start to play', 'Start'],
+        scores: ['High Scores', '', loadScores().length ? '' : 'No scores yet. Yours could be the first!', ''],
+        paused: ['Paused', place.name, '', 'Resume'],
+        lost: ['Full to the top', `Lives left: ${lives}`, `There was no room for more balm. ${place.name} starts again.`, 'Try again'],
+        cleared: ['Every hurt is soothed', `Score ${score}`, `${place.note}. (${place.ref})`, `On to ${placeAt(level + 1)?.name}`],
+        over: ['Full to the top', total, 'There is balm yet. Will you try again?', 'Play again'],
+        won: ['All twelve places!', total, `${place.note}. (${place.ref})`, 'Play again'],
+    }[name];
+}
+
+function showScreen(name) {
+    screen = name;
+    drag = null;
+    const [title, line, sub, action] = screenText(name);
+    setText('overlay-title', title);
+    setText('overlay-score', line);
+    setText('overlay-sub', sub);
+    btnStart.textContent = action;
+    btnStart.hidden = !action;
+    byId('picker').hidden = name !== 'menu' || reached < 2;
+    btnScores.hidden = name !== 'menu';
+    btnHome.hidden = name === 'menu';
+    if (name === 'menu') showPick();
+
+    const ended = name === 'over' || name === 'won';
+    if (ended || name === 'cleared' || name === 'lost') shownAt = performance.now();
+    signing = ended && rankOf(score) >= 0;
+    nameForm.hidden = !signing;
+    typing = false;
+    showScores(name === 'scores' || (ended && !signing));
+
+    overlay.classList.add('visible');
+    overlay.scrollTop = 0;
+    announce([title, line, sub].filter(Boolean).join('. '));
+    if (signing) {
+        nameInput.value = store.get(NAME_KEY) ? cleanName(store.get(NAME_KEY)) : '';
+        // On a phone this would throw the keyboard over the result.
+        if (!onTouch()) nameInput.focus();
+    }
+}
+
+function hideOverlay() {
+    overlay.classList.remove('visible');
+    if (document.activeElement) document.activeElement.blur(); // Space must reach the game
+}
+
+function showPick() {
+    pick = clamp(pick, 1, reached);
+    setText('pick-name', `${pick}. ${placeAt(pick).name}`);
+    setText('pick-note', placeAt(pick).ref);
+    // Not `disabled`: that would drop the focus, and Space would start the game.
+    btnPrev.setAttribute('aria-disabled', pick === 1);
+    btnNext.setAttribute('aria-disabled', pick === reached);
+    loadPlace(pick); // the board behind the menu shows it
+    updateHud();
+}
+
+function showScores(visible, mine = -1) {
+    const table = byId('scores');
+    const list = visible ? loadScores() : [];
+    table.hidden = !list.length;
+    table.tBodies[0].replaceChildren(...list.map((s, i) => {
+        const row = document.createElement('tr');
+        row.classList.toggle('mine', i === mine);
+        for (const text of [i + 1, s.name, s.score, s.place]) row.insertCell().textContent = text;
+        return row;
+    }));
+}
+
+function signScore(name) {
+    signing = false;
+    nameForm.hidden = true;
+    return addScore(name, score, level);
+}
+
+/** A top five score nobody signed is kept under the last name used. */
+function keepUnsignedScore() {
+    if (signing) signScore(nameInput.value || store.get(NAME_KEY));
+}
+
+function goHome() {
+    keepUnsignedScore();
+    // So is the score of a run left for the menu before it ended.
+    if (['paused', 'cleared', 'lost'].includes(state)) {
+        saveBest();
+        signScore(store.get(NAME_KEY));
+    }
+    if (state !== 'idle') pick = level + (state === 'cleared' ? 1 : 0);
+    state = 'idle';
+    score = 0;
+    lives = LIVES;
+    banner.left = 0;
+    clearEffects();
+    showScreen('menu');
+}
+
+/** The main button of whichever screen is up; Space does the same. */
+function proceed() {
+    if (settling()) return;
+    keepUnsignedScore();
+    if (state === 'paused') togglePause();
+    else if (state === 'cleared') startPlace(level + 1);
+    else if (state === 'lost') startPlace(level);
+    else if (screen === 'scores') goHome();
+    else startGame({ idle: pick, over: level, won: 1 }[state]);
+}
+
+btnStart.addEventListener('click', proceed);
+btnHome.addEventListener('click', () => { if (!settling()) goHome(); });
+btnScores.addEventListener('click', () => { showScreen('scores'); btnHome.focus(); });
+btnPrev.addEventListener('click', () => { pick--; showPick(); });
+btnNext.addEventListener('click', () => { pick++; showPick(); });
+byId('btn-pause').addEventListener('click', togglePause);
+
+nameForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!signing || settling()) return;
+    if (nameInput.value.trim()) store.set(NAME_KEY, cleanName(nameInput.value));
+    showScores(true, signScore(nameInput.value));
+    btnStart.focus();
+});
+
+window.addEventListener('pagehide', keepUnsignedScore);
+
+// ---------------------------------------------------------------------------
+// Keyboard (the touch buttons send the same keys)
+// ---------------------------------------------------------------------------
+
+const SIDEWAYS = { arrowleft: -1, a: -1, arrowright: 1, d: 1 };
+const DOWN = ['arrowdown', 's'];
+const TURN = { arrowup: 1, w: 1, x: 1, z: -1 };
+let heldSideways = []; // in the order pressed: the latest one steers
+
+nameInput.addEventListener('keydown', (e) => {
+    // Keys still held from play when the run ended are not part of a name.
+    if (settling() || (e.repeat && !typing)) e.preventDefault();
+    else typing = true;
+});
+
+window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target === nameInput) return;
+    const key = e.key.toLowerCase(); // A and a are the same key, with Shift or without
+    if (key === ' ' || key === 'enter') {
+        if (e.target instanceof HTMLButtonElement) return; // the button answers itself
+        e.preventDefault();
+        if (e.repeat) return;
+        if (state !== 'playing') proceed();
+        else if (key === ' ') hardDrop();
+        return;
+    }
+    if (key === 'p') {
+        if (!e.repeat) togglePause();
+        return;
+    }
+    if (state !== 'playing') return;
+    if (SIDEWAYS[key]) {
+        e.preventDefault();
+        if (e.repeat) return;
+        heldSideways = [...heldSideways.filter((k) => k !== key), key];
+        pressDir(SIDEWAYS[key]);
+    } else if (DOWN.includes(key)) {
+        e.preventDefault();
+        if (!e.repeat) pressDown();
+    } else if (TURN[key]) {
+        e.preventDefault();
+        if (!e.repeat) rotate(TURN[key]);
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    const key = e.key.toLowerCase();
+    if (DOWN.includes(key)) keys.down = false;
+    if (!heldSideways.includes(key)) return;
+    heldSideways = heldSideways.filter((k) => k !== key);
+    const dir = heldSideways.length ? SIDEWAYS[heldSideways.at(-1)] : 0;
+    if (dir !== keys.dir) {
+        keys.dir = dir;
+        keys.dirTimer = FIRST_REPEAT;
+    }
+});
+
+function lookAway() {
+    heldSideways = [];
+    releaseKeys();
+    if (state === 'playing') togglePause();
+}
+window.addEventListener('blur', lookAway);
+document.addEventListener('visibilitychange', () => { if (document.hidden) lookAway(); });
+
+// ---------------------------------------------------------------------------
+// On the board, with a finger or a mouse: drag to move, tap to turn
+// ---------------------------------------------------------------------------
+
+const TAP_MS = 400;
+
+// { id, pair, x, y, col, rows, moved, at } while a pointer is down. The pair is
+// kept by its colours, which every new pair has afresh, so that a drag ends
+// with the pair it began on.
+let drag = null;
+
+canvas.addEventListener('pointerdown', (e) => {
+    if (drag || e.button !== 0 || e.ctrlKey || !canSteer()) return; // Ctrl-click is a Mac's right-click
+    canvas.setPointerCapture(e.pointerId);
+    drag = {
+        id: e.pointerId, colors: pair.colors, x: e.clientX, y: e.clientY,
+        col: pair.c, rows: 0, moved: false, at: performance.now(),
+    };
+});
+
+canvas.addEventListener('pointermove', (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const cell = canvas.clientWidth / COLS;
+    const cols = Math.round((e.clientX - drag.x) / cell);
+    const down = Math.floor((e.clientY - drag.y) / cell);
+    if (cols || down > 0) drag.moved = true;
+    const mine = () => drag && canSteer() && pair.colors === drag.colors;
+    while (mine() && pair.c !== drag.col + cols && move(Math.sign(drag.col + cols - pair.c))) { /* one column at a time */ }
+    while (mine() && drag.rows < down) {
+        drag.rows++;
+        lower();
+    }
+});
+
+canvas.addEventListener('pointerup', (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const tapped = !drag.moved && performance.now() - drag.at < TAP_MS && canSteer() && pair.colors === drag.colors;
+    drag = null;
+    if (tapped) rotate(1);
+});
+canvas.addEventListener('pointercancel', (e) => { if (drag && drag.id === e.pointerId) drag = null; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ---------------------------------------------------------------------------
+// Fitting the screen
+// ---------------------------------------------------------------------------
+
+const MIN_VIEW = 100;
+const MAX_VIEW = 560;
+const MIN_SIDE = 118;
+const MAX_SIDE = 220;
+
+/**
+ * Gives the board the most room it can have: with the HUD above it, or, if that
+ * makes it larger, with a column on either side. The touch buttons take a strip
+ * along the bottom in the first case and the bottom corners in the second.
+ */
+function fitBoard() {
+    const bar = byId('tc-bar');
+    document.body.style.paddingBottom = '';
+    const pad = getComputedStyle(document.body);
+    const num = (v) => parseFloat(v) || 0;
+    const roomW = window.innerWidth - num(pad.paddingLeft) - num(pad.paddingRight);
+    const roomH = window.innerHeight - num(pad.paddingTop);
+
+    let corner = 0; // how far in from the edge the wider group of buttons comes
+    if (bar) {
+        const left = bar.querySelector('.tc-left').getBoundingClientRect().right;
+        const right = window.innerWidth - bar.querySelector('.tc-right').getBoundingClientRect().left;
+        corner = Math.max(left, right) + 6;
+    }
+    const gap = 16;
+    const beside = Math.max(corner - num(pad.paddingLeft), MIN_SIDE + gap);
+    const wideView = Math.min((roomH - num(pad.paddingBottom)) / 2, roomW - 2 * beside);
+
+    game.classList.remove('wide');
+    const below = bar ? Math.ceil(bar.offsetHeight) + 2 : num(pad.paddingBottom);
+    const chrome = game.offsetHeight - byId('board-wrap').offsetHeight;
+    const tallView = Math.min((roomH - below - chrome) / 2, roomW);
+
+    const wide = wideView > tallView;
+    const view = Math.floor(clamp(wide ? wideView : tallView, MIN_VIEW, MAX_VIEW));
+    game.classList.toggle('wide', wide);
+    game.style.setProperty('--view', `${view}px`);
+    game.style.setProperty('--side', `${Math.floor(clamp((roomW - view) / 2 - gap, MIN_SIDE, MAX_SIDE))}px`);
+    if (bar && !wide) document.body.style.paddingBottom = `${below}px`;
+
+    // Back each canvas with real device pixels so that it stays sharp.
+    const density = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = Math.round(view * density);
+    canvas.height = canvas.width * 2;
+    nextCanvas.width = Math.round(nextCanvas.clientWidth * density);
+    nextCanvas.height = Math.round(nextCanvas.width / 2);
+}
+
+// The touch buttons appear, and a phone's address bar slides away, without a
+// resize event. Compare a cheap key each frame and fit again when it changes.
+let fitKey = '';
+function maybeFit() {
+    const bar = byId('tc-bar');
+    const key = [window.innerWidth, window.innerHeight, window.devicePixelRatio, bar ? bar.offsetHeight : 0].join();
+    if (key === fitKey) return;
+    fitKey = key;
+    fitBoard();
+}
+
+// ---------------------------------------------------------------------------
+// Main loop
+// ---------------------------------------------------------------------------
+
+let lastTime = 0;
+
+function frame(now) {
+    const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0;
+    lastTime = now;
+    if (autoStep) step(dt);
+    if (state !== 'paused') updateEffects(dt);
+    maybeFit();
+    draw();
+    requestAnimationFrame(frame);
+}
+
+setSeed(Date.now());
+showScreen('menu');
+maybeFit();
+requestAnimationFrame(frame);
