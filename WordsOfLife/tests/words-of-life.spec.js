@@ -1,15 +1,11 @@
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
+const { open, SETTLE } = require('./helpers');
 
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
+// The rules the game began with. verses.spec.js has what came later.
 
 test.describe('Words of Life', () => {
     test.beforeEach(async ({ page }) => {
-        await page.goto(GAME_URL);
-        // Start from a clean high-score every test.
-        await page.evaluate(() => localStorage.removeItem('wordblaster-best'));
-        await page.reload();
+        await open(page);
     });
 
     // -----------------------------------------------------------------------
@@ -40,13 +36,6 @@ test.describe('Words of Life', () => {
             await expect(page.locator('#lives')).toHaveText('3');
         });
 
-        test('canvas has the configured size', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            const [w, h] = await page.evaluate(() => [WIDTH, HEIGHT]);
-            await expect(canvas).toHaveAttribute('width', String(w));
-            await expect(canvas).toHaveAttribute('height', String(h));
-        });
-
         test('no words on screen while idle', async ({ page }) => {
             const n = await page.evaluate(() => words.length);
             expect(n).toBe(0);
@@ -55,15 +44,6 @@ test.describe('Words of Life', () => {
         test('state is idle', async ({ page }) => {
             const s = await page.evaluate(() => state);
             expect(s).toBe('idle');
-        });
-
-        test('WORD_LIST is non-empty lowercase words', async ({ page }) => {
-            const ok = await page.evaluate(() =>
-                Array.isArray(WORD_LIST) &&
-                WORD_LIST.length > 0 &&
-                WORD_LIST.every(w => /^[a-z]+$/.test(w))
-            );
-            expect(ok).toBe(true);
         });
     });
 
@@ -321,6 +301,7 @@ test.describe('Words of Life', () => {
         });
 
         test('words do not fall while paused', async ({ page }) => {
+            await page.evaluate(() => { autoStep = true; });
             await page.locator('#btn-start').click();
             await page.evaluate(() => {
                 words.length = 0;
@@ -370,6 +351,7 @@ test.describe('Words of Life', () => {
         test('restarting after game over resets state', async ({ page }) => {
             await page.locator('#btn-start').click();
             await page.evaluate(() => { score = 50; endGame(); });
+            await page.waitForTimeout(SETTLE);
             await page.locator('#btn-start').click();
             expect(await page.evaluate(() => score)).toBe(0);
             expect(await page.evaluate(() => lives)).toBe(3);
