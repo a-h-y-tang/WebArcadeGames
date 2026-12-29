@@ -1,98 +1,105 @@
-# Vineyard Keeper — Design
-
-Vineyard Keeper is a Bible-themed segmented-pest shooter (Joel 2:25). The code
-keeps the genre's internal names: `centipede` is the caterpillar, `mushrooms`
-are grape clusters, `bullets` are pebbles and `player` is the vinedresser.
+# Vineyard Keeper: design
 
 ## Concept
 
-A canvas remake of the 1981 Atari arcade classic **Centipede**. A segmented
-centipede winds its way down the screen through a field of mushrooms. You
-control a shooter confined to a band at the bottom of the screen and blast the
-centipede apart before it reaches you. Shooting a middle segment splits the
-centipede into two independent halves, so a long centipede quickly becomes a
-swarm of shorter ones. Survive a wave and a new, longer, faster centipede
-appears.
+A shooter in the manner of the early 1980s: a segmented caterpillar comes down
+through a field of obstacles and splits where it is hit. The field is a vineyard, so
+the obstacles are the crop, and worth keeping.
 
-## The playfield
+Earlier it was one random field repeated, with one saved score.
 
-- The canvas is **500 × 600** pixels, divided into a **25 × 30** grid of
-  `CELL = 20px` cells.
-- The bottom **6 rows** (`PLAYER_TOP = 24` … `29`) are the **player zone** —
-  the only rows the shooter may occupy.
-- **Mushrooms** occupy grid cells in the upper rows. Each mushroom has
-  **4 health**; every bullet hit chips one off, and it disappears on the 4th.
+## Files
+
+| File | What it holds |
+|---|---|
+| `fields.js` | the twelve vineyards: name, verse, planting, pace, visitors |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules: `step(ms)` and all state |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | HUD, menus, input, fitting the screen, the frame loop |
+
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `showScreen`, `hideOverlay` and `updateHud` in `ui.js`, and
+otherwise does not touch the page.
 
 ## Mechanics
 
-### The centipede
-- Spawns as a horizontal train of segments at the top row, moving right.
-- Each tick every segment advances one cell in its own horizontal direction.
-- When a segment's next cell is **a wall or a mushroom**, that segment **drops
-  down one row and reverses** horizontal direction — the signature weaving
-  descent.
-- Because each segment steers independently, shooting out a middle segment
-  naturally leaves two separate trains — the classic **split**.
+**World.** 25 by 30 cells, whatever the size on the screen. The keeper has the
+bottom six rows.
 
-### The shooter & bullets
-- Moves one grid cell per key press in any of the four directions, clamped to
-  the grid and to the player zone.
-- Fires straight up. **One bullet is on screen at a time** (as in the Atari
-  original); you can fire again the moment the previous bullet clears.
-- A bullet advances several cells per tick, checking each cell it crosses:
-  - **Mushroom** → chip 1 health (destroyed mushroom scores **1**); bullet dies.
-  - **Centipede segment** → segment destroyed (scores **10**), a fresh mushroom
-    grows in its place, bullet dies.
+**Ticks.** `step(ms)` moves on in ticks of at most 10 ms. A pebble goes half a cell
+in one, so nothing passes through anything.
 
-### Lives, waves & game over
-- You start with **3 lives**. A centipede segment touching the shooter's cell
-  costs a life; the centipede and shooter reset.
-- At **0 lives** the game is over.
-- Clear every segment and you advance a **level**: a new centipede spawns,
-  longer and faster than the last, and a small bonus is awarded.
+**Cells and glides.** The keeper and the segments are each in one cell, and are drawn
+gliding there from the last (`px, py`). Hits are judged by where things are drawn, so
+what you see is what counts.
 
-### Scoring
-- Mushroom destroyed: **1**
-- Centipede segment destroyed: **10**
-- Wave-clear bonus: **100**
-- The best score is persisted to `localStorage` under `centipede-best`.
+**Caterpillars.** A train is a list of segments, head first. The head decides and
+each of the others takes the place of the one before. Every segment keeps its own
+direction, so whichever is left in front can lead. After a hit, the cluster left
+behind is in the way of the back half, which turns down at once.
 
-## Controls
+**Ways down.** A wall or a cluster turns the head down a row; it eats what it comes
+down on. From the last row it goes up again, no higher than the keeper's band. A
+spoiled cluster sets `rush`: straight down until the band.
 
-| Action | Keys |
+**Pebbles.** One at a time. A tap while it is in the air is remembered, so tapping is
+as good as holding.
+
+**The keeper.** The first cell of a press takes 110 ms and the next 50, so a tap is one
+cell and a hold is quick. A tap shorter than a frame still counts.
+
+**Visitors.** At most four grasshoppers and two snails in a vineyard; otherwise the
+best score would go to whoever left one segment and waited. A grasshopper comes from
+the side the keeper is not on. A snail takes the row with the most good clusters.
+There is no chance in the game: the same play gives the same result.
+
+**Losing a life.** What is left joins into one caterpillar above the top row, and no
+life can be lost for 1.5 s. The keeper blinks meanwhile, or is faint where the
+player has asked for less motion.
+
+**States.** `idle`, `running`, `paused`, `cleared` (the card between vineyards) and
+`over`, with `won` for the last vineyard.
+
+## Levels
+
+New things come one at a time: grasshoppers in vineyard 3, snails in 6, a second
+caterpillar in 9. Pace and length only rise. They were set by running `playField` in
+`tests/helpers.js`, a simple player, at four reaction times from 100 to 400 ms. It
+clears a vineyard in about 10 to 45 seconds, and loses no life in the first six and at
+most three in any of the rest. It aims better than most people, so expect to take
+longer. No person's play was measured.
+
+## Saved in the browser
+
+| Key | What |
 |---|---|
-| Move | Arrow keys / **WASD** |
-| Fire | **Space** |
-| Pause / resume | **P** |
-| Start / restart | Any move key, Space, or the on-screen button |
+| `vineyardkeeper-scores` | the top five: name, score, vineyard |
+| `vineyardkeeper-reached` | the furthest vineyard open |
+| `vineyardkeeper-name` | the last name signed |
+| `centipede-best` | the best score, under the game's first key so old bests count |
 
-## State machine
+If storage is refused, the page keeps them in memory until it is closed.
 
-`idle → running → paused → over`, driven by a fixed-timestep loop layered on
-`requestAnimationFrame` (drawing every frame, updating game logic on tick
-boundaries). Mirrors the shared arcade shell used by the other games in this
-repo: HUD, a start/pause/game-over overlay, and a persisted best score, so the
-game is scriptable from Playwright the same way its siblings are.
+## Bugs fixed
+
+- A pebble jumped over the cell right above the keeper, so nothing there could be hit.
+- The keeper could walk through a caterpillar unhurt: they were only checked when it moved.
+- Caterpillars got no faster after the second wave, though the game said they did.
+- One that reached the bottom row stayed in it for good.
+- Losing a life brought every segment back.
+- The game ran slower on some screens than others, as its clock was rounded to whole frames.
+- Holding a key moved the keeper at the keyboard's repeat rate, after a wait.
+- Leaving the window left the game running. It now pauses.
+- The board was a fixed 600 pixels high and was cut off in a short window.
+- The verse on the page was from a modern translation; all verses are now from the KJV.
 
 ## Assumptions
 
-Where the task was ambiguous, the simpler interpretation was chosen and noted
-here:
-
-- **Segments move independently rather than as a strictly following train.**
-  Starting side by side with the same direction, they move in lockstep and read
-  as one connected centipede, but breaking apart on impact is emergent rather
-  than a modelled follow-the-leader chain. This keeps the movement rule a single
-  per-segment step and makes splitting fall out for free.
-- **The shooter moves one cell per key press** (holding relies on the OS key
-  repeat) rather than free pixel-level motion, keeping movement deterministic
-  and grid-aligned for testing.
-- **One bullet on screen at a time**, matching the Atari original and giving the
-  bullet a single, testable lifecycle.
-- **Losing a life resets the centipede and shooter** (rather than modelling the
-  original's fast head-respawn behaviour), which is simpler and still fair.
-- Mushrooms take **4 hits**; the initial field is scattered randomly, so tests
-  that exercise mushroom mechanics set the grid explicitly rather than relying
-  on the random layout.
-- The file is named `DESIGN.md` (per the task brief); it plays the same role as
-  the `design.md` in the sibling game folders.
+- The keeper can walk through clusters, as before, so nobody is boxed in.
+- Bringing a cluster down still pays a point, as before, but less than leaving it.
+- Lost, a vineyard is tried again with a score of 0. A game may start at any vineyard
+  reached, so the score list shows the vineyard.
+- A top five score that nobody signs is kept under the last name used, or "Friend".
+- The names of the vineyards are the game's own, from the verses with them.
+- No sound, like the other games here.

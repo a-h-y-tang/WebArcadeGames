@@ -28,7 +28,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Bubble Shooter | [BubbleShooter/](BubbleShooter/) | Complete |
 | Gleaning Fields | [GleaningFields/](GleaningFields/) | Complete |
 | Bomberman | [Bomberman/](Bomberman/) | Complete |
-| Vineyard Keeper | [VineyardKeeper/](VineyardKeeper/) | In Progress |
+| Vineyard Keeper | [VineyardKeeper/](VineyardKeeper/) | Complete |
 | Tron Light Cycles | [Tron/](Tron/) | Complete |
 | Lunar Lander | [LunarLander/](LunarLander/) | Complete |
 | Shield of Faith | [ShieldOfFaith/](ShieldOfFaith/) | Complete |

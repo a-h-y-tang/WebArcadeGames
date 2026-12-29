@@ -1307,7 +1307,7 @@
   {
     "id": "vineyard-keeper",
     "name": "Vineyard Keeper",
-    "description": "Guard the vineyard - flick pebbles at the caterpillar as it winds down through the grapevines",
+    "description": "Keep twelve vineyards - flick pebbles to send the caterpillars off, and save what grapes you can",
     "category": "Action",
     "dir": "VineyardKeeper",
     "path": "games/VineyardKeeper/index.html",

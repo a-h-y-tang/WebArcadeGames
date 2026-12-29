@@ -37,6 +37,13 @@ test.describe('the keeper', () => {
         expect(y).toBeLessThan(-3);
     });
 
+    test('an arrow pressed while paused does not move it afterwards', async ({ page }) => {
+        await page.keyboard.press('p');
+        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('p');
+        expect(await page.evaluate(() => { const { x } = keeper; step(300); return keeper.x - x; })).toBe(0);
+    });
+
     test('stays in the band at the bottom', async ({ page }) => {
         const go = (way) => page.evaluate((w) => { for (const k in keys) keys[k] = w.includes(k); step(3000); return [keeper.x, keeper.y]; }, way);
         expect(await go(['left', 'up'])).toEqual([0, await page.evaluate(() => BAND_TOP)]);
@@ -167,7 +174,7 @@ test.describe('the caterpillar', () => {
     });
 
     test('reaching the keeper costs one life, and what is left starts again at the top', async ({ page }) => {
-        await place(page, { x: 11, y: 29, length: 4 });
+        await place(page, { x: 11, y: 28, length: 4 });
         const got = await page.evaluate(() => {
             for (let i = 0; i < 40 && lives === 3; i++) step(50);
             return { lives, segs: trains.map((t) => t.segs.length), top: trains.every((t) => t.segs.every((s) => s.y === 0 && s.x < 0)), safe: safe > 0 };
@@ -186,9 +193,10 @@ test.describe('the caterpillar', () => {
         expect(got).toBe(2);
     });
 
-    test('the last life ends the game', async ({ page }) => {
-        const got = await page.evaluate(() => { lives = 1; loseLife(); return state; });
-        expect(got).toBe('over');
+    test('the last life ends the game, and leaves the picture as it was', async ({ page }) => {
+        await place(page, { x: 12, y: 27, length: 3 });
+        const got = await page.evaluate(() => { lives = 1; keeper.x = 9; loseLife(); return [state, lives, keeper.x, trains[0].segs[0].y]; });
+        expect(got).toEqual(['over', 0, 9, 27]);
     });
 });
 
@@ -232,6 +240,7 @@ test.describe('visitors', () => {
         const got = await page.evaluate(() => {
             for (const x of [5, 9, 20]) grapes[8][x] = 4;
             grapes[12][5] = 4;
+            snailsLeft = 1;
             snailTimer = 1;
             step(10);
             const row = snail.y;

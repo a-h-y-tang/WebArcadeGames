@@ -2,38 +2,69 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Vineyard Keeper</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Vineyard Keeper</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Lives: <strong id="lives">3</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
+    <main id="game">
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Vineyard</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+        </header>
+        <div id="board-wrap">
+            <canvas id="canvas" width="500" height="600" role="img" aria-label="A caterpillar winding down through a vineyard, with the keeper below"></canvas>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="500" height="600"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Vineyard Keeper</p>
+        <p id="controls-hint"><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> move &nbsp; <kbd>Space</kbd> flick, or hold &nbsp; <kbd>P</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
+
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Vineyard Keeper</h1>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Move with arrows / WASD &nbsp;·&nbsp; Space to flick a pebble &nbsp;·&nbsp; press Space to start</p>
-                <button id="btn-start">Start Game</button>
+                <p id="overlay-sub"></p>
+                <p id="overlay-goal"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Vineyard</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous vineyard">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next vineyard">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start Game</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
             </div>
         </div>
-        <p id="controls-hint">Arrows / WASD to move &nbsp;·&nbsp; Space to flick a pebble &nbsp;·&nbsp; P to pause</p>
-        <p class="verse">&ldquo;I will repay you for the years the locusts have eaten.&rdquo; &mdash; Joel 2:25</p>
-    </div>
+    </main>
+
+    <script src="fields.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            pad: { kind: 'dpad', repeat: 110 },
-            buttons: [{ label: 'Flick', key: ' ', repeat: 150 }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Pad moves · Flick a pebble · ❚❚ pause',
-            say: [[/Move with arrows \/ WASD\s*·\s*Space to flick a pebble\s*·\s*press Space to start/g, 'Tap Start'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            fit: false, // the game sizes its own board: see fitBoard()
+            pad: 'dpad',
+            buttons: [{ label: 'Flick', key: ' ' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
+            hide: '#controls-hint',
+            say: [['Press P to resume', 'Tap Resume to go on'], ['Press Space to start', 'The pad and Flick, or hold a finger on the vineyard']],
         });
     </script>
 </body>
