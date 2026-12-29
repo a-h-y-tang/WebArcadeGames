@@ -2,53 +2,76 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Flow</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Streams in the Desert</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="play">
         <header class="hud">
-            <h1>FLOW</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Level</span><span id="level">1</span></div>
-                <div class="stat"><span class="label">Moves</span><span id="moves">0</span></div>
-                <div class="stat"><span class="label">Pipe</span><span id="pipe">0%</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">&ndash;</span></div>
-            </div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Place</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Strokes</span><strong id="moves">0</strong></div>
+            <div class="stat"><span class="label">Watered</span><strong id="pipe">0%</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
         </header>
-
-        <div class="playfield">
-            <div class="board-wrap">
-                <canvas id="canvas" width="480" height="480"></canvas>
-                <div id="overlay" class="overlay visible">
-                    <h2 id="overlay-title">FLOW</h2>
-                    <p id="overlay-score"></p>
-                    <p id="overlay-sub">Connect matching colours to fill the grid. Press any key or click to start</p>
-                    <button id="btn-start">Start Game</button>
-                </div>
-            </div>
-
-            <aside class="side">
-                <div class="help">
-                    <p><b>Goal</b></p>
-                    <p>Join each pair of dots and cover every cell.</p>
-                    <p>&nbsp;</p>
-                    <p><b>Controls</b></p>
-                    <p>Drag &nbsp;draw a pipe</p>
-                    <p>R &nbsp;reset level</p>
-                    <p>N &nbsp;next level</p>
-                </div>
-            </aside>
+        <div id="stage">
+            <canvas id="canvas" width="480" height="480" tabindex="0" role="application" aria-label="The desert: a grid of squares with pairs of springs" aria-describedby="controls-hint"></canvas>
         </div>
+        <div class="foot">
+            <p id="status" role="status"></p>
+            <div class="tools">
+                <button id="btn-undo" type="button">Undo</button>
+                <button id="btn-restart" type="button">Restart</button>
+                <button id="btn-hint" type="button">Hint</button>
+                <button id="btn-menu" type="button">Menu</button>
+            </div>
+            <p id="controls-hint">Drag from a spring, or move with the arrows and press <kbd>Space</kbd> to begin and end a stream. <kbd>U</kbd> undo <kbd>R</kbd> restart <kbd>H</kbd> hint <kbd>Esc</kbd> menu</p>
+        </div>
+        <p id="live" class="sr-only" aria-live="polite"></p>
     </main>
 
+    <div id="overlay" class="visible" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-score overlay-sub">
+        <div class="card">
+            <h1 id="overlay-title">Streams in the Desert</h1>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <p id="overlay-detail"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Place</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <button id="btn-start" type="button" class="primary">Start Journey</button>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous place">◀</button>
+                <p aria-live="polite"><strong id="pick-name"></strong> <span id="pick-best"></span></p>
+                <button id="btn-next" type="button" aria-label="Next place">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-new" type="button" hidden>New journey here</button>
+                <button id="btn-end" type="button" hidden>End and keep score</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="places.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            say: [[/Press N or Enter for the next level/g, 'Tap the button for the next level'], [/Press Enter to play again/g, 'Tap the button to play again'], [/Press any key or click to start/g, 'Tap Start'], [/click/g, 'tap']],
-        });
+        // The board is drawn on directly and sizes itself, so no touch buttons are needed.
+        TouchControls.init({ fit: false, hide: '#controls-hint' });
     </script>
 </body>
 </html>

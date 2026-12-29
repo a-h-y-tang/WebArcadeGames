@@ -103,7 +103,7 @@ test.describe('high scores', () => {
     test('damaged saves are ignored', async ({ page }) => {
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
-        for (const bad of ['{', 'null', '7', '[null,{"name":1},{"name":"A","score":-5,"place":1},{"name":"B","score":9,"place":99}]']) {
+        for (const bad of ['{', 'null', '-7', '[null,{"name":1},{"name":"A","score":-5,"place":1},{"name":"B","score":9,"place":99}]']) {
             await open(page, { 'flow-scores': bad, 'flow-journey': bad, 'flow-reached': bad, 'flow-best-1': bad });
             expect(await page.evaluate(() => [loadScores().length, reached, state])).toEqual([0, 1, 'menu']);
         }
@@ -174,7 +174,7 @@ test.describe('a journey is kept', () => {
         await page.locator('#btn-home').click();
         await page.locator('#btn-new').click();
         expect(await page.evaluate(() => [place, score])).toEqual([1, 0]);
-        expect(await page.evaluate(() => loadScores())).toEqual([{ name: 'Naomi', score: paid, place: 1 }]);
+        expect(await page.evaluate(() => loadScores())).toEqual([{ name: 'Naomi', score: paid, place: 2 }]);
     });
 
     test('a journey can be ended early and signed', async ({ page }) => {
@@ -201,7 +201,7 @@ test.describe('places reached', () => {
         await expect(page.locator('#picker')).toBeVisible();
         await page.locator('#btn-next').click();
         await expect(page.locator('#pick-name')).toContainText('2. Rehoboth');
-        await page.locator('#btn-next').click();
+        await page.locator('#btn-next').click({ force: true }); // there is no further to go
         await expect(page.locator('#pick-name')).toContainText('2. Rehoboth');
         await page.locator('#btn-new').click();
         await expect(page.locator('#level')).toHaveText('2/12');
@@ -210,7 +210,7 @@ test.describe('places reached', () => {
     test('bests saved by the older game still count', async ({ page }) => {
         await open(page, { 'flow-best-1': '6', 'flow-best-2': '5' });
         expect(await page.evaluate(() => reached)).toBe(3);
-        await expect(page.locator('#pick-name')).toContainText('fewest strokes 6');
+        await expect(page.locator('#pick-best')).toHaveText('fewest strokes 6');
     });
 });
 

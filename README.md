@@ -52,7 +52,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Ark Loading | [ArkLoading/](ArkLoading/) | Complete |
 | Pyramid Solitaire | [PyramidSolitaire/](PyramidSolitaire/) | Complete |
 | Bowling | [Bowling/](Bowling/) | Complete |
-| Streams in the Desert | [Flow/](Flow/) | In Progress |
+| Streams in the Desert | [Flow/](Flow/) | Complete |
 | Words of Life | [WordsOfLife/](WordsOfLife/) | Complete |
 | Untangle | [Untangle/](Untangle/) | Complete |
 | Tempest | [Tempest/](Tempest/) | Complete |

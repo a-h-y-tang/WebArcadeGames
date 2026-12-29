@@ -284,6 +284,18 @@ test.describe('Streams in the Desert', () => {
         });
     });
 
+    test('the menu opened in the middle of a drag leaves the board ready to draw on', async ({ page }) => {
+        await start(page);
+        await page.mouse.move(...await at(page, 0, 4));
+        await page.mouse.down();
+        await page.mouse.move(...await at(page, 0, 3));
+        await page.evaluate(() => { document.getElementById('btn-menu').click(); });
+        await page.mouse.up();
+        await page.locator('#btn-start').click();
+        await drag(page, [1, 4], [1, 3], [1, 2], [2, 2], [3, 2]);
+        expect(await page.evaluate(() => [paths.R.length, isConnected('B')])).toEqual([2, true]);
+    });
+
     test.describe('keyboard', () => {
         test('a stream can be drawn with the arrows and Space', async ({ page }) => {
             await page.keyboard.press('Enter');
@@ -301,6 +313,18 @@ test.describe('Streams in the Desert', () => {
             await page.locator('#btn-hint').focus();
             await page.keyboard.press('Space');
             expect(await page.evaluate(() => [hinted.size, dragging])).toEqual([1, false]);
+        });
+
+        test('the marker does not stay off the edge of a smaller board', async ({ page }) => {
+            const errors = [];
+            page.on('pageerror', (e) => errors.push(e.message));
+            await start(page, 12);
+            for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowDown');
+            await start(page, 1);
+            await page.keyboard.press('Space');
+            await page.keyboard.press('ArrowRight');
+            await expect(page.locator('#live')).toHaveText('Row 1, column 2: dry');
+            expect(errors).toEqual([]);
         });
 
         test('Escape opens the menu and the journey goes on from there', async ({ page }) => {

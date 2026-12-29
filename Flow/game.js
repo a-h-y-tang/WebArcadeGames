@@ -1,392 +1,332 @@
-// ---------------------------------------------------------------------------
-// Flow — a grid logic puzzle on an HTML5 canvas.
-// Connect every pair of matching-colour endpoints with a pipe (a path of
-// orthogonally adjacent cells) without crossing, filling the whole board.
+// Streams in the Desert: the rules. Join each pair of springs with a stream so
+// that no two streams cross and every square is watered.
 //
-// A single classic (non-module) script so the game state and pure helpers are
-// reachable as globals from the Playwright tests, mirroring the other games in
-// this repo.
-// ---------------------------------------------------------------------------
+// Squares are [row, column]. The page (ui.js) and the picture (draw.js) read what
+// is here; refresh(), showScreen() and hideOverlay() are in ui.js.
 
-const SIZE_PX = 480; // fixed canvas size; cell size = SIZE_PX / level size
+const SQUARE_POINTS = 10; // for each square of a stream the player drew
+const PAIR_POINTS = 50;   // for each such stream, if no stroke is wasted
+const STROKE_COST = 10;   // for each stroke over the fewest
+const UNDO_LIMIT = 200;
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
+// The journey
+let state = 'menu';     // menu, playing, cleared or over
+let underway = false;   // there is a journey to go on with
+let won = false;        // it went all the way
+let place = 1;          // from 1
+let score = 0;
+let reached = loadReached();
+let earned = null;      // what the last place paid: { squares, care }
 
-const levelEl = document.getElementById('level');
-const movesEl = document.getElementById('moves');
-const pipeEl = document.getElementById('pipe');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+// The board
+let size = 0;
+let COLORS = [];        // the letters of the streams, in reading order of their springs
+let answers = {};       // color -> squares from spring to spring
+let ep = {};            // color -> its two springs
+let endpointColor = []; // [row][column] -> the colour of the spring there, or null
+let board = [];         // [row][column] -> the colour that has the square, or null
+let paths = {};         // color -> squares drawn so far, from the spring it was started at
+let hinted = new Set(); // colours laid by a hint: they stay as they are
+let moves = 0;          // strokes that changed something
+let undos = [];         // paths before each stroke
 
-// Colour palette, keyed by the single letter stored in the board.
-const CLR = {
-    R: '#ef4444', G: '#22c55e', B: '#3b82f6',
-    Y: '#eab308', P: '#a855f7', C: '#06b6d4',
-};
-
-// Authored levels. Each was built from a full-coverage solution that tiles the
-// entire grid, so every level is guaranteed solvable with 100% coverage. Only
-// the endpoints (a, b as [row, col]) are needed to define play.
-const LEVELS = [
-    { size: 5, flows: [
-        { color: 'R', a: [0, 0], b: [4, 1] },
-        { color: 'G', a: [0, 1], b: [0, 4] },
-        { color: 'B', a: [1, 4], b: [4, 2] },
-        { color: 'Y', a: [1, 1], b: [3, 3] },
-        { color: 'P', a: [2, 1], b: [3, 1] },
-    ] },
-    { size: 5, flows: [
-        { color: 'R', a: [0, 0], b: [0, 4] },
-        { color: 'G', a: [1, 0], b: [1, 4] },
-        { color: 'B', a: [1, 1], b: [1, 3] },
-        { color: 'Y', a: [2, 1], b: [2, 3] },
-        { color: 'P', a: [3, 1], b: [3, 3] },
-    ] },
-    { size: 6, flows: [
-        { color: 'R', a: [0, 0], b: [0, 5] },
-        { color: 'G', a: [1, 0], b: [1, 5] },
-        { color: 'B', a: [1, 1], b: [1, 4] },
-        { color: 'Y', a: [2, 1], b: [2, 4] },
-        { color: 'P', a: [3, 1], b: [3, 4] },
-        { color: 'C', a: [4, 1], b: [4, 4] },
-    ] },
-];
-
-// --- State ---
-let levelIndex, size, COLORS, ep, endpointColor, paths, board, moves, best, state, active, dragging;
+// The stroke being drawn
+let dragging = false;
+let active = null;      // its colour
+let before = null;      // paths when it began
 
 // ---------------------------------------------------------------------------
-// Level setup
+// The board
 // ---------------------------------------------------------------------------
 
-function emptyGrid(n) {
-    return Array.from({ length: n }, () => Array(n).fill(null));
-}
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+const indexIn = (path, r, c) => path.findIndex((cell) => cell[0] === r && cell[1] === c);
+const emptyGrid = (n) => Array.from({ length: n }, () => Array(n).fill(null));
 
-function loadLevel(i) {
-    levelIndex = i;
-    const lvl = LEVELS[i];
-    size = lvl.size;
-    COLORS = lvl.flows.map(f => f.color);
+function loadPlace(n) {
+    place = n;
+    ({ size, streams: answers } = readPlace(PLACES[n - 1]));
+    COLORS = Object.keys(answers);
     ep = {};
-    endpointColor = emptyGrid(size);
     paths = {};
-    for (const f of lvl.flows) {
-        ep[f.color] = [f.a.slice(), f.b.slice()];
-        endpointColor[f.a[0]][f.a[1]] = f.color;
-        endpointColor[f.b[0]][f.b[1]] = f.color;
-        paths[f.color] = [];
+    endpointColor = emptyGrid(size);
+    for (const color of COLORS) {
+        ep[color] = [answers[color][0], answers[color].at(-1)];
+        paths[color] = [];
+        for (const [r, c] of ep[color]) endpointColor[r][c] = color;
     }
+    hinted = new Set();
     moves = 0;
-    active = null;
-    dragging = false;
-    const stored = localStorage.getItem('flow-best-' + (i + 1));
-    best = stored ? parseInt(stored, 10) : null;
+    undos = [];
+    dropStroke();
     rebuildBoard();
-    updateHud();
-    render();
 }
 
-function resetLevel() {
-    loadLevel(levelIndex);
-}
-
-function nextLevel() {
-    loadLevel(levelIndex < LEVELS.length - 1 ? levelIndex + 1 : 0);
-    state = 'playing';
-    overlay.classList.remove('visible');
-    render();
-}
-
-// Rebuild the ownership grid from endpoints (always owned) plus drawn paths.
 function rebuildBoard() {
-    board = emptyGrid(size);
-    for (const color of COLORS) {
-        for (const [r, c] of ep[color]) board[r][c] = color;
-    }
-    for (const color of COLORS) {
-        for (const [r, c] of paths[color]) board[r][c] = color;
-    }
+    board = endpointColor.map((row) => row.slice());
+    for (const color of COLORS) for (const [r, c] of paths[color]) board[r][c] = color;
 }
 
-// ---------------------------------------------------------------------------
-// Pipe drawing
-// ---------------------------------------------------------------------------
-
-function cellsEqual(a, b) {
-    return a[0] === b[0] && a[1] === b[1];
+function isConnected(color) {
+    const path = paths[color];
+    if (path.length < 2) return false;
+    const [a, b] = ep[color];
+    const [first, last] = [path[0], path.at(-1)];
+    return (same(first, a) && same(last, b)) || (same(first, b) && same(last, a));
 }
 
-// Begin (or resume) drawing a pipe at the given cell. Returns true if a gesture
-// started. Starting on an endpoint restarts that colour from the endpoint;
-// starting on an owned cell resumes that colour from there.
+/** Watered squares. A spring with no stream yet is not one. */
+const filledCount = () => COLORS.reduce((sum, color) => sum + (paths[color].length > 1 ? paths[color].length : 0), 0);
+const pipePercent = () => Math.floor((filledCount() / (size * size)) * 100);
+const allJoined = () => COLORS.every(isConnected);
+const isSolved = () => allJoined() && filledCount() === size * size;
+
+// ---------------------------------------------------------------------------
+// Strokes
+// ---------------------------------------------------------------------------
+
+function dropStroke() {
+    dragging = false;
+    active = null;
+    before = null;
+}
+
+/** Begins a stroke at a spring, or takes a stream up again from one of its squares. */
 function startPath(r, c) {
-    let color;
-    if (endpointColor[r][c] != null) {
-        color = endpointColor[r][c];
-        paths[color] = [[r, c]];
-    } else if (board[r][c] != null) {
-        color = board[r][c];
-        const idx = paths[color].findIndex(cell => cell[0] === r && cell[1] === c);
-        if (idx === -1) return false;
-        paths[color] = paths[color].slice(0, idx + 1);
-    } else {
-        return false;
-    }
+    if (state !== 'playing' || dragging) return false;
+    const color = board[r][c];
+    if (!color || hinted.has(color)) return false;
+    before = paths;
+    paths = {
+        ...paths,
+        [color]: endpointColor[r][c] ? [[r, c]] : paths[color].slice(0, indexIn(paths[color], r, c) + 1),
+    };
     active = color;
     dragging = true;
-    moves += 1;
     rebuildBoard();
-    updateHud();
+    refresh();
     return true;
 }
 
-// Extend the active pipe into an adjacent cell. Returns true if it changed.
+/** Takes the stroke into a neighbouring square, or back to any square of its own. */
 function extendPath(r, c) {
-    if (active == null) return false;
-    const p = paths[active];
-    const head = p[p.length - 1];
+    if (!dragging || !(r >= 0 && c >= 0 && r < size && c < size)) return false;
+    const path = paths[active];
+    const head = path.at(-1);
+    if (same(head, [r, c])) return false;
 
-    // Must be orthogonally adjacent to the current head.
-    if (Math.abs(r - head[0]) + Math.abs(c - head[1]) !== 1) return false;
-
-    // Backtracking onto the previous cell erases the head.
-    if (p.length >= 2 && cellsEqual(p[p.length - 2], [r, c])) {
-        p.pop();
-        rebuildBoard();
-        updateHud();
-        return true;
+    const own = indexIn(path, r, c);
+    let longer;
+    if (own >= 0) {
+        longer = path.slice(0, own + 1);
+    } else {
+        if (Math.abs(r - head[0]) + Math.abs(c - head[1]) !== 1) return false;
+        if (isConnected(active)) return false;
+        if (endpointColor[r][c] && endpointColor[r][c] !== active) return false;
+        if (hinted.has(board[r][c])) return false;
+        longer = [...path, [r, c]];
     }
 
-    // Never route through another colour's endpoint.
-    if (endpointColor[r][c] != null && endpointColor[r][c] !== active) return false;
-
-    // Never loop back onto our own pipe.
-    if (board[r][c] === active && p.some(cell => cell[0] === r && cell[1] === c)) return false;
-
-    // Once the head sits on one of our own endpoints, the pipe is terminal.
-    if (endpointColor[head[0]][head[1]] === active && p.length >= 2) return false;
-
-    // Crossing another colour's pipe cuts it at the crossing point.
-    const owner = board[r][c];
-    if (owner != null && owner !== active) {
-        const op = paths[owner];
-        const idx = op.findIndex(cell => cell[0] === r && cell[1] === c);
-        if (idx !== -1) paths[owner] = op.slice(0, idx);
-    }
-
-    p.push([r, c]);
+    // Streams it crosses are cut there. Working from how they were when the
+    // stroke began mends them again if the stroke draws back.
+    paths = Object.fromEntries(COLORS.map((color) => {
+        if (color === active) return [color, longer];
+        const cut = before[color].findIndex(([y, x]) => indexIn(longer, y, x) >= 0);
+        return [color, cut < 0 ? before[color] : before[color].slice(0, cut)];
+    }));
     rebuildBoard();
-    updateHud();
+    refresh();
     return true;
+}
+
+/**
+ * Takes the stroke to a square a pointer is over, going round the corner if the
+ * pointer cut it. Any further and the stroke waits for the pointer to come back.
+ */
+function dragTo(r, c) {
+    if (!dragging || extendPath(r, c)) return;
+    const [y, x] = paths[active].at(-1);
+    if (Math.abs(r - y) !== 1 || Math.abs(c - x) !== 1) return;
+    // Rather over dry ground than across another stream.
+    const corners = [[y, c], [r, x]].sort((a, b) => Boolean(board[a[0]][a[1]]) - Boolean(board[b[0]][b[1]]));
+    if (corners.some((corner) => extendPath(...corner))) extendPath(r, c);
 }
 
 function endPath() {
-    dragging = false;
-    active = null;
-    maybeSolve();
-    render();
-}
-
-// ---------------------------------------------------------------------------
-// Win detection
-// ---------------------------------------------------------------------------
-
-function isConnected(color) {
-    const p = paths[color];
-    if (!p || p.length < 2) return false;
-    const [a, b] = ep[color];
-    const tail = p[0], head = p[p.length - 1];
-    return (cellsEqual(tail, a) && cellsEqual(head, b)) ||
-           (cellsEqual(tail, b) && cellsEqual(head, a));
-}
-
-// Cells covered by a real pipe segment (a lone endpoint dot does not count).
-function filledCount() {
-    const covered = new Set();
-    for (const color of COLORS) {
-        const p = paths[color];
-        if (p && p.length >= 2) for (const [r, c] of p) covered.add(r * size + c);
+    if (!dragging) return;
+    const old = before;
+    dropStroke();
+    tidy();
+    const changed = COLORS.some((color) => old[color].join(' ') !== paths[color].join(' '));
+    if (changed) {
+        moves++;
+        remember(old);
     }
-    return covered.size;
+    settle();
 }
 
-function pipePercent() {
-    return Math.round((filledCount() / (size * size)) * 100);
+/** A stream of one square is only a spring, so it is no stream at all. */
+function tidy() {
+    paths = Object.fromEntries(COLORS.map((color) => [color, paths[color].length > 1 ? paths[color] : []]));
 }
 
-function isSolved() {
-    for (const color of COLORS) if (!isConnected(color)) return false;
-    return filledCount() === size * size;
+/** After anything that changes the board: clear the place if it is done, and save. */
+function settle() {
+    tidy();
+    rebuildBoard();
+    if (isSolved()) clearPlace();
+    else saveJourney();
+    refresh();
 }
 
-function maybeSolve() {
-    if (!isSolved()) return;
-    state = 'solved';
-    const key = 'flow-best-' + (levelIndex + 1);
-    const prev = parseInt(localStorage.getItem(key) || '0', 10);
-    if (!prev || moves < prev) localStorage.setItem(key, moves);
-    best = parseInt(localStorage.getItem(key), 10);
-    const last = levelIndex === LEVELS.length - 1;
-    showOverlay(
-        last ? 'You Win!' : 'Level Solved',
-        `${moves} moves`,
-        last ? 'You completed every level! Press Enter to play again.' : 'Press N or Enter for the next level',
-        last ? 'Play Again' : 'Next Level',
-    );
-    updateHud();
+function remember(old) {
+    undos.push(old);
+    if (undos.length > UNDO_LIMIT) undos.shift();
 }
 
 // ---------------------------------------------------------------------------
-// Game flow
+// Tools
 // ---------------------------------------------------------------------------
 
-function startGame() {
-    state = 'playing';
-    overlay.classList.remove('visible');
-    render();
-}
-
-function showOverlay(title, scoreText, sub, btn) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreText;
-    overlaySub.textContent = sub;
-    btnStart.textContent = btn;
-    overlay.classList.add('visible');
-}
-
-function updateHud() {
-    levelEl.textContent = levelIndex + 1;
-    movesEl.textContent = moves;
-    pipeEl.textContent = pipePercent() + '%';
-    bestEl.textContent = best != null ? best : '–';
-}
-
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
-
-function cellFromXY(x, y) {
-    const cs = SIZE_PX / size;
-    const c = Math.max(0, Math.min(size - 1, Math.floor(x / cs)));
-    const r = Math.max(0, Math.min(size - 1, Math.floor(y / cs)));
-    return { r, c };
-}
-
-function render() {
-    const cs = SIZE_PX / size;
-
-    ctx.fillStyle = '#0a0e14';
-    ctx.fillRect(0, 0, SIZE_PX, SIZE_PX);
-
-    // Grid.
-    ctx.strokeStyle = '#1b2430';
-    ctx.lineWidth = 2;
-    for (let i = 0; i <= size; i++) {
-        ctx.beginPath(); ctx.moveTo(i * cs, 0); ctx.lineTo(i * cs, SIZE_PX); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(0, i * cs); ctx.lineTo(SIZE_PX, i * cs); ctx.stroke();
-    }
-
-    // Pipes.
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const color of COLORS) {
-        const p = paths[color];
-        if (!p || p.length < 2) continue;
-        ctx.strokeStyle = CLR[color];
-        ctx.lineWidth = cs * 0.34;
-        ctx.beginPath();
-        p.forEach(([r, c], i) => {
-            const x = c * cs + cs / 2, y = r * cs + cs / 2;
-            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-        });
-        ctx.stroke();
-    }
-
-    // Endpoint discs.
-    for (const color of COLORS) {
-        for (const [r, c] of ep[color]) {
-            const x = c * cs + cs / 2, y = r * cs + cs / 2;
-            ctx.fillStyle = CLR[color];
-            ctx.beginPath();
-            ctx.arc(x, y, cs * 0.30, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = 'rgba(255,255,255,0.22)';
-            ctx.beginPath();
-            ctx.arc(x - cs * 0.08, y - cs * 0.09, cs * 0.09, 0, Math.PI * 2);
-            ctx.fill();
-        }
-    }
-
-    // Active head highlight.
-    if (dragging && active && paths[active].length) {
-        const [r, c] = paths[active][paths[active].length - 1];
-        const x = c * cs + cs / 2, y = r * cs + cs / 2;
-        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(x, y, cs * 0.42, 0, Math.PI * 2);
-        ctx.stroke();
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-
-canvas.addEventListener('pointerdown', e => {
+function undo() {
     if (state !== 'playing') return;
-    const { r, c } = cellFromXY(e.offsetX, e.offsetY);
-    startPath(r, c);
-    render();
-});
+    endPath();
+    if (state !== 'playing' || !undos.length) return;
+    paths = undos.pop();
+    settle();
+}
 
-canvas.addEventListener('pointermove', e => {
-    if (state !== 'playing' || !dragging) return;
-    const { r, c } = cellFromXY(e.offsetX, e.offsetY);
-    extendPath(r, c);
-    render();
-    if (isSolved()) endPath();
-});
+/** Clears every stream but those a hint laid. */
+function restartPlace() {
+    if (state !== 'playing') return;
+    endPath();
+    if (state !== 'playing' || !COLORS.some((color) => paths[color].length > 1 && !hinted.has(color))) return;
+    remember(paths);
+    paths = Object.fromEntries(COLORS.map((color) => [color, hinted.has(color) ? paths[color] : []]));
+    settle();
+}
 
-window.addEventListener('pointerup', () => {
-    if (dragging) endPath();
-});
+const isRight = (color) => isConnected(color) && paths[color].every(([r, c]) => indexIn(answers[color], r, c) >= 0)
+    && paths[color].length === answers[color].length;
 
-document.addEventListener('keydown', e => {
-    if (state === 'idle') {
-        startGame();
-        e.preventDefault();
-        return;
+/** Lays one stream of the answer for good. Returns its colour, or null. */
+function giveHint(color = COLORS.find((k) => !isRight(k))) {
+    if (state !== 'playing') return null;
+    endPath();
+    if (state !== 'playing') return null;
+    layHint(color);
+    undos = []; // there is no going back to before a hint
+    settle();
+    return color;
+}
+
+function layHint(color) {
+    hinted.add(color);
+    const squares = answers[color];
+    for (const other of COLORS) {
+        const cut = paths[other].findIndex(([r, c]) => indexIn(squares, r, c) >= 0);
+        if (cut >= 0) paths = { ...paths, [other]: paths[other].slice(0, cut) };
     }
-    if (e.key === 'r' || e.key === 'R') {
-        resetLevel();
-        state = 'playing';
-        overlay.classList.remove('visible');
-        e.preventDefault();
-        return;
-    }
-    if (state === 'solved' && (e.key === 'n' || e.key === 'N' || e.key === 'Enter')) {
-        nextLevel();
-        e.preventDefault();
-    }
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'solved') nextLevel();
-    else startGame();
-});
+    paths = { ...paths, [color]: squares };
+}
 
 // ---------------------------------------------------------------------------
-// Init
+// The journey
 // ---------------------------------------------------------------------------
 
-loadLevel(0);
-state = 'idle';
-updateHud();
-render();
+function startJourney(n) {
+    loadPlace(n);
+    score = 0;
+    won = false;
+    earned = null;
+    underway = true;
+    resumeJourney();
+}
+
+function resumeJourney() {
+    state = 'playing';
+    saveJourney();
+    hideOverlay();
+    refresh();
+}
+
+function nextPlace() {
+    loadPlace(place + 1);
+    resumeJourney();
+}
+
+function clearPlace() {
+    const drawn = COLORS.filter((color) => !hinted.has(color));
+    const squares = drawn.reduce((sum, color) => sum + paths[color].length, 0) * SQUARE_POINTS;
+    const care = Math.max(0, drawn.length * PAIR_POINTS - Math.max(0, moves - drawn.length) * STROKE_COST);
+    earned = { squares, care };
+    score += squares + care;
+
+    if (!hinted.size && (!loadFewest(place) || moves < loadFewest(place))) store.set(FEWEST_KEY + place, moves);
+    reached = Math.max(reached, Math.min(place + 1, PLACES.length));
+    store.set(REACHED_KEY, reached);
+
+    if (place === PLACES.length) {
+        won = true;
+        endJourney();
+    } else {
+        state = 'cleared';
+        saveJourney();
+        showScreen('cleared');
+    }
+}
+
+function endJourney() {
+    dropStroke();
+    underway = false;
+    state = 'over';
+    store.set(JOURNEY_KEY, '');
+    showScreen('over');
+    refresh();
+}
+
+/** The most a journey can have earned before it comes to a place. */
+const mostBefore = (n) => PLACES.slice(0, n - 1).map(readPlace).reduce((sum, p) => (
+    sum + p.size * p.size * SQUARE_POINTS + Object.keys(p.streams).length * PAIR_POINTS), 0);
+
+function saveJourney() {
+    if (!underway) return;
+    // A place that has been cleared is paid for: the save is at the start of the next.
+    const next = state === 'cleared';
+    store.set(JOURNEY_KEY, JSON.stringify({
+        place: next ? place + 1 : place,
+        score,
+        moves: next ? 0 : moves,
+        hinted: next ? '' : [...hinted].join(''),
+        paths: next ? {} : paths,
+    }));
+}
+
+/** Puts the saved journey back on the board, if there is one that could have happened. */
+function restoreJourney() {
+    const saved = loadJourney();
+    if (!saved || !isCount(saved.place) || saved.place < 1 || saved.place > PLACES.length) return;
+    if (!isCount(saved.score) || saved.score > mostBefore(saved.place)) return;
+    loadPlace(saved.place);
+    for (const color of COLORS) if (String(saved.hinted).includes(color)) layHint(color);
+    rebuildBoard();
+
+    // The streams are drawn again by the rules, so a damaged one goes no further than it can.
+    state = 'playing';
+    const isSquare = (cell) => Array.isArray(cell) && cell.length === 2 && cell.every((n) => isCount(n) && n < size);
+    for (const color of COLORS) {
+        const path = saved.paths && saved.paths[color];
+        if (hinted.has(color) || !Array.isArray(path) || !path.length || !path.every(isSquare)) continue;
+        const [[r, c], ...rest] = path;
+        if (endpointColor[r][c] !== color) continue;
+        startPath(r, c);
+        rest.every((cell) => extendPath(...cell));
+        dropStroke();
+    }
+    tidy();
+    rebuildBoard();
+    state = 'menu';
+    moves = isCount(saved.moves) ? saved.moves : 0;
+    score = saved.score;
+    underway = true;
+}
