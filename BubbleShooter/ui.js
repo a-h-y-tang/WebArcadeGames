@@ -42,6 +42,8 @@ const settling = () => performance.now() - shownAt < SETTLE_MS;
 const STOPPED = ['cleared', 'spilled', 'lost', 'won']; // cards that play brings up itself
 
 const quote = ({ verse, ref }) => `“${verse}” ${ref}`;
+/** A place's name as it reads inside a sentence. */
+const inText = ({ name }) => name.replace(/^The /, 'the ');
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 const GOAL = 'Twelve men went to see the land and brought home its fruit. Toss fruit up to the vine: three alike come down, and so does all that hung from them. Miss too often and the branch sags; keep the fruit above the line.';
@@ -52,9 +54,9 @@ function screenText(name) {
     switch (name) {
     case 'scores': return ['High Scores', '', loadScores().length ? '' : 'No scores yet. Yours could be the first!', ''];
     case 'paused': return ['Paused', `${place}. ${here().name}`, 'Press P to resume', 'Resume'];
-    case 'cleared': return [`${here().name}: picked bare`, total, quote(here()), `On to ${PLACES[place].name}`];
+    case 'cleared': return [`${here().name}: picked bare`, total, quote(here()), `On to ${inText(PLACES[place])}`];
     case 'spilled': return ['The branch hangs too low', `${count(lives, 'try', 'tries')} left`, 'Fruit came down past the line. Keep it above, and pick from high up when you can.', 'Try Again'];
-    case 'lost': return ['Game Over', total, `You came as far as ${here().name}, place ${place} of ${PLACES.length}.`, 'Try Again'];
+    case 'lost': return ['Game Over', total, `You came as far as ${inText(here())}, place ${place} of ${PLACES.length}.`, 'Try Again'];
     case 'won': return ['Home with the fruit!', total, quote(HOME), 'Play Again'];
     default: return ['Clusters of Eshcol', '', quote(PLACES[0]), 'Start Game'];
     }
@@ -212,11 +214,12 @@ function boardPoint(e) {
 }
 
 const playing = () => state === 'ready' || state === 'firing';
-/** From just above the fruit in hand down to the foot of the board. */
-const atBasket = (p) => p.y > SHOOTER_Y - R - 6;
+/** Too low to toss from: just above the fruit in hand, down to the foot of the board. */
+const isLow = (p) => p.y > SHOOTER_Y - R - 6;
+const atBasket = (p) => isLow(p) && p.x > SHOOTER_X - 55 && p.x < SHOOTER_X + 100;
 
 function aimAt(p) {
-    if (playing() && !atBasket(p)) aim(Math.atan2(p.y - SHOOTER_Y, p.x - SHOOTER_X));
+    if (playing() && !isLow(p)) aim(Math.atan2(p.y - SHOOTER_Y, p.x - SHOOTER_X));
 }
 
 let press = null; // the finger or button now down on the board: { id, basket }
@@ -238,12 +241,12 @@ canvas.addEventListener('pointerup', (e) => {
     const { basket } = press;
     press = null;
     const p = boardPoint(e);
-    if (!atBasket(p)) {
+    if (!isLow(p)) {
         aimAt(p);
         fire();
-    } else if (basket) {
+    } else if (basket && atBasket(p)) {
         swapFruit();
-    } // else pulled back down to the basket: no toss
+    } // else pulled back down: no toss
 });
 
 canvas.addEventListener('pointercancel', () => { press = null; });
