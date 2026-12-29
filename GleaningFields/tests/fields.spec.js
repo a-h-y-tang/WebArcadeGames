@@ -208,6 +208,13 @@ test.describe('from field to field', () => {
         await expect(page.locator('#overlay-sub')).toContainText('Ruth 4:14');
     });
 
+    test('those points do not earn a life once the harvest is over', async ({ page }) => {
+        await open(page);
+        await start(page, 11);
+        await page.evaluate(() => { score = 9000; clearField(); });
+        expect(await page.evaluate(() => [score, lives])).toEqual([12000, 3]);
+    });
+
     test('a field already reached can be chosen, by mouse or keys', async ({ page }) => {
         await open(page, { 'gleaningfields-reached': '3' });
         await expect(page.locator('#pick-name')).toContainText('3.');

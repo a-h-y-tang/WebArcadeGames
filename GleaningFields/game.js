@@ -156,7 +156,7 @@ function keepBest() {
 function clearField() {
     const last = field === FIELDS.length - 1;
     if (last) {
-        addPoints(lives * POINTS.life);
+        score += lives * POINTS.life; // not addPoints(): too late to earn a life
     } else if (reached < field + 2) {
         reached = field + 2;
         store.set(REACHED_KEY, reached);
