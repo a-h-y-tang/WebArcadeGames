@@ -131,8 +131,8 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Cavern Raider | [CavernRaider/](CavernRaider/) | Complete |
 | The Lion and the Bear | [DroidArena/](DroidArena/) | Complete |
 | Paratrooper | [Paratrooper/](Paratrooper/) | Complete |
-| The Narrow Path | [NarrowPath/](NarrowPath/) | Complete |
 | Rally Chase | [RallyChase/](RallyChase/) | Complete |
+| The Narrow Path | [NarrowPath/](NarrowPath/) | Complete |
 | Peg Blast | [PegBlast/](PegBlast/) | Complete |
 | Rally-X | [RallyX/](RallyX/) | Complete |
 | Sky Climber | [SkyClimber/](SkyClimber/) | Complete |
