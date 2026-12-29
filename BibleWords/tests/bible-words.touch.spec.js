@@ -54,7 +54,7 @@ test('the menu opens from a button, and the name can be saved by touch', async (
     await tapWord(page, 'light');
     await page.locator('#btn-next').tap();
     for (let w = 0; w < 3; w++) {
-        for (let i = 0; i < 6; i++) await tapWord(page, 'moldy');
+        await page.evaluate(() => { for (let i = 0; i < 6; i++) [...'moldy', 'Enter'].forEach(press); });
         await page.locator('#btn-next').tap();
     }
     await page.locator('#name-input').fill('Naomi');

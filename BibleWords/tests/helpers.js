@@ -13,7 +13,8 @@ const KEYS = {
 };
 
 /** Opens the game, with `stored` put in localStorage before its scripts run (first load only). */
-async function open(page, stored = {}) {
+async function open(page, stored = {}, reducedMotion = 'reduce') {
+    await page.emulateMedia({ reducedMotion }); // tiles that turn cost a second a guess
     page.gameErrors = [];
     page.on('pageerror', (e) => page.gameErrors.push(e.message));
     await page.addInitScript((entries) => {

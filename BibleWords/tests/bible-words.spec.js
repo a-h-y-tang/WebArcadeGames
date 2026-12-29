@@ -26,7 +26,7 @@ test.describe('menu', () => {
         await open(page, { [KEYS.reached]: '3' });
         await expect(page.locator('#pick-name')).toContainText('The Family of Abraham');
         await expect(page.locator('#btn-forward')).toHaveAttribute('aria-disabled', 'true');
-        await page.locator('#btn-forward').click();
+        await page.locator('#btn-forward').click({ force: true });
         await expect(page.locator('#pick-name')).toContainText('The Family of Abraham');
         await page.locator('#btn-back').click();
         await expect(page.locator('#pick-name')).toContainText('The Ark and the Rainbow');
@@ -83,6 +83,17 @@ test.describe('playing', () => {
         await page.keyboard.press('Control+b');
         await page.keyboard.press('Alt+x');
         expect(await page.evaluate(() => game.current)).toBe('');
+    });
+
+    test('Enter pressed the moment the menu closes still counts', async ({ page }) => {
+        const n = await page.evaluate(() => {
+            showMenu();
+            document.querySelector('#btn-continue').click();
+            game.current = 'right';
+            (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            return game.guesses.length;
+        });
+        expect(n).toBe(1);
     });
 
     test('a held Enter sends one guess', async ({ page }) => {
@@ -313,6 +324,17 @@ test.describe('high scores', () => {
     });
 });
 
+test('the verse, the points and the lamps wait until the tiles have turned', async ({ page }) => {
+    await open(page, {}, 'no-preference');
+    await begin(page);
+    await guess(page, 'light');
+    await expect(page.locator('#told')).toBeHidden();
+    await expect(page.locator('#score')).toHaveText('0');
+    await page.keyboard.press('Enter'); // too early to go on
+    await expect(page.locator('#told')).toBeVisible();
+    await expect(page.locator('#score')).toHaveText('600');
+});
+
 test('finishing the twelfth scroll is a win', async ({ page }) => {
     await open(page);
     await begin(page, ['faith', 'grace', 'alpha'], 11);
@@ -337,7 +359,8 @@ test('the game can be played with storage blocked', async ({ page }) => {
 for (const [width, height] of [[1280, 720], [1920, 1080], [800, 600], [320, 568], [390, 844], [568, 320], [844, 390], [768, 1024]]) {
     test(`everything fits a ${width}x${height} window`, async ({ page }) => {
         await page.setViewportSize({ width, height });
-        await open(page);
+        await open(page, { [KEYS.reached]: '6' });
+        await expect(page.locator('#btn-start')).toBeInViewport({ ratio: 1 });
         const inside = async (what) => {
             const out = await page.evaluate(() => {
                 const bad = [...document.querySelectorAll('.hud *, #scroll-name, .tile, .key, #btn-hint, #hint-verse, #told, #btn-next')]
