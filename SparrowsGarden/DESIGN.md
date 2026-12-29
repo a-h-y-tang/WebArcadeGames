@@ -14,7 +14,7 @@ sparrow moves on to the **next garden on the estate**: a fresh layout with
 quicker cats and a shorter spell of shyness.
 
 This is the maze-chase shape the collection was missing: the repository already
-has maze *shooters* (Berzerk), maze *drivers* (Rally-X), block-pushing mazes
+has maze *shooters* (Berzerk), maze *drivers* (Rocks of the Wild Goats), block-pushing mazes
 (Pengo, Ark Loading) and a snake (Lost Sheep), but no seed-collecting maze
 chase.
 

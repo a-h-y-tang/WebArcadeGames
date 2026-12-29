@@ -2,70 +2,85 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Rally-X</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Rocks of the Wild Goats</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="game">
         <header class="hud">
-            <h1>RALLY-X</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-                <div class="stat"><span class="label">Level</span><span id="level">1</span></div>
-                <div class="stat"><span class="label">Cars</span><span id="lives">3</span></div>
-                <div class="stat"><span class="label">Flags</span><span id="flags">8</span></div>
-            </div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Friends</span><strong id="friends">0</strong></div>
+            <div class="stat"><span class="label">Place</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
         </header>
-
-        <div class="table">
-            <div class="board-wrap">
-                <canvas id="canvas" width="560" height="420"></canvas>
-                <div id="overlay" class="overlay visible">
-                    <h2 id="overlay-title">RALLY-X</h2>
-                    <p id="overlay-score"></p>
-                    <p id="overlay-sub">Press Space or click Start to play</p>
-                    <button id="btn-start">Start Race</button>
-                </div>
-            </div>
-
-            <aside class="panel">
-                <h2 class="panel-title">Radar</h2>
-                <canvas id="radar" width="180" height="180"></canvas>
-
-                <div class="gauge">
-                    <div class="gauge-head"><span>Fuel</span><span id="fuel-pct">100%</span></div>
-                    <div class="gauge-track"><div id="fuel-bar" class="gauge-bar" style="width: 100%"></div></div>
-                </div>
-
-                <ul class="legend">
-                    <li><span class="dot dot-car"></span>Your car</li>
-                    <li><span class="dot dot-foe"></span>Chase cars</li>
-                    <li><span class="dot dot-flag"></span>Flags</li>
-                    <li><span class="dot dot-special"></span>Special flag (2x)</li>
-                </ul>
-            </aside>
+        <canvas id="map" width="180" height="180" role="img" aria-label="Map of the whole maze"></canvas>
+        <div class="gauge">
+            <div class="gauge-head"><span>Grain</span><span id="grain-pct">100%</span></div>
+            <div class="gauge-track"><div id="grain-bar" style="width: 100%"></div></div>
         </div>
+        <ul class="legend">
+            <li><i class="you"></i>You</li>
+            <li><i class="friend"></i>Friend</li>
+            <li><i class="singer"></i>Singer: then ×2</li>
+            <li><i class="searcher"></i>Searcher</li>
+            <li><i class="scout"></i>Scout</li>
+            <li><i class="bread"></i>Bread</li>
+            <li><i class="cave"></i>Cave</li>
+        </ul>
+        <div id="board-wrap">
+            <canvas id="canvas" width="560" height="420" role="img" aria-label="A maze of rocks seen from above"></canvas>
+        </div>
+        <p id="controls-hint"><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> run &nbsp; <kbd>Space</kbd> scatter grain for the goats &nbsp; <kbd>P</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
 
-        <div class="help">
-            <p><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> / <kbd>WASD</kbd> steer</p>
-            <p><kbd>Space</kbd> smoke screen</p>
-            <p><kbd>P</kbd> pause</p>
-            <p>Collect every flag — smoke spins out the chasers</p>
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Rocks of the Wild Goats</h1>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub"></p>
+                <p id="overlay-goal"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Place</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous place">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next place">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start Game</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
+            </div>
         </div>
     </main>
 
+    <script src="places.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false, // the game sizes its own board: see fitBoard()
             pad: 'dpad',
-            swipe: { target: '#canvas', min: 20 },
-            buttons: [{ label: 'Smoke', key: ' ' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Swipe or use the arrows to steer · Smoke lays a smoke screen · ❚❚ pause',
-            help: '.help',
-            say: [['Press Space or click Start to play', 'Tap Smoke or Start to play'], [/Press (Space|Enter)/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            swipe: { target: '#canvas', min: 20, continuous: true },
+            buttons: [{ label: 'Grain', key: ' ' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
+            hide: '#controls-hint',
+            say: [['Press P to resume', 'Tap Resume to go on'], ['Press Space to start', 'Swipe or use the arrows to run · Grain calls the goats']],
         });
     </script>
 </body>

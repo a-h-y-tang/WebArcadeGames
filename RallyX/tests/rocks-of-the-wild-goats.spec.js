@@ -58,7 +58,7 @@ test.describe('Rocks of the Wild Goats', () => {
         });
 
         test('overlay prompts the player to start', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText(/space|start/i);
+            await expect(page.locator('#overlay-help')).toContainText(/space/i);
         });
 
         test('score starts at 0 and lives at 3', async ({ page }) => {
@@ -163,7 +163,7 @@ test.describe('Rocks of the Wild Goats', () => {
                 startGame();
                 const a = maze.map((row) => row.join('')).join('|');
                 level = 2;
-                buildLevel();
+                loadPlace(level);
                 const b = maze.map((row) => row.join('')).join('|');
                 return a !== b;
             });
@@ -429,18 +429,18 @@ test.describe('Rocks of the Wild Goats', () => {
                 return { score, left: friends.length, points: FRIEND_POINTS };
             });
             expect(s.score).toBe(s.points);
-            expect(s.left).toBe(7);
+            expect(s.left).toBe(5);
         });
 
         test('the friend counter in the HUD counts down', async ({ page }) => {
-            await expect(page.locator('#friends')).toHaveText('8');
+            await expect(page.locator('#friends')).toHaveText('6');
             await page.evaluate(() => {
                 startGame();
                 const f = friends.find((x) => !x.singer);
                 placeRunnerAt(Math.floor(f.x / TILE), Math.floor(f.y / TILE));
                 step(0.016);
             });
-            await expect(page.locator('#friends')).toHaveText('7');
+            await expect(page.locator('#friends')).toHaveText('5');
         });
 
         test('the singer friend doubles every friend collected after it', async ({ page }) => {
@@ -743,7 +743,7 @@ test.describe('Rocks of the Wild Goats', () => {
                 step(0.016);
                 return friends.length;
             });
-            expect(left).toBe(7);
+            expect(left).toBe(5);
         });
 
         test('the HUD shows the remaining lives', async ({ page }) => {

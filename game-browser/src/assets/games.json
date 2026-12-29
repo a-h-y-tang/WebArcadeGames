@@ -973,8 +973,8 @@
   },
   {
     "id": "rally-x",
-    "name": "Rally-X",
-    "description": "Top-down maze driving - collect the flags, smoke out the chase cars",
+    "name": "Rocks of the Wild Goats",
+    "description": "Gather David's friends from twelve hiding places while wild goats hold up Saul's searchers",
     "category": "Action",
     "dir": "RallyX",
     "path": "games/RallyX/index.html",

@@ -46,7 +46,7 @@ function playPlace({ n, seconds = 300, useGoats = true }) {
             const at = tileOf(s);
             return distanceField(at.cx, at.cy);
         });
-        const slack = (x, y, d) => Math.min(99, ...danger.map((f) => f[y][x] * 1.05 - d));
+        const slack = (x, y, d) => Math.min(99, ...danger.map((f) => f[y][x] * (RUNNER_SPEED / place().speed) - d));
         // Every tile the runner gets to before any searcher, by the shortest way.
         const seen = new Map([[key(cx, cy), { cx, cy, d: 0, first: null }]]);
         const wanted = new Set(friends.map((f) => key(tileOf(f).cx, tileOf(f).cy)));
@@ -54,7 +54,7 @@ function playPlace({ n, seconds = 300, useGoats = true }) {
         let best = null;
         for (const at of seen.values()) {
             if (at.d && wanted.has(key(at.cx, at.cy))) return at.first;
-            if (!best || slack(at.cx, at.cy, at.d) > best.margin) best = { ...at, margin: slack(at.cx, at.cy, at.d) };
+            if (at.d && (!best || slack(at.cx, at.cy, at.d) > best.margin)) best = { ...at, margin: slack(at.cx, at.cy, at.d) };
             for (const dir of DIRS) {
                 const next = { cx: at.cx + dir.x, cy: at.cy + dir.y, d: at.d + 1, first: at.first || dir };
                 if (isWall(next.cx, next.cy) || seen.has(key(next.cx, next.cy)) || slack(next.cx, next.cy, next.d) < 1.5) continue;
@@ -66,13 +66,13 @@ function playPlace({ n, seconds = 300, useGoats = true }) {
                 }
             }
         }
-        return best.first;
+        return best && best.first;
     };
     let t = 0;
     for (; t < seconds * 60 && state === 'playing'; t++) {
         const { cx, cy } = tileOf(runner);
         const here = key(cx, cy);
-        if (here !== lastTile || t % 20 === 0) {
+        if (here !== lastTile || t % 30 === 0) {
             lastTile = here;
             const dir = plan();
             if (dir) setDirection(dir.x, dir.y);
