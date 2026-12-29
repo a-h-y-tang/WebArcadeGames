@@ -1,50 +1,40 @@
-# Quoridor
+# Hedge of Thorns
 
-The classic fence-and-pawn race, built with plain HTML5 canvas and JavaScript —
-no build step, no dependencies. Get your pawn to the far side of a 9×9 board
-before the computer gets to yours, using ten fences to make its journey longer
-than your own.
+> "The way of the slothful man is as an hedge of thorns: but the way of the
+> righteous is made plain." (Proverbs 15:19)
 
-![Quoridor screenshot](screenshot.png)
+Two travellers cross a field in opposite directions. On your turn, walk one square
+or plant a hedge to make the other's way longer. Be first to the far side.
+
+![Hedge of Thorns](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any modern browser. Press **Space** (or click **Start
-Game**) to begin. You are the blue pawn on the bottom row and win by reaching
-**any square of the top row**; the computer is the pink pawn racing the other
-way.
+Open `index.html` in any modern browser. You are the traveller in blue, starting at
+the bottom. Reach any square of the top row before the other reaches the bottom.
 
-Each turn, do **one** of two things:
+- A **hedge** is two squares long. Hedges cannot cross or overlap, and each traveller
+  has only so many.
+- **Nobody may be shut in.** A hedge that would leave no way home is refused.
+- **Face to face**, you pass straight over the other traveller. If a hedge or the edge
+  is behind them, you step round to either side.
+- There are **twelve fields**, each with a stronger opponent or older hedges to work
+  round. You have three tries to lose in all, and can start again from any field reached.
+- **Points** are for each win: more for later fields and longer leads. Hints, undos and
+  restarts cost a few. The top five scores are kept with names, under **High scores**.
+- **Two players** can share one screen on the plain field.
 
-| Input | Action |
-|---|---|
-| Click a glowing square | Step your pawn there |
-| Click a groove between cells | Drop a fence there |
-| ← ↑ → ↓ / WASD | Step one square |
-| R or right-click | Rotate the fence (horizontal ↔ vertical) |
-| Space | Start / restart |
+| | Mouse | Touch | Keyboard |
+|---|---|---|---|
+| Walk | Click a marked square | Tap a marked square | Arrows or `WASD` |
+| Hold out a hedge | Point at a gap | Tap or drag on the field | `Enter`, then arrows |
+| Turn it | Right-click, or **Turn** | **Turn** | `R` |
+| Plant it | Click | Tap it again, or **Plant** | `Enter` |
+| Put it away | | | `Esc` |
 
-- **Fences** are two cells long and block movement across the groove they sit
-  in. You have ten; so does the computer. The counter at the top shows what's
-  left.
-- A fence may **never trap a pawn**: if a placement would leave either pawn with
-  no route at all to its goal row, it is rejected. The preview under your
-  pointer turns green when a fence is legal and red when it isn't.
-- **Jumping**: if the two pawns end up face to face, you hop straight over your
-  opponent. If a fence or the board edge is behind them, you step diagonally
-  around them instead. The arrow keys handle both automatically.
-- Fences are a finite resource — spending one is a turn you didn't spend
-  running, so the game is a constant trade between blocking and advancing.
+`H` hint, `U` undo, `M` menu.
 
 ## Development
 
-Quoridor follows the repo-wide test setup. From the repository root:
-
-```powershell
-npm install
-npx playwright install chromium
-npx playwright test Quoridor/tests/
-```
-
-See [DESIGN.md](DESIGN.md) for how the rules are modelled, how the computer
-opponent picks its move, and how the code is kept deterministic for testing.
+From the repository root: `npm install`, then `npx playwright test Quoridor`. See
+[DESIGN.md](DESIGN.md) for how it works.

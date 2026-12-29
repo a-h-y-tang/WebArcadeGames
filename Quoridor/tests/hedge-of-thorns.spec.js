@@ -173,12 +173,12 @@ test.describe('Hedge of Thorns', () => {
         test('Enter takes out a hedge, arrows move it, R turns it, Enter plants it', async ({ page }) => {
             await page.keyboard.press('Enter');
             const from = await page.evaluate(() => ({ ...ghost }));
-            await page.keyboard.press('ArrowUp');
+            await page.keyboard.press('ArrowDown');
             await page.keyboard.press('ArrowRight');
             await page.keyboard.press('r');
             expect(await you(page)).toEqual([8, 4]);
             await page.keyboard.press('Enter');
-            expect(await hedges(page)).toEqual([`v${from.r - 1}${from.c + 1}`]);
+            expect(await hedges(page)).toEqual([`v${from.r + 1}${from.c + 1}`]);
             expect(await page.evaluate(() => ghost)).toBeNull();
         });
 
@@ -241,16 +241,16 @@ test.describe('Hedge of Thorns', () => {
             const moves = await page.evaluate(async () => {
                 pace.reply = 60;
                 newJourney(1);
-                game.walk(5, 3);
+                const walked = game.walk(5, 2);
                 newJourney(1);
                 await new Promise((done) => { setTimeout(done, 200); });
-                return game.past.length;
+                return [walked, game.past.length];
             });
-            expect(moves).toBe(0);
+            expect(moves).toEqual([true, 0]);
         });
 
         test('waits while the menu is open', async ({ page }) => {
-            await page.evaluate(() => { pace.reply = 60; newJourney(1); game.walk(5, 3); showMenu(); });
+            await page.evaluate(() => { pace.reply = 60; newJourney(1); game.walk(5, 2); showMenu(); });
             await page.waitForTimeout(200);
             expect(await page.evaluate(() => game.past.length)).toBe(1);
             await page.locator('#btn-start').click();
@@ -352,7 +352,7 @@ test.describe('Hedge of Thorns', () => {
             await page.evaluate(() => reach(4));
             await page.reload();
             await expect(page.locator('#pick-name')).toContainText('4.');
-            await page.locator('#btn-next').click();
+            await page.locator('#btn-next').press('Enter'); // there is no next: nothing happens
             await expect(page.locator('#pick-name')).toContainText('4.');
             await page.locator('#btn-prev').click();
             await page.locator('#btn-start').click();
@@ -443,6 +443,20 @@ test.describe('Hedge of Thorns', () => {
                 await page.reload();
                 await expect(page.locator('#btn-start'), text).toHaveText('Begin');
             }
+        });
+
+        test('a hedge that has shut off the square you started on is no damage', async ({ page }) => {
+            const same = await page.evaluate(() => {
+                newJourney(CLASSIC_FIELD);
+                const { pos } = game;
+                pos.at[YOU] = cellIndex(pos, 5, 0);
+                // A pen round the starting square, which nobody is in any more.
+                for (const text of ['h73', 'v72', 'h75', 'v76']) addHedge(pos, { ...parseHedge(text), by: YOU });
+                pos.left[YOU] -= 4;
+                keepBoard();
+                return JSON.stringify(loadJourney()?.board) === JSON.stringify(packPosition(pos));
+            });
+            expect(same).toBe(true);
         });
 
         test('the game still plays and keeps scores when storage is blocked', async ({ browser }) => {

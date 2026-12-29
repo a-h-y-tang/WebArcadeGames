@@ -103,9 +103,11 @@ test.describe('Hedge of Thorns on a phone', () => {
             await page.evaluate(() => showScreen('menu'));
             await page.locator('#btn-scores').scrollIntoViewIfNeeded();
             await expect(page.locator('#btn-scores')).toBeInViewport({ ratio: 1 });
-            await begin(page);
-            await page.waitForTimeout(300);
-            await wholeGameInView(page);
+            for (let field = 1; field <= 12; field++) { // each has its own tip, some of them long
+                await page.evaluate((f) => newJourney(f), field);
+                await page.waitForTimeout(250);
+                await wholeGameInView(page);
+            }
         }
     });
 

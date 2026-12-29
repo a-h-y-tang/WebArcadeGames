@@ -2,53 +2,83 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Quoridor</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Hedge of Thorns</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main class="wrap" id="wrap">
         <header class="hud">
-            <h1>QUORIDOR</h1>
-            <div class="stats">
-                <div class="stat you"><span class="label">Your walls</span><span id="walls-0">10</span></div>
-                <div class="stat"><span class="label">Turn</span><span id="turn">You</span></div>
-                <div class="stat ai"><span class="label">CPU walls</span><span id="walls-1">10</span></div>
-            </div>
+            <div class="stat" id="chip-you"><span class="label" id="label-you">Your hedges</span><strong id="hedges-you">10</strong></div>
+            <div class="stat"><span class="label">Field</span><strong id="field">1/12</strong></div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Tries</span><strong id="tries">3</strong></div>
+            <div class="stat" id="chip-them"><span class="label" id="label-them">Theirs</span><strong id="hedges-them">10</strong></div>
         </header>
-
-        <div class="board-wrap">
-            <canvas id="canvas" width="560" height="560"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">QUORIDOR</h2>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Game</button>
-            </div>
+        <p id="field-name"></p>
+        <canvas id="canvas" role="img" aria-label="The field, its hedges and the two travellers"></canvas>
+        <p id="tip"></p>
+        <div class="tools">
+            <button id="btn-turn" type="button">Turn</button>
+            <button id="btn-plant" type="button">Plant</button>
+            <button id="btn-hint" type="button">Hint</button>
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-restart" type="button">Restart</button>
+            <button id="btn-menu" type="button">Menu</button>
         </div>
-
-        <p id="status" class="status">Reach the far side before the computer does.</p>
-
-        <div class="controls">
-            <button id="btn-orientation">Wall: Horizontal</button>
-            <button id="btn-new">New Game</button>
-        </div>
-
-        <div class="help">
-            <p><kbd>Click</kbd> a glowing square to move</p>
-            <p><kbd>Click</kbd> a groove to place a wall</p>
-            <p><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> step</p>
-            <p><kbd>R</kbd> rotate wall</p>
-            <p><kbd>Space</kbd> start / restart</p>
-        </div>
+        <footer class="help">
+            <span><kbd>↑↓←→</kbd> walk</span>
+            <span><kbd>Enter</kbd> hedge</span>
+            <span><kbd>R</kbd> turn it</span>
+            <span><kbd>H</kbd> hint</span>
+            <span><kbd>U</kbd> undo</span>
+            <span><kbd>M</kbd> menu</span>
+        </footer>
     </main>
 
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-text">
+        <div class="card">
+            <h1 id="overlay-title">Hedge of Thorns</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-text"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Traveller" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Field</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous field">◀</button>
+                <strong id="pick-name" aria-live="polite"></strong>
+                <button id="btn-next" type="button" aria-label="Next field">▶</button>
+            </div>
+            <button id="btn-start" type="button" class="primary">Begin</button>
+            <div class="actions">
+                <button id="btn-two" type="button">Two players</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-help" type="button">How to play</button>
+                <button id="btn-end" type="button" hidden>End journey</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+        </div>
+    </div>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <script src="rules.js"></script>
+    <script src="fields.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            hide: ['.help p:nth-child(3)', '.help p:nth-child(4)', '.help p:nth-child(5)'],
-            say: [['Press Space or click Start to play', 'Tap Start to play'], [/Press Space/g, 'Tap Start'], [/Click/g, 'Tap'], [/click/g, 'tap']],
-        });
+        // The game sizes its own board (see fitBoard) and has its own buttons.
+        TouchControls.init({ fit: false, hide: '.help' });
     </script>
 </body>
 </html>

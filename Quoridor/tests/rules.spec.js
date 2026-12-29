@@ -119,7 +119,7 @@ test.describe('The rules', () => {
                 allowed(set([8, 0], null, 'h70'), 'v71'),               // you, in a corner
                 allowed(set(null, [0, 0], 'h00'), 'v01'),               // them
                 allowed(set([8, 0]), 'v71'),                            // the same hedge with a way out
-                allowed(set(null, null, 'h40', 'h42', 'h44', 'v47'), 'h46'), // a line right across
+                allowed(set(null, null, 'h40', 'h42', 'h44', 'v57', 'h67'), 'h46'), // a line right across
             ]);
             expect(res).toEqual([false, false, true, false]);
         });
