@@ -54,7 +54,7 @@ function playWindow({ n, seed, seconds = 400 }) {
     startGame(n);
     lives = 99;
     const w = WINDOWS[n - 1];
-    const THINK = 0.12; // between landing and the next press
+    const THINK = 0.25; // between landing and the next press
     const id = (p) => p.r * 10 + p.c;
     const DIRS = Object.keys(HOPS);
     const around = (p) => DIRS.map((dir) => ({ dir, ...neighbour(p.r, p.c, dir) })).filter((q) => hasPane(q.r, q.c));

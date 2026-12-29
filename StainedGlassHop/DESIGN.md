@@ -103,7 +103,7 @@ a change that makes a window unfair or impossible fails.
 - A stone was counted as landed the moment it left the pane above.
 - Stones appeared without warning, sometimes on the chorister's own pane.
 - Nothing protected him just after losing a life.
-- Every window from the seventh on was the same.
+- Every window from the sixth on was the same.
 - Switching away did not pause, and Ctrl+P paused instead of printing.
 - The best score was saved only when a window or a game ended.
 - On a phone the four hop buttons stood in one row, out of order for a diagonal hop.

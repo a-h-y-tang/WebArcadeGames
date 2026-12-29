@@ -1181,7 +1181,7 @@
   {
     "id": "stained-glass-hop",
     "name": "Stained Glass Hop",
-    "description": "Hop the little chorister over every pane of a stained-glass pyramid to light it up - mind the rolling stones",
+    "description": "Hop a little chorister from pane to pane to light twelve stained-glass windows - mind the rolling stones and the church cat",
     "category": "Action",
     "dir": "StainedGlassHop",
     "path": "games/StainedGlassHop/index.html",

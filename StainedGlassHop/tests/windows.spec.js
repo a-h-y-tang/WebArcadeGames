@@ -110,8 +110,8 @@ test.describe('panes', () => {
 
     test('a gap is a fall', async ({ page }) => {
         await start(page, 2);
-        await page.evaluate(() => { const [r, c] = [3, 2]; panes[4][2] = null; standOn(r, c); });
-        await hop(page, 'ArrowDown', 2);
+        await page.evaluate(() => standOn(4, 1));
+        await hop(page, 'ArrowRight', 2);
         expect(await page.evaluate(() => lives)).toBe(2);
     });
 
@@ -403,8 +403,8 @@ test.describe('high scores', () => {
             await open(page);
             await start(page);
             await page.evaluate((s) => {
-                if (s === 'cleared') clearWindow();
                 score = 700;
+                if (s === 'cleared') { clock = 9999; score = 200; clearWindow(); }
                 if (s === 'over') endGame();
                 if (s === 'paused') pauseGame();
             }, where);

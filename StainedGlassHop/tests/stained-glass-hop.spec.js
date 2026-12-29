@@ -213,9 +213,11 @@ test.describe('Stained Glass Hop', () => {
             expect(await page.evaluate(() => state)).toBe('playing');
         });
 
-        test('the pause button pauses', async ({ page }) => {
+        test('the pause button pauses, and Space goes on', async ({ page }) => {
             await page.locator('#btn-pause').click();
             expect(await page.evaluate(() => state)).toBe('paused');
+            await page.keyboard.press('Space');
+            expect(await page.evaluate(() => state)).toBe('playing');
         });
     });
 

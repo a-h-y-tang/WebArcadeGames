@@ -1,59 +1,65 @@
 # Stained Glass Hop
 
-*"You are the light of the world. A town built on a hill cannot be hidden."*
-— Matthew 5:14
+> Ye are the light of the world. A city that is set on an hill cannot be hid.
+> — Matthew 5:14
 
-An HTML5 Canvas pyramid-hopping game. Hop a little chorister around a pyramid of
-28 stained-glass panes, lighting each one up in jewel colours to finish the
-window — while dodging the edges and the stones rolling down toward you.
+Hop a little chorister from pane to pane of a stained glass window. Every pane he
+lands on lights up; light them all to finish the window. Twelve windows, each with a
+verse and a scene of light, from "Let there be light" to the city that needs no sun.
 
-## How to Play
+Open `index.html` in any browser. There is no build step and no server.
 
-Open `index.html` in any modern browser — no build step, no dependencies.
+![Stained Glass Hop](screenshot.png)
 
-The chorister hops **diagonally**, so each arrow key moves you toward one corner of the
-cube you're standing on (the classic 45°-rotated joystick):
+## How to play
 
-| Input            | Hop        |
-|------------------|------------|
-| Arrow Up / W     | up-right   |
-| Arrow Right / D  | down-right |
-| Arrow Down / S   | down-left  |
-| Arrow Left / A   | up-left    |
-| P                | pause / resume |
+He hops diagonally. Hop off the edge, or into a gap, and he falls.
 
-**Objective:** light all 28 panes of glass by landing on them. Each freshly lit
-pane scores **25** points. Colour them all to complete the level and move on to a
-faster one.
+| Key | Touch | Hop |
+|---|---|---|
+| `←`, `A` or `7` | ↖ | up left |
+| `↑`, `W` or `9` | ↗ | up right |
+| `↓`, `S` or `1` | ↙ | down left |
+| `→`, `D` or `3` | ↘ | down right |
+| `P` | ❚❚ | pause |
 
-**Watch out:**
+You can also click or tap the window: he hops that way. It plays on a phone, upright
+or sideways, and on any size of window.
 
-- **The edges.** Hop off the side of the window and you fall — that costs one of
-  your **3 lives**. You respawn on the top cube; the panes you've already lit
-  stay lit.
-- **Rolling stones.** They appear near the top and bounce downward. Share a cube with
-  one — by hopping into it or letting it land on you — and you lose a life.
+| What | From | What to know |
+|---|---|---|
+| Stone | First Light | Rolls down the window. Touching it costs a life. |
+| White dove | The Rainbow | Waits beside the window. Hop to it, and it carries you to the top, once. |
+| Draught | The Burning Bush | Blows panes out. It cannot hurt you: catch it. |
+| Church cat | The Lampstand | Follows you, and costs a life. Take a dove, and it goes after the dove. |
 
-Lose all three lives and it's game over. Your best score is saved between plays.
+A dashed ring shows where something is about to drop in.
 
-## Files
+In some windows a pane needs **two landings**; after one, half of it is lit. In two of
+them a lit pane **goes out** if you land on it again. If one last dark pane is under
+your feet there, hop to a neighbour, back, and to the neighbour again.
 
-| File | Purpose |
-|------|---------|
-| `index.html` | Page markup, HUD, and start/pause/game-over overlay |
-| `style.css`  | Dark arcade styling shared in spirit with the other games |
-| `game.js`    | All game logic and canvas rendering |
-| `tests/stained-glass-hop.spec.js` | Playwright test suite |
-| `design.md`  | How the code is structured and the design decisions made |
+## Scoring
 
-## Running the tests
+| | Points |
+|---|---|
+| Lighting a pane, for each landing it needs | 25 |
+| Catching a draught, the first three in a window | 300 |
+| Sending the cat off after a dove | 500 |
+| Finishing a window | 500 |
+| Each dove left at the end | 100 |
+| Each second left of two minutes | 5 |
 
-From the repository root:
+You have three lives, and gain one after the fourth and eighth windows. Any window you
+have reached can be started from the menu.
+
+The best five scores are kept in the browser with the names you give them. Open them
+with **High scores** on the menu.
+
+## Tests
 
 ```powershell
 npx playwright test StainedGlassHop/tests/
 ```
 
-## Status
-
-**Complete** — all Playwright tests pass and the game is playable and polished.
+[DESIGN.md](DESIGN.md) explains how it works.
