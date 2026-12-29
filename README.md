@@ -83,7 +83,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Turbo Racer | [TurboRacer/](TurboRacer/) | Complete |
 | Twelve Foundations | [Columns/](Columns/) | Complete |
 | Dots and Boxes | [DotsAndBoxes/](DotsAndBoxes/) | Complete |
-| Wilderness Wanderings | [WildernessWanderings/](WildernessWanderings/) | Complete |
+| Wilderness Wanderings | [WildernessWanderings/](WildernessWanderings/) | In Progress |
 | Joust | [Joust/](Joust/) | Complete |
 | Checkers | [Checkers/](Checkers/) | Complete |
 | Flood It | [FloodIt/](FloodIt/) | Complete |
