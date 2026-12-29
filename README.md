@@ -21,7 +21,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Walls of Jericho | [WallsOfJericho/](WallsOfJericho/) | Complete |
 | Connect Four | [ConnectFour/](ConnectFour/) | Complete |
 | Praise Echo | [PraiseEcho/](PraiseEcho/) | Complete |
-| Abram's Watch | [Galaga/](Galaga/) | In Progress |
+| Abram's Watch | [Galaga/](Galaga/) | Complete |
 | Lamps Burning | [LightsOut/](LightsOut/) | Complete |
 | Dino Run | [DinoRun/](DinoRun/) | Complete |
 | Whack-a-Mole | [WhackAMole/](WhackAMole/) | Complete |

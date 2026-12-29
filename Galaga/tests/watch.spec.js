@@ -38,7 +38,7 @@ test.describe('menu', () => {
         await save(page, 'abramswatch-reached', '3');
         await page.reload();
         await expect(page.locator('#pick-name')).toContainText('3.');
-        await page.locator('#btn-next').click();
+        await page.locator('#btn-next').click({ force: true }); // it is aria-disabled
         await expect(page.locator('#pick-name')).toContainText('3.');
         await page.locator('#btn-prev').click();
         await page.locator('#btn-start').click();
@@ -48,7 +48,7 @@ test.describe('menu', () => {
 
     test('a cleared hour shows its verse and leads to the next', async ({ page }) => {
         await begin(page);
-        await page.evaluate(() => { for (const b of birds) b.gone = true; step(16); });
+        await page.evaluate(() => { clearSky(); step(16); });
         await expect(page.locator('#overlay-sub')).toContainText('Genesis');
         await settle(page);
         await page.keyboard.press('Space');
@@ -57,7 +57,7 @@ test.describe('menu', () => {
 
     test('the end tells of the covenant', async ({ page }) => {
         await begin(page, 11);
-        await page.evaluate(() => { for (const b of birds) b.gone = true; step(16); });
+        await page.evaluate(() => { clearSky(); step(16); });
         await expect(page.locator('#overlay-sub')).toContainText('covenant with Abram');
         await settle(page);
         await page.locator('#btn-home').click();
@@ -238,7 +238,7 @@ test('every hour, and the end, can be drawn', async ({ page }) => {
             startGame(i);
             for (let t = 0; t < 6000; t += 16) { grace = 1000; step(16); if (t % 480 === 0) draw(); }
         });
-        for (const b of birds) b.gone = true;
+        clearSky();
         step(16);
         draw();
     });

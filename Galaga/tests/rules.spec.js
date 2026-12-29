@@ -13,14 +13,18 @@ test.describe('the hours', () => {
         for (const key of ['name', 'ref', 'verse', 'tip']) expect(hours.every((h) => h[key])).toBe(true);
         expect(new Set(hours.map((h) => h.name)).size).toBe(12);
         expect(new Set(hours.map((h) => h.flock.join('/'))).size).toBe(12);
-        expect(hours.every((h) => /^Genesis 1[2-5]:\d+$/.test(h.ref))).toBe(true);
+        expect(hours.every((h) => /^Genesis 1[2-5]:\d+(-\d+)?$/.test(h.ref))).toBe(true);
     });
 
     test('every flock fits in the sky and is made of known birds', async ({ page }) => {
         const bad = await page.evaluate(() => HOURS.flatMap((h, i) => {
             startGame(i);
-            settleFlock();
-            return birds.filter((b) => !KINDS[b.kind] || b.x < 0 || b.x + b.w > WIDTH || b.y < 0 || b.y > HEIGHT / 2);
+            return [h.flock, h.second].flatMap((lines) => {
+                loadFlock(lines);
+                settleFlock();
+                const letters = lines.join('').replaceAll('.', '').length;
+                return birds.length !== letters || birds.some((b) => b.x < 0 || b.x + b.w > WIDTH || b.y < 0 || b.y > HEIGHT / 2) ? [lines] : [];
+            });
         }));
         expect(bad).toEqual([]);
     });
@@ -36,9 +40,21 @@ test.describe('the hours', () => {
         expect(seen).toEqual(Array(12).fill(true));
     });
 
+    test('a second flock comes when the first is gone, and it is a different one', async ({ page }) => {
+        await begin(page);
+        const got = await page.evaluate(() => {
+            pieces[2] = false;
+            for (const b of birds) b.gone = true;
+            step(16);
+            return [state, birds.length > 0, birds.every((b) => b.mode === 'coming' && !b.gone), pieces[2]];
+        });
+        expect(got).toEqual(['running', true, true, false]);
+        expect(await page.evaluate(() => HOURS.every((h) => h.second.join('/') !== h.flock.join('/')))).toBe(true);
+    });
+
     test('driving off the last bird clears the hour and opens the next', async ({ page }) => {
         await begin(page);
-        await page.evaluate(() => { for (const b of birds) b.gone = true; step(16); });
+        await page.evaluate(() => { clearSky(); step(16); });
         expect(await page.evaluate(() => [state, hour, reached])).toEqual(['cleared', 0, 2]);
         await page.evaluate(() => nextHour());
         expect(await page.evaluate(() => [state, hour, birds.length > 0, shots.length, twigs.length])).toEqual(['running', 1, true, 0, 0]);
@@ -50,7 +66,7 @@ test.describe('the hours', () => {
             score = 1000;
             lives = 2;
             pieces.fill(false);
-            for (const b of birds) b.gone = true;
+            clearSky();
             step(16);
             return [state, score - 1000, 2 * LIFE_POINTS];
         });
@@ -278,7 +294,7 @@ test.describe('the offering', () => {
         await begin(page);
         const got = await page.evaluate(() => {
             pieces[1] = pieces[3] = false;
-            for (const b of birds) b.gone = true;
+            clearSky();
             const before = score;
             step(16);
             const bonus = score - before;
@@ -293,7 +309,7 @@ test.describe('the offering', () => {
             startGame(0);
             lives = n;
             if (s) pieces[0] = false;
-            for (const b of birds) b.gone = true;
+            clearSky();
             step(16);
             return lives;
         }, [strength, spoil]);

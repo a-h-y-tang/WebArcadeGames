@@ -9,7 +9,14 @@ async function open(page) {
     page.errors = [];
     page.on('pageerror', (e) => page.errors.push(e.message));
     await page.goto(GAME_URL);
-    await page.evaluate(() => { autoStep = false; });
+    await page.evaluate(() => {
+        autoStep = false;
+        /** Drives off every bird of the hour, the second flock's too. */
+        window.clearSky = () => {
+            flight = 2;
+            for (const b of birds) b.gone = true;
+        };
+    });
 }
 
 /**

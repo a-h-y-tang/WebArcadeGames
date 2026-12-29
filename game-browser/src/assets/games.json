@@ -442,8 +442,8 @@
   },
   {
     "id": "galaga",
-    "name": "Galaga",
-    "description": "Space shooter - defend against alien waves",
+    "name": "Abram's Watch",
+    "description": "Drive the birds away from Abram's offering through the twelve hours of Genesis 15",
     "category": "Action",
     "dir": "Galaga",
     "path": "games/Galaga/index.html",

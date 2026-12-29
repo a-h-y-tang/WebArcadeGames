@@ -1,467 +1,405 @@
-// --- Field & object dimensions ---
-const WIDTH = 500;
-const HEIGHT = 500;
+// Abram's Watch: the state of a watch, and step(), which moves it on. Nothing
+// here draws or reads the page, so the tests can drive it directly.
 
-const PLAYER_W = 36;
-const PLAYER_H = 20;
-const PLAYER_Y = HEIGHT - 36;
-const PLAYER_SPEED = 0.4; // px per ms under keyboard control
+const LIVES = 3;
+const LIFE_POINTS = 500;    // for each strength left at sundown
+const PIECE_POINTS = 50;    // for each piece of the offering kept in an hour
+const PIECES = 5;
 
-const BULLET_W = 4;
-const BULLET_H = 12;
-const BULLET_SPEED = 0.7;         // fighter shot, travels up
-const ENEMY_BULLET_SPEED = 0.3;   // enemy bomb, travels down
-const MAX_PLAYER_BULLETS = 2;     // Galaga allows two shots on screen
+const WALK = 0.4;           // px per ms, as are all speeds here
+const PEBBLE_SPEED = 0.62;
+const TWIG_SPEED = 0.28;
+const MAX_PEBBLES = 2;
+const THROW_WAIT = 280;     // ms between throws while the key is held
+const GRACE_MS = 1600;      // after being struck
+const FLY_IN_MS = 1500;
+const RETURN_MS = 1100;
+const FALCON_HANG = 420;    // ms a falcon hangs before it drops
+const PITCH_X = 44;
+const PITCH_Y = 36;
+const FLOCK_TOP = 54;
+const MAX_STEP = 16;        // a slow frame is cut up, so nothing skips past anything
 
-const ENEMY_ROWS = 4;
-const ENEMY_COLS = 8;
-const ENEMY_W = 28;
-const ENEMY_H = 22;
-const ENEMY_GAP_X = 12;
-const ENEMY_GAP_Y = 12;
-const ENEMY_TOP = 60;
+let state = 'idle';         // idle, running, paused, cleared, over, won
+let hour = 0;               // from 0
+let score = 0;
+let lives = LIVES;
+let best = loadBest();
+let reached = loadReached(); // hours open, from 1
 
-const SWAY_RANGE = 18;    // px the formation drifts either side of centre
-const SWAY_SPEED = 0.02;  // px per ms
+let abram, birds, shots, twigs, pieces;
+let fleeing;                // birds driven off, on their way out; for show only
+let notes;                  // points rising from where they were won; for show only
+let flight;                 // 1 or 2: which flock of the hour is here
+let clock;                  // ms into this hour
+let nextSwoop, nextTwig;    // ms to the next of each, counted once the flock has gathered
+let throwWait, grace;
 
-const DIVE_VY = 0.28;     // downward speed of a diving alien (px/ms)
-const DIVE_HVX = 0.14;    // horizontal drift speed while diving (px/ms)
-const DIVE_AMP = 70;      // how far a dive wobbles from where it began (px)
+// Random numbers that can be repeated, for the tests (mulberry32).
+let rngState = 1;
+function seedRng(n) { rngState = n >>> 0; }
+function random() {
+    rngState = (rngState + 0x6D2B79F5) >>> 0;
+    let t = rngState;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const oneOf = (list) => list[Math.floor(random() * list.length)];
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-const ROW_COLORS = ['#f472b6', '#c084fc', '#60a5fa', '#38bdf8'];
-const ENEMY_FIRE_INTERVAL = 850;  // ms between enemy bombs (loop-driven only)
-const DIVE_INTERVAL = 1400;       // ms between auto-launched dives (loop-driven)
+// ---------------------------------------------------------------------------
+// Input, as the engine sees it. ui.js fills these in.
+// ---------------------------------------------------------------------------
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const livesEl = document.getElementById('lives');
-const levelEl = document.getElementById('level');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-
-// --- State ---
-let player, playerBullets, enemyBullets, enemies;
-let formationX, swayDir;
-let score, best, lives, level, state, lastTime, animId, enemyFireTimer, diveTimer;
 const keys = {};
+const holds = new Map();    // fingers and mouse on the field: pointer id -> x in the field
 
-// -----------------------------------------------------------------------
-// Setup helpers
-// -----------------------------------------------------------------------
-function formationWidth() {
-    return ENEMY_COLS * ENEMY_W + (ENEMY_COLS - 1) * ENEMY_GAP_X;
+/** How far he wants to go, in px: endless with a key, up to the finger with a finger. */
+function wanted() {
+    let dir = 0;
+    if (keys.ArrowLeft || keys.a) dir--;
+    if (keys.ArrowRight || keys.d) dir++;
+    if (dir) return dir * Infinity;
+    if (!holds.size) return 0;
+    return [...holds.values()].pop() - (abram.x + abram.w / 2);
 }
 
-function buildEnemies() {
-    enemies = [];
-    formationX = 0;
-    swayDir = 1;
-    const startX = (WIDTH - formationWidth()) / 2;
-    for (let row = 0; row < ENEMY_ROWS; row++) {
-        for (let col = 0; col < ENEMY_COLS; col++) {
-            const homeX = startX + col * (ENEMY_W + ENEMY_GAP_X);
-            const homeY = ENEMY_TOP + row * (ENEMY_H + ENEMY_GAP_Y);
-            enemies.push({
-                homeX,
-                homeY,
-                x: homeX,
-                y: homeY,
-                w: ENEMY_W,
-                h: ENEMY_H,
-                row,
-                col,
-                alive: true,
-                diving: false,
-                dive: null,
-                points: (ENEMY_ROWS - row) * 10, // top rows worth more
-                color: ROW_COLORS[row % ROW_COLORS.length],
+/** -1, 0 or 1. */
+const steering = () => Math.sign(wanted());
+
+function letGo() {
+    for (const k of Object.keys(keys)) keys[k] = false;
+    holds.clear();
+}
+
+// ---------------------------------------------------------------------------
+// Setting out an hour
+// ---------------------------------------------------------------------------
+
+function loadHour(index) {
+    hour = index;
+    const spec = HOURS[hour];
+    abram = { x: WIDTH / 2 - 14, y: 500, w: 28, h: 42, facing: 1 };
+    shots = [];
+    twigs = [];
+    fleeing = [];
+    notes = [];
+    pieces = Array(PIECES).fill(true);
+    clock = 0;
+    throwWait = 0;
+    grace = 0;
+    flight = 1;
+    loadFlock(spec.flock);
+}
+
+/** A flock sets out from both sides. It does nothing else until all are in place. */
+function loadFlock(lines) {
+    nextSwoop = HOURS[hour].swoopGap;
+    nextTwig = HOURS[hour].twigGap;
+    birds = [];
+    lines.forEach((line, row) => {
+        const side = row % 2 ? 1 : -1; // rows fly in from either side in turn
+        [...line].forEach((letter, col) => {
+            const kind = Object.keys(KINDS).find((k) => KINDS[k].letter === letter);
+            if (!kind) return;
+            const { w, h, hits } = KINDS[kind];
+            birds.push({
+                kind, w, h, hits,
+                homeX: WIDTH / 2 + (col - (line.length - 1) / 2) * PITCH_X,
+                homeY: FLOCK_TOP + row * PITCH_Y,
+                x: side < 0 ? -60 : WIDTH + 20,
+                y: 300,
+                side,
+                mode: 'coming',
+                wait: row * 450 + (side < 0 ? 7 - col : col) * 90,
+                t: 0,
+                gone: false,
             });
-        }
+        });
+    });
+}
+
+/** Where a bird belongs in the flock at this moment. */
+function placeOf(b) {
+    const { sway, wheel } = HOURS[hour];
+    let dx = b.homeX - WIDTH / 2;
+    let y = b.homeY;
+    if (wheel) {
+        dx *= 1 + 0.08 * Math.sin(clock / 900);
+        y += 9 * Math.cos(clock / 900 + dx / 90);
     }
+    return { x: WIDTH / 2 + dx + sway * Math.sin(clock / 1100) - b.w / 2, y };
 }
 
-function resetPlayer() {
-    player = { x: WIDTH / 2 - PLAYER_W / 2, y: PLAYER_Y, w: PLAYER_W, h: PLAYER_H };
+function settle(b) {
+    b.mode = 'resting';
+    b.swoop = null;
+    Object.assign(b, placeOf(b));
 }
 
-function movePlayerTo(x) {
-    player.x = Math.max(0, Math.min(WIDTH - PLAYER_W, x));
-}
+/** Puts every bird in its place at once: behind the menu, and in tests. */
+function settleFlock() { birds.forEach(settle); }
 
-function firePlayerBullet() {
-    if (state !== 'running') return;
-    if (playerBullets.length >= MAX_PLAYER_BULLETS) return;
-    playerBullets.push({
-        x: player.x + PLAYER_W / 2 - BULLET_W / 2,
-        y: player.y - BULLET_H,
-        w: BULLET_W,
-        h: BULLET_H,
-    });
-}
+// ---------------------------------------------------------------------------
+// The course of a watch
+// ---------------------------------------------------------------------------
 
-function startDive(enemy) {
-    if (!enemy || !enemy.alive || enemy.diving) return;
-    enemy.diving = true;
-    enemy.dive = {
-        x0: enemy.x,
-        vx: DIVE_HVX * (player.x + PLAYER_W / 2 < enemy.x ? -1 : 1),
-        vy: DIVE_VY,
-    };
-}
-
-function returnToFormation(enemy) {
-    enemy.diving = false;
-    enemy.dive = null;
-    enemy.x = enemy.homeX + formationX;
-    enemy.y = enemy.homeY;
-}
-
-function fireEnemyBullet() {
-    const shooters = enemies.filter(e => e.alive);
-    if (shooters.length === 0) return;
-    // Prefer a diving alien; otherwise a front-line one.
-    const diving = shooters.filter(e => e.diving);
-    const pool = diving.length ? diving : shooters;
-    const e = pool[Math.floor(Math.random() * pool.length)];
-    enemyBullets.push({
-        x: e.x + ENEMY_W / 2 - BULLET_W / 2,
-        y: e.y + ENEMY_H,
-        w: BULLET_W,
-        h: BULLET_H,
-    });
-}
-
-function launchRandomDive() {
-    const grounded = enemies.filter(e => e.alive && !e.diving);
-    if (grounded.length === 0) return;
-    startDive(grounded[Math.floor(Math.random() * grounded.length)]);
-}
-
-// -----------------------------------------------------------------------
-// Game lifecycle
-// -----------------------------------------------------------------------
-function startGame() {
+function startGame(index) {
     score = 0;
-    lives = 3;
-    level = 1;
-    playerBullets = [];
-    enemyBullets = [];
-    buildEnemies();
-    resetPlayer();
+    lives = LIVES;
+    enterHour(index);
+}
+
+function nextHour() {
+    if (state === 'cleared') enterHour(hour + 1);
+}
+
+function enterHour(index) {
+    loadHour(index);
     state = 'running';
-    enemyFireTimer = 0;
-    diveTimer = 0;
-
-    scoreEl.textContent = score;
-    livesEl.textContent = lives;
-    levelEl.textContent = level;
-    overlay.classList.remove('visible');
-
-    lastTime = null;
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
-}
-
-function nextLevel() {
-    level++;
-    levelEl.textContent = level;
-    playerBullets = [];
-    enemyBullets = [];
-    buildEnemies();
-    resetPlayer();
-    enemyFireTimer = 0;
-    diveTimer = 0;
-}
-
-function loseLife() {
-    lives--;
-    livesEl.textContent = Math.max(0, lives);
-    enemyBullets = [];
-    // send any attackers home so the player isn't hit again instantly
-    enemies.forEach(e => { if (e.diving) returnToFormation(e); });
-    if (lives <= 0) {
-        endGame();
-        return;
-    }
-    resetPlayer();
-}
-
-function endGame() {
-    state = 'over';
-    if (score > best) {
-        best = score;
-        bestEl.textContent = best;
-        localStorage.setItem('galaga-best', best);
-    }
-    overlayTitle.textContent = 'Game Over';
-    overlayScore.textContent = `${score} pts`;
-    overlaySub.textContent = 'Press Space to play again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
+    hideOverlay();
+    updateHud();
+    announce(`Hour ${hour + 1}. ${HOURS[hour].name}. ${HOURS[hour].tip}.`);
 }
 
 function pauseGame() {
+    if (state !== 'running') return;
     state = 'paused';
-    overlayTitle.textContent = 'Paused';
-    overlayScore.textContent = '';
-    overlaySub.textContent = 'Press P to resume';
-    btnStart.textContent = 'Resume';
-    overlay.classList.add('visible');
+    letGo();
+    showScreen('paused');
 }
 
 function resumeGame() {
+    if (state !== 'paused') return;
     state = 'running';
-    overlay.classList.remove('visible');
-    lastTime = null;
-    animId = requestAnimationFrame(loop);
+    hideOverlay();
 }
 
-// -----------------------------------------------------------------------
-// Physics — advance the world by dt milliseconds
-// -----------------------------------------------------------------------
-function rectsOverlap(a, b) {
-    return (
-        a.x < b.x + b.w &&
-        a.x + a.w > b.x &&
-        a.y < b.y + b.h &&
-        a.y + a.h > b.y
-    );
+function keepBest() {
+    if (score > best) best = score;
 }
+
+function hourDone() {
+    const kept = pieces.filter(Boolean).length;
+    score += kept * PIECE_POINTS;
+    if (kept === PIECES) lives = Math.min(LIVES, lives + 1);
+    const last = hour === HOURS.length - 1;
+    if (last) score += lives * LIFE_POINTS;
+    if (!last && reached < hour + 2) {
+        reached = hour + 2;
+        saveReached(reached);
+    }
+    finish(last ? 'won' : 'cleared');
+}
+
+const endGame = () => finish('over');
+
+function finish(how) {
+    state = how;
+    letGo();
+    keepBest();
+    updateHud();
+    showScreen(how);
+}
+
+// ---------------------------------------------------------------------------
+// What happens in it
+// ---------------------------------------------------------------------------
+
+function throwPebble() {
+    if (state !== 'running' || shots.length >= MAX_PEBBLES) return;
+    shots.push({ x: abram.x + abram.w / 2 - 3, y: abram.y - 6, w: 6, h: 6 });
+    throwWait = THROW_WAIT;
+}
+
+function swoop(b) {
+    if (!b || b.gone || b.mode !== 'resting') return;
+    b.mode = 'swooping';
+    b.swoop = { t: 0, x0: b.x, y0: b.y, dir: abram.x + abram.w / 2 < b.x + b.w / 2 ? -1 : 1, vx: 0 };
+}
+
+function launchSwoop() {
+    const { group } = HOURS[hour];
+    const resting = birds.filter((b) => !b.gone && b.mode === 'resting');
+    if (!resting.length) return;
+    const lead = oneOf(resting);
+    const near = (b) => Math.hypot(b.homeX - lead.homeX, b.homeY - lead.homeY);
+    resting.sort((a, b) => near(a) - near(b)).slice(0, group).forEach(swoop);
+}
+
+function dropTwig() {
+    // Not from right above him, where there would be no time to see it.
+    const high = birds.filter((b) => !b.gone && b.y < abram.y - 220 && (b.mode === 'resting' || b.mode === 'swooping'));
+    if (!high.length) return;
+    const swooping = high.filter((b) => b.mode === 'swooping');
+    const b = oneOf(swooping.length ? swooping : high);
+    twigs.push({ x: b.x + b.w / 2 - 3, y: b.y + b.h, w: 6, h: 12 });
+}
+
+/** A bird flies home from wherever it is. It hurts nobody on the way. */
+function turnBack(b, fromTop = false) {
+    b.mode = 'returning';
+    b.swoop = null;
+    b.t = 0;
+    if (fromTop) { b.x = placeOf(b).x; b.y = -b.h; }
+    b.fromX = b.x;
+    b.fromY = b.y;
+}
+
+function struck() {
+    if (grace > 0) return;
+    lives--;
+    grace = GRACE_MS;
+    twigs = [];
+    for (const b of birds) if (b.mode === 'swooping') turnBack(b);
+    updateHud();
+    if (lives <= 0) endGame();
+    else announce(`Struck. Strength ${lives}.`);
+}
+
+const pieceX = (i) => WIDTH * (i + 0.5) / PIECES;
+
+/** A bird got to the ground: it spoils the nearest piece that is left. */
+function spoil(x) {
+    let near = -1;
+    pieces.forEach((kept, i) => {
+        if (kept && (near < 0 || Math.abs(pieceX(i) - x) < Math.abs(pieceX(near) - x))) near = i;
+    });
+    if (near >= 0) pieces[near] = false;
+}
+
+function driveOff(b) {
+    const { points } = KINDS[b.kind];
+    const won = b.mode === 'swooping' ? 2 * points : points;
+    b.gone = true;
+    score += won;
+    const cx = b.x + b.w / 2;
+    fleeing.push({ kind: b.kind, w: b.w, h: b.h, x: b.x, y: b.y, dir: cx < WIDTH / 2 ? -1 : 1 });
+    notes.push({ text: `+${won}`, x: clamp(cx, 20, WIDTH - 20), y: b.y, t: 0 });
+    updateHud();
+}
+
+const overlap = (a, b, inset = 0) => a.x + inset < b.x + b.w && a.x + a.w - inset > b.x
+    && a.y + inset < b.y + b.h && a.y + a.h - inset > b.y;
+
+/** The wind now: it swells, dies and turns about. */
+const windNow = () => (HOURS[hour].wind || 0) * Math.sin(clock / 2600 + 1);
 
 function step(dt) {
-    if (state !== 'running') return;
+    for (let left = dt; left > 0 && state === 'running'; left -= MAX_STEP) tick(Math.min(MAX_STEP, left));
+}
 
-    // --- Fighter shots travel up ---
-    for (const b of playerBullets) b.y -= BULLET_SPEED * dt;
+function tick(dt) {
+    clock += dt;
+    grace = Math.max(0, grace - dt);
+    throwWait = Math.max(0, throwWait - dt);
+    const wind = windNow() * dt;
 
-    // Shot / alien collisions (formation or diving)
-    for (const b of playerBullets) {
-        for (const e of enemies) {
-            if (!e.alive) continue;
-            if (rectsOverlap(b, e)) {
-                e.alive = false;
-                b.dead = true;
-                score += e.diving ? e.points * 2 : e.points;
-                scoreEl.textContent = score;
-                break;
-            }
-        }
+    const go = clamp(wanted(), -WALK * dt, WALK * dt);
+    if (Math.abs(go) > 0.5) abram.facing = Math.sign(go);
+    abram.x = clamp(abram.x + go, 0, WIDTH - abram.w);
+    if ((keys[' '] || holds.size) && throwWait === 0) throwPebble();
+
+    for (const s of shots) {
+        s.y -= PEBBLE_SPEED * dt;
+        s.x += wind;
+        const b = birds.find((x) => !x.gone && overlap(s, x));
+        if (!b) continue;
+        s.spent = true;
+        b.hits--;
+        if (b.hits <= 0) driveOff(b);
     }
-    playerBullets = playerBullets.filter(b => !b.dead && b.y + b.h > 0);
+    shots = shots.filter((s) => !s.spent && s.y + s.h > 0);
 
-    if (enemies.length && enemies.every(e => !e.alive)) {
-        nextLevel();
-        return;
+    for (const b of birds) if (!b.gone) moveBird(b, dt);
+    for (const t of twigs) { t.y += TWIG_SPEED * dt; t.x += wind; }
+    twigs = twigs.filter((t) => t.y < HEIGHT - 20);
+    moveShow(dt);
+
+    if (birds.every((b) => b.gone)) {
+        if (flight === 2) { hourDone(); return; }
+        flight = 2;
+        loadFlock(HOURS[hour].second);
+        announce('A second flock.');
     }
 
-    // --- Formation sway (never descends) ---
-    formationX += swayDir * SWAY_SPEED * dt;
-    if (formationX > SWAY_RANGE) {
-        formationX = SWAY_RANGE;
-        swayDir = -1;
-    } else if (formationX < -SWAY_RANGE) {
-        formationX = -SWAY_RANGE;
-        swayDir = 1;
+    if (birds.some((b) => b.mode === 'swooping' && !b.gone && overlap(b, abram, 5)) || twigs.some((t) => overlap(t, abram))) {
+        struck();
+        if (state !== 'running') return;
     }
 
-    // --- Move aliens ---
-    for (const e of enemies) {
-        if (!e.alive) continue;
-        if (e.diving) {
-            e.y += e.dive.vy * dt;
-            e.x += e.dive.vx * dt;
-            // wobble: reverse horizontal drift at the edges of the swoop
-            if (e.x > e.dive.x0 + DIVE_AMP) e.dive.vx = -Math.abs(e.dive.vx);
-            else if (e.x < e.dive.x0 - DIVE_AMP) e.dive.vx = Math.abs(e.dive.vx);
-            // fell past the bottom → loop back into formation
-            if (e.y > HEIGHT) {
-                returnToFormation(e);
-                continue;
-            }
-            // rammed the fighter → costs a life
-            if (rectsOverlap(e, player)) {
-                loseLife();
-                return;
-            }
+    if (birds.some((b) => !b.gone && b.mode === 'coming')) return;
+    const spec = HOURS[hour];
+    // The last few birds grow bold, so an hour does not trail off.
+    nextSwoop -= dt * (birds.filter((b) => !b.gone).length <= 4 ? 1.8 : 1);
+    if (nextSwoop <= 0) { launchSwoop(); nextSwoop = spec.swoopGap * (0.8 + 0.4 * random()); }
+    nextTwig -= dt;
+    if (nextTwig <= 0) { dropTwig(); nextTwig = spec.twigGap * (0.8 + 0.4 * random()); }
+}
+
+const ease = (p) => p * p * (3 - 2 * p);
+
+function moveBird(b, dt) {
+    if (b.mode === 'swooping') { flySwoop(b, dt); return; }
+    const home = placeOf(b);
+    if (b.mode === 'coming') {
+        if (b.wait > 0) { b.wait -= dt; return; }
+        b.t += dt;
+        const p = Math.min(1, b.t / FLY_IN_MS);
+        const q = 1 - p;
+        // A curve in from the side, across below the flock, and up to its place.
+        const x0 = b.side < 0 ? -60 : WIDTH + 20;
+        const x1 = b.side < 0 ? WIDTH * 0.9 : WIDTH * 0.1;
+        b.x = q * q * x0 + 2 * q * p * x1 + p * p * home.x;
+        b.y = q * q * 300 + 2 * q * p * 340 + p * p * home.y;
+        if (p === 1) settle(b);
+    } else if (b.mode === 'returning') {
+        b.t += dt;
+        const p = ease(Math.min(1, b.t / RETURN_MS));
+        b.x = b.fromX + (home.x - b.fromX) * p;
+        b.y = b.fromY + (home.y - b.fromY) * p;
+        if (b.t >= RETURN_MS) settle(b);
+    } else {
+        Object.assign(b, home);
+    }
+}
+
+function flySwoop(b, dt) {
+    const s = b.swoop;
+    const { speed } = HOURS[hour];
+    s.t += dt;
+    if (b.kind === 'raven') {
+        b.y += 0.25 * speed * dt;
+        b.x = s.x0 + s.dir * 60 * Math.sin((s.t * speed) / 330);
+    } else if (b.kind === 'kite') {
+        b.y += 0.23 * speed * dt;
+        b.x = s.x0 + s.dir * 170 * Math.sin((s.t * speed) / 640);
+    } else if (b.kind === 'falcon') {
+        if (s.t < FALCON_HANG) {
+            b.y = s.y0 - 8 * Math.sin((s.t / FALCON_HANG) * Math.PI);
         } else {
-            e.x = e.homeX + formationX;
-            e.y = e.homeY;
+            const vy = 0.4 * speed;
+            // It picks its line once, at where he stands as it drops.
+            if (!s.vx) s.vx = clamp(((abram.x + abram.w / 2 - b.x - b.w / 2) * vy) / (abram.y - b.y), -0.3, 0.3) || 1e-6;
+            b.y += vy * dt;
+            b.x += s.vx * dt;
         }
+    } else {
+        b.y += 0.2 * speed * dt;
+        b.x += clamp(abram.x + abram.w / 2 - b.x - b.w / 2, -0.07 * speed * dt, 0.07 * speed * dt);
     }
-
-    // --- Enemy bombs travel down ---
-    for (const b of enemyBullets) b.y += ENEMY_BULLET_SPEED * dt;
-    enemyBullets = enemyBullets.filter(b => b.y <= HEIGHT);
-
-    for (const b of enemyBullets) {
-        if (rectsOverlap(b, player)) {
-            loseLife();
-            return;
-        }
+    b.x = clamp(b.x, 0, WIDTH - b.w);
+    if (b.y > HEIGHT) {
+        spoil(b.x + b.w / 2);
+        turnBack(b, true);
     }
 }
 
-// -----------------------------------------------------------------------
-// Main loop
-// -----------------------------------------------------------------------
-function updatePlayerFromKeys(dt) {
-    let dx = 0;
-    if (keys['ArrowLeft'] || keys['a'] || keys['A']) dx -= 1;
-    if (keys['ArrowRight'] || keys['d'] || keys['D']) dx += 1;
-    if (dx !== 0) movePlayerTo(player.x + dx * PLAYER_SPEED * dt);
+/** Birds on their way out, and rising points. */
+function moveShow(dt) {
+    for (const f of fleeing) { f.x += f.dir * 0.32 * dt; f.y -= 0.3 * dt; }
+    fleeing = fleeing.filter((f) => f.y > -40 && f.x > -60 && f.x < WIDTH + 60);
+    for (const n of notes) { n.t += dt; n.y -= 0.03 * dt; }
+    notes = notes.filter((n) => n.t < 700);
 }
-
-function loop(timestamp) {
-    if (!lastTime) lastTime = timestamp;
-    const elapsed = Math.min(50, timestamp - lastTime); // clamp big frame gaps
-    lastTime = timestamp;
-
-    if (state === 'running') {
-        updatePlayerFromKeys(elapsed);
-        step(elapsed);
-
-        // Enemy fire and dive launches are loop-driven (never inside step) so
-        // the simulation that tests exercise stays deterministic.
-        if (state === 'running') {
-            enemyFireTimer += elapsed;
-            if (enemyFireTimer >= ENEMY_FIRE_INTERVAL) {
-                enemyFireTimer -= ENEMY_FIRE_INTERVAL;
-                fireEnemyBullet();
-            }
-            diveTimer += elapsed;
-            const diveGap = Math.max(500, DIVE_INTERVAL - (level - 1) * 150);
-            if (diveTimer >= diveGap) {
-                diveTimer -= diveGap;
-                launchRandomDive();
-            }
-        }
-    }
-
-    draw();
-
-    if (state === 'running') {
-        animId = requestAnimationFrame(loop);
-    }
-}
-
-// -----------------------------------------------------------------------
-// Rendering
-// -----------------------------------------------------------------------
-function roundRect(c, x, y, w, h, r) {
-    c.beginPath();
-    c.roundRect(x, y, w, h, r);
-    c.fill();
-}
-
-function drawAlien(e) {
-    ctx.fillStyle = e.color;
-    ctx.shadowColor = e.color + 'aa';
-    ctx.shadowBlur = 8;
-    // body
-    roundRect(ctx, e.x + 4, e.y + 4, e.w - 8, e.h - 8, 4);
-    // wings
-    ctx.fillRect(e.x, e.y + e.h / 2 - 2, 5, 8);
-    ctx.fillRect(e.x + e.w - 5, e.y + e.h / 2 - 2, 5, 8);
-    ctx.shadowBlur = 0;
-    // eyes
-    ctx.fillStyle = '#05060f';
-    ctx.fillRect(e.x + e.w / 2 - 6, e.y + 8, 3, 4);
-    ctx.fillRect(e.x + e.w / 2 + 3, e.y + 8, 3, 4);
-}
-
-function draw() {
-    ctx.fillStyle = '#05060f';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    // starfield accent
-    ctx.fillStyle = '#1b2233';
-    for (let i = 0; i < 40; i++) {
-        const sx = (i * 97) % WIDTH;
-        const sy = (i * 53) % HEIGHT;
-        ctx.fillRect(sx, sy, 2, 2);
-    }
-
-    for (const e of enemies) {
-        if (e.alive) drawAlien(e);
-    }
-
-    // Fighter
-    ctx.fillStyle = '#e6edf3';
-    ctx.shadowColor = '#f472b6aa';
-    ctx.shadowBlur = 10;
-    roundRect(ctx, player.x, player.y + 4, player.w, player.h - 4, 4);
-    // nose
-    ctx.fillRect(player.x + player.w / 2 - 3, player.y - 4, 6, 10);
-    ctx.shadowBlur = 0;
-
-    // Fighter shots
-    ctx.fillStyle = '#fde047';
-    for (const b of playerBullets) ctx.fillRect(b.x, b.y, b.w, b.h);
-
-    // Enemy bombs
-    ctx.fillStyle = '#f87171';
-    for (const b of enemyBullets) ctx.fillRect(b.x, b.y, b.w, b.h);
-}
-
-// -----------------------------------------------------------------------
-// Input
-// -----------------------------------------------------------------------
-const START_KEYS = [' ', 'ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'];
-const MOVE_KEYS = ['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'];
-
-document.addEventListener('keydown', e => {
-    const k = e.key;
-
-    if (k === 'p' || k === 'P') {
-        if (state === 'running') pauseGame();
-        else if (state === 'paused') resumeGame();
-        return;
-    }
-
-    if (state !== 'running' && state !== 'paused' && START_KEYS.includes(k)) {
-        startGame();
-        e.preventDefault();
-        return;
-    }
-
-    if (state === 'running') {
-        if (k === ' ') {
-            firePlayerBullet();
-            e.preventDefault();
-            return;
-        }
-        if (MOVE_KEYS.includes(k)) {
-            keys[k] = true;
-            e.preventDefault();
-        }
-    }
-});
-
-document.addEventListener('keyup', e => {
-    keys[e.key] = false;
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') resumeGame();
-    else startGame();
-});
-
-// -----------------------------------------------------------------------
-// Init (idle screen)
-// -----------------------------------------------------------------------
-best = parseInt(localStorage.getItem('galaga-best') || '0', 10);
-bestEl.textContent = best;
-score = 0;
-lives = 3;
-level = 1;
-state = 'idle';
-playerBullets = [];
-enemyBullets = [];
-buildEnemies();
-resetPlayer();
-draw();
