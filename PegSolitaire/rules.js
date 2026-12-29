@@ -98,8 +98,8 @@ const jarsOf = (level) => HOLES.map(([r, c]) => BOARDS[level].rows[r][c] === 'o'
 const count = (jars) => jars.filter(Boolean).length;
 const JAR_COUNTS = BOARDS.map((_, level) => count(jarsOf(level)));
 
-/** `jumps` are the ones standing; `back` and `hints` count towards the score. */
-const newBoard = (level) => ({ level, jars: jarsOf(level), jumps: [], back: 0, hints: 0 });
+/** `back` and `hints` count towards the score. `paid`: this position's hint is counted already. */
+const newBoard = (level) => ({ level, jars: jarsOf(level), jumps: [], back: 0, hints: 0, paid: false });
 
 const jarsLeft = (board) => count(board.jars);
 const canJump = ({ jars }, { from, over, to }) => jars[from] && jars[over] && !jars[to];

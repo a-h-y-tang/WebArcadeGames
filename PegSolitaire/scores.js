@@ -77,13 +77,16 @@ function loadProgress(bests) {
 
 // --- The journey in hand ----------------------------------------------------
 
-/** `level` is the board being played, so also the number of boards cleared. */
-const newRun = () => ({ level: 0, points: 0, ms: 0, board: null, over: false });
+/**
+ * `level` is the board being played, so also the number of boards cleared. `id`
+ * and `saves` tell a tab when another has moved the journey on, or ended it.
+ */
+const newRun = () => ({ id: Math.random().toString(36).slice(2), saves: 0, level: 0, points: 0, ms: 0, board: null, over: false });
 
 /** Plays saved jumps again by the rules. Returns the board, or null if one is wrong. */
 function replay(level, saved) {
     if (!saved || !Array.isArray(saved.jumps) || !isCount(saved.back) || !isCount(saved.hints)) return null;
-    const board = Object.assign(newBoard(level), { back: saved.back, hints: saved.hints });
+    const board = Object.assign(newBoard(level), { back: saved.back, hints: saved.hints, paid: saved.paid === true });
     const legal = saved.jumps.every((jump) => Array.isArray(jump) && makeJump(board, jump[0], jump[1]));
     return legal && jarsLeft(board) > 1 ? board : null;
 }
@@ -91,19 +94,32 @@ function replay(level, saved) {
 function loadRun() {
     const raw = store.getObject(RUN_KEY);
     if (!raw) return null;
-    const { level, points, ms, board, over } = raw;
-    const sane = isCount(level) && isCount(points) && isTime(ms) && typeof over === 'boolean'
+    const { id = '', saves = 0, level, points, ms, board, over } = raw;
+    const sane = typeof id === 'string' && isCount(saves) && isCount(level) && isCount(points) && isTime(ms) && typeof over === 'boolean'
         && level <= (over ? BOARDS.length : BOARDS.length - 1)
         && points <= BOARDS.slice(0, level).reduce((sum, _, i) => sum + mostPoints(i), 0);
-    return sane ? { level, points, ms, over, board: over ? null : replay(level, board) } : null;
+    return sane ? { id, saves, level, points, ms, over, board: over ? null : replay(level, board) } : null;
 }
 
-function saveRun({ level, points, ms, over, board }) {
-    const saved = board && { jumps: board.jumps.map(({ from, to }) => [from, to]), back: board.back, hints: board.hints };
-    store.set(RUN_KEY, JSON.stringify({ level, points, ms, over, board: saved }));
+const isSameSave = (a, b) => a.id === b.id && a.saves === b.saves;
+
+/** Saves the journey, unless what is stored is not the save it came from. Returns whether it did. */
+function saveRun(run) {
+    const stored = loadRun();
+    if (stored ? !isSameSave(stored, run) : run.saves > 0) return false;
+    run.saves++;
+    const { board, ...rest } = run;
+    const { jumps, back, hints, paid } = board || {};
+    const saved = board && { jumps: jumps.map(({ from, to }) => [from, to]), back, hints, paid };
+    store.set(RUN_KEY, JSON.stringify({ ...rest, board: saved }));
+    return true;
 }
 
-const clearRun = () => store.remove(RUN_KEY);
+/** Forgets the journey, unless another tab has since begun a new one. */
+function clearRun(run) {
+    const stored = loadRun();
+    if (stored && isSameSave(stored, run)) store.remove(RUN_KEY);
+}
 
 // --- High scores -------------------------------------------------------------
 

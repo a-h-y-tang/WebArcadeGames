@@ -20,7 +20,7 @@ let run = null;                 // the journey, or null in practice
 let picked = -1;                // the hole of the jar picked up, or -1
 let cursor = CENTRE;            // the hole the keyboard is on
 let hint = null;                // the jump last pointed out, until the board changes
-let plan = null;                // the solver's jumps from this position, if known
+let plan = null;                // the solver's jumps from this position on this board, if known
 let searchTimer = 0;            // not 0 while a hint is looked for
 let drag = null;                // { hole, x, y, moved } while a jar is held
 let afterDrag = false;          // the click that ends a drag is not a click
@@ -48,6 +48,7 @@ function clock(ms) {
 function playOn(next) {
     clearTimeout(clearedTimer);
     board = next;
+    plan = null;
     boardMs = 0;
     cursor = CENTRE;
     state = 'playing';
@@ -64,8 +65,23 @@ function startPractice(level) {
 function playJourney() {
     if (!run.board) run.board = newBoard(run.level);
     openBoard(run.level + 1);
-    saveRun(run);
-    playOn(run.board);
+    if (keepRun()) playOn(run.board);
+}
+
+/** Saves the journey. If another tab has moved it on, leaves it to that tab and returns false. */
+function keepRun() {
+    if (saveRun(run)) return true;
+    run = null;
+    stopSearch();
+    showHome('This journey was carried on in another tab. ');
+    return false;
+}
+
+const isStuck = () => !allJumps(board).length;
+
+function prompt() {
+    if (isStuck()) return 'No jumps left. Take some back.';
+    return picked < 0 ? 'Pick a jar to jump.' : 'Now pick a glowing hole.';
 }
 
 /** After any jump, or one taken back: forgets what was true of the old position. */
@@ -74,10 +90,9 @@ function boardChanged() {
     picked = -1;
     hint = null;
     if (state === 'playing') {
-        const stuck = !allJumps(board).length;
-        if (stuck) recordBest();
-        say(stuck ? 'No jumps left. Take some back.' : 'Pick a jar to jump.');
-        if (run) saveRun(run);
+        if (isStuck()) recordBest();
+        say(prompt());
+        if (run) keepRun();
     }
     render();
 }
@@ -90,10 +105,10 @@ function pick(i) {
         if (picked >= 0 && !jump(picked, i)) say('That jar cannot reach that hole.');
     } else if (picked === i) {
         picked = -1;
-        say('Pick a jar to jump.');
+        say(prompt());
     } else if (jumpsFrom(i).length) {
         picked = i;
-        say('Now pick a glowing hole.');
+        say(prompt());
     } else {
         say('That jar has nowhere to jump.');
     }
@@ -105,6 +120,7 @@ const jumpsFrom = (i) => allJumps(board).filter(({ from }) => from === i);
 function jump(from, to, dropped = false) {
     const made = makeJump(board, from, to);
     if (!made) return false;
+    board.paid = false;
     plan = plan && plan[0] === made ? plan.slice(1) : null;
     animate(made, dropped);
     if (jarsLeft(board) === 1) finishBoard();
@@ -116,12 +132,14 @@ function undo() {
     if (state !== 'playing') return;
     const undone = takeBack(board);
     if (!undone) return;
+    board.paid = false;
     if (plan) plan = [undone, ...plan];
     boardChanged();
 }
 
 /** Keeps this result if it is the best on this board. */
 function recordBest() {
+    bests = loadBests();    // another tab may have added to them
     const number = board.level + 1;
     const result = { left: jarsLeft(board), centre: jarsLeft(board) === 1 && board.jars[CENTRE] };
     if (!isBetter(result, bests[number])) return;
@@ -139,12 +157,13 @@ function finishBoard() {
     if (run) {      // saved now, in case the page is closed before the panel is up
         gained = boardPoints(board);
         Object.assign(run, { level: number, points: run.points + gained, board: null, over: number === BOARDS.length });
-        saveRun(run);
+        if (!keepRun()) return;
     }
     clearedTimer = setTimeout(() => showCleared(gained), CLEARED_PAUSE_MS);
 }
 
 function openBoard(number) {
+    progress = Math.max(progress, loadProgress(bests));
     if (number <= progress) return;
     progress = number;
     store.set(PROGRESS_KEY, String(progress));
@@ -154,10 +173,10 @@ function pause() {
     if (state !== 'playing') return;
     tick();
     dropJar();
-    if (searchTimer) say('Pick a jar to jump.');
+    if (searchTimer) say(prompt());
     stopSearch();
+    if (run && !keepRun()) return;
     state = 'paused';
-    if (run) saveRun(run);
     render();
     showPanel({
         title: 'Paused',
@@ -176,6 +195,7 @@ function resume() {
 
 function restartBoard() {
     startOver(board);
+    board.paid = false;
     plan = null;
     resume();
     boardChanged();
@@ -238,8 +258,9 @@ function hintFound({ back, way }) {
 function pointOut() {
     if (!hint) {
         hint = plan[0];
-        board.hints++;
-        if (run) saveRun(run);
+        if (!board.paid) board.hints++;
+        board.paid = true;
+        if (run && !keepRun()) return;
     }
     picked = hint.from;
     say('This jar, into the glowing hole.');
@@ -274,8 +295,7 @@ function endJourney() {
     }
     run.over = true;
     run.board = null;
-    saveRun(run);
-    showResult();
+    if (keepRun()) showResult();
 }
 
 /** The end of a journey: the name form if the score makes the list. */
@@ -285,7 +305,7 @@ function showResult() {
     const title = level === BOARDS.length ? 'The few are chosen!' : 'Journey ended';
     const line = `${plural(points, 'point')} from ${plural(level, 'board')} in ${clock(ms)}.`;
     if (rankOf(points, ms) < 0) {
-        clearRun();
+        clearRun(run);
         const sub = points ? `${line} Not among the top five this time.` : 'No boards cleared, so no points to keep.';
         showPanel({ title, sub, scores: -1, buttons: { 'btn-journey': 'Begin the journey', 'btn-home': 'Menu' } });
         return;
@@ -297,14 +317,14 @@ function showResult() {
 
 function signScore() {
     const ended = loadRun();
-    if (!ended || !ended.over) {    // signed in another tab, which may be on a new journey
+    if (!ended || !isSameSave(ended, run)) {    // signed in another tab, which may be on a new journey
         showScores();
         return;
     }
     const name = cleanName($('name-input').value);
     store.set(NAME_KEY, name);
     const place = addScore(name, ended.points, ended.ms);
-    clearRun();
+    clearRun(run);
     showScores(place);
 }
 
@@ -346,7 +366,7 @@ function hidePanel() {
     lastTick = performance.now();
 }
 
-function showHome() {
+function showHome(news = '') {
     state = 'title';
     const saved = loadRun();
     let sub = 'Jump one jar over another, and the one jumped over goes home. Leave a single jar standing, in the centre if you can.';
@@ -354,7 +374,7 @@ function showHome() {
     else if (saved) sub = `Your journey is at board ${saved.level + 1} of ${BOARDS.length}, with ${plural(saved.points, 'point')}.`;
     showPanel({
         title: "Gideon's Few",
-        sub,
+        sub: news + sub,
         verse: { ref: 'Judges 7:2', verse: 'And the LORD said unto Gideon, The people that are with thee are too many.' },
         buttons: {
             'btn-journey': !saved ? 'Begin the journey' : saved.over ? 'Sign your score' : 'Continue the journey',
@@ -391,6 +411,8 @@ function onNext() {
 
 function showBoards() {
     state = 'title';
+    bests = loadBests();
+    progress = Math.max(progress, loadProgress(bests));
     showPanel({
         title: 'Boards',
         sub: 'Practise any board you have reached. Only journeys earn points.',
@@ -486,7 +508,7 @@ function render() {
     const best = bests[level + 1];
     $('run').textContent = run ? plural(run.points, 'point') : best ? `Best: ${describe(best)}` : '';
     $('btn-undo').disabled = !jumps.length || state === 'cleared';
-    $('btn-undo').classList.toggle('primary', state === 'playing' && !allJumps(board).length);
+    $('btn-undo').classList.toggle('primary', state === 'playing' && isStuck());
 
     const hinting = hint !== null && picked === hint.from;
     const targets = new Set(hinting ? [hint.to] : picked < 0 ? [] : jumpsFrom(picked).map(({ to }) => to));
@@ -581,9 +603,9 @@ function releaseJar(event) {
 
 document.addEventListener('pointermove', carryJar);
 document.addEventListener('pointerup', releaseJar);
-document.addEventListener('pointercancel', dropJar);
+document.addEventListener('pointercancel', (event) => { if (drag && event.pointerId === drag.id) dropJar(); });
 // Or a browser may take the end of a drag for a fling, and lose the next tap.
-$('board').addEventListener('touchmove', (event) => { if (drag) event.preventDefault(); }, { passive: false });
+$('board').addEventListener('touchmove', (event) => { if (drag && drag.moved) event.preventDefault(); }, { passive: false });
 
 const ARROWS = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
 
@@ -624,7 +646,7 @@ onClick('btn-end', askToEnd);
 onClick('btn-finish', endJourney);
 onClick('btn-boards', showBoards);
 onClick('btn-scores', () => showScores());
-onClick('btn-home', showHome);
+onClick('btn-home', () => showHome());
 
 setInterval(tick, TICK_MS);
 

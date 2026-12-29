@@ -23,7 +23,7 @@ go home.
 
 The 33 holes are numbered along the rows (`HOLES`), and `JUMPS` lists all 76
 jumps as `{ from, over, to }`. A board is
-`{ level, jars, jumps, back, hints }`, where `jars` is 33 true/false values.
+`{ level, jars, jumps, back, hints, paid }`, where `jars` is 33 true/false values.
 Taking back a jump reverses the last one in `jumps`.
 
 The boards are drawn as text in `BOARDS`. They mostly get harder, with two easier
@@ -49,7 +49,8 @@ The search is a generator. `askHint` runs it for 12 ms at a time so the page nev
 freezes. On about 380 random positions from the last three boards, half were
 answered within about 20 ms, 90% within 0.4 s and all within 2.1 s on a desktop.
 It gives up after 800,000 positions, about 2% of the time, and says so. Once a way
-is found it is kept (`plan`), so following hints does not search again.
+is found it is kept (`plan`), so following hints does not search again. It is
+dropped when a jump leaves it or another board is set out.
 
 ## State
 
@@ -57,6 +58,11 @@ is found it is kept (`plan`), so following hints does not search again.
 `null` in practice. `boardChanged` is called after every jump or take-back and
 drops whatever was true only of the old position: the picked jar, the hint, and
 any search still running.
+
+Two tabs can hold the same journey. Each save has the journey's `id` and a count,
+and `saveRun` refuses if the stored ones are not those this tab last saw. The tab
+left behind then goes to the menu and says why. Best results and open boards are
+read again before they are written, so neither tab loses the other's.
 
 ## Input
 
@@ -91,6 +97,9 @@ storage, everything is kept in memory until the page is closed.
 - On a phone, a tap soon after a drag was lost, because the browser took the end
   of the drag for a fling. The board now cancels `touchmove` while a jar is held.
 
+- Found in review: a finished set of hints was carried to the next board, and an
+  old tab could overwrite a newer journey.
+
 ## Tests
 
 - `rules.spec.js`: rules, boards, points, solver and saving.
@@ -110,6 +119,7 @@ all still there.
   solved the old board finds every board open, but the last jar's place was not
   saved, so it does not count as the centre.
 - Only a journey can enter the top five, since practice boards can be repeated.
+- Practising a board before playing it on the journey is allowed, hints and all.
 - Starting a board again costs the same as taking back each of its jumps.
   Otherwise it would be a free way around the cost.
 - Quotations are from the King James Version, as elsewhere in the collection.

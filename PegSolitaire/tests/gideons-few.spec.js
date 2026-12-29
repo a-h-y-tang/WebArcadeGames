@@ -201,6 +201,61 @@ test.describe('taking back and hints', () => {
         for (const [text, height] of said) expect(height, text).toBe(24);
     });
 
+    test('hints still work on the next board after one finished with hints', async ({ page }) => {
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        await open(page);
+        await begin(page);
+        for (let left = 6; left > 1; left--) {
+            await expect(page.locator('#jars')).toHaveText(String(left));
+            await page.locator('#btn-hint').click();
+            await page.locator('.hinted').click();
+        }
+        await page.getByRole('button', { name: 'Next board' }).click();
+        await page.locator('#btn-hint').click();
+        await page.locator('.hinted').click();
+        await expect(page.locator('#jars')).toHaveText('8');
+        expect(errors).toEqual([]);
+    });
+
+    test('hints from a board left part-way are not used on another', async ({ page }) => {
+        await open(page);
+        await practise(page, 11);
+        await page.locator('#btn-hint').click();
+        await page.locator('.hinted').click();
+        await practise(page, 3);
+        await page.locator('#btn-hint').click();
+        await page.locator('.hinted').click();
+        await expect(page.locator('#jars')).toHaveText('13');
+    });
+
+    test('a hint paid for is still free after leaving and coming back', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await page.locator('#btn-hint').click();
+        await expect(page.locator('.hinted')).toHaveCount(1);
+        await page.reload();
+        await page.getByRole('button', { name: 'Continue the journey' }).click();
+        await page.locator('#btn-hint').click();
+        await expect(page.locator('.hinted')).toHaveCount(1);
+        await expect(page.locator('#hints')).toHaveText('1');
+        await page.locator('.hinted').click();
+        await page.locator('#btn-hint').click();
+        await expect(page.locator('#hints')).toHaveText('2');
+    });
+
+    test('pausing a search on a stuck board keeps the right message', async ({ page }) => {
+        await open(page);
+        await practise(page, 0);
+        await page.evaluate(() => {
+            while (allJumps(board).length) { const { from, to } = allJumps(board)[0]; jump(from, to); }
+            askHint();
+            pause();
+            resume();
+        });
+        await expect(page.locator('#status')).toHaveText('No jumps left. Take some back.');
+    });
+
     test('asking twice for the same hint is counted once', async ({ page }) => {
         await open(page);
         await practise(page, 2);
@@ -377,22 +432,88 @@ test.describe('the journey', () => {
         await expect(page.locator('#scores')).toContainText('<b>x</b>');
     });
 
-    test('typing p or u in the name does not work the game', async ({ page }) => {
+    test('a held key still types in the name', async ({ page }) => {
         await open(page, { 'peg-solitaire-run': { level: 1, points: 200, ms: 5000, over: true, board: null } });
         await page.getByRole('button', { name: 'Sign your score' }).click();
-        await page.getByLabel('Your name').press('Control+a');
-        await page.keyboard.type('pup huh');
-        await expect(page.getByLabel('Your name')).toHaveValue('pup huh');
+        await page.getByLabel('Your name').fill('a');
+        for (let i = 0; i < 3; i++) await page.keyboard.down('Space');
+        await page.keyboard.up('Space');
+        await expect(page.getByLabel('Your name')).toHaveValue('a   ');
     });
 
     test('practice never touches a journey in hand', async ({ page }) => {
-        const run = { level: 1, points: 200, ms: 5000, over: false, board: null };
+        const run = { id: 'x', saves: 3, level: 1, points: 200, ms: 5000, over: false, board: null };
         await open(page, { 'peg-solitaire-run': run });
         await practise(page, 0);
         await jumpAll(page, await wayThrough(page, 0));
         await expect(page.locator('#overlay-title')).toHaveText('One jar left!');
         await expect(page.locator('#overlay-points')).toBeHidden();
         expect(await page.evaluate(() => loadRun())).toEqual(run);
+    });
+});
+
+test.describe('two tabs', () => {
+    /** Two tabs, both on the same journey at board 1. */
+    async function openTwo(page, context) {
+        await open(page);
+        await begin(page);
+        const other = await context.newPage();
+        await other.goto(GAME_URL);
+        await other.evaluate(() => onJourney());
+        return other;
+    }
+
+    test('a tab left behind cannot roll the journey back', async ({ page, context }) => {
+        const other = await openTwo(page, context);
+        const way = await wayThrough(page, 0);
+        await jumpAll(other, way);
+        const ahead = await other.evaluate(() => loadRun());
+        expect(ahead.level).toBe(1);
+        await jumpAll(page, way.slice(0, 1));
+        await expect(page.locator('#overlay-title')).toHaveText("Gideon's Few");
+        await expect(page.locator('#overlay-sub')).toContainText('another tab');
+        expect(await page.evaluate(() => loadRun())).toEqual(ahead);
+        await page.getByRole('button', { name: 'Continue the journey' }).click();
+        await expect(page.locator('#level')).toHaveText('2/12');
+    });
+
+    test('best results and open boards from both tabs are kept', async ({ page, context }) => {
+        await open(page);
+        const other = await context.newPage();
+        await other.goto(GAME_URL);
+        for (const level of [0, 1]) {
+            await practise(other, level);
+            await jumpAll(other, await wayThrough(other, level));
+        }
+        await practise(page, 0);
+        await jumpAll(page, await wayThrough(page, 0));
+        expect(await page.evaluate(() => { const b = loadBests(); return [Object.keys(b), loadProgress(b)]; })).toEqual([['1', '2'], 3]);
+    });
+
+    test('one journey is signed once, and a newer one is left alone', async ({ page, context }) => {
+        const done = { id: 'old', saves: 9, level: 12, points: 4000, ms: 5000, over: true, board: null };
+        await open(page, { 'peg-solitaire-run': done });
+        const other = await context.newPage();
+        await other.goto(GAME_URL);
+        for (const tab of [page, other]) await tab.getByRole('button', { name: 'Sign your score' }).click();
+        await other.getByRole('button', { name: 'Save' }).click();
+        await other.evaluate(() => onJourney());
+        await page.getByRole('button', { name: 'Save' }).click();
+        await expect(page.locator('#overlay-title')).toHaveText('High scores');
+        expect(await page.evaluate(() => [loadScores().length, loadRun().level, loadRun().over])).toEqual([1, 0, false]);
+    });
+
+    test('a finished journey left on screen does not delete a new one', async ({ page, context }) => {
+        const five = Array.from({ length: 5 }, () => ({ name: 'Purah', score: 5020, ms: 1000 }));
+        await open(page, { 'peg-solitaire-scores': five, 'peg-solitaire-run': { id: 'old', saves: 9, level: 11, points: 100, ms: 5000, over: false, board: null } });
+        await page.getByRole('button', { name: 'Continue the journey' }).click();
+        await jumpAll(page, await wayThrough(page, 11));
+        const other = await context.newPage();
+        await other.goto(GAME_URL);
+        await other.evaluate(() => { onJourney(); onJourney(); });      // put away, then begin
+        await page.locator('#btn-next').click();
+        await expect(page.locator('#overlay-sub')).toContainText('Not among the top five');
+        expect(await page.evaluate(() => loadRun())).toMatchObject({ level: 0, over: false });
     });
 });
 
