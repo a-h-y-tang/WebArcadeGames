@@ -238,6 +238,14 @@ test.describe('losing a life', () => {
     });
 });
 
+test.describe('the ring', () => {
+    test('a hair to the left of the join is still on the land', async ({ page }) => {
+        await open(page);
+        const r = await page.evaluate(() => [wrapX(-1e-14), wrapX(-1), wrapX(WORLD_W), groundYAt(-1e-14) === terrain[0].y]);
+        expect(r).toEqual([0, 3199, 0, true]);
+    });
+});
+
 test.describe('drawing', () => {
     test.beforeEach(async ({ page }) => { await open(page); await start(page); });
 
@@ -347,6 +355,15 @@ test.describe('input', () => {
         await start(page);
         await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true })));
         expect(await page.evaluate(() => state)).toBe('playing');
+    });
+
+    test('a key held while the eagle is away works when it is back', async ({ page }) => {
+        await start(page);
+        await page.evaluate(() => loseEagle());
+        await page.keyboard.down('Space');
+        await page.keyboard.down('ArrowRight');
+        await advance(page, 110);
+        expect(await page.evaluate(() => [state, gusts.length > 0, eagle.vx > 0])).toEqual(['playing', true, true]);
     });
 
     test('a held B sends one great wind, not all of them', async ({ page }) => {

@@ -126,7 +126,7 @@ const SCENES = {
         glow.addColorStop(0.5, 'rgba(255, 214, 130, 0.85)');
         glow.addColorStop(1, 'rgba(255, 170, 70, 0)');
         ctx.fillStyle = glow;
-        ctx.fillRect(x - 46, VIEW_TOP, 92, GROUND_Y - VIEW_TOP);
+        ctx.fillRect(x - 46, 0, 92, GROUND_Y);
     },
 };
 

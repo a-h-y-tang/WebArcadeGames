@@ -224,7 +224,7 @@ const keyName = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
 document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target === nameInput) return;
     const key = keyName(e);
-    if (state === 'playing' && ACTIONS[key]) {
+    if ((state === 'playing' || state === 'dying') && ACTIONS[key]) {
         e.preventDefault();
         heldKeys.add(key);
         keys[ACTIONS[key]] = true;
@@ -235,7 +235,7 @@ document.addEventListener('keydown', (e) => {
             return;
         }
         e.preventDefault();
-        if (!e.repeat && state !== 'playing' && state !== 'dying') proceed();
+        if (!e.repeat && !['playing', 'dying'].includes(state)) proceed();
     } else if (key === 'p' && !e.repeat) {
         if (state === 'paused') resumeGame();
         else pauseGame();
@@ -243,10 +243,7 @@ document.addEventListener('keydown', (e) => {
         greatWind();
     } else if (ACTIONS[key]) {
         e.preventDefault();
-        if (state === 'dying') { // ready for when the eagle is back
-            heldKeys.add(key);
-            keys[ACTIONS[key]] = true;
-        } else if (screen === 'menu' && state === 'idle' && !e.repeat) {
+        if (screen === 'menu' && state === 'idle' && !e.repeat) {
             if (ACTIONS[key] === 'left') btnPrev.click();
             if (ACTIONS[key] === 'right') btnNext.click();
         }
