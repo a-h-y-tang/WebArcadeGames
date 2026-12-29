@@ -68,6 +68,12 @@ its real size, so nothing scrolls and text stays sharp. Stones are sized from th
 - Clicks used screen pixels against a fixed 600 pixel board, so they missed whenever it was scaled.
 - The solver only knew the way from the starting position, so Solve threw the player's work away.
 
+## Bugs found while building and reviewing
+
+- A hidden Start button kept the focus for a moment, so a quick Space started the journey over.
+  `hideOverlay()` now lets go of it at once.
+- A stone lifted again while still moving was drawn twice.
+
 ## Assumptions
 
 - **Undo is free but the move still counts**, and **restart asks twice** in a journey because it

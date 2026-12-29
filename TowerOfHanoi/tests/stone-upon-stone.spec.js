@@ -38,6 +38,14 @@ test.describe('Stone upon Stone', () => {
             expect(await get(page, () => courseIndex)).toBe(2);
         });
 
+        test('the start button lets go of the focus at once, so Space cannot press it again', async ({ page }) => {
+            expect(await get(page, () => {
+                const before = document.activeElement.id;
+                document.getElementById('btn-start').click();
+                return [before, document.activeElement === document.body];
+            })).toEqual(['btn-start', true]);
+        });
+
         test('keys do nothing to the board behind the menu', async ({ page }) => {
             await page.keyboard.press('1');
             await page.keyboard.press('3');
@@ -119,6 +127,19 @@ test.describe('Stone upon Stone', () => {
             await page.keyboard.press('ArrowRight');
             await page.keyboard.press('Space');
             expect(await get(page, () => pegs)).toEqual([[3], [2], [1]]);
+        });
+
+        test('a stone lifted again while still moving is drawn once', async ({ page }) => {
+            expect(await get(page, () => {
+                moveStone(0, 1);
+                const moving = motion !== null;
+                handlePegClick(1);
+                return [moving, motion, selected];
+            })).toEqual([true, null, 1]);
+        });
+
+        test('a new player is told how to begin', async ({ page }) => {
+            await expect(page.locator('#status')).toContainText('Choose a place to lift');
         });
 
         test('browser shortcuts are left alone', async ({ page }) => {

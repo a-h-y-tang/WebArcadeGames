@@ -41,6 +41,9 @@ function refresh() {
 
 function hideOverlay() {
     clearTimeout(soon);
+    // The browser lets go of a hidden button a moment later; until then Space
+    // would press it again and start the journey over.
+    if (els.overlay.contains(document.activeElement)) document.activeElement.blur();
     els.overlay.hidden = true;
     els.stage.inert = false;
 }

@@ -25,6 +25,7 @@ let restartAsked = false;
 let assisted = false; // practice: Show me or a hint was used
 let solving = false;
 let solveTimer = 0;
+let resumeTo = 'playing'; // the state a pause goes back to
 
 const placeName = (i) => PLACE_NAMES[course.places][i];
 const canMove = (from, to) => isLegal(pegs, from, to, course.road);
@@ -82,7 +83,7 @@ function taskText() {
     const task = `Bring every stone to the ${placeName(course.places - 1)}.`;
     if (course.road === 'next') return `${task} The roads join each place to the next place only.`;
     if (course.road === 'round') return `${task} The road goes one way round: Quarry, Yard, Temple, Quarry.`;
-    return task;
+    return courseIndex === 0 && mode === 'journey' && !moves ? `${task} Choose a place to lift its top stone.` : task;
 }
 
 // --- Carrying -------------------------------------------------------------
@@ -117,6 +118,7 @@ function handlePegClick(i) {
     if (selected === null) {
         if (pegs[i].length) {
             selected = i;
+            stopMotion(); // it may still be on its way here
             say(`Lifted from the ${placeName(i)}. Choose where to set it down.`);
         } else say(`There is no stone in the ${placeName(i)} to lift.`);
     } else if (selected === i) {
@@ -170,20 +172,21 @@ function askHint() {
 
 /** In a journey a restart costs points, so it has to be asked for twice. */
 function askRestart() {
-    if (state === 'done') return startPractice(course.stones);
-    if (state !== 'playing' || !moves) return undefined;
-    if (mode === 'practice') return startPractice(course.stones);
+    if (state !== 'done' && (state !== 'playing' || !moves)) return;
+    if (mode === 'practice') {
+        startPractice(course.stones);
+        return;
+    }
     if (!restartAsked) {
         restartAsked = true;
         say(`Begin this course again for ${RESTART_COST} points? Press Restart again.`);
-        return undefined;
+        return;
     }
     restarts++;
     clearBoard();
     saveJourney();
     say(taskText());
     refresh();
-    return undefined;
 }
 
 // --- Show me --------------------------------------------------------------
@@ -265,12 +268,14 @@ function saveJourney() {
 
 function continueJourney() {
     const save = loadSave();
-    if (!save) return show('menu');
+    if (!save) {
+        show('menu');
+        return;
+    }
     startCourse(save.course);
     ({ total, moves, hints, restarts, log, pegs } = save);
-    if (save.finished) return finishJourney();
-    refresh();
-    return undefined;
+    if (save.finished) finishJourney();
+    else refresh();
 }
 
 function saveBest(stones, count) {
@@ -290,8 +295,6 @@ function pause() {
     state = 'paused';
     show('paused');
 }
-
-let resumeTo = 'playing';
 
 function resume() {
     if (state !== 'paused') return;
