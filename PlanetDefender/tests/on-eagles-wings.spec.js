@@ -1,8 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
-
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
+const { SETTLE, open } = require('./helpers');
 
 // Advance the simulation deterministically: `frames` calls to step(dt). The
 // requestAnimationFrame loop is switched off in beforeEach (autoStep = false),
@@ -25,77 +22,75 @@ const release = async (page, key) => {
     await page.waitForFunction((k) => !heldKeys.has(k), key);
 };
 
-// Start a run with nothing random happening: no wave landers, no baiters, no
-// enemy fire, and wave-completion switched off so an empty field does not end
-// the wave mid-spec. Specs opt back into whichever piece they are about.
+// Start a run with nothing random happening: no camp kites, no falcons, no
+// bird fire, and camp-completion switched off so an empty field does not end
+// the camp mid-spec. Specs opt back into whichever piece they are about.
 const startEmpty = (page) =>
     page.evaluate(() => {
-        startGame();
+        startGame(1);
         spawnEnabled = false;
-        enemyFireEnabled = false;
-        waveActive = false;
-        enemies.length = 0;
-        enemyBullets.length = 0;
+        thornsEnabled = false;
+        campActive = false;
+        birds.length = 0;
+        thorns.length = 0;
     });
 
-test.describe('Planet Defender', () => {
+test.describe('On Eagles’ Wings', () => {
     test.beforeEach(async ({ page }) => {
-        await page.goto(GAME_URL);
-        await page.evaluate(() => {
-            autoStep = false;
-            setSeed(12345);
-        });
+        await open(page);
+        await page.evaluate(() => setSeed(12345));
     });
 
     // -----------------------------------------------------------------------
     // Initial / idle state
     // -----------------------------------------------------------------------
     test.describe('initial state', () => {
-        test('page title is Planet Defender', async ({ page }) => {
-            await expect(page).toHaveTitle('Planet Defender');
+        test('page title is On Eagles’ Wings', async ({ page }) => {
+            await expect(page).toHaveTitle('On Eagles’ Wings');
         });
 
-        test('canvas is 800x480', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '800');
-            await expect(canvas).toHaveAttribute('height', '480');
+        test('the desktop view is 800 by 480 units, backed by whole device pixels', async ({ page }) => {
+            const r = await page.evaluate(() => ({ viewW, VIEW_H, ratio: canvas.width / canvas.height }));
+            expect(r.viewW).toBe(800);
+            expect(r.VIEW_H).toBe(480);
+            expect(r.ratio).toBeCloseTo(800 / 480, 1);
         });
 
         test('start overlay is visible and prompts the player', async ({ page }) => {
             await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-sub')).toContainText(/space|start/i);
+            await expect(page.locator('#overlay-help')).toContainText(/space/i);
         });
 
         test('state is idle before starting', async ({ page }) => {
             expect(await page.evaluate(() => state)).toBe('idle');
         });
 
-        test('HUD shows starting score, wave, lives and bombs', async ({ page }) => {
+        test('HUD shows starting score, camp, lives and winds', async ({ page }) => {
             await expect(page.locator('#score')).toHaveText('0');
-            await expect(page.locator('#wave')).toHaveText('1');
+            await expect(page.locator('#level')).toHaveText('1/12');
             await expect(page.locator('#lives')).toHaveText('3');
-            await expect(page.locator('#bombs')).toHaveText('3');
+            await expect(page.locator('#winds')).toHaveText('3');
         });
 
-        test('the planet starts with ten humanoids on the ground', async ({ page }) => {
+        test('the land starts with ten lambs on the ground', async ({ page }) => {
             const humans = await page.evaluate(() =>
-                humanoids.map((h) => ({ state: h.state, dy: Math.abs(h.y - GROUND_Y) }))
+                lambs.map((h) => ({ state: h.state, dy: Math.abs(h.y - GROUND_Y) }))
             );
             expect(humans).toHaveLength(10);
             expect(humans.every((h) => h.state === 'ground')).toBe(true);
             expect(humans.every((h) => h.dy < 20)).toBe(true);
         });
 
-        test('humanoids are spread around the planet, not stacked', async ({ page }) => {
-            const xs = await page.evaluate(() => humanoids.map((h) => h.x));
+        test('lambs are spread around the land, not stacked', async ({ page }) => {
+            const xs = await page.evaluate(() => lambs.map((h) => h.x));
             expect(new Set(xs.map(Math.round)).size).toBe(10);
             expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(500);
         });
 
         test('nothing moves before the game starts', async ({ page }) => {
-            const before = await page.evaluate(() => ({ x: ship.x, y: ship.y }));
+            const before = await page.evaluate(() => ({ x: eagle.x, y: eagle.y }));
             await advance(page, 60);
-            const after = await page.evaluate(() => ({ x: ship.x, y: ship.y }));
+            const after = await page.evaluate(() => ({ x: eagle.x, y: eagle.y }));
             expect(after).toEqual(before);
         });
     });
@@ -106,27 +101,27 @@ test.describe('Planet Defender', () => {
     test.describe('starting', () => {
         test('Space starts the game and hides the overlay', async ({ page }) => {
             await page.keyboard.press('Space');
-            expect(await page.evaluate(() => state)).toBe('running');
+            expect(await page.evaluate(() => state)).toBe('playing');
             await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
         });
 
         test('the start button starts the game', async ({ page }) => {
             await page.locator('#btn-start').click();
-            expect(await page.evaluate(() => state)).toBe('running');
+            expect(await page.evaluate(() => state)).toBe('playing');
         });
 
-        test('a fresh wave spawns landers around the planet', async ({ page }) => {
-            await page.evaluate(() => startGame());
-            const landers = await page.evaluate(() =>
-                enemies.filter((e) => e.type === 'lander').length
+        test('a fresh camp spawns kites around the land', async ({ page }) => {
+            await page.evaluate(() => startGame(1));
+            const kites = await page.evaluate(() =>
+                birds.filter((e) => e.type === 'kite').length
             );
-            expect(landers).toBe(5); // min(4 + wave, 12) with wave === 1
+            expect(kites).toBe(5); // min(4 + camp, 12) with camp === 1
         });
 
-        test('wave landers start in the upper part of the play area', async ({ page }) => {
-            await page.evaluate(() => startGame());
+        test('camp kites start in the upper part of the play area', async ({ page }) => {
+            await page.evaluate(() => startGame(1));
             const ys = await page.evaluate(() =>
-                enemies.filter((e) => e.type === 'lander').map((e) => e.y)
+                birds.filter((e) => e.type === 'kite').map((e) => e.y)
             );
             const bounds = await page.evaluate(() => ({ top: VIEW_TOP, ground: GROUND_Y }));
             expect(ys.every((y) => y > bounds.top && y < bounds.ground * 0.75)).toBe(true);
@@ -136,12 +131,12 @@ test.describe('Planet Defender', () => {
     // -----------------------------------------------------------------------
     // Ship movement
     // -----------------------------------------------------------------------
-    test.describe('ship', () => {
+    test.describe('eagle', () => {
         test('thrusting right builds rightward velocity and faces right', async ({ page }) => {
             await startEmpty(page);
             await hold(page, 'ArrowRight');
             await advance(page, 20);
-            const s = await page.evaluate(() => ({ vx: ship.vx, facing: ship.facing }));
+            const s = await page.evaluate(() => ({ vx: eagle.vx, facing: eagle.facing }));
             await release(page, 'ArrowRight');
             expect(s.vx).toBeGreaterThan(50);
             expect(s.facing).toBe(1);
@@ -151,7 +146,7 @@ test.describe('Planet Defender', () => {
             await startEmpty(page);
             await hold(page, 'ArrowLeft');
             await advance(page, 20);
-            const s = await page.evaluate(() => ({ vx: ship.vx, facing: ship.facing }));
+            const s = await page.evaluate(() => ({ vx: eagle.vx, facing: eagle.facing }));
             await release(page, 'ArrowLeft');
             expect(s.vx).toBeLessThan(-50);
             expect(s.facing).toBe(-1);
@@ -161,25 +156,25 @@ test.describe('Planet Defender', () => {
             await startEmpty(page);
             await hold(page, 'd');
             await advance(page, 20);
-            const right = await page.evaluate(() => ship.vx);
+            const right = await page.evaluate(() => eagle.vx);
             await release(page, 'd');
             expect(right).toBeGreaterThan(50);
 
             await hold(page, 'a');
             await advance(page, 60);
-            const left = await page.evaluate(() => ship.vx);
+            const left = await page.evaluate(() => eagle.vx);
             await release(page, 'a');
             expect(left).toBeLessThan(0);
         });
 
-        test('the ship coasts and slows when thrust is released', async ({ page }) => {
+        test('the eagle coasts and slows when thrust is released', async ({ page }) => {
             await startEmpty(page);
             await hold(page, 'ArrowRight');
             await advance(page, 30);
             await release(page, 'ArrowRight');
-            const moving = await page.evaluate(() => ship.vx);
+            const moving = await page.evaluate(() => eagle.vx);
             await advance(page, 10);
-            const coasting = await page.evaluate(() => ship.vx);
+            const coasting = await page.evaluate(() => eagle.vx);
             expect(coasting).toBeGreaterThan(0);
             expect(coasting).toBeLessThan(moving);
         });
@@ -188,49 +183,49 @@ test.describe('Planet Defender', () => {
             await startEmpty(page);
             await hold(page, 'ArrowRight');
             await advance(page, 600);
-            const s = await page.evaluate(() => ({ vx: ship.vx, cap: MAX_VX }));
+            const s = await page.evaluate(() => ({ vx: eagle.vx, cap: MAX_VX }));
             await release(page, 'ArrowRight');
             expect(s.vx).toBeLessThanOrEqual(s.cap + 0.001);
         });
 
-        test('up and down thrust move the ship vertically', async ({ page }) => {
+        test('up and down thrust move the eagle vertically', async ({ page }) => {
             await startEmpty(page);
-            const y0 = await page.evaluate(() => ship.y);
+            const y0 = await page.evaluate(() => eagle.y);
             await hold(page, 'ArrowUp');
             await advance(page, 30);
             await release(page, 'ArrowUp');
-            const up = await page.evaluate(() => ship.y);
+            const up = await page.evaluate(() => eagle.y);
             expect(up).toBeLessThan(y0);
 
             await hold(page, 'ArrowDown');
             await advance(page, 60);
             await release(page, 'ArrowDown');
-            expect(await page.evaluate(() => ship.y)).toBeGreaterThan(up);
+            expect(await page.evaluate(() => eagle.y)).toBeGreaterThan(up);
         });
 
-        test('the ship is clamped inside the play area', async ({ page }) => {
+        test('the eagle is clamped inside the play area', async ({ page }) => {
             await startEmpty(page);
             await hold(page, 'ArrowUp');
             await advance(page, 400);
             await release(page, 'ArrowUp');
-            const top = await page.evaluate(() => ({ y: ship.y, min: SHIP_MIN_Y }));
+            const top = await page.evaluate(() => ({ y: eagle.y, min: EAGLE_MIN_Y }));
             expect(top.y).toBeGreaterThanOrEqual(top.min - 0.001);
 
             await hold(page, 'ArrowDown');
             await advance(page, 600);
             await release(page, 'ArrowDown');
-            const bottom = await page.evaluate(() => ({ y: ship.y, max: SHIP_MAX_Y }));
+            const bottom = await page.evaluate(() => ({ y: eagle.y, max: EAGLE_MAX_Y }));
             expect(bottom.y).toBeLessThanOrEqual(bottom.max + 0.001);
         });
 
-        test('the ship wraps around the planet', async ({ page }) => {
+        test('the eagle wraps around the land', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                ship.x = WORLD_W - 10;
-                ship.vx = 400;
+                eagle.x = WORLD_W - 10;
+                eagle.vx = 400;
             });
             await advance(page, 10);
-            const x = await page.evaluate(() => ship.x);
+            const x = await page.evaluate(() => eagle.x);
             expect(x).toBeGreaterThanOrEqual(0);
             expect(x).toBeLessThan(200);
         });
@@ -246,10 +241,10 @@ test.describe('Planet Defender', () => {
             expect(d.near).toBeCloseTo(60, 5);
         });
 
-        test('worldToScreen maps the ship near the middle of the canvas', async ({ page }) => {
+        test('worldToScreen maps the eagle near the middle of the canvas', async ({ page }) => {
             await startEmpty(page);
             await advance(page, 60);
-            const sx = await page.evaluate(() => worldToScreen(ship.x));
+            const sx = await page.evaluate(() => worldToScreen(eagle.x));
             expect(sx).toBeGreaterThan(0);
             expect(sx).toBeLessThan(800);
         });
@@ -258,191 +253,191 @@ test.describe('Planet Defender', () => {
     // -----------------------------------------------------------------------
     // Shooting
     // -----------------------------------------------------------------------
-    test.describe('laser', () => {
-        test('Space fires a bullet in the direction the ship faces', async ({ page }) => {
+    test.describe('gust', () => {
+        test('Space fires a gust in the direction the eagle faces', async ({ page }) => {
             await startEmpty(page);
             await page.keyboard.press('Space');
-            const b = await page.evaluate(() => bullets.map((x) => ({ vx: x.vx, y: x.y })));
+            const b = await page.evaluate(() => gusts.map((x) => ({ vx: x.vx, y: x.y })));
             expect(b).toHaveLength(1);
             expect(b[0].vx).toBeGreaterThan(0);
         });
 
-        test('firing while facing left sends the bullet left', async ({ page }) => {
+        test('firing while facing left sends the gust left', async ({ page }) => {
             await startEmpty(page);
             await hold(page, 'ArrowLeft');
             await advance(page, 5);
             await release(page, 'ArrowLeft');
             await page.keyboard.press('Space');
-            expect(await page.evaluate(() => bullets[0].vx)).toBeLessThan(0);
+            expect(await page.evaluate(() => gusts[0].vx)).toBeLessThan(0);
         });
 
         test('there is a cooldown between shots', async ({ page }) => {
             await startEmpty(page);
-            await page.evaluate(() => fire());
-            await page.evaluate(() => fire());
-            expect(await page.evaluate(() => bullets.length)).toBe(1);
+            await page.evaluate(() => gust());
+            await page.evaluate(() => gust());
+            expect(await page.evaluate(() => gusts.length)).toBe(1);
             await advance(page, 20);
-            await page.evaluate(() => fire());
-            expect(await page.evaluate(() => bullets.length)).toBe(2);
+            await page.evaluate(() => gust());
+            expect(await page.evaluate(() => gusts.length)).toBe(2);
         });
 
-        test('bullets travel and then expire', async ({ page }) => {
+        test('gusts travel and then expire', async ({ page }) => {
             await startEmpty(page);
-            await page.evaluate(() => fire());
-            const x0 = await page.evaluate(() => bullets[0].x);
+            await page.evaluate(() => gust());
+            const x0 = await page.evaluate(() => gusts[0].x);
             await advance(page, 3);
-            expect(await page.evaluate(() => bullets[0].x)).toBeGreaterThan(x0);
+            expect(await page.evaluate(() => gusts[0].x)).toBeGreaterThan(x0);
             await advance(page, 120);
-            expect(await page.evaluate(() => bullets.length)).toBe(0);
+            expect(await page.evaluate(() => gusts.length)).toBe(0);
         });
 
-        test('no bullets are fired while idle', async ({ page }) => {
-            await page.evaluate(() => fire());
-            expect(await page.evaluate(() => bullets.length)).toBe(0);
+        test('no gusts are fired while idle', async ({ page }) => {
+            await page.evaluate(() => gust());
+            expect(await page.evaluate(() => gusts.length)).toBe(0);
         });
     });
 
     // -----------------------------------------------------------------------
     // Enemies
     // -----------------------------------------------------------------------
-    test.describe('enemies', () => {
-        test('a bullet destroys a lander and scores 150', async ({ page }) => {
+    test.describe('birds', () => {
+        test('a gust destroys a kite and scores 150', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                ship.x = 400;
-                ship.y = 200;
-                ship.vx = 0;
-                ship.facing = 1;
-                spawnLander(500, 200);
+                eagle.x = 400;
+                eagle.y = 200;
+                eagle.vx = 0;
+                eagle.facing = 1;
+                spawnKite(500, 200);
             });
-            await page.evaluate(() => fire());
+            await page.evaluate(() => gust());
             await advance(page, 30);
-            const r = await page.evaluate(() => ({ enemies: enemies.length, score }));
-            expect(r.enemies).toBe(0);
+            const r = await page.evaluate(() => ({ birds: birds.length, score }));
+            expect(r.birds).toBe(0);
             expect(r.score).toBe(150);
         });
 
-        test('a lander descends toward the nearest humanoid', async ({ page }) => {
+        test('a kite descends toward the nearest lamb', async ({ page }) => {
             await startEmpty(page);
             const start = await page.evaluate(() => {
-                humanoids.length = 0;
-                humanoids.push(makeHumanoid(1000));
-                spawnLander(1200, 150);
-                return { x: enemies[0].x, y: enemies[0].y };
+                lambs.length = 0;
+                lambs.push(makeLamb(1000));
+                spawnKite(1200, 150);
+                return { x: birds[0].x, y: birds[0].y };
             });
             await advance(page, 60);
-            const now = await page.evaluate(() => ({ x: enemies[0].x, y: enemies[0].y }));
+            const now = await page.evaluate(() => ({ x: birds[0].x, y: birds[0].y }));
             expect(now.y).toBeGreaterThan(start.y);
             expect(now.x).toBeLessThan(start.x);
         });
 
-        test('a lander grabs a humanoid and lifts it away', async ({ page }) => {
+        test('a kite grabs a lamb and lifts it away', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                humanoids.length = 0;
-                humanoids.push(makeHumanoid(1000));
-                spawnLander(1000, 300);
+                lambs.length = 0;
+                lambs.push(makeLamb(1000));
+                spawnKite(1000, 300);
             });
             await advance(page, 120);
             const grabbed = await page.evaluate(() => ({
-                humanoid: humanoids[0].state,
-                lander: enemies[0].state,
-                dx: Math.abs(wrapDX(humanoids[0].x, enemies[0].x)),
+                lamb: lambs[0].state,
+                kite: birds[0].state,
+                dx: Math.abs(wrapDX(lambs[0].x, birds[0].x)),
             }));
-            expect(grabbed.humanoid).toBe('carried');
-            expect(grabbed.lander).toBe('lift');
+            expect(grabbed.lamb).toBe('carried');
+            expect(grabbed.kite).toBe('lift');
             expect(grabbed.dx).toBeLessThan(4);
 
-            const y0 = await page.evaluate(() => enemies[0].y);
+            const y0 = await page.evaluate(() => birds[0].y);
             await advance(page, 30);
-            const after = await page.evaluate(() => ({ y: enemies[0].y, hy: humanoids[0].y }));
+            const after = await page.evaluate(() => ({ y: birds[0].y, hy: lambs[0].y }));
             expect(after.y).toBeLessThan(y0);
-            expect(after.hy).toBeGreaterThan(after.y); // humanoid dangles below
+            expect(after.hy).toBeGreaterThan(after.y); // lamb dangles below
         });
 
-        test('a lander that escapes becomes a mutant and the humanoid is lost', async ({ page }) => {
+        test('a kite that escapes becomes a vulture and the lamb is lost', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                humanoids.length = 0;
-                humanoids.push(makeHumanoid(1000));
-                const l = spawnLander(1000, 300);
+                lambs.length = 0;
+                lambs.push(makeLamb(1000));
+                const l = spawnKite(1000, 300);
                 l.state = 'lift';
-                l.carrying = humanoids[0];
-                humanoids[0].state = 'carried';
-                humanoids[0].carrier = l;
+                l.carrying = lambs[0];
+                lambs[0].state = 'carried';
+                lambs[0].carrier = l;
             });
             await advance(page, 300);
             const r = await page.evaluate(() => ({
-                types: enemies.map((e) => e.type),
-                humanoids: humanoids.length,
+                types: birds.map((e) => e.type),
+                lambs: lambs.length,
             }));
-            expect(r.types).toEqual(['mutant']);
-            expect(r.humanoids).toBe(0);
+            expect(r.types).toEqual(['vulture']);
+            expect(r.lambs).toBe(0);
         });
 
-        test('shooting a carrier drops the humanoid', async ({ page }) => {
+        test('shooting a carrier drops the lamb', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                humanoids.length = 0;
-                humanoids.push(makeHumanoid(1000));
-                const l = spawnLander(500, 200);
+                lambs.length = 0;
+                lambs.push(makeLamb(1000));
+                const l = spawnKite(500, 200);
                 l.state = 'lift';
-                l.carrying = humanoids[0];
-                humanoids[0].state = 'carried';
-                humanoids[0].carrier = l;
-                humanoids[0].x = 500;
-                humanoids[0].y = 220;
-                ship.x = 400;
-                ship.y = 200;
-                ship.vx = 0;
-                ship.facing = 1;
+                l.carrying = lambs[0];
+                lambs[0].state = 'carried';
+                lambs[0].carrier = l;
+                lambs[0].x = 500;
+                lambs[0].y = 220;
+                eagle.x = 400;
+                eagle.y = 200;
+                eagle.vx = 0;
+                eagle.facing = 1;
             });
-            await page.evaluate(() => fire());
+            await page.evaluate(() => gust());
             await advance(page, 30);
             const r = await page.evaluate(() => ({
-                enemies: enemies.length,
-                state: humanoids[0].state,
+                birds: birds.length,
+                state: lambs[0].state,
             }));
-            expect(r.enemies).toBe(0);
+            expect(r.birds).toBe(0);
             expect(r.state).toBe('falling');
         });
 
-        test('a mutant closes in on the ship', async ({ page }) => {
+        test('a vulture closes in on the eagle', async ({ page }) => {
             await startEmpty(page);
             const d0 = await page.evaluate(() => {
-                ship.x = 400;
-                ship.y = 300;
-                spawnMutant(700, 150);
-                return Math.hypot(wrapDX(enemies[0].x, ship.x), ship.y - enemies[0].y);
+                eagle.x = 400;
+                eagle.y = 300;
+                spawnVulture(700, 150);
+                return Math.hypot(wrapDX(birds[0].x, eagle.x), eagle.y - birds[0].y);
             });
             await advance(page, 60);
             const d1 = await page.evaluate(() =>
-                Math.hypot(wrapDX(enemies[0].x, ship.x), ship.y - enemies[0].y)
+                Math.hypot(wrapDX(birds[0].x, eagle.x), eagle.y - birds[0].y)
             );
             expect(d1).toBeLessThan(d0);
         });
 
-        test('enemies do not spawn baiters while spawning is disabled', async ({ page }) => {
+        test('birds do not spawn falcons while spawning is disabled', async ({ page }) => {
             await startEmpty(page);
             await advance(page, 60 * 40);
-            expect(await page.evaluate(() => enemies.length)).toBe(0);
+            expect(await page.evaluate(() => birds.length)).toBe(0);
         });
 
-        test('a baiter appears once a wave drags on', async ({ page }) => {
+        test('a falcon appears once a camp drags on', async ({ page }) => {
             await page.evaluate(() => {
-                startGame();
-                enemyFireEnabled = false;
-                humanoids.length = 0;   // nothing to abduct, so the lander just loiters
-                enemies.length = 0;
-                enemies.push(makeLander(100, GROUND_Y - 40)); // keeps the wave alive
-                ship.x = 1600;
-                ship.y = SHIP_MIN_Y;
+                startGame(1);
+                thornsEnabled = false;
+                lambs.length = 0;   // nothing to abduct, so the kite just loiters
+                birds.length = 0;
+                birds.push(makeKite(100, GROUND_Y - 40)); // keeps the camp alive
+                eagle.x = 1600;
+                eagle.y = EAGLE_MIN_Y;
             });
-            // Stop just after the threshold: a baiter homes in fast enough to
-            // ram the ship (and vanish with it) within a couple of seconds.
-            await advance(page, 60 * (await page.evaluate(() => BAITER_AFTER)) + 30);
-            const types = await page.evaluate(() => enemies.map((e) => e.type));
-            expect(types).toContain('baiter');
+            // Stop just after the threshold: a falcon homes in fast enough to
+            // ram the eagle (and vanish with it) within a couple of seconds.
+            await advance(page, 60 * (await page.evaluate(() => FALCON_AFTER)) + 30);
+            const types = await page.evaluate(() => birds.map((e) => e.type));
+            expect(types).toContain('falcon');
         });
     });
 
@@ -450,69 +445,69 @@ test.describe('Planet Defender', () => {
     // Rescue
     // -----------------------------------------------------------------------
     test.describe('rescue', () => {
-        test('flying into a falling humanoid catches it and scores', async ({ page }) => {
+        test('flying into a falling lamb catches it and scores', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                humanoids.length = 0;
-                const h = makeHumanoid(600);
+                lambs.length = 0;
+                const h = makeLamb(600);
                 h.state = 'falling';
                 h.y = 200;
                 h.vy = 0;
                 h.releaseY = 200;
-                humanoids.push(h);
-                ship.x = 600;
-                ship.y = 200;
-                ship.vx = 0;
-                ship.vy = 0;
+                lambs.push(h);
+                eagle.x = 600;
+                eagle.y = 200;
+                eagle.vx = 0;
+                eagle.vy = 0;
             });
             await advance(page, 5);
-            const r = await page.evaluate(() => ({ state: humanoids[0].state, score }));
+            const r = await page.evaluate(() => ({ state: lambs[0].state, score }));
             expect(r.state).toBe('held');
             expect(r.score).toBe(500);
         });
 
-        test('a held humanoid follows the ship', async ({ page }) => {
+        test('a held lamb follows the eagle', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                humanoids.length = 0;
-                const h = makeHumanoid(600);
+                lambs.length = 0;
+                const h = makeLamb(600);
                 h.state = 'held';
-                humanoids.push(h);
-                ship.held = h;
-                ship.x = 600;
-                ship.y = 200;
+                lambs.push(h);
+                eagle.held = h;
+                eagle.x = 600;
+                eagle.y = 200;
             });
             await hold(page, 'ArrowRight');
             await advance(page, 30);
             await release(page, 'ArrowRight');
             const r = await page.evaluate(() => ({
-                dx: Math.abs(wrapDX(humanoids[0].x, ship.x)),
-                below: humanoids[0].y > ship.y,
+                dx: Math.abs(wrapDX(lambs[0].x, eagle.x)),
+                below: lambs[0].y > eagle.y,
             }));
             expect(r.dx).toBeLessThan(4);
             expect(r.below).toBe(true);
         });
 
-        test('carrying a humanoid to the surface sets it down safely', async ({ page }) => {
+        test('carrying a lamb to the surface sets it down safely', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                humanoids.length = 0;
-                const h = makeHumanoid(600);
+                lambs.length = 0;
+                const h = makeLamb(600);
                 h.state = 'held';
-                humanoids.push(h);
-                ship.held = h;
-                ship.x = 600;
-                ship.y = 200;
+                lambs.push(h);
+                eagle.held = h;
+                eagle.x = 600;
+                eagle.y = 200;
                 score = 0;
             });
             await hold(page, 'ArrowDown');
             await advance(page, 240);
             await release(page, 'ArrowDown');
             const r = await page.evaluate(() => ({
-                state: humanoids[0].state,
-                held: ship.held,
+                state: lambs[0].state,
+                held: eagle.held,
                 score,
-                y: humanoids[0].y,
+                y: lambs[0].y,
             }));
             expect(r.state).toBe('ground');
             expect(r.held).toBe(null);
@@ -520,110 +515,110 @@ test.describe('Planet Defender', () => {
             expect(Math.abs(r.y - (await page.evaluate(() => GROUND_Y)))).toBeLessThan(20);
         });
 
-        test('a humanoid dropped from high up dies on impact', async ({ page }) => {
+        test('a lamb dropped from high up dies on impact', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                humanoids.length = 0;
-                const h = makeHumanoid(600);
+                lambs.length = 0;
+                const h = makeLamb(600);
                 h.state = 'falling';
                 h.y = VIEW_TOP + 20;
                 h.releaseY = VIEW_TOP + 20;
                 h.vy = 0;
-                humanoids.push(h);
+                lambs.push(h);
             });
             await advance(page, 240);
-            expect(await page.evaluate(() => humanoids.length)).toBe(0);
+            expect(await page.evaluate(() => lambs.length)).toBe(0);
         });
 
-        test('a humanoid dropped from just above the ground survives', async ({ page }) => {
+        test('a lamb dropped from just above the ground survives', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                humanoids.length = 0;
-                const h = makeHumanoid(600);
+                lambs.length = 0;
+                const h = makeLamb(600);
                 h.state = 'falling';
                 h.y = GROUND_Y - 40;
                 h.releaseY = GROUND_Y - 40;
                 h.vy = 0;
-                humanoids.push(h);
+                lambs.push(h);
             });
             await advance(page, 120);
-            const r = await page.evaluate(() => ({ n: humanoids.length, state: humanoids[0]?.state }));
+            const r = await page.evaluate(() => ({ n: lambs.length, state: lambs[0]?.state }));
             expect(r.n).toBe(1);
             expect(r.state).toBe('ground');
         });
 
-        test('losing the last humanoid destroys the planet and mutates the landers', async ({ page }) => {
+        test('losing the last lamb destroys the land and mutates the kites', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                humanoids.length = 0;
-                const h = makeHumanoid(600);
+                lambs.length = 0;
+                const h = makeLamb(600);
                 h.state = 'falling';
                 h.y = VIEW_TOP + 20;
                 h.releaseY = VIEW_TOP + 20;
                 h.vy = 0;
-                humanoids.push(h);
-                spawnLander(1500, 200);
-                spawnLander(2000, 200);
+                lambs.push(h);
+                spawnKite(1500, 200);
+                spawnKite(2000, 200);
             });
             await advance(page, 240);
             const r = await page.evaluate(() => ({
-                destroyed: planetDestroyed,
-                types: enemies.map((e) => e.type),
+                destroyed: scattered,
+                types: birds.map((e) => e.type),
             }));
             expect(r.destroyed).toBe(true);
-            expect(r.types).toEqual(['mutant', 'mutant']);
+            expect(r.types).toEqual(['vulture', 'vulture']);
         });
     });
 
     // -----------------------------------------------------------------------
-    // Smart bombs
+    // Smart winds
     // -----------------------------------------------------------------------
-    test.describe('smart bomb', () => {
-        test('B clears the enemies on screen and spends a bomb', async ({ page }) => {
+    test.describe('great wind', () => {
+        test('B clears the birds on screen and spends a great wind', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                ship.x = 400;
+                eagle.x = 400;
                 camX = 0;
-                spawnMutant(380, 200);
-                spawnMutant(420, 300);
+                spawnVulture(380, 200);
+                spawnVulture(420, 300);
             });
             await page.keyboard.press('b');
-            const r = await page.evaluate(() => ({ enemies: enemies.length, bombs: smartBombs, score }));
-            expect(r.enemies).toBe(0);
-            expect(r.bombs).toBe(2);
+            const r = await page.evaluate(() => ({ birds: birds.length, winds: winds, score }));
+            expect(r.birds).toBe(0);
+            expect(r.winds).toBe(2);
             expect(r.score).toBe(300);
         });
 
-        test('a bomb leaves off-screen enemies alone', async ({ page }) => {
+        test('a great wind leaves off-screen birds alone', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                ship.x = 400;
+                eagle.x = 400;
                 camX = 0;
-                spawnMutant(400, 200);
-                spawnMutant(2000, 200);
+                spawnVulture(400, 200);
+                spawnVulture(2000, 200);
             });
-            await page.evaluate(() => smartBomb());
-            expect(await page.evaluate(() => enemies.length)).toBe(1);
+            await page.evaluate(() => greatWind());
+            expect(await page.evaluate(() => birds.length)).toBe(1);
         });
 
-        test('bombs cannot be used when none are left', async ({ page }) => {
+        test('winds cannot be used when none are left', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                smartBombs = 0;
-                ship.x = 400;
+                winds = 0;
+                eagle.x = 400;
                 camX = 0;
-                spawnMutant(400, 200);
-                smartBomb();
+                spawnVulture(400, 200);
+                greatWind();
             });
-            const r = await page.evaluate(() => ({ enemies: enemies.length, bombs: smartBombs }));
-            expect(r.enemies).toBe(1);
-            expect(r.bombs).toBe(0);
+            const r = await page.evaluate(() => ({ birds: birds.length, winds: winds }));
+            expect(r.birds).toBe(1);
+            expect(r.winds).toBe(0);
         });
 
-        test('the bomb count is shown in the HUD', async ({ page }) => {
+        test('the great wind count is shown in the HUD', async ({ page }) => {
             await startEmpty(page);
-            await page.evaluate(() => smartBomb());
-            await expect(page.locator('#bombs')).toHaveText('2');
+            await page.evaluate(() => greatWind());
+            await expect(page.locator('#winds')).toHaveText('2');
         });
     });
 
@@ -631,12 +626,12 @@ test.describe('Planet Defender', () => {
     // Damage, lives and game over
     // -----------------------------------------------------------------------
     test.describe('damage', () => {
-        test('touching an enemy costs a life', async ({ page }) => {
+        test('touching an bird costs a life', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                ship.x = 400;
-                ship.y = 200;
-                spawnMutant(402, 201);
+                eagle.x = 400;
+                eagle.y = 200;
+                spawnVulture(402, 201);
             });
             await advance(page, 2);
             const r = await page.evaluate(() => ({ lives, state }));
@@ -644,46 +639,46 @@ test.describe('Planet Defender', () => {
             expect(r.state).toBe('dying');
         });
 
-        test('an enemy bullet costs a life', async ({ page }) => {
+        test('an bird gust costs a life', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                ship.x = 400;
-                ship.y = 200;
-                enemyBullets.push({ x: 404, y: 201, vx: 0, vy: 0, life: 3 });
+                eagle.x = 400;
+                eagle.y = 200;
+                thorns.push({ x: 404, y: 201, vx: 0, vy: 0, life: 3 });
             });
             await advance(page, 2);
             expect(await page.evaluate(() => lives)).toBe(2);
         });
 
-        test('the ship respawns after the death pause', async ({ page }) => {
+        test('the eagle respawns after the death pause', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                ship.x = 400;
-                ship.y = 200;
-                spawnMutant(402, 201);
+                eagle.x = 400;
+                eagle.y = 200;
+                spawnVulture(402, 201);
             });
             await advance(page, 2);
             await advance(page, 180);
-            const r = await page.evaluate(() => ({ state, vx: ship.vx, vy: ship.vy }));
-            expect(r.state).toBe('running');
+            const r = await page.evaluate(() => ({ state, vx: eagle.vx, vy: eagle.vy }));
+            expect(r.state).toBe('playing');
             expect(r.vx).toBe(0);
             expect(r.vy).toBe(0);
         });
 
-        test('a held humanoid is dropped when the ship dies', async ({ page }) => {
+        test('a held lamb is dropped when the eagle dies', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                humanoids.length = 0;
-                const h = makeHumanoid(400);
+                lambs.length = 0;
+                const h = makeLamb(400);
                 h.state = 'held';
-                humanoids.push(h);
-                ship.held = h;
-                ship.x = 400;
-                ship.y = 200;
-                spawnMutant(402, 201);
+                lambs.push(h);
+                eagle.held = h;
+                eagle.x = 400;
+                eagle.y = 200;
+                spawnVulture(402, 201);
             });
             await advance(page, 2);
-            const r = await page.evaluate(() => ({ state: humanoids[0].state, held: ship.held }));
+            const r = await page.evaluate(() => ({ state: lambs[0].state, held: eagle.held }));
             expect(r.state).toBe('falling');
             expect(r.held).toBe(null);
         });
@@ -692,9 +687,9 @@ test.describe('Planet Defender', () => {
             await startEmpty(page);
             await page.evaluate(() => {
                 lives = 1;
-                ship.x = 400;
-                ship.y = 200;
-                spawnMutant(402, 201);
+                eagle.x = 400;
+                eagle.y = 200;
+                spawnVulture(402, 201);
             });
             await advance(page, 2);
             expect(await page.evaluate(() => state)).toBe('over');
@@ -707,13 +702,13 @@ test.describe('Planet Defender', () => {
             await page.evaluate(() => {
                 score = 4200;
                 lives = 1;
-                ship.x = 400;
-                ship.y = 200;
-                spawnMutant(402, 201);
+                eagle.x = 400;
+                eagle.y = 200;
+                spawnVulture(402, 201);
             });
             await advance(page, 2);
             const best = await page.evaluate(() =>
-                parseInt(localStorage.getItem('planet-defender-best') || '0', 10)
+                parseInt(localStorage.getItem('land-defender-best') || '0', 10)
             );
             expect(best).toBe(4200);
             await expect(page.locator('#best')).toHaveText('4200');
@@ -733,79 +728,78 @@ test.describe('Planet Defender', () => {
     // -----------------------------------------------------------------------
     // Waves
     // -----------------------------------------------------------------------
-    test.describe('waves', () => {
-        test('clearing every lander finishes the wave and pays a bonus', async ({ page }) => {
+    test.describe('camps', () => {
+        test('clearing every kite finishes the camp and pays a bonus', async ({ page }) => {
             await page.evaluate(() => {
-                startGame();
+                startGame(1);
                 spawnEnabled = false;
-                enemyFireEnabled = false;
-                enemies.length = 0;
+                thornsEnabled = false;
+                birds.length = 0;
                 score = 0;
             });
             await advance(page, 2);
-            const r = await page.evaluate(() => ({ state, score, expected: WAVE_BONUS * wave * humanoids.length }));
-            expect(r.state).toBe('wavecleared');
+            const r = await page.evaluate(() => ({ state, score, expected: CAMP_BONUS * camp * lambs.length }));
+            expect(r.state).toBe('cleared');
             expect(r.score).toBe(r.expected);
             expect(r.score).toBeGreaterThan(0);
         });
 
-        test('the next wave starts with more landers and another bomb', async ({ page }) => {
+        test('the next camp starts with more kites and another great wind', async ({ page }) => {
             await page.evaluate(() => {
-                startGame();
+                startGame(1);
                 spawnEnabled = false;
-                enemyFireEnabled = false;
-                enemies.length = 0;
+                thornsEnabled = false;
+                birds.length = 0;
             });
-            await advance(page, 2);
-            await advance(page, 240);
+            await page.evaluate(() => { step(1 / 60); nextCamp(); });
             const r = await page.evaluate(() => ({
                 state,
-                wave,
-                landers: enemies.filter((e) => e.type === 'lander').length,
-                bombs: smartBombs,
+                camp,
+                kites: birds.filter((e) => e.type === 'kite').length,
+                winds: winds,
             }));
-            expect(r.state).toBe('running');
-            expect(r.wave).toBe(2);
-            expect(r.landers).toBe(6);
-            expect(r.bombs).toBe(4);
+            expect(r.state).toBe('playing');
+            expect(r.camp).toBe(2);
+            expect(r.kites).toBe(6);
+            expect(r.winds).toBe(4);
         });
 
-        test('surviving humanoids carry over to the next wave', async ({ page }) => {
+        test('surviving lambs carry over to the next camp', async ({ page }) => {
             await page.evaluate(() => {
-                startGame();
+                startGame(1);
                 spawnEnabled = false;
-                enemyFireEnabled = false;
-                enemies.length = 0;
-                humanoids.length = 3;
+                thornsEnabled = false;
+                birds.length = 0;
+                lambs.length = 3;
             });
-            await advance(page, 250);
-            expect(await page.evaluate(() => humanoids.length)).toBe(3);
+            await page.evaluate(() => { step(1 / 60); nextCamp(); });
+            expect(await page.evaluate(() => lambs.length)).toBe(5); // and two strays come back
         });
 
-        test('a destroyed planet is restocked for the next wave', async ({ page }) => {
+        test('a destroyed land is restocked for the next camp', async ({ page }) => {
             await page.evaluate(() => {
-                startGame();
+                startGame(1);
                 spawnEnabled = false;
-                enemyFireEnabled = false;
-                enemies.length = 0;
-                humanoids.length = 0;
-                planetDestroyed = true;
+                thornsEnabled = false;
+                birds.length = 0;
+                lambs.length = 0;
+                scattered = true;
             });
-            await advance(page, 250);
-            const r = await page.evaluate(() => ({ n: humanoids.length, destroyed: planetDestroyed }));
+            await page.evaluate(() => { step(1 / 60); nextCamp(); });
+            const r = await page.evaluate(() => ({ n: lambs.length, destroyed: scattered }));
             expect(r.n).toBe(10);
             expect(r.destroyed).toBe(false);
         });
 
-        test('the HUD wave counter updates', async ({ page }) => {
+        test('the HUD camp counter updates', async ({ page }) => {
             await page.evaluate(() => {
-                startGame();
+                startGame(1);
                 spawnEnabled = false;
-                enemyFireEnabled = false;
-                enemies.length = 0;
+                thornsEnabled = false;
+                birds.length = 0;
             });
-            await advance(page, 250);
-            await expect(page.locator('#wave')).toHaveText('2');
+            await page.evaluate(() => { step(1 / 60); nextCamp(); });
+            await expect(page.locator('#level')).toHaveText('2/12');
         });
     });
 
@@ -819,18 +813,18 @@ test.describe('Planet Defender', () => {
             expect(await page.evaluate(() => state)).toBe('paused');
             await expect(page.locator('#overlay')).toHaveClass(/visible/);
             await page.keyboard.press('p');
-            expect(await page.evaluate(() => state)).toBe('running');
+            expect(await page.evaluate(() => state)).toBe('playing');
         });
 
         test('nothing moves while paused', async ({ page }) => {
             await startEmpty(page);
             await page.evaluate(() => {
-                ship.vx = 200;
-                togglePause();
+                eagle.vx = 200;
+                pauseGame();
             });
-            const x0 = await page.evaluate(() => ship.x);
+            const x0 = await page.evaluate(() => eagle.x);
             await advance(page, 60);
-            expect(await page.evaluate(() => ship.x)).toBe(x0);
+            expect(await page.evaluate(() => eagle.x)).toBe(x0);
         });
 
         test('Space restarts after a game over', async ({ page }) => {
@@ -838,17 +832,18 @@ test.describe('Planet Defender', () => {
             await page.evaluate(() => {
                 score = 900;
                 lives = 1;
-                ship.x = 400;
-                ship.y = 200;
-                spawnMutant(402, 201);
+                eagle.x = 400;
+                eagle.y = 200;
+                spawnVulture(402, 201);
             });
             await advance(page, 2);
+            await page.waitForTimeout(SETTLE);
             await page.keyboard.press('Space');
-            const r = await page.evaluate(() => ({ state, score, lives, wave, n: humanoids.length }));
-            expect(r.state).toBe('running');
+            const r = await page.evaluate(() => ({ state, score, lives, camp, n: lambs.length }));
+            expect(r.state).toBe('playing');
             expect(r.score).toBe(0);
             expect(r.lives).toBe(3);
-            expect(r.wave).toBe(1);
+            expect(r.camp).toBe(1);
             expect(r.n).toBe(10);
         });
     });
@@ -856,12 +851,12 @@ test.describe('Planet Defender', () => {
     // -----------------------------------------------------------------------
     // Scanner
     // -----------------------------------------------------------------------
-    test.describe('scanner', () => {
-        test('scannerX maps the whole planet across the canvas', async ({ page }) => {
+    test.describe('map', () => {
+        test('mapX maps the whole land across the canvas', async ({ page }) => {
             const r = await page.evaluate(() => ({
-                left: scannerX(0),
-                right: scannerX(WORLD_W - 1),
-                w: CANVAS_W,
+                left: mapX(0),
+                right: mapX(WORLD_W - 1),
+                w: viewW,
             }));
             expect(r.left).toBeGreaterThanOrEqual(0);
             expect(r.right).toBeLessThanOrEqual(r.w);
@@ -872,7 +867,7 @@ test.describe('Planet Defender', () => {
             const errors = [];
             page.on('pageerror', (e) => errors.push(e.message));
             const summary = await page.evaluate(() => {
-                startGame();
+                startGame(1);
                 for (let i = 0; i < 60 * 60; i++) {
                     step(1 / 60);
                     draw();
@@ -880,27 +875,27 @@ test.describe('Planet Defender', () => {
                 return {
                     state,
                     score,
-                    wave,
-                    humanoids: humanoids.map((h) => h.state),
-                    enemies: enemies.map((e) => e.type),
-                    offWorld: [...enemies, ...humanoids, ...bullets].filter(
+                    camp,
+                    lambs: lambs.map((h) => h.state),
+                    birds: birds.map((e) => e.type),
+                    offWorld: [...birds, ...lambs, ...gusts].filter(
                         (o) => o.x < 0 || o.x >= WORLD_W
                     ).length,
                 };
             });
             expect(errors).toEqual([]);
             expect(summary.score).toBeGreaterThanOrEqual(0);
-            expect(summary.wave).toBeGreaterThanOrEqual(1);
+            expect(summary.camp).toBeGreaterThanOrEqual(1);
             expect(summary.offWorld).toBe(0);
             expect(
-                summary.humanoids.every((s) =>
+                summary.lambs.every((s) =>
                     ['ground', 'carried', 'falling', 'held'].includes(s)
                 )
             ).toBe(true);
             expect(
-                summary.enemies.every((t) => ['lander', 'mutant', 'baiter'].includes(t))
+                summary.birds.every((t) => ['kite', 'vulture', 'falcon'].includes(t))
             ).toBe(true);
-            expect(['running', 'dying', 'wavecleared', 'over']).toContain(summary.state);
+            expect(['playing', 'dying', 'cleared', 'over']).toContain(summary.state);
         });
 
         test('the canvas is actually painted', async ({ page }) => {
@@ -908,7 +903,7 @@ test.describe('Planet Defender', () => {
             await advance(page, 5);
             const painted = await page.evaluate(() => {
                 draw();
-                const d = ctx.getImageData(0, 0, CANVAS_W, CANVAS_H).data;
+                const d = ctx.getImageData(0, 0, viewW, VIEW_H).data;
                 for (let i = 0; i < d.length; i += 4) {
                     if (d[i] || d[i + 1] || d[i + 2]) return true;
                 }
