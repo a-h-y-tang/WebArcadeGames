@@ -1,23 +1,27 @@
 // ---------------------------------------------------------------------------
-// Cavern Raider — a side-scrolling cave flight on an HTML5 canvas.
+// Hezekiah's Tunnel (the folder and save keys still say Cavern Raider).
 //
-// You fly a scout ship rightwards through an endless winding cave. The rock
-// closes in from above and below; touching it wrecks the ship. Missile bases on
-// the cave floor launch at you as you approach, and your fuel burns the whole
-// time — the only way to top it up is to blow up the fuel tanks stashed on the
-// floor. Score comes from distance flown and from everything you destroy.
+// "...he made a pool, and a conduit, and brought water into the city" — 2 Kings
+// 20:20. A dove carries a lamp down the tunnel from the Gihon Spring to the Pool
+// of Siloam: 1,200 cubits, in twelve stretches of a hundred. The rock closes in
+// from above and below, bats rise from the floor, loose stones drop from the
+// roof, and the lamp burns oil the whole way. Lighting the lamps the workmen
+// left along the floor is the only way to refill it.
 //
 // Written as a single classic (non-module) script so the state and the logic are
-// reachable from the Playwright tests as plain globals, mirroring Slime Volley,
-// Kaboom and Tetris in this repo. All motion is expressed per-second and
-// advanced through `step(dt)` in fixed sub-steps, so the tests can simulate
-// frames deterministically without depending on requestAnimationFrame timing.
+// reachable from the Playwright tests as plain globals. All motion is expressed
+// per-second and advanced through `step(dt)` in fixed sub-steps, so the tests can
+// simulate frames deterministically.
 //
-// Coordinates: the cave lives in *world* space, an ever-growing strip of
-// COL_W-wide columns starting at x = 0. `world.scrollX` is the world x of the
-// left edge of the screen. The ship is tracked in *screen* space (`ship.x`), so
-// its world position is `world.scrollX + ship.x`; every other moving thing
-// (bullets, bombs, missiles, tanks) is stored in world space.
+// The names in the code are the arcade ones: the `ship` is the dove, a `bullet`
+// is a flash of the beam, a `bomb` is a falling spark, a `rocket` is a bat and a
+// `fuel` entity is a lamp on the floor.
+//
+// Coordinates: the tunnel lives in *world* space, a strip of COL_W-wide columns
+// starting at x = 0. `world.scrollX` is the world x of the left edge of the
+// screen. The ship is tracked in *screen* space (`ship.x`), so its world position
+// is `world.scrollX + ship.x`; every other moving thing is in world space. The
+// world is always 720x440 units; `viewScale` turns units into canvas pixels.
 // ---------------------------------------------------------------------------
 
 // --- Canvas & cave geometry ---
@@ -26,15 +30,14 @@ const CANVAS_H = 440;
 const COL_W = 12;                   // width of one generated cave column
 const WALL_PAD = 8;                 // rock is always at least this thick
 const MIN_GAP = 130;                // tightest the cave may ever squeeze
-const MAX_GAP = 300;                // widest it may open out
 const SAFE_GAP = 200;               // ...and how open the launch stretch is
-const SAFE_COLS = 24;               // columns of easy cave at the very start
+const SAFE_COLS = 28;               // columns of open chamber at the start of each stretch
+const EASE_COLS = 20;               // columns over which one stretch blends into the next
 const CENTRE_DRIFT = 2.2;           // px the cave's mid-line may wander/column
 const WAVE_LONG = 42;               // amplitude of the cave's long, slow snake
 const WAVE_SHORT = 14;              // ...and of the ripple riding on top of it
 const GAP_DRIFT = 4.5;              // px the cave's height may change/column
 const RUBBLE = 7;                   // px of ragged rock hanging into the cave
-const GAP_SQUEEZE = 22;             // px the cave's ceiling gap loses per depth
 
 // --- Ship ---
 const SHIP_W = 30;
@@ -48,16 +51,21 @@ const SHIP_SPEED_Y = 205;
 // --- Run ---
 const START_LIVES = 3;
 const RESPAWN_DELAY = 1.2;          // seconds of wreckage before the next ship
-const BASE_SCROLL = 130;            // px/s the cave flows past at depth 1
-const LEVEL_SPEED = 18;             // ...and how much faster each depth is
-const MAX_SCROLL = 320;             // ...up to a ceiling a human can still fly
-const LEVEL_DIST = 2400;            // px of cave per depth level
+const MAX_LIVES = 5;
+const GRACE = 1.5;                  // seconds a fresh lamp cannot be knocked by a target
+const CUBIT = 24;                   // px of tunnel to the cubit
+const LEVEL_DIST = 100 * CUBIT;     // px of tunnel per stretch
+const STRETCH_COLS = LEVEL_DIST / COL_W;
+const TUNNEL_SEED = 1200;           // the tunnel is the same every time, so it can be learned
+const STRETCH_BONUS = 100;          // for finishing a stretch, plus 1 per unit of oil left
+const GIFT_LEVELS = [5, 9];         // stretches that begin with a spare lamp
+const RESULT_HOLD = 600;            // ms a result stays up before a key can dismiss it
+const BANNER_TIME = 2.6;            // seconds the name of a stretch is shown
 const DIST_PER_POINT = 20;          // px flown per point of distance score
 
 // --- Fuel ---
 const FUEL_MAX = 100;
-const FUEL_BURN = 2.6;              // units/s — a full tank lasts ~38 s
-const FUEL_BONUS = 26;              // units for popping a fuel tank
+const FUEL_BONUS = 26;              // units for lighting a lamp
 
 // --- Weapons ---
 const BULLET_SPEED = 480;
@@ -77,9 +85,45 @@ const ROCKET_TRIGGER = 300;         // how close before a missile base fires
 const ROCKET_SPEED = 95;
 const ROCKET_BEHIND = 60;           // missiles this far behind you stay put
 const SPAWN_EVERY = 4;              // one spawn roll every N columns
-const SPAWN_ROCKET_P = 0.20;
-const SPAWN_FUEL_P = 0.34;          // rolls between the two chances are tanks
+const LAMP_EVERY = 11;              // ...and every so many rolls is a lamp whatever it says
+const STONE_POINTS = 40;
+const STONE_TRIGGER = 240;          // how close before a loose stone gives way
+const STONE_WAIT = 0.3;             // seconds it shakes first, as a warning
+const STONE_GRAVITY = 420;
 const CULL_BEHIND = 100;            // px behind the screen before we forget
+
+// --- The twelve stretches ---
+// speed: px/s · gap: widest the rock may open · wave: how hard the tunnel winds
+// bats / lamps / stones: chance of each per spawn roll · dark: 0 (lit) to 1
+// burn: oil per second
+const STAGES = [
+    { name: 'The Gihon Spring', note: 'Hezekiah stopped the upper watercourse of Gihon, and brought it to the city. 2 Chronicles 32:30',
+      speed: 130, gap: 300, wave: 0.8, bats: 0.12, lamps: 0.16, stones: 0, dark: 0, burn: 4 },
+    { name: 'The First Picks', note: 'Two crews dug from the two ends, each man toward his fellow.',
+      speed: 145, gap: 285, wave: 1, bats: 0.18, lamps: 0.13, stones: 0, dark: 0, burn: 4.2 },
+    { name: 'The Winding Way', note: 'The tunnel does not run straight. Follow the bends.',
+      speed: 155, gap: 270, wave: 1.45, bats: 0.16, lamps: 0.13, stones: 0, dark: 0, burn: 4.5 },
+    { name: 'Loose Stones', note: 'The roof is cracked here. A stone shakes before it falls.',
+      speed: 165, gap: 265, wave: 1, bats: 0.06, lamps: 0.13, stones: 0.18, dark: 0.2, burn: 4.8 },
+    { name: 'The Long Dark', note: 'A full lamp shines further. "The LORD my God will enlighten my darkness." Psalm 18:28',
+      speed: 170, gap: 255, wave: 1.1, bats: 0.14, lamps: 0.13, stones: 0.04, dark: 1, burn: 5.2 },
+    { name: 'The Roost', note: 'More bats than anywhere. The beam sends them off unharmed.',
+      speed: 185, gap: 250, wave: 1, bats: 0.34, lamps: 0.1, stones: 0, dark: 0.4, burn: 5.4 },
+    { name: 'A Voice in the Rock', note: 'Three cubits still to cut, and a man was heard calling to his fellow.',
+      speed: 200, gap: 225, wave: 1.2, bats: 0.16, lamps: 0.12, stones: 0.1, dark: 0.3, burn: 5.8 },
+    { name: 'The Narrow Cut', note: 'Only just wide enough for one man and his pick.',
+      speed: 205, gap: 172, wave: 1, bats: 0.1, lamps: 0.12, stones: 0.04, dark: 0.3, burn: 5.8 },
+    { name: 'A Hundred Cubits Deep', note: 'So thick was the rock above the heads of the workmen.',
+      speed: 220, gap: 230, wave: 1.2, bats: 0.12, lamps: 0.11, stones: 0.2, dark: 0.85, burn: 5.3 },
+    { name: 'Running Water', note: 'The water has found its way in, and hurries on beside you.',
+      speed: 235, gap: 225, wave: 1.45, bats: 0.2, lamps: 0.11, stones: 0.06, dark: 0.3, burn: 7.4 },
+    { name: 'The Last Dark', note: 'Keep the lamp full. The city is close now.',
+      speed: 245, gap: 210, wave: 1.2, bats: 0.2, lamps: 0.11, stones: 0.12, dark: 1, burn: 6.5 },
+    { name: 'Down to Siloam', note: 'Daylight ahead, and the pool within the walls.',
+      speed: 260, gap: 205, wave: 1.35, bats: 0.24, lamps: 0.11, stones: 0.14, dark: 0.35, burn: 7.2 },
+];
+const ENDLESS = STAGES.length;      // the choice after the last stretch
+const ENDLESS_NOTE = 'A different tunnel each time, faster and faster, with no pool at the end.';
 
 // --- DOM ---
 const canvas = document.getElementById('canvas');
@@ -94,20 +138,41 @@ const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const overlaySub = document.getElementById('overlay-sub');
 const btnStart = document.getElementById('btn-start');
+const btnQuit = document.getElementById('btn-quit');
+const btnPrev = document.getElementById('btn-prev');
+const btnNext = document.getElementById('btn-next');
+const pickerEl = document.getElementById('picker');
+const pickName = document.getElementById('pick-name');
+const pickNote = document.getElementById('pick-note');
+const cubitsEl = document.getElementById('cubits');
+const captionName = document.getElementById('caption-name');
+const captionNote = document.getElementById('caption-note');
+const gameEl = document.querySelector('.game');
+const boardWrap = document.getElementById('board-wrap');
 
 // --- State ---
-// state: 'idle' | 'running' | 'paused' | 'over'
+// state: 'idle' | 'running' | 'paused' | 'over' | 'won'
 let state, score, killScore, best, lives, fuel, level, respawnTimer;
 let gunCooldown, bombCooldown, shakeTimer;
+let graceTimer = 0;
+let endless = false;
+let startScroll = 0;                // where this run began, so only real flight scores
+let pick = 0;                       // the stretch chosen on the start screen
+let reached = 1;                    // the furthest stretch ever reached, 1..12
+let resultAt = -Infinity;           // when the last result went up
+let bannerText = '';
+let bannerTimer = 0;
+let clock = 0;                      // seconds of animation, for flapping and flickering
 const world = { scrollX: 0, spawnedTo: 0 };
 const ship = { x: SHIP_START_X, y: CANVAS_H / 2, dirX: 0, dirY: 0, alive: true, tilt: 0 };
 const bullets = [];
 const bombs = [];
 const entities = [];
 const sparks = [];
-const spawnCount = { rocket: 0, fuel: 0 };
+const spawnCount = { rocket: 0, fuel: 0, stone: 0 };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const lerp = (a, b, t) => a + (b - a) * t;
 
 // ---------------------------------------------------------------------------
 // The cave
@@ -148,16 +213,35 @@ function setSeed(seed) {
 }
 
 function reseed() {
-    if (!terrain.pinned) terrain.seed = (Math.random() * 0xffffffff) >>> 0;
+    if (!terrain.pinned) terrain.seed = endless ? (Math.random() * 0xffffffff) >>> 0 : TUNNEL_SEED;
     terrain.columns.length = 0;
+}
+
+// The row of STAGES a stretch uses. Past the last one (Without End) it stays put.
+const stageAt = (n) => STAGES[clamp(n, 0, STAGES.length - 1)];
+
+// A stage value at column `i`, eased in over the first columns of its stretch so
+// nothing about the tunnel changes with a jerk.
+function stageValue(key, i) {
+    const n = Math.floor(i / STRETCH_COLS);
+    const t = Math.min(1, (i - n * STRETCH_COLS) / EASE_COLS);
+    return lerp(stageAt(n - 1)[key], stageAt(n)[key], t);
+}
+
+// The least gap allowed at column `i`: an open chamber where each stretch begins,
+// tapering to the tightest squeeze on either side of it.
+function leastGap(i) {
+    const j = i % STRETCH_COLS;
+    const away = j < SAFE_COLS ? 0 : Math.min(j - SAFE_COLS, STRETCH_COLS - j);
+    return lerp(SAFE_GAP, MIN_GAP, Math.min(1, away / EASE_COLS)) + RUBBLE * 2;
 }
 
 // One column of cave: a smooth mid-line and gap that each wander by a bounded
 // amount, plus a ragged lip of rock biting into the gap from either side. The
 // lip is *baked into* the ceiling and floor rather than drawn on top, so the
-// jagged edge the player sees is exactly the edge that wrecks the ship. The gap
-// is widened by the worst-case lip before it is clamped, so the clear channel
-// is never tighter than MIN_GAP however the rubble falls.
+// jagged edge the player sees is exactly the edge that counts. The gap is
+// widened by the worst-case lip before it is clamped, so the clear channel is
+// never tighter than MIN_GAP however the rubble falls.
 function buildColumn(i, prev) {
     let gap, base;
     if (!prev) {
@@ -167,29 +251,24 @@ function buildColumn(i, prev) {
         gap = prev.gap + (noise(i, 1) * 2 - 1) * GAP_DRIFT;
         base = prev.base + (noise(i, 2) * 2 - 1) * CENTRE_DRIFT;
     }
-    // Two sine waves over the wandering base give the cave a long snaking sweep
-    // with a shorter ripple on it. Both have a gentle enough slope that the
-    // channel stays flyable at any depth.
-    let centre = base + Math.sin(i / 32) * WAVE_LONG + Math.sin(i / 10.2) * WAVE_SHORT;
-    // The deeper the cave runs, the less room it allows — depth comes from the
-    // column index, so a column's shape never depends on when it was built.
-    const depth = 1 + Math.floor((i * COL_W) / LEVEL_DIST);
-    const floorGap = (i < SAFE_COLS ? SAFE_GAP : MIN_GAP) + RUBBLE * 2;
-    const roofGap = Math.max(floorGap, MAX_GAP - (depth - 1) * GAP_SQUEEZE);
-    gap = clamp(gap, floorGap, roofGap);
+    const floorGap = leastGap(i);
+    gap = clamp(gap, floorGap, Math.max(floorGap, stageValue('gap', i)));
     const half = gap / 2;
     base = clamp(base, WALL_PAD + half, CANVAS_H - WALL_PAD - half);
-    centre = clamp(centre, WALL_PAD + half, CANVAS_H - WALL_PAD - half);
+    // Two sine waves over the wandering base give the cave a long snaking sweep
+    // with a shorter ripple on it.
+    const wave = Math.sin(i / 32) * WAVE_LONG + Math.sin(i / 10.2) * WAVE_SHORT;
+    const centre = clamp(base + wave * stageValue('wave', i), WALL_PAD + half, CANVAS_H - WALL_PAD - half);
     return {
         gap,
         base,
         centre,
         ceiling: centre - half + noise(i, 3) * RUBBLE,
         floor: centre + half - noise(i, 4) * RUBBLE,
-        // Where the decorative speckles sit in the rock face, settled once so
-        // drawing never has to spin up a PRNG per column per frame.
-        dustTop: noise(i, 5) * 22,
-        dustBottom: noise(i, 6) * 22,
+        // Where the pick marks sit in the rock face, settled once so drawing
+        // never has to spin up a PRNG per column per frame.
+        dustTop: noise(i, 5) * 34,
+        dustBottom: noise(i, 6) * 34,
     };
 }
 
@@ -202,24 +281,34 @@ function terrainColumn(i) {
 }
 
 const columnIndexAt = (worldX) => Math.floor(worldX / COL_W);
-const ceilingAt = (worldX) => terrainColumn(columnIndexAt(worldX)).ceiling;
-const floorAt = (worldX) => terrainColumn(columnIndexAt(worldX)).floor;
+
+// The rock face runs straight from one column to the next, exactly as drawn.
+function edgeAt(key, worldX) {
+    const at = Math.max(0, worldX / COL_W);
+    const i = Math.floor(at);
+    return lerp(terrainColumn(i)[key], terrainColumn(i + 1)[key], at - i);
+}
+const ceilingAt = (worldX) => edgeAt('ceiling', worldX);
+const floorAt = (worldX) => edgeAt('floor', worldX);
 
 // ---------------------------------------------------------------------------
-// Targets on the cave floor
+// Targets: bats and lamps on the floor, loose stones in the roof
 // ---------------------------------------------------------------------------
 
-// `y` is the *bottom* of the target: it sits on the cave floor until it flies.
+// `y` is the *bottom* of the target.
 function makeEntity(type, worldX) {
-    const fuelTank = type === 'fuel';
+    const [w, h] = { fuel: [24, 20], rocket: [16, 22], stone: [22, 20] }[type];
     return {
         type,
         x: worldX,
-        y: floorAt(worldX),
-        w: fuelTank ? 24 : 16,
-        h: fuelTank ? 20 : 22,
+        y: type === 'stone' ? ceilingAt(worldX) + h - 3 : floorAt(worldX),
+        w,
+        h,
         alive: true,
         launched: false,
+        struck: false,      // knocked by the dove, so it is not drawn as lit
+        gone: 0,            // seconds since the light reached it
+        wait: STONE_WAIT,
         vx: 0,
         vy: 0,
     };
@@ -235,32 +324,41 @@ function shipBox() {
 }
 
 // Stock the cave ahead of the screen. Rolls are keyed off the column index, so
-// the same seed always plants the same targets in the same places.
+// the same seed always plants the same targets in the same places. The chamber at
+// the start of each stretch is left empty.
 function spawnAhead() {
     const target = columnIndexAt(world.scrollX + CANVAS_W + 120);
     while (world.spawnedTo <= target) {
         const k = world.spawnedTo++;
-        if (k % SPAWN_EVERY !== 0 || k < SAFE_COLS + 8) continue;
+        const j = k % STRETCH_COLS;
+        if (k % SPAWN_EVERY !== 0 || j < SAFE_COLS + 8) continue;
+        if (!endless && k * COL_W >= POOL_X) continue;      // nothing beyond the pool
+        const stage = stageAt(Math.floor(k / STRETCH_COLS));
         const roll = noise(k, 7);
-        if (roll < SPAWN_ROCKET_P) {
-            entities.push(makeEntity('rocket', k * COL_W + COL_W / 2));
-            spawnCount.rocket += 1;
-        } else if (roll < SPAWN_FUEL_P) {
-            entities.push(makeEntity('fuel', k * COL_W + COL_W / 2));
-            spawnCount.fuel += 1;
-        }
+        let type = null;
+        // Luck alone could leave a long run without oil, so some are certain.
+        if ((j / SPAWN_EVERY) % LAMP_EVERY === LAMP_EVERY - 1) type = 'fuel';
+        else if (roll < stage.bats) type = 'rocket';
+        else if (roll < stage.bats + stage.lamps) type = 'fuel';
+        else if (roll < stage.bats + stage.lamps + stage.stones) type = 'stone';
+        if (!type) continue;
+        entities.push(makeEntity(type, k * COL_W + COL_W / 2));
+        spawnCount[type] += 1;
     }
 }
 
 function destroyEntity(e) {
     e.alive = false;
+    const x = e.x - world.scrollX;
     if (e.type === 'fuel') {
         killScore += FUEL_POINTS;
         fuel = Math.min(FUEL_MAX, fuel + FUEL_BONUS);
-        spawnSparks(e.x - world.scrollX, e.y - e.h / 2, 14, '#ffb02e');
+        spawnSparks(x, e.y - e.h, 14, '#ffcf6b');
+    } else if (e.type === 'stone') {
+        killScore += STONE_POINTS;
+        spawnSparks(x, e.y - e.h / 2, 12, '#b9a37e');
     } else {
         killScore += ROCKET_POINTS;
-        spawnSparks(e.x - world.scrollX, e.y - e.h / 2, 12, '#ff7a3d');
     }
 }
 
@@ -269,7 +367,9 @@ function updateEntities(h) {
     for (let i = entities.length - 1; i >= 0; i--) {
         const e = entities[i];
 
-        // A missile base wakes up once the ship is close enough and not already
+        if (!e.alive) e.gone += h;
+
+        // A bat wakes up once the ship is close enough and not already
         // well past it.
         if (e.alive && e.type === 'rocket' && !e.launched && ship.alive) {
             const dx = e.x - shipWorldX;
@@ -280,13 +380,29 @@ function updateEntities(h) {
             }
         }
 
-        if (e.launched) {
+        if (e.alive && e.type === 'stone' && !e.launched && ship.alive) {
+            const dx = e.x - shipWorldX;
+            if (dx > -30 && dx < STONE_TRIGGER) e.launched = true;
+        }
+
+        if (e.alive && e.launched && e.type === 'stone') {
+            if (e.wait > 0) {
+                e.wait -= h;
+            } else {
+                e.vy += STONE_GRAVITY * h;
+                e.y += e.vy * h;
+                if (e.y >= floorAt(e.x)) {
+                    spawnSparks(e.x - world.scrollX, e.y - 4, 9, '#b9a37e');
+                    entities.splice(i, 1);
+                    continue;
+                }
+            }
+        } else if (e.alive && e.launched) {
             e.x += e.vx * h;
             e.y += e.vy * h;
-            e.vy -= 22 * h;         // missiles keep accelerating upward
+            e.vy -= 22 * h;         // bats keep climbing faster
             if (e.y - e.h <= ceilingAt(e.x)) {
-                spawnSparks(e.x - world.scrollX, e.y - e.h, 8, '#ff7a3d');
-                entities.splice(i, 1);
+                entities.splice(i, 1);      // gone into a crack in the roof
                 continue;
             }
         }
@@ -351,7 +467,7 @@ function updateBombs(h) {
         const box = { l: m.x - BOMB_R, r: m.x + BOMB_R, t: m.y - BOMB_R, b: m.y + BOMB_R };
         let spent = m.x > world.scrollX + CANVAS_W || hitTargets(box);
         if (!spent && m.y >= floorAt(m.x)) {
-            spawnSparks(m.x - world.scrollX, m.y, 9, '#ff7a3d');
+            spawnSparks(m.x - world.scrollX, m.y, 9, '#ffb35c');
             spent = true;
         }
         if (spent) bombs.splice(i, 1);
@@ -366,22 +482,29 @@ function updateBombs(h) {
 function steer(dx, dy) {
     ship.dirX = Math.sign(dx || 0);
     ship.dirY = Math.sign(dy || 0);
+    if (ship.dirX || ship.dirY) drag.on = false;    // the keys take over from a finger
 }
 
 function moveShip(h) {
-    ship.x = clamp(ship.x + ship.dirX * SHIP_SPEED_X * h, SHIP_MIN_X, SHIP_MAX_X);
-    ship.y = clamp(ship.y + ship.dirY * SHIP_SPEED_Y * h, WALL_PAD, CANVAS_H - WALL_PAD);
-    ship.tilt += (ship.dirY * 0.28 - ship.tilt) * Math.min(1, h * 10);
+    let vx = ship.dirX * SHIP_SPEED_X;
+    let vy = ship.dirY * SHIP_SPEED_Y;
+    if (drag.on) {
+        // Head for where the finger is leading, no faster than the keys would.
+        vx = clamp((drag.x - ship.x) / h, -SHIP_SPEED_X, SHIP_SPEED_X);
+        vy = clamp((drag.y - ship.y) / h, -SHIP_SPEED_Y, SHIP_SPEED_Y);
+    }
+    ship.x = clamp(ship.x + vx * h, SHIP_MIN_X, SHIP_MAX_X);
+    ship.y = clamp(ship.y + vy * h, WALL_PAD, CANVAS_H - WALL_PAD);
+    ship.tilt += (vy / SHIP_SPEED_Y * 0.28 - ship.tilt) * Math.min(1, h * 10);
 }
 
-// The ship is wrecked by rock at any of its three probe points, so a nose-first
-// clip into a wall counts even when the tail is still in clear air.
+// The rock face bends only at the columns, so testing both ends of the hull and
+// every column between them finds any contact there is.
 function hitsCave() {
     const box = shipBox();
-    for (const x of [box.l, (box.l + box.r) / 2, box.r]) {
-        if (box.t <= ceilingAt(x) || box.b >= floorAt(x)) return true;
-    }
-    return false;
+    const xs = [box.l, box.r];
+    for (let x = Math.ceil(box.l / COL_W) * COL_W; x < box.r; x += COL_W) xs.push(x);
+    return xs.some((x) => box.t <= ceilingAt(x) || box.b >= floorAt(x));
 }
 
 function hitsTarget() {
@@ -398,7 +521,7 @@ function crash() {
     respawnTimer = RESPAWN_DELAY;
     shakeTimer = 0.4;
     lives = Math.max(0, lives - 1);
-    spawnSparks(ship.x, ship.y, 26, '#ff5b5b');
+    spawnSparks(ship.x, ship.y, 26, '#ffcf6b');
     if (lives <= 0) endGame();
 }
 
@@ -406,14 +529,15 @@ function respawn() {
     ship.x = SHIP_START_X;
     const wx = world.scrollX + ship.x;
     ship.y = (ceilingAt(wx) + floorAt(wx)) / 2;
-    ship.dirX = 0;
-    ship.dirY = 0;
     ship.tilt = 0;
     ship.alive = true;
+    leadFrom();
+    refreshKeyDir();        // whatever is still held down still counts
+    graceTimer = GRACE;
     fuel = FUEL_MAX;
     bullets.length = 0;
     bombs.length = 0;
-    // Missiles already in the air would be an unfair welcome.
+    // Bats and stones already in the air would be an unfair welcome.
     for (let i = entities.length - 1; i >= 0; i--) {
         if (entities[i].launched) entities.splice(i, 1);
     }
@@ -423,10 +547,25 @@ function respawn() {
 // Simulation
 // ---------------------------------------------------------------------------
 
-// The cave speeds up with depth but plateaus: past the cap the difficulty keeps
-// coming from the narrowing channel instead of from speed no one can fly.
-function scrollSpeed() {
-    return Math.min(MAX_SCROLL, BASE_SCROLL + (level - 1) * LEVEL_SPEED);
+const scrollSpeed = () => {
+    // Without End keeps gaining a little, up to a speed that can still be flown.
+    const past = Math.max(0, level - STAGES.length);
+    return Math.min(300, stageAt(level - 1).speed + past * 8);
+};
+const distanceScore = () => Math.floor((world.scrollX - startScroll) / DIST_PER_POINT);
+
+// Called once for each stretch flown through.
+function clearStretch() {
+    killScore += STRETCH_BONUS + Math.floor(fuel);
+    level += 1;
+    if (!endless && level > STAGES.length) {
+        level = STAGES.length;
+        winGame();
+        return;
+    }
+    if (GIFT_LEVELS.includes(level)) lives = Math.min(MAX_LIVES, lives + 1);
+    if (!endless) saveReached(level);
+    announce(GIFT_LEVELS.includes(level) ? ' · a spare lamp' : '');
 }
 
 function substep(h) {
@@ -442,22 +581,28 @@ function substep(h) {
     }
 
     world.scrollX += scrollSpeed() * h;
-    level = 1 + Math.floor(world.scrollX / LEVEL_DIST);
+    graceTimer = Math.max(0, graceTimer - h);
+    while (state === 'running' && world.scrollX >= level * LEVEL_DIST) clearStretch();
+    score = killScore + distanceScore();
+    if (state !== 'running') return;
     spawnAhead();
+    if (heldKeys.has(' ')) fire();
+    if (heldKeys.has('x') || heldKeys.has('b')) dropBomb();
 
     moveShip(h);
     updateBullets(h);
     updateBombs(h);
     updateEntities(h);
 
-    fuel = Math.max(0, fuel - FUEL_BURN * h);
-    score = killScore + Math.floor(world.scrollX / DIST_PER_POINT);
+    fuel = Math.max(0, fuel - stageAt(level - 1).burn * h);
+    score = killScore + distanceScore();
 
     if (fuel <= 0) { crash(); return; }
     if (hitsCave()) { crash(); return; }
     const struck = hitsTarget();
-    if (struck) {
+    if (struck && graceTimer <= 0) {
         struck.alive = false;
+        struck.struck = true;
         crash();
     }
 }
@@ -475,8 +620,6 @@ function step(dt) {
         remaining -= h;
         if (state !== 'running') break;
     }
-    level = 1 + Math.floor(world.scrollX / LEVEL_DIST);
-    score = killScore + Math.floor(world.scrollX / DIST_PER_POINT);
     updateHud();
 }
 
@@ -484,43 +627,68 @@ function step(dt) {
 // Run flow
 // ---------------------------------------------------------------------------
 
-function startGame() {
+function startGame(from = pick) {
+    bankBest();             // a run thrown away for a new one still counts
+    pick = from;
+    endless = from === ENDLESS;
     reseed();
     state = 'running';
     score = 0;
     killScore = 0;
     lives = START_LIVES;
     fuel = FUEL_MAX;
-    level = 1;
+    level = endless ? 1 : from + 1;
     respawnTimer = 0;
     gunCooldown = 0;
     bombCooldown = 0;
     shakeTimer = 0;
-    world.scrollX = 0;
-    world.spawnedTo = 0;
+    graceTimer = 0;
+    startScroll = (level - 1) * LEVEL_DIST;
+    world.scrollX = startScroll;
+    world.spawnedTo = columnIndexAt(startScroll);
     bullets.length = 0;
     bombs.length = 0;
     entities.length = 0;
     sparks.length = 0;
-    spawnCount.rocket = 0;
-    spawnCount.fuel = 0;
+    for (const k of Object.keys(spawnCount)) spawnCount[k] = 0;
     ship.x = SHIP_START_X;
-    ship.y = (ceilingAt(ship.x) + floorAt(ship.x)) / 2;
-    ship.dirX = 0;
-    ship.dirY = 0;
+    const wx = world.scrollX + ship.x;
+    ship.y = (ceilingAt(wx) + floorAt(wx)) / 2;
     ship.tilt = 0;
     ship.alive = true;
+    drag.on = false;
+    refreshKeyDir();
     spawnAhead();
+    announce('');
     hideOverlay();
+    updateHud();
+}
+
+function announce(extra) {
+    bannerText = level + ' · ' + (endless ? 'Without End' : stageAt(level - 1).name) + extra;
+    bannerTimer = BANNER_TIME;
+}
+
+function finishRun(how, title, sub, button) {
+    state = how;
+    resultAt = performance.now();
+    heldKeys.delete(' ');
+    drag.on = false;
+    bankBest();
+    if (!endless) pick = level - 1;
+    showOverlay(title, 'Score ' + score + ' · ' + cubits() + ' cubits', sub, button);
     updateHud();
 }
 
 function endGame() {
     if (state === 'over') return;
-    state = 'over';
-    if (score > best) saveBest(score);
-    showOverlay('Game Over', 'Score ' + score + ' · Depth ' + level, 'Press Space to fly again', 'Fly Again');
-    updateHud();
+    finishRun('over', 'Game Over', 'The last lamp is out. Press Space to fly again.', 'Fly Again');
+}
+
+function winGame() {
+    score = killScore + distanceScore();
+    finishRun('won', 'The Pool of Siloam!',
+        'He made a pool, and a conduit, and brought water into the city. 2 Kings 20:20', 'Fly Again');
 }
 
 function togglePause() {
@@ -533,20 +701,89 @@ function togglePause() {
     }
 }
 
-function saveBest(value) {
-    best = value;
-    try { localStorage.setItem('cavern-raider-best', String(best)); } catch (e) { /* ignore */ }
+// Back to the start screen from the pause screen.
+function quitGame() {
+    bankBest();
+    if (!endless) pick = level - 1;
+    toTitle();
+}
+
+function toTitle() {
+    state = 'idle';
+    showOverlay("Hezekiah's Tunnel", '', 'Carry the light from the spring to the pool. Press Space to fly.', 'Fly');
+    updateHud();
+}
+
+// Storage may be missing or refused (some browsers do on file:// pages).
+function load(key) {
+    try { return parseInt(localStorage.getItem(key), 10) || 0; } catch (e) { return 0; }
+}
+function save(key, value) {
+    try { localStorage.setItem(key, String(value)); } catch (e) { /* ignore */ }
+}
+
+function bankBest() {
+    if (!(score > best)) return;
+    best = score;
+    save('cavern-raider-best', best);
+}
+
+function saveReached(n) {
+    if (n <= reached) return;
+    reached = n;
+    save('cavern-raider-reached', reached);
+}
+
+// --- Choosing where to start: the stretches reached so far, then Without End ---
+const choices = () => [...Array(reached).keys(), ENDLESS];
+
+function movePick(d) {
+    const all = choices();
+    pick = all[clamp(all.indexOf(pick) + d, 0, all.length - 1)];
+    showPick();
+}
+
+function showPick() {
+    const all = choices();
+    const s = STAGES[pick];
+    if (state === 'idle') showCaption(pick);
+    pickName.textContent = s ? (pick + 1) + ' · ' + s.name : 'Without End';
+    pickNote.textContent = s ? (pick * 100) + ' to ' + (pick + 1) * 100 + ' cubits' : 'No pool, and a new tunnel each time';
+    btnPrev.disabled = pick === all[0];
+    btnNext.disabled = pick === ENDLESS;
 }
 
 // ---------------------------------------------------------------------------
 // HUD & overlay
 // ---------------------------------------------------------------------------
 
+// Cubits from the spring, as far as the dove itself has come.
+function cubits() {
+    if (state === 'won') return STAGES.length * 100;
+    const n = Math.floor((world.scrollX + ship.x - SHIP_START_X) / CUBIT);
+    return endless ? n : Math.min(n, STAGES.length * 100);
+}
+
+function setText(el, value) {
+    const v = String(value);
+    if (el.dataset.v === v) return;     // leave the page alone unless something changed
+    el.dataset.v = v;
+    el.textContent = v;
+}
+
+function showCaption(n) {
+    const s = STAGES[n] || { name: 'Without End', note: ENDLESS_NOTE };
+    setText(captionName, s.name);
+    setText(captionNote, s.note);
+}
+
 function updateHud() {
-    scoreEl.textContent = String(score);
-    bestEl.textContent = String(best);
-    livesEl.textContent = String(lives);
-    levelEl.textContent = String(level);
+    setText(scoreEl, score);
+    setText(bestEl, best);
+    setText(livesEl, lives);
+    setText(levelEl, level);
+    setText(cubitsEl, cubits());
+    showCaption(state === 'idle' ? pick : endless ? ENDLESS : level - 1);
     fuelBarEl.style.width = clamp((fuel / FUEL_MAX) * 100, 0, 100).toFixed(1) + '%';
 }
 
@@ -555,6 +792,9 @@ function showOverlay(title, scoreText, sub, buttonText) {
     overlayScore.textContent = scoreText;
     overlaySub.textContent = sub;
     btnStart.textContent = buttonText;
+    pickerEl.hidden = state === 'paused';
+    btnQuit.hidden = state !== 'paused';
+    showPick();
     overlay.classList.add('visible');
 }
 
@@ -591,220 +831,429 @@ function updateSparks(dt) {
 }
 
 // ---------------------------------------------------------------------------
+// Fitting the window
+// ---------------------------------------------------------------------------
+
+const MIN_VIEW_W = 240;
+const MAX_VIEW_W = 1200;
+let viewScale = 1;                  // canvas pixels per world unit
+
+// Makes the board the largest 720:440 rectangle the window has room for once the
+// text around it and any touch buttons are counted.
+function fitBoard() {
+    const bar = document.getElementById('tc-bar');
+    const pad = document.body.style;
+    pad.paddingLeft = pad.paddingRight = pad.paddingBottom = '';
+    if (bar && window.innerWidth > window.innerHeight) {
+        // Sideways, the pad and the buttons each get their own margin.
+        const l = bar.querySelector('.tc-left').getBoundingClientRect();
+        const r = bar.querySelector('.tc-right').getBoundingClientRect();
+        pad.paddingLeft = Math.ceil(l.right + 4) + 'px';
+        pad.paddingRight = Math.ceil(window.innerWidth - r.left + 4) + 'px';
+    } else if (bar) {
+        pad.paddingBottom = Math.ceil(bar.getBoundingClientRect().height) + 'px';
+    }
+
+    const body = getComputedStyle(document.body);
+    const num = (v) => parseFloat(v) || 0;
+    const roomW = window.innerWidth - num(body.paddingLeft) - num(body.paddingRight);
+    const roomH = window.innerHeight - num(body.paddingTop) - num(body.paddingBottom);
+    // The text wraps differently at different widths, so its height depends on
+    // the answer: settle in a few passes, only ever shrinking.
+    let w = MAX_VIEW_W;
+    for (let pass = 0; pass < 4; pass++) {
+        const chromeW = gameEl.offsetWidth - boardWrap.offsetWidth;
+        const chromeH = gameEl.offsetHeight - boardWrap.offsetHeight;
+        w = Math.max(MIN_VIEW_W, Math.floor(Math.min(w, roomW - chromeW, (roomH - chromeH) * CANVAS_W / CANVAS_H)));
+        boardWrap.style.width = w + 'px';
+        boardWrap.style.height = Math.floor(w * CANVAS_H / CANVAS_W) + 'px';
+    }
+    boardWrap.style.setProperty('--view-w', w + 'px');
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(w * dpr * CANVAS_H / CANVAS_W);
+    viewScale = canvas.width / CANVAS_W;
+}
+
+// The touch buttons appear, and a phone's address bar slides away, without a
+// resize event, so compare a cheap key each frame and refit when it changes.
+let fitKey = '';
+function maybeFit() {
+    const bar = document.getElementById('tc-bar');
+    const now = [window.innerWidth, window.innerHeight, window.devicePixelRatio, bar ? bar.offsetHeight : 0,
+        level, document.querySelector('.stats').offsetHeight].join();
+    if (now === fitKey) return;
+    fitKey = now;
+    fitBoard();
+}
+
+// ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
 
-function drawCave() {
-    const first = columnIndexAt(world.scrollX) - 1;
-    const last = columnIndexAt(world.scrollX + CANVAS_W) + 1;
+const POOL_X = STAGES.length * LEVEL_DIST;      // where the tunnel opens on the pool
+const FONT = 'Georgia, "Times New Roman", serif';
 
-    const rock = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-    rock.addColorStop(0, '#4a3767');
-    rock.addColorStop(0.5, '#241a36');
-    rock.addColorStop(1, '#4a3767');
+function glow(c, x, y, radius, colour, strength) {
+    const g = c.createRadialGradient(x, y, 0, x, y, radius);
+    g.addColorStop(0, `rgba(${colour}, ${strength})`);
+    g.addColorStop(1, `rgba(${colour}, 0)`);
+    c.fillStyle = g;
+    c.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+}
+
+function traceEdge(key, first, last) {
+    for (let i = first; i <= last; i++) ctx.lineTo(i * COL_W - world.scrollX, terrainColumn(i)[key]);
+}
+
+function drawCave() {
+    const first = Math.max(0, columnIndexAt(world.scrollX) - 1);
+    const last = columnIndexAt(world.scrollX + CANVAS_W) + 2;
+
+    // Daylight and water where the tunnel ends.
+    const poolAt = POOL_X - world.scrollX;
+    if (!endless && poolAt < CANVAS_W + 260) {
+        const day = ctx.createLinearGradient(poolAt - 260, 0, poolAt + 260, 0);
+        day.addColorStop(0, 'rgba(255, 240, 200, 0)');
+        day.addColorStop(1, 'rgba(255, 244, 214, 0.95)');
+        ctx.fillStyle = day;
+        ctx.fillRect(poolAt - 260, 0, CANVAS_W + 600, CANVAS_H);
+    }
+
+    // The water running along the floor: a trickle at first, a stream by the end.
+    const depth = 5 + 9 * clamp(world.scrollX / POOL_X, 0, 1);
+    ctx.fillStyle = 'rgba(86, 170, 205, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(first * COL_W - world.scrollX, CANVAS_H);
+    for (let i = first; i <= last; i++) {
+        ctx.lineTo(i * COL_W - world.scrollX, terrainColumn(i).floor - depth + Math.sin(i * 0.9 - clock * 5) * 1.6);
+    }
+    ctx.lineTo(last * COL_W - world.scrollX, CANVAS_H);
+    ctx.fill();
 
     // Roof and floor, drawn straight off the collision line.
-    ctx.fillStyle = rock;
     for (const key of ['ceiling', 'floor']) {
-        const outside = key === 'ceiling' ? -2 : CANVAS_H + 2;
+        const roof = key === 'ceiling';
+        const rock = ctx.createLinearGradient(0, roof ? 0 : CANVAS_H, 0, CANVAS_H / 2);
+        rock.addColorStop(0, '#4b3a29');
+        rock.addColorStop(1, '#8d7150');
+        ctx.fillStyle = rock;
+        const outside = roof ? -12 : CANVAS_H + 12;
         ctx.beginPath();
-        ctx.moveTo(-COL_W, outside);
-        for (let i = first; i <= last; i++) {
-            ctx.lineTo(i * COL_W - world.scrollX, terrainColumn(i)[key]);
-        }
-        ctx.lineTo(CANVAS_W + COL_W, outside);
+        ctx.moveTo(first * COL_W - world.scrollX, outside);
+        traceEdge(key, first, last);
+        ctx.lineTo(last * COL_W - world.scrollX, outside);
         ctx.closePath();
         ctx.fill();
     }
 
-    // Speckled rock face just inside each edge, for depth.
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    // Pick marks, slanting the way the workmen struck.
+    ctx.strokeStyle = 'rgba(40, 27, 16, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
     for (let i = first; i <= last; i++) {
-        if (i % 2) continue;
         const col = terrainColumn(i);
         const x = i * COL_W - world.scrollX;
-        ctx.fillRect(x, col.ceiling - 6 - col.dustTop, 3, 3);
-        ctx.fillRect(x, col.floor + 4 + col.dustBottom, 3, 3);
+        ctx.moveTo(x, col.ceiling - 8 - col.dustTop);
+        ctx.lineTo(x + 6, col.ceiling - 15 - col.dustTop);
+        ctx.moveTo(x, col.floor + 15 + col.dustBottom);
+        ctx.lineTo(x + 6, col.floor + 8 + col.dustBottom);
     }
+    ctx.stroke();
 
-    // Glowing rims along both rock faces.
-    ctx.strokeStyle = 'rgba(126, 214, 255, 0.45)';
+    // A pale rim along both rock faces: this line is what counts as touching.
+    ctx.strokeStyle = '#e2c795';
     ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
     for (const key of ['ceiling', 'floor']) {
         ctx.beginPath();
-        for (let i = first; i <= last; i++) {
-            const x = i * COL_W - world.scrollX;
-            const y = terrainColumn(i)[key];
-            if (i === first) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-        }
+        traceEdge(key, first, last);
         ctx.stroke();
     }
 }
 
-// Slow parallax dust in the cave air, drawn from a fixed lattice so it never
-// flickers between frames.
+// Far wall of the tunnel, moving slower than the near rock.
 function drawParallax() {
-    ctx.fillStyle = 'rgba(150, 190, 255, 0.16)';
-    const span = 137;
-    const startX = Math.floor(world.scrollX * 0.35 / span) * span;
-    for (let i = 0; i < 14; i++) {
-        const wx = startX + i * span;
-        const x = wx - world.scrollX * 0.35;
-        const y = 40 + ((i * 97) % (CANVAS_H - 80));
-        ctx.fillRect(x, y, 2, 2);
+    ctx.strokeStyle = 'rgba(226, 199, 149, 0.07)';
+    ctx.lineWidth = 3;
+    const span = 90;
+    const off = (world.scrollX * 0.4) % span;
+    const n = Math.floor(world.scrollX * 0.4 / span);
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+        const x = i * span - off;
+        for (let r = 0; r < 4; r++) {
+            const y = 60 + r * 90 + (((n + i) * 53 + r * 31) % 47);
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + 22, y - 16);
+        }
+    }
+    ctx.stroke();
+}
+
+// A white dove, facing right, with a small clay lamp held in its feet. The body
+// fits the 30x14 box used for collisions; wing tips and lamp are only drawing.
+function drawDove(x, y, tilt, lit) {
+    const flap = Math.sin(clock * 16);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+    ctx.fillStyle = '#cfd6de';                          // far wing
+    ctx.beginPath();
+    ctx.moveTo(5, -2);
+    ctx.quadraticCurveTo(0, -8 - flap * 7, -9, -9 - flap * 9);
+    ctx.quadraticCurveTo(-8, -3, -4, 0);
+    ctx.fill();
+    ctx.fillStyle = '#f7f5ef';
+    ctx.beginPath();                                    // tail
+    ctx.moveTo(-7, 0);
+    ctx.lineTo(-17, -4);
+    ctx.lineTo(-15, 0);
+    ctx.lineTo(-17, 3);
+    ctx.lineTo(-6, 3);
+    ctx.fill();
+    ctx.beginPath();                                    // body and head
+    ctx.ellipse(0, 0, 10, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(9, -3, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e09a4a';                          // beak
+    ctx.beginPath();
+    ctx.moveTo(12.5, -4);
+    ctx.lineTo(16.5, -2.4);
+    ctx.lineTo(12.5, -1.5);
+    ctx.fill();
+    ctx.fillStyle = '#2b2320';
+    ctx.fillRect(9.8, -4.4, 1.6, 1.6);
+    ctx.fillStyle = '#ffffff';                          // near wing
+    ctx.strokeStyle = 'rgba(110, 120, 135, 0.6)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(4, -1);
+    ctx.quadraticCurveTo(-3, -8 - flap * 9, -14, -7 - flap * 13);
+    ctx.quadraticCurveTo(-11, 0, -4, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#b5683c';                          // lamp
+    ctx.beginPath();
+    ctx.ellipse(2, 8, 5, 2.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (lit) drawFlame(7, 6, 0.8);
+    ctx.restore();
+}
+
+function drawFlame(x, y, size) {
+    const f = size * (1 + Math.sin(clock * 21 + x) * 0.15);
+    ctx.fillStyle = '#ffb03a';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 9 * f);
+    ctx.quadraticCurveTo(x + 4 * f, y - 2 * f, x, y);
+    ctx.quadraticCurveTo(x - 4 * f, y - 2 * f, x, y - 9 * f);
+    ctx.fill();
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath();
+    ctx.arc(x, y - 2.4 * f, 1.5 * f, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+// An oil lamp on a small stone stand. Lit ones stay lit behind you.
+function drawLamp(e, x, y) {
+    ctx.fillStyle = '#c9ab78';
+    ctx.fillRect(x - 4, y - 11, 8, 11);
+    ctx.fillRect(x - 9, y - 3, 18, 3);
+    ctx.fillStyle = '#cf7440';
+    ctx.beginPath();
+    ctx.ellipse(x, y - 14, 12, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#5e2f18';
+    ctx.beginPath();
+    ctx.ellipse(x - 1, y - 16, 6, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (!e.alive && !e.struck) {
+        glow(ctx, x, y - 20, 60, '255, 196, 92', 0.5);
+        drawFlame(x + 9, y - 15, 1.3);
     }
 }
 
-function drawShip() {
-    const x = ship.x;
-    const y = ship.y;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(ship.tilt * 0.5);
-
-    // Engine flame.
-    const flame = 10 + Math.random() * 8;
-    const fg = ctx.createLinearGradient(-SHIP_W / 2 - flame, 0, -SHIP_W / 2 + 4, 0);
-    fg.addColorStop(0, 'rgba(255, 122, 61, 0)');
-    fg.addColorStop(1, '#ffd25e');
-    ctx.fillStyle = fg;
+function drawBat(e, x, y) {
+    let lift = 0;
+    if (!e.alive) {
+        if (e.struck || e.gone > 0.8) return;
+        // Sent off by the light: it flits up and away.
+        ctx.globalAlpha = 1 - e.gone / 0.8;
+        x += e.gone * 90;
+        lift = e.gone * 110;
+    }
+    const cy = y - e.h / 2 - lift;
+    const up = e.launched || !e.alive;
+    const flap = up ? Math.sin(clock * 24 + e.x) * 7 : 0;
+    const span = up ? 13 : 7;
+    ctx.fillStyle = up ? '#8d6bb0' : '#6f558c';
     ctx.beginPath();
-    ctx.moveTo(-SHIP_W / 2 - flame, 0);
-    ctx.lineTo(-SHIP_W / 2 + 2, -4);
-    ctx.lineTo(-SHIP_W / 2 + 2, 4);
+    for (const side of [-1, 1]) {
+        ctx.moveTo(x, cy - 4);
+        ctx.lineTo(x + side * span, cy - 5 - flap);
+        ctx.lineTo(x + side * (span - 2), cy + 4 - flap * 0.4);
+        ctx.lineTo(x + side * span * 0.5, cy + 2);
+        ctx.lineTo(x, cy + 6);
+    }
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(x, cy, 5, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();                                    // ears
+    ctx.moveTo(x - 5, cy - 4);
+    ctx.lineTo(x - 4, cy - 12);
+    ctx.lineTo(x, cy - 7);
+    ctx.lineTo(x + 4, cy - 12);
+    ctx.lineTo(x + 5, cy - 4);
+    ctx.fill();
+    ctx.fillStyle = '#ffe9a8';
+    ctx.fillRect(x - 3, cy - 5, 2, 2);
+    ctx.fillRect(x + 1, cy - 5, 2, 2);
+    ctx.globalAlpha = 1;
+}
+
+function drawStone(e, x, y) {
+    if (!e.alive) return;
+    if (e.launched && e.wait > 0) x += Math.sin(clock * 70) * 1.8;
+    const t = y - e.h;
+    ctx.fillStyle = '#b39a72';
+    ctx.strokeStyle = e.launched ? '#ffd9a0' : '#e2c795';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x - 10, t + 2);
+    ctx.lineTo(x + 9, t);
+    ctx.lineTo(x + 11, t + 9);
+    ctx.lineTo(x + 3, y);
+    ctx.lineTo(x - 6, y - 3);
+    ctx.lineTo(x - 11, t + 10);
     ctx.closePath();
     ctx.fill();
-
-    // Hull.
-    ctx.fillStyle = '#d8e4ff';
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(60, 40, 22, 0.6)';
     ctx.beginPath();
-    ctx.moveTo(SHIP_W / 2, 0);
-    ctx.lineTo(0, -SHIP_H / 2);
-    ctx.lineTo(-SHIP_W / 2, -SHIP_H / 2 + 2);
-    ctx.lineTo(-SHIP_W / 2, SHIP_H / 2 - 2);
-    ctx.lineTo(0, SHIP_H / 2);
-    ctx.closePath();
-    ctx.fill();
-
-    // Canopy and stripe.
-    ctx.fillStyle = '#59f2ff';
-    ctx.beginPath();
-    ctx.ellipse(3, -1, 6, 3.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(90, 110, 160, 0.7)';
-    ctx.fillRect(-SHIP_W / 2, -1, SHIP_W * 0.55, 2);
-    ctx.restore();
+    ctx.moveTo(x - 3, t + 2);
+    ctx.lineTo(x + 1, t + 9);
+    ctx.lineTo(x - 2, t + 15);
+    ctx.stroke();
 }
 
 function drawEntity(e) {
     const x = e.x - world.scrollX;
-    const y = e.y;
-    if (!e.alive) return;
-    if (e.type === 'fuel') {
-        ctx.fillStyle = '#ffb02e';
-        ctx.fillRect(x - e.w / 2, y - e.h, e.w, e.h);
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-        ctx.fillRect(x - e.w / 2, y - e.h + 5, e.w, 3);
-        ctx.fillStyle = '#2a1500';
-        ctx.font = 'bold 11px "Segoe UI", system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('F', x, y - 4);
-        ctx.textAlign = 'left';
-    } else {
-        // Missile: a body with a nose cone and fins.
-        ctx.fillStyle = e.launched ? '#ff8f6b' : '#c9d3ee';
-        ctx.beginPath();
-        ctx.moveTo(x, y - e.h);
-        ctx.lineTo(x + e.w / 2 - 2, y - e.h + 9);
-        ctx.lineTo(x + e.w / 2 - 2, y);
-        ctx.lineTo(x - e.w / 2 + 2, y);
-        ctx.lineTo(x - e.w / 2 + 2, y - e.h + 9);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#ff5b5b';
-        ctx.fillRect(x - e.w / 2 + 2, y - e.h + 10, e.w - 4, 3);
-        if (e.launched) {
-            ctx.fillStyle = 'rgba(255, 180, 90, 0.75)';
-            ctx.beginPath();
-            ctx.moveTo(x, y + 10 + Math.random() * 6);
-            ctx.lineTo(x - 4, y);
-            ctx.lineTo(x + 4, y);
-            ctx.closePath();
-            ctx.fill();
-        }
+    if (e.type === 'fuel') drawLamp(e, x, e.y);
+    else if (e.type === 'stone') drawStone(e, x, e.y);
+    else drawBat(e, x, e.y);
+}
+
+// The dark parts of the tunnel: a small sheet of shadow with holes let into it
+// wherever there is light, stretched over the board. Its low resolution is what
+// makes the edges soft.
+const shade = document.createElement('canvas');
+shade.width = CANVAS_W / 4;
+shade.height = CANVAS_H / 4;
+const shadeCtx = shade.getContext('2d');
+
+const lampReach = () => 210 + 130 * (fuel / FUEL_MAX);
+
+function drawDark() {
+    let dark = stageValue('dark', (world.scrollX + ship.x) / COL_W);
+    // Daylight from the pool drives the last of the dark away.
+    if (!endless) dark *= clamp((POOL_X - world.scrollX - CANVAS_W) / 400, 0, 1);
+    if (dark < 0.02) return;
+    const c = shadeCtx;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = 'source-over';
+    c.clearRect(0, 0, shade.width, shade.height);
+    c.fillStyle = `rgba(10, 6, 4, ${dark * 0.9})`;
+    c.fillRect(0, 0, shade.width, shade.height);
+    c.scale(0.25, 0.25);
+    c.globalCompositeOperation = 'destination-out';
+    const hole = (x, y, radius) => {
+        const g = c.createRadialGradient(x, y, radius * 0.35, x, y, radius);
+        g.addColorStop(0, 'rgba(0, 0, 0, 1)');
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        c.fillStyle = g;
+        c.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    };
+    // The lamp shines mostly forward, where it is needed.
+    if (ship.alive) hole(ship.x + 90, ship.y, lampReach());
+    for (const e of entities) {
+        const x = e.x - world.scrollX;
+        if (e.type === 'fuel' && !e.struck) hole(x, e.y - 14, e.alive ? 34 : 110);
     }
+    for (const b of bullets) hole(b.x - world.scrollX, b.y, 60);
+    for (const m of bombs) hole(m.x - world.scrollX, m.y, 60);
+    ctx.drawImage(shade, -10, -10, CANVAS_W + 20, CANVAS_H + 20);
+}
+
+function drawText(text, x, y, size, colour) {
+    ctx.font = `bold ${size}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(20, 13, 8, 0.85)';
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = colour;
+    ctx.fillText(text, x, y);
 }
 
 function draw() {
+    ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
     ctx.save();
     if (shakeTimer > 0) {
         ctx.translate((Math.random() - 0.5) * 8 * shakeTimer, (Math.random() - 0.5) * 8 * shakeTimer);
     }
 
-    // Cave air.
-    const air = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-    air.addColorStop(0, '#0a1020');
-    air.addColorStop(1, '#120a1c');
-    ctx.fillStyle = air;
+    ctx.fillStyle = '#2a1e16';
     ctx.fillRect(-10, -10, CANVAS_W + 20, CANVAS_H + 20);
-
     drawParallax();
+    if (ship.alive) glow(ctx, ship.x + 40, ship.y, lampReach(), '255, 190, 90', 0.3);
     drawCave();
-
     for (const e of entities) drawEntity(e);
 
-    // Bombs.
     for (const m of bombs) {
-        ctx.fillStyle = '#ffd25e';
+        glow(ctx, m.x - world.scrollX, m.y, 16, '255, 180, 80', 0.6);
+        ctx.fillStyle = '#fff0b8';
         ctx.beginPath();
         ctx.arc(m.x - world.scrollX, m.y, BOMB_R, 0, Math.PI * 2);
         ctx.fill();
     }
-
-    // Bullets.
-    ctx.fillStyle = '#59f2ff';
     for (const b of bullets) {
-        ctx.fillRect(b.x - world.scrollX - BULLET_W / 2, b.y - BULLET_H / 2, BULLET_W, BULLET_H);
+        const x = b.x - world.scrollX;
+        glow(ctx, x, b.y, 16, '255, 236, 160', 0.5);
+        ctx.fillStyle = '#fffbe2';
+        ctx.fillRect(x - BULLET_W / 2, b.y - BULLET_H / 2, BULLET_W, BULLET_H);
     }
 
-    if (ship.alive) drawShip();
+    drawDark();
 
-    // Sparks.
+    // Blinks while a fresh lamp has its moment of grace.
+    if (ship.alive && !(graceTimer > 0 && Math.sin(clock * 30) > 0.3)) drawDove(ship.x, ship.y, ship.tilt * 0.8, true);
+
     for (const s of sparks) {
         ctx.globalAlpha = clamp(s.life * 2.6, 0, 1);
-        ctx.fillStyle = s.colour || '#ffd25e';
+        ctx.fillStyle = s.colour;
         ctx.fillRect(s.x - 2, s.y - 2, 4, 4);
     }
     ctx.globalAlpha = 1;
 
-    // Ship counter, drawn as little hulls in the corner.
-    ctx.fillStyle = 'rgba(216, 228, 255, 0.75)';
-    for (let i = 0; i < Math.max(0, lives - 1); i++) {
-        const bx = 14 + i * 20;
-        ctx.beginPath();
-        ctx.moveTo(bx + 10, CANVAS_H - 16);
-        ctx.lineTo(bx, CANVAS_H - 21);
-        ctx.lineTo(bx, CANVAS_H - 11);
-        ctx.closePath();
-        ctx.fill();
+    if (state === 'running' || state === 'paused') {
+        if (!ship.alive) drawText('The lamp went out', CANVAS_W / 2, 64, 24, '#ffd9a0');
+        else if (bannerTimer > 0) {
+            ctx.globalAlpha = Math.min(1, bannerTimer * 2);
+            drawText(bannerText, CANVAS_W / 2, 64, 26, '#ffe2a3');
+            ctx.globalAlpha = 1;
+        }
+        if (ship.alive && fuel < 25) {
+            ctx.globalAlpha = 0.75 + 0.25 * Math.sin(clock * 8);
+            drawText('Low on oil: light a lamp', CANVAS_W / 2, CANVAS_H - 24, 20, '#ff9d6b');
+            ctx.globalAlpha = 1;
+        }
     }
-
-    if (state === 'running' && !ship.alive) {
-        ctx.fillStyle = 'rgba(255, 91, 91, 0.85)';
-        ctx.font = 'bold 20px "Segoe UI", system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('SHIP LOST', CANVAS_W / 2, 60);
-        ctx.textAlign = 'left';
-    }
-
-    if (state === 'running' && fuel < 25) {
-        ctx.fillStyle = 'rgba(255, 91, 91, ' + (0.45 + 0.35 * Math.sin(Date.now() / 120)).toFixed(3) + ')';
-        ctx.font = 'bold 15px "Segoe UI", system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('LOW FUEL', CANVAS_W / 2, CANVAS_H - 24);
-        ctx.textAlign = 'left';
-    }
-
     ctx.restore();
 }
 
@@ -815,11 +1264,17 @@ function draw() {
 let lastTime = null;
 function frame(t) {
     if (lastTime === null) lastTime = t;
-    let dt = (t - lastTime) / 1000;
+    const dt = Math.min(0.05, (t - lastTime) / 1000);   // after a long frame, no leap
     lastTime = t;
-    if (dt > 0.05) dt = 0.05; // clamp after tab switches / long frames
-    if (state === 'running') step(dt);
-    updateSparks(dt);
+    if (state === 'running') {
+        step(dt);
+        bannerTimer = Math.max(0, bannerTimer - dt);
+    }
+    if (state !== 'paused') {
+        clock += dt;
+        updateSparks(dt);
+    }
+    maybeFit();
     draw();
     requestAnimationFrame(frame);
 }
@@ -830,13 +1285,19 @@ function frame(t) {
 
 const heldKeys = new Set();
 
-const LEFT_KEYS = ['ArrowLeft', 'a', 'A'];
-const RIGHT_KEYS = ['ArrowRight', 'd', 'D'];
-const UP_KEYS = ['ArrowUp', 'w', 'W'];
-const DOWN_KEYS = ['ArrowDown', 's', 'S'];
+const LEFT_KEYS = ['ArrowLeft', 'a'];
+const RIGHT_KEYS = ['ArrowRight', 'd'];
+const UP_KEYS = ['ArrowUp', 'w'];
+const DOWN_KEYS = ['ArrowDown', 's'];
 const MOVE_KEYS = [...LEFT_KEYS, ...RIGHT_KEYS, ...UP_KEYS, ...DOWN_KEYS];
 
+// Letters are kept in lower case, so Shift or Caps Lock changing half way
+// through a press cannot leave one stuck.
+const keyOf = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key === 'Spacebar' ? ' ' : e.key);
 const anyHeld = (keys) => keys.some((k) => heldKeys.has(k));
+// The result of a run is up, but only just: a key meant for the flight must not
+// dismiss it unread.
+const resultFresh = () => (state === 'over' || state === 'won') && performance.now() - resultAt < RESULT_HOLD;
 
 function refreshKeyDir() {
     steer(
@@ -846,56 +1307,106 @@ function refreshKeyDir() {
 }
 
 window.addEventListener('keydown', (e) => {
-    if (e.key === 'p' || e.key === 'P') {
-        if (state === 'running' || state === 'paused') { togglePause(); e.preventDefault(); }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;     // browser shortcuts
+    const key = keyOf(e);
+    const choosing = state === 'idle' || state === 'over' || state === 'won';
+
+    if (key === 'p' || key === 'Escape') {
+        if (!e.repeat && (state === 'running' || state === 'paused')) togglePause();
         return;
     }
-    if (e.key === ' ' || e.key === 'Spacebar') {
-        if (state === 'idle' || state === 'over') startGame();
-        else fire();
+    if (key === ' ' || key === 'Enter') {
+        // A button reached with Tab is pressed by the browser itself.
+        if (state !== 'running' && e.target.matches && e.target.matches('button:focus-visible')) return;
         e.preventDefault();
+        if (state === 'running') {
+            if (key === ' ') { heldKeys.add(' '); fire(); }
+        } else if (!e.repeat && !resultFresh()) {
+            if (state === 'paused') togglePause(); else startGame();
+        }
         return;
     }
-    if (e.key === 'x' || e.key === 'X' || e.key === 'b' || e.key === 'B') {
+    if (choosing) {
+        const d = RIGHT_KEYS.includes(key) - LEFT_KEYS.includes(key);
+        if (d) {
+            e.preventDefault();
+            if (!e.repeat && !resultFresh()) movePick(d);
+        }
+        return;
+    }
+    if (key === 'x' || key === 'b') {
+        heldKeys.add(key);
         dropBomb();
-        e.preventDefault();
+    } else if (MOVE_KEYS.includes(key)) {
+        heldKeys.add(key);
+        refreshKeyDir();
+    } else {
         return;
     }
-    if (MOVE_KEYS.includes(e.key)) {
-        heldKeys.add(e.key);
-        refreshKeyDir();
-        e.preventDefault();
-    }
+    e.preventDefault();
 });
 
 window.addEventListener('keyup', (e) => {
-    if (heldKeys.has(e.key)) {
-        heldKeys.delete(e.key);
-        refreshKeyDir();
-    }
+    if (heldKeys.delete(keyOf(e))) refreshKeyDir();
 });
 
-window.addEventListener('blur', () => {
+// Looking away pauses: nobody is flying.
+function lookAway() {
     heldKeys.clear();
     refreshKeyDir();
+    if (state === 'running') togglePause();
+}
+window.addEventListener('blur', lookAway);
+document.addEventListener('visibilitychange', () => { if (document.hidden) lookAway(); });
+window.addEventListener('pagehide', bankBest);
+
+// --- Leading the dove with a finger (or the mouse) ---
+// The dove moves by as much as the finger does, so a thumb never has to cover it.
+const drag = { on: false, id: null, x: 0, y: 0, px: 0, py: 0 };
+const DRAG_GAIN = 1.4;
+
+// Starts any lead afresh from where the dove is now.
+function leadFrom() {
+    drag.x = ship.x;
+    drag.y = ship.y;
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+    if (state !== 'running' || drag.on || e.button !== 0) return;
+    drag.on = true;
+    drag.id = e.pointerId;
+    drag.px = e.clientX;
+    drag.py = e.clientY;
+    leadFrom();
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
 });
+canvas.addEventListener('pointermove', (e) => {
+    if (!drag.on || e.pointerId !== drag.id) return;
+    const units = DRAG_GAIN * CANVAS_W / canvas.clientWidth;
+    drag.x = clamp(drag.x + (e.clientX - drag.px) * units, SHIP_MIN_X, SHIP_MAX_X);
+    drag.y = clamp(drag.y + (e.clientY - drag.py) * units, WALL_PAD, CANVAS_H - WALL_PAD);
+    drag.px = e.clientX;
+    drag.py = e.clientY;
+});
+for (const type of ['pointerup', 'pointercancel']) {
+    canvas.addEventListener(type, (e) => { if (e.pointerId === drag.id) drag.on = false; });
+}
 
 btnStart.addEventListener('click', () => {
     if (state === 'paused') togglePause();
-    else startGame();
+    else if (state !== 'running') startGame();
 });
+btnQuit.addEventListener('click', quitGame);
+btnPrev.addEventListener('click', () => movePick(-1));
+btnNext.addEventListener('click', () => movePick(1));
 
 // ---------------------------------------------------------------------------
 // Init
 // ---------------------------------------------------------------------------
 
-function loadBest() {
-    try { return parseInt(localStorage.getItem('cavern-raider-best') || '0', 10) || 0; }
-    catch (e) { return 0; }   // some browsers refuse storage on file:// URLs
-}
-
-best = loadBest();
-state = 'idle';
+best = Math.max(0, load('cavern-raider-best'));
+reached = clamp(load('cavern-raider-reached'), 1, STAGES.length);
+pick = reached - 1;
 score = 0;
 killScore = 0;
 lives = START_LIVES;
@@ -905,6 +1416,8 @@ respawnTimer = 0;
 gunCooldown = 0;
 bombCooldown = 0;
 shakeTimer = 0;
+terrain.seed = TUNNEL_SEED;
 ship.y = (ceilingAt(ship.x) + floorAt(ship.x)) / 2;
-updateHud();
+spawnAhead();
+toTitle();
 requestAnimationFrame(frame);
