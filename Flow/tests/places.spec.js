@@ -91,6 +91,33 @@ test.describe('high scores', () => {
         expect(await page.evaluate(() => loadScores())).toEqual([{ name: 'Boaz', score: 350, place: 1 }]);
     });
 
+    test('a last stroke still in hand when the player leaves is not lost', async ({ page }) => {
+        await open(page, { 'flow-name': 'Boaz' });
+        await start(page, 12);
+        await solve(page, 'R');
+        const left = await page.evaluate(() => {
+            const [first, ...rest] = answers.R;
+            startPath(...first);
+            rest.forEach((cell) => extendPath(...cell));
+            goHome();
+            return [screen, state, loadScores().map((s) => s.name)];
+        });
+        expect(left).toEqual(['menu', 'menu', ['Boaz']]);
+    });
+
+    test('drawing does not read the saved scores again at every square', async ({ page }) => {
+        await open(page);
+        await start(page);
+        expect(await page.evaluate(() => {
+            let reads = 0;
+            const { get } = store;
+            store.get = (key) => { reads++; return get(key); };
+            startPath(0, 4);
+            for (const c of [3, 2, 1]) extendPath(0, c);
+            return reads;
+        })).toBe(0);
+    });
+
     test('names are shortened, and shown as text rather than as a page', async ({ page }) => {
         await open(page);
         await finish(page, 350);

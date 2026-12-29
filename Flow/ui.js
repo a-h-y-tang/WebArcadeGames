@@ -18,6 +18,7 @@ let pointer = null;    // the finger or mouse that is drawing: { id, x, y }
 let note = '';         // said below the board until the next stroke
 let screen = 'menu';
 let pick = 1;          // the place chosen on the menu
+let best = 0;          // the best saved score, read when a screen opens or closes
 let signing = false;   // a top five score is waiting for a name
 
 // ---------------------------------------------------------------------------
@@ -33,6 +34,11 @@ function statusText() {
     return 'Join each pair of springs, and water every square.';
 }
 
+function readBest() {
+    const [first] = loadScores();
+    best = first ? first.score : 0;
+}
+
 let drawing = 0;
 function redraw() {
     if (!drawing) drawing = requestAnimationFrame(() => { drawing = 0; draw(marker); });
@@ -40,12 +46,11 @@ function redraw() {
 
 /** Shows the state as it now is. Called by game.js after every change. */
 function refresh() {
-    const [best] = loadScores();
     byId('score').textContent = score;
     byId('level').textContent = `${place}/${PLACES.length}`;
     byId('moves').textContent = moves;
     byId('pipe').textContent = `${pipePercent()}%`;
-    byId('best').textContent = Math.max(score, best ? best.score : 0);
+    byId('best').textContent = Math.max(score, best);
     // Written only when it changes, or a screen reader would say it at every square.
     if (byId('status').textContent !== statusText()) byId('status').textContent = statusText();
     // Not `disabled`: that would drop the keyboard focus.
@@ -87,6 +92,7 @@ const paidText = () => `${earned.squares} for the squares you watered, ${earned.
 
 function showScreen(name) {
     screen = name;
+    readBest();
     const [title, figure, sub, detail, action] = screenText(name);
     byId('overlay-title').textContent = title;
     byId('overlay-score').textContent = figure;
@@ -117,6 +123,7 @@ function showScreen(name) {
 }
 
 function hideOverlay() {
+    readBest(); // a journey left behind may have just been added
     overlay.classList.remove('visible');
     play.inert = false;
     note = '';
@@ -159,8 +166,8 @@ function keepUnsignedScore() {
 }
 
 function goHome() {
+    endPath(); // it may be the last stroke of the journey, with a score to keep
     keepUnsignedScore();
-    endPath();
     if (state === 'cleared') loadPlace(place + 1); // as it was saved
     if (!underway) score = 0;
     state = 'menu';
@@ -197,8 +204,8 @@ nameForm.addEventListener('submit', (e) => {
 });
 
 window.addEventListener('pagehide', () => {
-    keepUnsignedScore();
     endPath(); // a stroke in hand is kept with the journey
+    keepUnsignedScore();
 });
 
 // ---------------------------------------------------------------------------
