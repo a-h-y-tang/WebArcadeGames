@@ -31,31 +31,53 @@ test.describe('Vineyard Keeper on a phone', () => {
 
     test('a finger on the field steers and flicks until it is lifted', async ({ page }) => {
         await page.locator('#btn-start').tap();
-        await page.evaluate(() => { safe = 1e9; });
+        await page.evaluate(() => {
+            safe = 1e9;
+            window.flicked = new Set();
+            const tickOnce = tick;
+            tick = (dt) => { tickOnce(dt); if (pebble) flicked.add(pebble); };
+        });
         await T.drag(page, page.locator('#canvas'), [0.5, 0.8], [0.9, 0.8], 40);
         expect(await page.evaluate(() => keeper.x)).toBeGreaterThan(18);
-        expect(await page.evaluate(() => (pebble ? 1 : 0))).toBeGreaterThan(0);
+        expect(await page.evaluate(() => flicked.size)).toBeGreaterThan(0);
         expect(await page.evaluate(() => [aim, keys.fire])).toEqual([null, false]);
     });
 
-    test('a second finger does not take over from the first', async ({ page }) => {
+    test('the first finger leads, and when it is lifted the second takes over', async ({ page }) => {
         await page.locator('#btn-start').tap();
-        await page.evaluate(() => { autoStep = false; });
-        await T.touchDown(page, page.locator('#canvas'), 1);
-        const aim = await page.evaluate(() => aim);
         // Sent by hand: Chromium's touch emulation lifts the first finger with the second.
-        await page.evaluate(() => {
-            const at = { pointerId: 99, clientX: 20, clientY: 300, bubbles: true };
-            for (const type of ['pointerdown', 'pointermove', 'pointerup']) canvas.dispatchEvent(new PointerEvent(type, at));
+        const got = await page.evaluate(() => {
+            autoStep = false;
+            canvas.setPointerCapture = () => {};
+            const box = canvas.getBoundingClientRect();
+            const send = (type, id, x, y) => canvas.dispatchEvent(new PointerEvent(type, {
+                pointerId: id, pointerType: 'touch', bubbles: true,
+                clientX: box.left + ((x + 0.5) / COLS) * box.width, clientY: box.top + ((y + 0.5) / ROWS) * box.height,
+            }));
+            const seen = [];
+            const look = () => seen.push([aim && aim.x, keys.fire]);
+            send('pointerdown', 1, 5, 27); look();
+            send('pointerdown', 2, 20, 27); look();
+            send('pointerup', 1, 5, 27); look();
+            send('pointermove', 2, 18, 27); look();
+            send('pointerup', 2, 18, 27); look();
+            return seen;
         });
-        expect(await page.evaluate(() => aim)).toEqual(aim);
-        await T.touchUp(page, 1);
-        expect(await page.evaluate(() => aim)).toBe(null);
+        expect(got).toEqual([[5, true], [5, true], [20, true], [18, true], [null, false]]);
+    });
+
+    test('the keeper stays above the finger, but can be sent to the last row', async ({ page }) => {
+        await page.locator('#btn-start').tap();
+        const rows = await page.evaluate(() => {
+            const box = canvas.getBoundingClientRect();
+            return [26.2, 29.5].map((y) => cellAt({ pointerType: 'touch', clientX: box.left + 9, clientY: box.top + (y / ROWS) * box.height }).y);
+        });
+        expect(rows).toEqual([24, 29]);
     });
 
     test('the board, the figures and the buttons keep clear of each other, upright or sideways', async ({ page }) => {
         await page.locator('#btn-start').tap();
-        for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 320, height: 500 }, { width: 568, height: 320 }, { width: 820, height: 1180 }]) {
+        for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 320, height: 500 }, { width: 568, height: 320 }, { width: 820, height: 1180 }, { width: 568, height: 232 }, { width: 480, height: 320 }, { width: 360, height: 360 }, { width: 320, height: 400 }]) {
             await page.setViewportSize(size);
             await page.waitForTimeout(250);
             await T.expectPhoneReady(page);
@@ -63,7 +85,9 @@ test.describe('Vineyard Keeper on a phone', () => {
             const board = await page.locator('#canvas').boundingBox();
             expect(board.y, where).toBeGreaterThanOrEqual(0);
             expect(board.y + board.height, where).toBeLessThanOrEqual(size.height + 1);
-            expect(board.height, where).toBeGreaterThan(Math.min(size.width, size.height) * 0.75);
+            expect(Math.abs(board.height - board.width * 1.2), where).toBeLessThan(1.5);
+            const small = size.height < 300 || size.height / size.width < 1.3 && size.width / size.height < 1.6;
+            expect(board.height, where).toBeGreaterThan(Math.min(size.width, size.height) * (small ? 0.3 : 0.75));
             for (const k of BUTTONS) {
                 const b = await T.control(page, k).boundingBox();
                 expect(apart(b, board), `${k} and the board at ${where}`).toBe(true);

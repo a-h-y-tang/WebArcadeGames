@@ -24,7 +24,7 @@ function updateHud() {
     setText('score', score);
     setText('level', `${level}/${FIELDS.length}`);
     setText('lives', lives);
-    setText('best', best);
+    setText('best', Math.max(best, score));
 }
 
 // ---------------------------------------------------------------------------
@@ -173,7 +173,11 @@ function proceed() {
 
 btnStart.addEventListener('click', proceed);
 btnHome.addEventListener('click', () => { if (!settling()) goHome(); });
-btnScores.addEventListener('click', () => { showScreen('scores'); btnHome.focus(); });
+btnScores.addEventListener('click', (e) => {
+    if (e.detail > 1) return; // the second click of two on Menu, which was here before
+    showScreen('scores');
+    btnHome.focus();
+});
 
 function choose(e, by) {
     pick += by;
@@ -230,6 +234,7 @@ function letGo() {
 const keyName = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
 
 document.addEventListener('keydown', (e) => {
+    if (e.key === 'Meta') letGo(); // a Mac does not say when a key is let go with Cmd down
     if (e.ctrlKey || e.metaKey || e.altKey || e.target === nameInput) return;
     const key = keyName(e);
     if (state === 'running' && (key === ' ' || key === 'Enter')) { // Enter is for the menus only
@@ -267,66 +272,83 @@ document.addEventListener('keyup', (e) => {
 
 function leave() {
     letGo();
+    if (state === 'running') keepBest(); // a phone may close a page it has put away
     pauseGame();
 }
 window.addEventListener('blur', leave);
 document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
 
 // A finger, or the mouse with its button down, on the vineyard: the keeper goes
-// there and flicks until it is lifted. Only the first finger counts.
-let pointer = null;
-const FINGER_LIFT = 2; // cells the keeper stays above a finger, to be seen
+// there and flicks until it is lifted. The first finger down counts, and when it
+// is lifted the next takes over.
+const pointers = new Map(); // id to the cell it wants, oldest first
+const FINGER_LIFT = 2;      // cells the keeper stays above a finger, to be seen
 
-function aimAt(e) {
+function cellAt(e) {
     const box = canvas.getBoundingClientRect();
-    const x = Math.floor(((e.clientX - box.left) / box.width) * COLS);
-    const y = Math.floor(((e.clientY - box.top) / box.height) * ROWS) - (e.pointerType === 'touch' ? FINGER_LIFT : 0);
-    aim = { x: clamp(x, 0, COLS - 1), y: clamp(y, BAND_TOP, ROWS - 1) };
+    const x = ((e.clientX - box.left) / box.width) * COLS;
+    const y = ((e.clientY - box.top) / box.height) * ROWS;
+    // Less at the bottom, so that the last row can be reached.
+    const lift = e.pointerType === 'touch' ? clamp((ROWS - y) / 2, 0, FINGER_LIFT) : 0;
+    return { x: clamp(Math.floor(x), 0, COLS - 1), y: clamp(Math.floor(y - lift), BAND_TOP, ROWS - 1) };
+}
+
+function followPointer() {
+    [aim = null] = pointers.values();
+    fireFrom('pointer', pointers.size > 0);
 }
 
 function dropPointer() {
-    pointer = aim = null;
-    fireFrom('pointer', false);
+    pointers.clear();
+    followPointer();
 }
 
 canvas.addEventListener('pointerdown', (e) => {
-    if (state !== 'running' || pointer !== null || e.button !== 0) return;
-    pointer = e.pointerId;
-    canvas.setPointerCapture(pointer);
-    aimAt(e);
-    fireFrom('pointer', true);
+    if (state !== 'running' || e.button !== 0) return;
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, cellAt(e));
+    followPointer();
 });
-canvas.addEventListener('pointermove', (e) => { if (e.pointerId === pointer) aimAt(e); });
+canvas.addEventListener('pointermove', (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, cellAt(e));
+    followPointer();
+});
 for (const end of ['pointerup', 'pointercancel']) {
-    canvas.addEventListener(end, (e) => { if (e.pointerId === pointer) dropPointer(); });
+    canvas.addEventListener(end, (e) => { if (pointers.delete(e.pointerId)) followPointer(); });
 }
 
 // ---------------------------------------------------------------------------
 // Fitting the screen
 // ---------------------------------------------------------------------------
 
-const MIN_BOARD_W = 160;
+const MIN_BOARD_W = 100;
 const MAX_BOARD_W = 800;
 const TALL = ROWS / COLS;
+const HUD_ROOM = 50; // about what the figures take above the board
 
-/**
- * Gives the board the largest size the window has room for. On a phone held
- * upright the touch buttons get a strip along the bottom; held sideways the
- * board goes between them.
- */
-function fitBoard() {
+/** The room the touch buttons need: a strip along the bottom, or a column at each side, whichever leaves the bigger board. */
+function buttonRoom() {
+    const room = { bottom: 0, left: 0, right: 0 };
     const bar = byId('tc-bar');
-    const upright = window.innerWidth <= window.innerHeight;
-    const pad = { bottom: 0, left: 0, right: 0 };
-    if (bar && upright) {
-        pad.bottom = bar.offsetHeight;
-    } else if (bar) {
-        const groups = [...bar.children].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
-        for (const r of groups) {
-            if (r.left + r.right < window.innerWidth) pad.left = Math.max(pad.left, r.right + 6);
-            else pad.right = Math.max(pad.right, window.innerWidth - r.left + 6);
-        }
+    if (!bar) return room;
+    const { innerWidth: w, innerHeight: h } = window;
+    for (const el of bar.children) {
+        const r = el.getBoundingClientRect();
+        if (!r.width) continue;
+        if (r.left + r.right < w) room.left = Math.max(room.left, r.right + 6);
+        else room.right = Math.max(room.right, w - r.left + 6);
     }
+    const strip = bar.offsetHeight;
+    const above = Math.min(w, (h - strip - HUD_ROOM) / TALL);
+    const amid = Math.min(w - room.left - room.right, h / TALL);
+    return above >= amid ? { bottom: strip, left: 0, right: 0 } : room;
+}
+
+/** Gives the board the largest size there is room for. */
+function fitBoard() {
+    const pad = buttonRoom();
+    root.classList.toggle('beside', pad.left > 0);
     const { style } = document.body;
     style.paddingBottom = pad.bottom ? `${Math.ceil(pad.bottom)}px` : '';
     style.paddingLeft = pad.left ? `${Math.ceil(pad.left)}px` : '';

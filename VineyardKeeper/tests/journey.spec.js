@@ -59,6 +59,54 @@ test.describe('menu and keys', () => {
         expect(await page.evaluate(() => [state, keys.right, keys.fire])).toEqual(['paused', false, false]);
     });
 
+    test('hiding the page pauses too, and the best score is kept there and then', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.evaluate(() => {
+            score = 500;
+            Object.defineProperty(document, 'hidden', { value: true });
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        expect(await page.evaluate(() => [state, localStorage.getItem('centipede-best')])).toEqual(['paused', '500']);
+    });
+
+    test('Cmd lets go of every key, as a Mac does not say when they are let go', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.keyboard.down('ArrowLeft');
+        await page.keyboard.down('Meta');
+        expect(await page.evaluate(() => keys.left)).toBe(false);
+    });
+
+    test('a press left over from play does not answer the card, or get into the name', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.keyboard.down('d');
+        await page.evaluate(() => { score = 10; endGame(); });
+        await page.keyboard.press('Space');
+        await page.locator('#btn-start').click();
+        expect(await st(page)).toBe('over');
+        await page.waitForTimeout(SETTLE);
+        await page.keyboard.down('d'); // still held: a repeat
+        await expect(page.locator('#name-input')).toHaveValue('');
+    });
+
+    test('a double click on Menu stops at the menu', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.evaluate(() => pauseGame());
+        const box = await page.locator('#btn-home').boundingBox();
+        await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(page.locator('#overlay-title')).toHaveText('Vineyard Keeper');
+    });
+
+    test('going home between vineyards offers the next one', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.evaluate(() => { trains = []; step(16); goHome(); });
+        await expect(page.locator('#pick-name')).toContainText('2.');
+    });
+
     test('Enter in the middle of a vineyard does nothing', async ({ page }) => {
         await open(page);
         await start(page, 7);

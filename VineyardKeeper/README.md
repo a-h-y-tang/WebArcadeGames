@@ -41,7 +41,8 @@ come down on. Every good cluster left at the end is worth points.
 | | hold on the vineyard | the keeper goes there, flicking |
 | `P` | ❚❚ | pause |
 
-One pebble is in the air at a time, so the closer you are, the faster you can flick.
+One pebble is in the air at a time, so the closer you are, the sooner you can flick
+again, up to five a second.
 It plays on a phone, upright or sideways, and on any size of window.
 
 ## Scoring

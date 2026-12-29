@@ -7,6 +7,7 @@ const BAND_TOP = 24;       // the keeper stays in the rows from here down
 
 const RIPE = 4;            // pebbles it takes to bring a cluster down
 const PEBBLE_SPEED = 0.05; // cells a ms
+const FLICK_GAP = 200;     // ms between pebbles, however near they land
 const STEP_MS = 50;        // the keeper, for one cell
 const FIRST_STEP_MS = 110; // the first of a press takes longer, so a tap is one cell
 
@@ -53,7 +54,7 @@ let grapes, spoiled;               // [row][column]: pebbles left to bring it do
 let trains, crawl;                 // the caterpillars, and ms since they last moved
 let total, sent;                   // segments at the start, and sent off since
 let keeper, pebble, hopper, snail, jar, effects;
-let hopperTimer, snailTimer, hoppersLeft, snailsLeft, safe, asked;
+let hopperTimer, snailTimer, hoppersLeft, snailsLeft, safe, asked, flickWait;
 
 const keys = { left: false, right: false, up: false, down: false, fire: false };
 let tap = null; // a direction pressed since the keeper last moved, however briefly
@@ -89,7 +90,7 @@ function loadField(n) {
     spoiled = grid(() => false);
     trains = caterpillars.map((length, i) => newTrain(length, i % 2 ? -1 : 1));
     total = caterpillars.reduce((a, b) => a + b);
-    sent = crawl = safe = 0;
+    sent = crawl = safe = flickWait = 0;
     placeKeeper();
     pebble = hopper = snail = jar = tap = null;
     effects = [];
@@ -229,9 +230,10 @@ function holdFire(on) {
 }
 
 function flickIfReady() {
-    if (state !== 'running' || pebble || !(asked || keys.fire)) return;
+    if (state !== 'running' || pebble || flickWait > 0 || !(asked || keys.fire)) return;
     pebble = { x: keeper.x, y: keeper.y, from: keeper.y };
     asked = false;
+    flickWait = FLICK_GAP;
 }
 
 /** Whatever the pebble has reached: a caterpillar, a visitor, then a cluster. */
@@ -268,6 +270,7 @@ function checkPebble() {
 }
 
 function tickPebble(dt) {
+    flickWait -= dt;
     if (pebble) {
         pebble.y -= PEBBLE_SPEED * dt;
         if (pebble.y < -0.5) pebble = null;
@@ -422,8 +425,8 @@ function tick(dt) {
     tickHopper(dt);
     tickSnail(dt);
     checkPebble(); // what moved may have moved onto it
-    checkKeeper();
-    if (state === 'running' && !trains.length) clearField();
+    if (trains.length) checkKeeper();
+    else clearField(); // first: nothing can be lost once the last segment has gone
 }
 
 /** Moves play on by so many ms, in ticks short enough that nothing passes through anything. */

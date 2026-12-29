@@ -26,7 +26,7 @@ body {
 p, h1 { margin: 0; }
 
 /* --view, the width of the board, is set by fitBoard() in ui.js. */
-#game { position: relative; width: var(--view, 500px); }
+#game { position: relative; flex: none; width: var(--view, 500px); }
 
 .hud { display: flex; justify-content: space-between; gap: 8px; padding-bottom: 6px; }
 .stat { display: flex; flex-direction: column; line-height: 1.2; white-space: nowrap; }
@@ -140,13 +140,18 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
     clip-path: inset(50%);
 }
 
-/* A short, wide window. With touch buttons either side of the board, as on a phone
-   held sideways, there is room above the left ones for the HUD. */
-@media (max-height: 480px) and (min-aspect-ratio: 4/3) {
-    .tc-touch .hud { position: absolute; top: 0; right: 100%; flex-direction: column; margin-right: 14px; padding: 0; gap: 4px; }
-    .tc-touch .stat .label { font-size: 11px; }
-    .tc-touch .stat strong { font-size: 15px; }
-    .tc-touch .stat:last-child { display: none; } /* the best score is on the menu */
+/* A short window. With the board between the touch buttons, as on a phone held
+   sideways, there is room above the left ones for the HUD. */
+@media (max-height: 480px) {
+    .beside .hud { position: absolute; top: 0; right: 100%; flex-direction: column; margin-right: 14px; padding: 0; gap: 4px; }
+    .beside .stat .label { font-size: 11px; }
+    .beside .stat strong { font-size: 15px; }
+    .beside .stat:last-child { display: none; } /* the best score is on the menu */
     #controls-hint { display: none; }
     .card { padding: 12px 16px; gap: 8px; width: min(560px, 100%); }
+}
+@media (max-height: 300px) {
+    .beside .hud { gap: 0; }
+    .beside .stat { flex-direction: row; justify-content: flex-end; gap: 5px; line-height: 1; }
+    .beside .stat strong { font-size: 12px; }
 }

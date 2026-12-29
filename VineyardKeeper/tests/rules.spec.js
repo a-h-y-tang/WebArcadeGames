@@ -29,6 +29,17 @@ test.describe('the keeper', () => {
         }
     });
 
+    test('a press as long as a real tap is still one cell', async ({ page }) => {
+        expect(await page.evaluate(() => {
+            const { x } = keeper;
+            holdWay('left', true);
+            step(90);
+            holdWay('left', false);
+            step(300);
+            return x - keeper.x;
+        })).toBe(1);
+    });
+
     test('a held key keeps moving, and two held keys go cornerwise', async ({ page }) => {
         await page.keyboard.down('ArrowLeft');
         await page.keyboard.down('ArrowUp');
@@ -66,6 +77,26 @@ test.describe('pebbles', () => {
         expect(got).toEqual({ up: true, same: true, again: true });
     });
 
+    test('a tap while one is in the air counts once it has gone', async ({ page }) => {
+        expect(await page.evaluate(() => {
+            holdFire(true); holdFire(false);
+            step(100);
+            const first = pebble;
+            holdFire(true); holdFire(false);
+            step(700);
+            return !!pebble && pebble !== first;
+        })).toBe(true);
+    });
+
+    test('close up, there is still a wait between them', async ({ page }) => {
+        expect(await page.evaluate(() => {
+            grapes[keeper.y - 1][keeper.x] = 4;
+            holdFire(true);
+            step(FLICK_GAP - 10);
+            return grapes[keeper.y - 1][keeper.x];
+        })).toBe(3);
+    });
+
     test('four pebbles bring a cluster down, for a point', async ({ page }) => {
         const got = await page.evaluate(() => {
             grapes[keeper.y - 5][keeper.x] = 4;
@@ -88,7 +119,7 @@ test.describe('pebbles', () => {
     });
 
     test('a segment sent off scores ten and leaves a cluster', async ({ page }) => {
-        await page.evaluate(() => { trains = [{ segs: [{ x: keeper.x, y: 20, px: keeper.x, py: 20, dir: 1 }, { x: 0, y: 5, px: 0, py: 5, dir: 1 }], vdir: 1, rush: false }]; field().pace; crawl = -1e6; });
+        await page.evaluate(() => { trains = [{ segs: [{ x: keeper.x, y: 20, px: keeper.x, py: 20, dir: 1 }, { x: 0, y: 5, px: 0, py: 5, dir: 1 }], vdir: 1, rush: false }]; crawl = -1e6; });
         const got = await page.evaluate(() => { holdFire(true); holdFire(false); step(400); return { score, grape: grapes[20][keeper.x], left: trains.length }; });
         expect(got).toEqual({ score: 10, grape: 4, left: 1 });
     });
@@ -254,6 +285,22 @@ test.describe('visitors', () => {
         expect(got).toEqual({ row: 8, all: [[5, 8], [9, 8], [20, 8]], score: 100, gone: true });
     });
 
+    test('come no faster than the vineyard says', async ({ page }) => {
+        const got = await page.evaluate(() => {
+            safe = 1e12;
+            hopperTimer = snailTimer = 1;
+            const at = { hopper: [], snail: [] };
+            for (let t = 0; t < 20000; t += 10) {
+                step(10);
+                if (hopper) { at.hopper.push(t); hopper = null; }
+                if (snail) { at.snail.push(t); snail = null; }
+            }
+            return [at.hopper[1] - at.hopper[0], at.snail[1] - at.snail[0], field().hopperEvery, field().snailEvery];
+        });
+        expect(Math.abs(got[0] - got[2])).toBeLessThanOrEqual(20);
+        expect(Math.abs(got[1] - got[3])).toBeLessThanOrEqual(20);
+    });
+
     test('only so many come to one vineyard, so waiting does not pay', async ({ page }) => {
         const got = await page.evaluate(() => {
             safe = 1e12;
@@ -266,9 +313,9 @@ test.describe('visitors', () => {
                 if (hopper) { hoppers++; hopper = null; }
                 if (snail) { snails++; snail = null; }
             }
-            return [hoppers === MAX_HOPPERS, snails === MAX_SNAILS];
+            return [hoppers, snails];
         });
-        expect(got).toEqual([true, true]);
+        expect(got).toEqual([4, 2]);
     });
 });
 
@@ -306,6 +353,20 @@ test.describe('the water jar', () => {
 });
 
 test.describe('the end of a vineyard', () => {
+    test('comes first when the last segment goes as a grasshopper lands on the keeper', async ({ page }) => {
+        await start(page, 3, true);
+        const got = await page.evaluate(() => {
+            lives = 1;
+            trains = [{ segs: [{ x: keeper.x, y: 26, px: keeper.x, py: 26, dir: 1 }], vdir: 1, rush: false }];
+            crawl = -1e6;
+            pebble = { x: keeper.x, y: 26.5, from: keeper.y };
+            hopper = { x: keeper.x, y: keeper.y, vx: 0, vy: 0 };
+            step(10);
+            return [state, lives];
+        });
+        expect(got).toEqual(['cleared', 1]);
+    });
+
     test('pays for the vineyard and for each good cluster', async ({ page }) => {
         await start(page, 6, true);
         const got = await page.evaluate(() => {

@@ -39,6 +39,28 @@ for (let n = 1; n <= 12; n++) {
         await open(page);
         const got = await page.evaluate(playField, { n, slow: 200 });
         expect(got.cleared).toBe(true);
-        expect(got.hits).toBeLessThanOrEqual(n <= 4 ? 2 : 5);
+        expect(got.hits).toBeLessThanOrEqual(n <= 5 ? 0 : n <= 8 ? 2 : 4);
     });
 }
+
+test('standing still and holding the flick does not win the game', async ({ page }) => {
+    test.setTimeout(30_000);
+    await open(page);
+    const got = await page.evaluate(() => {
+        const ends = [];
+        for (const ms of [7, 16, 16.7]) {
+            for (const x of [0, 12, 24]) {
+                startGame(1);
+                keys.fire = true;
+                aim = { x, y: ROWS - 1 };
+                for (let t = 0; t < 1200000 && state !== 'over'; t += ms) {
+                    if (state === 'cleared') nextField();
+                    step(ms);
+                }
+                ends.push({ ms, x, won, level });
+            }
+        }
+        return ends;
+    });
+    for (const end of got) expect(end.won, JSON.stringify(end)).toBe(false);
+});

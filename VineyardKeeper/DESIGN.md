@@ -43,7 +43,8 @@ behind is in the way of the back half, which turns down at once.
 down on. From the last row it goes up again, no higher than the keeper's band. A
 spoiled cluster sets `rush`: straight down until the band.
 
-**Pebbles.** One at a time. A tap while it is in the air is remembered, so tapping is
+**Pebbles.** One at a time, and at least 200 ms between them. Without the wait, a
+keeper parked in a corner with Space held could win the whole game. A tap while it is in the air is remembered, so tapping is
 as good as holding.
 
 **The keeper.** The first cell of a press takes 110 ms and the next 50, so a tap is one
@@ -58,6 +59,13 @@ There is no chance in the game: the same play gives the same result.
 life can be lost for 1.5 s. The keeper blinks meanwhile, or is faint where the
 player has asked for less motion.
 
+**Fingers.** The first finger on the vineyard leads; when it is lifted, the next takes
+over. The keeper stays two cells above it, and less near the bottom, so that the last
+row can be reached.
+
+**Fitting the screen.** The touch buttons get a strip below the board or a column at
+each side, whichever leaves the bigger board.
+
 **States.** `idle`, `running`, `paused`, `cleared` (the card between vineyards) and
 `over`, with `won` for the last vineyard.
 
@@ -66,9 +74,9 @@ player has asked for less motion.
 New things come one at a time: grasshoppers in vineyard 3, snails in 6, a second
 caterpillar in 9. Pace and length only rise. They were set by running `playField` in
 `tests/helpers.js`, a simple player, at four reaction times from 100 to 400 ms. It
-clears a vineyard in about 10 to 45 seconds, and loses no life in the first six and at
-most three in any of the rest. It aims better than most people, so expect to take
-longer. No person's play was measured.
+clears a vineyard in about 10 seconds to two minutes, and loses no life in the first
+five, at most two in 6 to 11, and up to six in the last. One that stands still with the
+flick held does not finish the game. No person's play was measured.
 
 ## Saved in the browser
 
@@ -102,4 +110,6 @@ If storage is refused, the page keeps them in memory until it is closed.
   reached, so the score list shows the vineyard.
 - A top five score that nobody signs is kept under the last name used, or "Friend".
 - The names of the vineyards are the game's own, from the verses with them.
+- A phone may close a page it has put in the background without a word. The best score
+  is safe by then, but a game not finished is not in the top five.
 - No sound, like the other games here.
