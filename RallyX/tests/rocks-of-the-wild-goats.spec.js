@@ -1,15 +1,12 @@
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
+const { SETTLE, open } = require('./helpers');
 
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
-
-test.describe('Rally-X', () => {
+test.describe('Rocks of the Wild Goats', () => {
     test.beforeEach(async ({ page }) => {
-        // Test-only helper: drive the car over every flag still on the board.
+        // Test-only helper: drive the runner over every friend still on the board.
         await page.addInitScript(() => {
             // Find an open tile whose neighbour in `open` is clear and whose
-            // neighbour in `blocked` (optional) is a wall, so the driving tests
+            // neighbour in `blocked` (optional) is a wall, so the running tests
             // work whatever maze the generator produced.
             window.findTile = (open, blocked) => {
                 for (let y = 1; y < ROWS - 1; y++) {
@@ -23,7 +20,7 @@ test.describe('Rally-X', () => {
                 throw new Error('no tile matching ' + JSON.stringify([open, blocked]));
             };
             // Find a tile whose neighbour in `dir` is open but the tile beyond
-            // that is a wall — a corridor the car can drive into and then run
+            // that is a wall — a corridor the runner can drive into and then run
             // out of.
             window.findDeadEnd = (dir) => {
                 for (let y = 1; y < ROWS - 1; y++) {
@@ -36,24 +33,24 @@ test.describe('Rally-X', () => {
                 }
                 throw new Error('no dead end along ' + JSON.stringify(dir));
             };
-            window.sweepFlags = () => {
-                const remaining = flags.length;
+            window.gatherAll = () => {
+                const remaining = friends.length;
                 for (let i = 0; i < remaining; i++) {
-                    const f = flags[0];
-                    placeCarAt(Math.floor(f.x / TILE), Math.floor(f.y / TILE));
+                    const f = friends[0];
+                    placeRunnerAt(Math.floor(f.x / TILE), Math.floor(f.y / TILE));
                     step(0.016);
                 }
             };
         });
-        await page.goto(GAME_URL);
+        await open(page);
     });
 
     // -----------------------------------------------------------------------
     // Initial / idle state
     // -----------------------------------------------------------------------
     test.describe('initial state', () => {
-        test('page title is Rally-X', async ({ page }) => {
-            await expect(page).toHaveTitle('Rally-X');
+        test('page title is Rocks of the Wild Goats', async ({ page }) => {
+            await expect(page).toHaveTitle('Rocks of the Wild Goats');
         });
 
         test('start overlay is visible', async ({ page }) => {
@@ -64,25 +61,13 @@ test.describe('Rally-X', () => {
             await expect(page.locator('#overlay-sub')).toContainText(/space|start/i);
         });
 
-        test('the game canvas is 560x420', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '560');
-            await expect(canvas).toHaveAttribute('height', '420');
-        });
-
-        test('the radar canvas is 180x180', async ({ page }) => {
-            const radar = page.locator('#radar');
-            await expect(radar).toHaveAttribute('width', '180');
-            await expect(radar).toHaveAttribute('height', '180');
-        });
-
         test('score starts at 0 and lives at 3', async ({ page }) => {
             await expect(page.locator('#score')).toHaveText('0');
             await expect(page.locator('#lives')).toHaveText('3');
         });
 
         test('level starts at 1', async ({ page }) => {
-            await expect(page.locator('#level')).toHaveText('1');
+            await expect(page.locator('#level')).toHaveText('1/12');
         });
 
         test('state is idle before starting', async ({ page }) => {
@@ -91,9 +76,9 @@ test.describe('Rally-X', () => {
 
         test('stepping while idle does nothing', async ({ page }) => {
             const moved = await page.evaluate(() => {
-                const before = { x: car.x, y: car.y, fuel };
+                const before = { x: runner.x, y: runner.y, grain };
                 for (let i = 0; i < 30; i++) step(0.016);
-                return car.x !== before.x || car.y !== before.y || fuel !== before.fuel;
+                return runner.x !== before.x || runner.y !== before.y || grain !== before.grain;
             });
             expect(moved).toBe(false);
         });
@@ -110,7 +95,7 @@ test.describe('Rally-X', () => {
     // -----------------------------------------------------------------------
     test.describe('maze', () => {
         test('the world is bigger than the viewport', async ({ page }) => {
-            const g = await page.evaluate(() => ({ ww: WORLD_W, wh: WORLD_H, vw: VIEW_W, vh: VIEW_H }));
+            const g = await page.evaluate(() => ({ ww: WORLD_W, wh: WORLD_H, vw: viewW, vh: viewH }));
             expect(g.ww).toBeGreaterThan(g.vw);
             expect(g.wh).toBeGreaterThan(g.vh);
         });
@@ -134,18 +119,18 @@ test.describe('Rally-X', () => {
             expect(ok).toBe(true);
         });
 
-        test('the car starts on an open tile', async ({ page }) => {
+        test('the runner starts on an open tile', async ({ page }) => {
             const open = await page.evaluate(() => {
                 startGame();
-                return !isWall(Math.floor(car.x / TILE), Math.floor(car.y / TILE));
+                return !isWall(Math.floor(runner.x / TILE), Math.floor(runner.y / TILE));
             });
             expect(open).toBe(true);
         });
 
-        test('every flag is reachable from the start', async ({ page }) => {
+        test('every friend is reachable from the start', async ({ page }) => {
             const unreachable = await page.evaluate(() => {
                 startGame();
-                const start = [Math.floor(car.x / TILE), Math.floor(car.y / TILE)];
+                const start = [Math.floor(runner.x / TILE), Math.floor(runner.y / TILE)];
                 const seen = new Set([start.join(',')]);
                 const queue = [start];
                 while (queue.length) {
@@ -157,7 +142,7 @@ test.describe('Rally-X', () => {
                         queue.push([nx, ny]);
                     }
                 }
-                return flags.filter((f) => !seen.has(Math.floor(f.x / TILE) + ',' + Math.floor(f.y / TILE))).length;
+                return friends.filter((f) => !seen.has(Math.floor(f.x / TILE) + ',' + Math.floor(f.y / TILE))).length;
             });
             expect(unreachable).toBe(0);
         });
@@ -211,57 +196,57 @@ test.describe('Rally-X', () => {
     test.describe('starting', () => {
         test('Space starts the game', async ({ page }) => {
             await page.keyboard.press('Space');
-            expect(await page.evaluate(() => state)).toBe('running');
+            expect(await page.evaluate(() => state)).toBe('playing');
             await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
         });
 
         test('the Start button starts the game', async ({ page }) => {
             await page.locator('#btn-start').click();
-            expect(await page.evaluate(() => state)).toBe('running');
+            expect(await page.evaluate(() => state)).toBe('playing');
         });
 
-        test('a fresh game resets score, lives, level and fuel', async ({ page }) => {
+        test('a fresh game resets score, lives, level and grain', async ({ page }) => {
             const s = await page.evaluate(() => {
-                score = 999; lives = 1; level = 4; fuel = 3;
+                score = 999; lives = 1; level = 4; grain = 3;
                 startGame();
-                return { score, lives, level, fuel, max: FUEL_MAX, start: START_LIVES };
+                return { score, lives, level, grain, max: GRAIN_MAX, start: START_LIVES };
             });
             expect(s.score).toBe(0);
             expect(s.lives).toBe(s.start);
             expect(s.level).toBe(1);
-            expect(s.fuel).toBe(s.max);
+            expect(s.grain).toBe(s.max);
         });
 
-        test('a fresh level places all the flags', async ({ page }) => {
+        test('a fresh level places all the friends', async ({ page }) => {
             const n = await page.evaluate(() => {
                 startGame();
-                return { flags: flags.length, want: FLAG_COUNT };
+                return { friends: friends.length, want: PLACES[level - 1].friends };
             });
-            expect(n.flags).toBe(n.want);
+            expect(n.friends).toBe(n.want);
         });
 
-        test('exactly one flag is the special flag', async ({ page }) => {
-            const specials = await page.evaluate(() => {
+        test('exactly one friend is the singer friend', async ({ page }) => {
+            const singers = await page.evaluate(() => {
                 startGame();
-                return flags.filter((f) => f.special).length;
+                return friends.filter((f) => f.singer).length;
             });
-            expect(specials).toBe(1);
+            expect(singers).toBe(1);
         });
 
-        test('no flag sits on top of the car', async ({ page }) => {
+        test('no friend sits on top of the runner', async ({ page }) => {
             const minDist = await page.evaluate(() => {
                 startGame();
-                return Math.min(...flags.map((f) => Math.hypot(f.x - car.x, f.y - car.y))) / TILE;
+                return Math.min(...friends.map((f) => Math.hypot(f.x - runner.x, f.y - runner.y))) / TILE;
             });
             expect(minDist).toBeGreaterThanOrEqual(4);
         });
 
-        test('chase cars are on the board and on open tiles', async ({ page }) => {
+        test('searchers are on the board and on open tiles', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
                 return {
-                    count: enemies.length,
-                    allOpen: enemies.every((e) => !isWall(Math.floor(e.x / TILE), Math.floor(e.y / TILE))),
+                    count: searchers.length,
+                    allOpen: searchers.every((e) => !isWall(Math.floor(e.x / TILE), Math.floor(e.y / TILE))),
                 };
             });
             expect(s.count).toBeGreaterThanOrEqual(2);
@@ -270,29 +255,29 @@ test.describe('Rally-X', () => {
     });
 
     // -----------------------------------------------------------------------
-    // Driving
+    // Running
     // -----------------------------------------------------------------------
-    test.describe('driving', () => {
-        test('the car drives in the direction it faces', async ({ page }) => {
+    test.describe('running', () => {
+        test('the runner runs in the direction it faces', async ({ page }) => {
             const d = await page.evaluate(() => {
                 startGame();
-                placeCarAt(...findTile([1, 0]));
+                placeRunnerAt(...findTile([1, 0]));
                 setDirection(1, 0);
-                const before = car.x;
+                const before = runner.x;
                 for (let i = 0; i < 10; i++) step(0.016);
-                return car.x - before;
+                return runner.x - before;
             });
             expect(d).toBeGreaterThan(0);
         });
 
-        test('the car turns when the new direction is open', async ({ page }) => {
+        test('the runner turns when the new direction is open', async ({ page }) => {
             const dy = await page.evaluate(() => {
                 startGame();
-                placeCarAt(...findTile([0, 1]));
+                placeRunnerAt(...findTile([0, 1]));
                 setDirection(0, 1);
-                const before = car.y;
+                const before = runner.y;
                 for (let i = 0; i < 10; i++) step(0.016);
-                return car.y - before;
+                return runner.y - before;
             });
             expect(dy).toBeGreaterThan(0);
         });
@@ -303,35 +288,35 @@ test.describe('Rally-X', () => {
             ['up', [0, -1]],
             ['down', [0, 1]],
         ]) {
-            test(`the car will not turn ${name} into a wall`, async ({ page }) => {
+            test(`the runner will not turn ${name} into a wall`, async ({ page }) => {
                 const s = await page.evaluate((dir) => {
                     startGame();
                     // A tile that is open the other way but walled off in `dir`.
                     const across = dir[0] === 0 ? [1, 0] : [0, 1];
                     const [cx, cy] = findTile(across, dir);
-                    placeCarAt(cx, cy);
+                    placeRunnerAt(cx, cy);
                     setDirection(dir[0], dir[1]);
                     for (let i = 0; i < 60; i++) step(0.016);
                     return {
-                        tile: [Math.floor(car.x / TILE), Math.floor(car.y / TILE)],
+                        tile: [Math.floor(runner.x / TILE), Math.floor(runner.y / TILE)],
                         want: [cx, cy],
                     };
                 }, dir);
-                // The car coasts to the middle of its tile and stays there.
+                // The runner coasts to the middle of its tile and stays there.
                 expect(s.tile).toEqual(s.want);
             });
 
-            test(`a car driving ${name} stops where the corridor ends`, async ({ page }) => {
+            test(`a runner running ${name} stops where the corridor ends`, async ({ page }) => {
                 const s = await page.evaluate((dir) => {
                     // A tile whose neighbour is open but the tile beyond is a wall,
-                    // so the car has to be driving when the corridor runs out.
+                    // so the runner has to be running when the corridor runs out.
                     startGame();
                     const [cx, cy] = findDeadEnd(dir);
-                    placeCarAt(cx, cy);
+                    placeRunnerAt(cx, cy);
                     setDirection(dir[0], dir[1]);
                     for (let i = 0; i < 60; i++) step(0.016);
                     return {
-                        tile: [Math.floor(car.x / TILE), Math.floor(car.y / TILE)],
+                        tile: [Math.floor(runner.x / TILE), Math.floor(runner.y / TILE)],
                         want: [cx + dir[0], cy + dir[1]],
                     };
                 }, dir);
@@ -342,75 +327,75 @@ test.describe('Rally-X', () => {
         test('a turn into a wall is queued until it becomes possible', async ({ page }) => {
             const turned = await page.evaluate(() => {
                 startGame();
-                placeCarAt(...findTile([1, 0], [0, -1]));     // open right, wall above
+                placeRunnerAt(...findTile([1, 0], [0, -1]));     // open right, wall above
                 setDirection(1, 0);
                 for (let i = 0; i < 5; i++) step(0.016);
                 setDirection(0, -1);                          // up is a wall: impossible
                 for (let i = 0; i < 5; i++) step(0.016);
-                return { dir: { ...car.dir }, next: { ...car.nextDir } };
+                return { dir: { ...runner.dir }, next: { ...runner.nextDir } };
             });
             expect(turned.dir).toEqual({ x: 1, y: 0 });
             expect(turned.next).toEqual({ x: 0, y: -1 });
         });
 
-        test('the car never leaves the world', async ({ page }) => {
+        test('the runner never leaves the world', async ({ page }) => {
             const ok = await page.evaluate(() => {
                 startGame();
                 const dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]];
                 for (let i = 0; i < 600; i++) {
                     if (i % 20 === 0) setDirection(...dirs[(i / 20) % 4]);
                     step(0.016);
-                    if (car.x < 0 || car.y < 0 || car.x > WORLD_W || car.y > WORLD_H) return false;
+                    if (runner.x < 0 || runner.y < 0 || runner.x > WORLD_W || runner.y > WORLD_H) return false;
                 }
                 return true;
             });
             expect(ok).toBe(true);
         });
 
-        test('the car never ends a step inside a wall', async ({ page }) => {
+        test('the runner never ends a step inside a wall', async ({ page }) => {
             const ok = await page.evaluate(() => {
                 startGame();
                 const dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]];
                 for (let i = 0; i < 900; i++) {
                     if (i % 13 === 0) setDirection(...dirs[(i / 13 | 0) % 4]);
                     step(0.016);
-                    if (isWall(Math.floor(car.x / TILE), Math.floor(car.y / TILE))) return false;
+                    if (isWall(Math.floor(runner.x / TILE), Math.floor(runner.y / TILE))) return false;
                 }
                 return true;
             });
             expect(ok).toBe(true);
         });
 
-        test('arrow keys steer the car', async ({ page }) => {
+        test('arrow keys steer the runner', async ({ page }) => {
             await page.evaluate(() => startGame());
             await page.keyboard.press('ArrowDown');
-            expect(await page.evaluate(() => ({ ...car.nextDir }))).toEqual({ x: 0, y: 1 });
+            expect(await page.evaluate(() => ({ ...runner.nextDir }))).toEqual({ x: 0, y: 1 });
             await page.keyboard.press('ArrowRight');
-            expect(await page.evaluate(() => ({ ...car.nextDir }))).toEqual({ x: 1, y: 0 });
+            expect(await page.evaluate(() => ({ ...runner.nextDir }))).toEqual({ x: 1, y: 0 });
         });
 
-        test('WASD steers the car', async ({ page }) => {
+        test('WASD steers the runner', async ({ page }) => {
             await page.evaluate(() => startGame());
             await page.keyboard.press('s');
-            expect(await page.evaluate(() => ({ ...car.nextDir }))).toEqual({ x: 0, y: 1 });
+            expect(await page.evaluate(() => ({ ...runner.nextDir }))).toEqual({ x: 0, y: 1 });
             await page.keyboard.press('d');
-            expect(await page.evaluate(() => ({ ...car.nextDir }))).toEqual({ x: 1, y: 0 });
+            expect(await page.evaluate(() => ({ ...runner.nextDir }))).toEqual({ x: 1, y: 0 });
         });
     });
 
     // -----------------------------------------------------------------------
-    // Camera / radar
+    // Camera / map
     // -----------------------------------------------------------------------
     test.describe('camera', () => {
-        test('the camera keeps the car on screen', async ({ page }) => {
+        test('the camera keeps the runner on screen', async ({ page }) => {
             const ok = await page.evaluate(() => {
                 startGame();
-                placeCarAt(COLS - 2, ROWS - 2);
+                placeRunnerAt(COLS - 2, ROWS - 2);
                 setDirection(-1, 0);
                 for (let i = 0; i < 200; i++) {
                     step(0.016);
-                    const sx = car.x - camera.x, sy = car.y - camera.y;
-                    if (sx < 0 || sy < 0 || sx > VIEW_W || sy > VIEW_H) return false;
+                    const sx = runner.x - camera.x, sy = runner.y - camera.y;
+                    if (sx < 0 || sy < 0 || sx > viewW || sy > viewH) return false;
                 }
                 return true;
             });
@@ -420,240 +405,231 @@ test.describe('Rally-X', () => {
         test('the camera never shows outside the world', async ({ page }) => {
             const ok = await page.evaluate(() => {
                 startGame();
-                placeCarAt(1, 1);
+                placeRunnerAt(1, 1);
                 for (let i = 0; i < 30; i++) step(0.016);
                 if (camera.x < 0 || camera.y < 0) return false;
-                placeCarAt(COLS - 2, ROWS - 2);
+                placeRunnerAt(COLS - 2, ROWS - 2);
                 for (let i = 0; i < 30; i++) step(0.016);
-                return camera.x + VIEW_W <= WORLD_W && camera.y + VIEW_H <= WORLD_H;
+                return camera.x + viewW <= WORLD_W && camera.y + viewH <= WORLD_H;
             });
             expect(ok).toBe(true);
         });
     });
 
     // -----------------------------------------------------------------------
-    // Flags & scoring
+    // Friends & scoring
     // -----------------------------------------------------------------------
-    test.describe('flags', () => {
-        test('driving over a flag collects it and scores', async ({ page }) => {
+    test.describe('friends', () => {
+        test('reaching a friend gathers him and scores', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
-                const f = flags.find((x) => !x.special);
-                placeCarAt(Math.floor(f.x / TILE), Math.floor(f.y / TILE));
+                const f = friends.find((x) => !x.singer);
+                placeRunnerAt(Math.floor(f.x / TILE), Math.floor(f.y / TILE));
                 step(0.016);
-                return { score, left: flags.length, points: FLAG_POINTS };
+                return { score, left: friends.length, points: FRIEND_POINTS };
             });
             expect(s.score).toBe(s.points);
             expect(s.left).toBe(7);
         });
 
-        test('the flag counter in the HUD counts down', async ({ page }) => {
-            await expect(page.locator('#flags')).toHaveText('8');
+        test('the friend counter in the HUD counts down', async ({ page }) => {
+            await expect(page.locator('#friends')).toHaveText('8');
             await page.evaluate(() => {
                 startGame();
-                const f = flags.find((x) => !x.special);
-                placeCarAt(Math.floor(f.x / TILE), Math.floor(f.y / TILE));
+                const f = friends.find((x) => !x.singer);
+                placeRunnerAt(Math.floor(f.x / TILE), Math.floor(f.y / TILE));
                 step(0.016);
             });
-            await expect(page.locator('#flags')).toHaveText('7');
+            await expect(page.locator('#friends')).toHaveText('7');
         });
 
-        test('the special flag doubles every flag collected after it', async ({ page }) => {
+        test('the singer friend doubles every friend collected after it', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
-                const special = flags.find((x) => x.special);
-                placeCarAt(Math.floor(special.x / TILE), Math.floor(special.y / TILE));
+                const singer = friends.find((x) => x.singer);
+                placeRunnerAt(Math.floor(singer.x / TILE), Math.floor(singer.y / TILE));
                 step(0.016);
-                const afterSpecial = score;
-                const next = flags.find((x) => !x.special);
-                placeCarAt(Math.floor(next.x / TILE), Math.floor(next.y / TILE));
+                const afterSinger = score;
+                const next = friends.find((x) => !x.singer);
+                placeRunnerAt(Math.floor(next.x / TILE), Math.floor(next.y / TILE));
                 step(0.016);
-                return { afterSpecial, afterNext: score, points: FLAG_POINTS };
+                return { afterSinger, afterNext: score, points: FRIEND_POINTS };
             });
-            expect(s.afterSpecial).toBe(s.points);
-            expect(s.afterNext - s.afterSpecial).toBe(s.points * 2);
+            expect(s.afterSinger).toBe(s.points);
+            expect(s.afterNext - s.afterSinger).toBe(s.points * 2);
         });
 
-        test('flags collected before the special one score single', async ({ page }) => {
+        test('friends collected before the singer one score single', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
-                const plain = flags.filter((x) => !x.special).slice(0, 2);
+                const plain = friends.filter((x) => !x.singer).slice(0, 2);
                 for (const f of plain) {
-                    placeCarAt(Math.floor(f.x / TILE), Math.floor(f.y / TILE));
+                    placeRunnerAt(Math.floor(f.x / TILE), Math.floor(f.y / TILE));
                     step(0.016);
                 }
-                return { score, points: FLAG_POINTS };
+                return { score, points: FRIEND_POINTS };
             });
             expect(s.score).toBe(s.points * 2);
         });
 
-        test('collecting every flag advances to the next level', async ({ page }) => {
+        test('collecting every friend advances to the next level', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
-                sweepFlags();
-                return { level, flags: flags.length, fuel, max: FUEL_MAX, want: FLAG_COUNT };
+                gatherAll();
+                nextPlace();
+                return { level, friends: friends.length, grain, max: GRAIN_MAX, want: PLACES[level - 1].friends };
             });
             expect(s.level).toBe(2);
-            expect(s.flags).toBe(s.want);
-            expect(s.fuel).toBe(s.max);
+            expect(s.friends).toBe(s.want);
+            expect(s.grain).toBe(s.max);
         });
 
-        test('clearing a level awards a bonus for the fuel left in the tank', async ({ page }) => {
+        test('clearing a level awards a bonus for the grain left in the bag', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
-                fuel = 20;
-                sweepFlags();
+                grain = 20;
+                gatherAll();
                 const lean = score;
                 startGame();
-                fuel = 80;
-                sweepFlags();
+                grain = 80;
+                gatherAll();
                 return { lean, rich: score };
             });
             expect(s.rich).toBeGreaterThan(s.lean);
         });
 
-        test('later levels add another chase car', async ({ page }) => {
-            const s = await page.evaluate(() => {
-                startGame();
-                const first = enemies.length;
-                sweepFlags();
-                return { first, second: enemies.length };
-            });
-            expect(s.second).toBe(s.first + 1);
-        });
-
         test('the level counter in the HUD updates', async ({ page }) => {
-            await page.evaluate(() => { startGame(); sweepFlags(); });
-            await expect(page.locator('#level')).toHaveText('2');
+            await page.evaluate(() => { startGame(); gatherAll(); nextPlace(); });
+            await expect(page.locator('#level')).toHaveText('2/12');
         });
     });
 
     // -----------------------------------------------------------------------
-    // Fuel
+    // Grain
     // -----------------------------------------------------------------------
-    test.describe('fuel', () => {
-        test('fuel burns while driving', async ({ page }) => {
+    test.describe('grain', () => {
+        test('grain runs down on the way', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
-                const before = fuel;
+                const before = grain;
                 for (let i = 0; i < 60; i++) step(0.016);
-                return { before, after: fuel };
+                return { before, after: grain };
             });
             expect(s.after).toBeLessThan(s.before);
         });
 
-        test('the fuel gauge reflects the tank', async ({ page }) => {
-            await page.evaluate(() => { startGame(); fuel = FUEL_MAX / 2; step(0); });
-            const width = await page.locator('#fuel-bar').evaluate((el) => el.style.width);
+        test('the grain gauge reflects the bag', async ({ page }) => {
+            await page.evaluate(() => { startGame(); grain = GRAIN_MAX / 2; step(0); });
+            const width = await page.locator('#grain-bar').evaluate((el) => el.style.width);
             expect(parseFloat(width)).toBeGreaterThan(45);
             expect(parseFloat(width)).toBeLessThan(55);
         });
 
-        test('a low tank flags the gauge as low', async ({ page }) => {
-            await page.evaluate(() => { startGame(); fuel = 10; step(0); });
-            await expect(page.locator('#fuel-bar')).toHaveClass(/low/);
+        test('a low bag friends the gauge as low', async ({ page }) => {
+            await page.evaluate(() => { startGame(); grain = 10; step(0); });
+            await expect(page.locator('#grain-bar')).toHaveClass(/low/);
         });
 
-        test('a full tank is not flagged low', async ({ page }) => {
+        test('a full bag is not flagged low', async ({ page }) => {
             await page.evaluate(() => { startGame(); step(0); });
-            await expect(page.locator('#fuel-bar')).not.toHaveClass(/low/);
+            await expect(page.locator('#grain-bar')).not.toHaveClass(/low/);
         });
 
-        test('running out of fuel wrecks the car', async ({ page }) => {
+        test('running out of grain costs a life', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
-                fuel = 0.01;
+                grain = 0.01;
                 const before = lives;
                 for (let i = 0; i < 5; i++) step(0.016);
-                return { before, after: lives, fuel };
+                return { before, after: lives, grain };
             });
             expect(s.after).toBe(s.before - 1);
-            expect(s.fuel).toBeGreaterThan(0);
+            expect(s.grain).toBeGreaterThan(0);
         });
 
-        test('fuel never goes negative', async ({ page }) => {
+        test('grain never goes negative', async ({ page }) => {
             const f = await page.evaluate(() => {
                 startGame();
-                fuel = 0.001;
+                grain = 0.001;
                 for (let i = 0; i < 30; i++) step(0.016);
-                return fuel;
+                return grain;
             });
             expect(f).toBeGreaterThanOrEqual(0);
         });
     });
 
     // -----------------------------------------------------------------------
-    // Smoke screen
+    // Wild goats
     // -----------------------------------------------------------------------
-    test.describe('smoke screen', () => {
-        test('dropping smoke adds a cloud and burns fuel', async ({ page }) => {
+    test.describe('wild goats', () => {
+        test('scattering grain calls the goats and costs grain', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
-                const before = fuel;
-                dropSmoke();
-                return { clouds: smokes.length, spent: before - fuel, cost: SMOKE_COST };
+                const before = grain;
+                scatterGrain();
+                return { herds: herds.length, spent: before - grain, cost: SCATTER_COST };
             });
-            expect(s.clouds).toBe(1);
+            expect(s.herds).toBe(1);
             expect(s.spent).toBeCloseTo(s.cost, 5);
         });
 
-        test('smoke is laid behind the car', async ({ page }) => {
+        test('goats come behind the runner', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
-                placeCarAt(...findTile([1, 0]));
+                placeRunnerAt(...findTile([1, 0]));
                 setDirection(1, 0);
                 for (let i = 0; i < 4; i++) step(0.016);
-                dropSmoke();
-                return { smokeX: smokes[0].x, carX: car.x };
+                scatterGrain();
+                return { herdX: herds[0].x, runnerX: runner.x };
             });
-            expect(s.smokeX).toBeLessThan(s.carX);
+            expect(s.herdX).toBeLessThan(s.runnerX);
         });
 
-        test('smoke cannot be dropped without enough fuel', async ({ page }) => {
+        test('grain cannot be scattered without enough grain', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
-                fuel = SMOKE_COST - 1;
-                dropSmoke();
-                return { clouds: smokes.length, fuel };
+                grain = SCATTER_COST - 1;
+                scatterGrain();
+                return { herds: herds.length, grain };
             });
-            expect(s.clouds).toBe(0);
-            expect(s.fuel).toBe(await page.evaluate(() => SMOKE_COST - 1));
+            expect(s.herds).toBe(0);
+            expect(s.grain).toBe(await page.evaluate(() => SCATTER_COST - 1));
         });
 
-        test('Space drops smoke while running', async ({ page }) => {
+        test('Space scatters grain in play', async ({ page }) => {
             await page.evaluate(() => startGame());
             await page.keyboard.press('Space');
-            expect(await page.evaluate(() => smokes.length)).toBe(1);
+            expect(await page.evaluate(() => herds.length)).toBe(1);
         });
 
-        test('smoke expires', async ({ page }) => {
+        test('the goats wander off', async ({ page }) => {
             const left = await page.evaluate(() => {
                 startGame();
-                dropSmoke();
-                const steps = Math.ceil(SMOKE_LIFE / 0.016) + 5;
+                scatterGrain();
+                const steps = Math.ceil(HERD_LIFE / 0.016) + 5;
                 for (let i = 0; i < steps; i++) step(0.016);
-                return smokes.length;
+                return herds.length;
             });
             expect(left).toBe(0);
         });
 
-        test('a chase car driving into smoke spins out', async ({ page }) => {
+        test('a searcher who meets the goats is held up', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
-                const e = enemies[0];
-                smokes.push({ x: e.x, y: e.y, life: SMOKE_LIFE });
+                const e = searchers[0];
+                herds.push({ x: e.x, y: e.y, life: HERD_LIFE });
                 step(0.016);
-                return { stun: e.stun, time: STUN_TIME };
+                return { held: e.held, time: HELD_TIME };
             });
-            expect(s.stun).toBeGreaterThan(0);
-            expect(s.stun).toBeLessThanOrEqual(s.time);
+            expect(s.held).toBeGreaterThan(0);
+            expect(s.held).toBeLessThanOrEqual(s.time);
         });
 
-        test('a spun-out chase car does not move', async ({ page }) => {
+        test('a searcher does not move', async ({ page }) => {
             const moved = await page.evaluate(() => {
                 startGame();
-                const e = enemies[0];
-                e.stun = STUN_TIME;
+                const e = searchers[0];
+                e.held = HELD_TIME;
                 const before = { x: e.x, y: e.y };
                 for (let i = 0; i < 30; i++) step(0.016);
                 return e.x !== before.x || e.y !== before.y;
@@ -661,24 +637,24 @@ test.describe('Rally-X', () => {
             expect(moved).toBe(false);
         });
 
-        test('a spun-out chase car recovers', async ({ page }) => {
+        test('a searcher recovers', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
-                const e = enemies[0];
-                e.stun = 0.05;
+                const e = searchers[0];
+                e.held = 0.05;
                 for (let i = 0; i < 10; i++) step(0.016);
-                return e.stun;
+                return e.held;
             });
             expect(s).toBe(0);
         });
 
-        test('a spun-out chase car cannot wreck the player', async ({ page }) => {
+        test('a searcher held up by goats cannot catch the runner', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
-                const e = enemies[0];
-                e.stun = STUN_TIME;
-                e.x = car.x;
-                e.y = car.y;
+                const e = searchers[0];
+                e.held = HELD_TIME;
+                e.x = runner.x;
+                e.y = runner.y;
                 const before = lives;
                 step(0.016);
                 return { before, after: lives };
@@ -688,14 +664,14 @@ test.describe('Rally-X', () => {
     });
 
     // -----------------------------------------------------------------------
-    // Chase cars
+    // Searchers
     // -----------------------------------------------------------------------
-    test.describe('chase cars', () => {
-        test('a chase car closes on the player', async ({ page }) => {
+    test.describe('searchers', () => {
+        test('a searcher closes on the player', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
-                const e = enemies[0];
-                const dist = () => Math.hypot(e.x - car.x, e.y - car.y);
+                const e = searchers[0];
+                const dist = () => Math.hypot(e.x - runner.x, e.y - runner.y);
                 const before = dist();
                 for (let i = 0; i < 180; i++) step(0.016);
                 return { before, after: dist() };
@@ -703,12 +679,12 @@ test.describe('Rally-X', () => {
             expect(s.after).toBeLessThan(s.before);
         });
 
-        test('chase cars stay out of the walls', async ({ page }) => {
+        test('searchers stay out of the walls', async ({ page }) => {
             const ok = await page.evaluate(() => {
                 startGame();
                 for (let i = 0; i < 400; i++) {
                     step(0.016);
-                    for (const e of enemies) {
+                    for (const e of searchers) {
                         if (isWall(Math.floor(e.x / TILE), Math.floor(e.y / TILE))) return false;
                     }
                 }
@@ -717,12 +693,12 @@ test.describe('Rally-X', () => {
             expect(ok).toBe(true);
         });
 
-        test('chase cars stay inside the world', async ({ page }) => {
+        test('searchers stay inside the world', async ({ page }) => {
             const ok = await page.evaluate(() => {
                 startGame();
                 for (let i = 0; i < 400; i++) {
                     step(0.016);
-                    for (const e of enemies) {
+                    for (const e of searchers) {
                         if (e.x < 0 || e.y < 0 || e.x > WORLD_W || e.y > WORLD_H) return false;
                     }
                 }
@@ -731,41 +707,41 @@ test.describe('Rally-X', () => {
             expect(ok).toBe(true);
         });
 
-        test('being rammed costs a life', async ({ page }) => {
+        test('being caught costs a life', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
                 const before = lives;
-                enemies[0].x = car.x;
-                enemies[0].y = car.y;
+                searchers[0].x = runner.x;
+                searchers[0].y = runner.y;
                 step(0.016);
                 return { before, after: lives };
             });
             expect(s.after).toBe(s.before - 1);
         });
 
-        test('a wreck sends everyone back to their starting tiles', async ({ page }) => {
+        test('being caught sends everyone back to their starting tiles', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
-                const start = { x: car.x, y: car.y };
-                placeCarAt(COLS - 2, ROWS - 2);
-                enemies[0].x = car.x;
-                enemies[0].y = car.y;
+                const start = { x: runner.x, y: runner.y };
+                placeRunnerAt(COLS - 2, ROWS - 2);
+                searchers[0].x = runner.x;
+                searchers[0].y = runner.y;
                 step(0.016);
-                return { start, now: { x: car.x, y: car.y } };
+                return { start, now: { x: runner.x, y: runner.y } };
             });
             expect(s.now).toEqual(s.start);
         });
 
-        test('a wreck keeps the flags already collected', async ({ page }) => {
+        test('being caught keeps the friends already collected', async ({ page }) => {
             const left = await page.evaluate(() => {
                 startGame();
-                const f = flags[0];
-                placeCarAt(Math.floor(f.x / TILE), Math.floor(f.y / TILE));
+                const f = friends[0];
+                placeRunnerAt(Math.floor(f.x / TILE), Math.floor(f.y / TILE));
                 step(0.016);
-                enemies[0].x = car.x;
-                enemies[0].y = car.y;
+                searchers[0].x = runner.x;
+                searchers[0].y = runner.y;
                 step(0.016);
-                return flags.length;
+                return friends.length;
             });
             expect(left).toBe(7);
         });
@@ -773,8 +749,8 @@ test.describe('Rally-X', () => {
         test('the HUD shows the remaining lives', async ({ page }) => {
             await page.evaluate(() => {
                 startGame();
-                enemies[0].x = car.x;
-                enemies[0].y = car.y;
+                searchers[0].x = runner.x;
+                searchers[0].y = runner.y;
                 step(0.016);
             });
             await expect(page.locator('#lives')).toHaveText('2');
@@ -789,8 +765,8 @@ test.describe('Rally-X', () => {
             const s = await page.evaluate(() => {
                 startGame();
                 lives = 1;
-                enemies[0].x = car.x;
-                enemies[0].y = car.y;
+                searchers[0].x = runner.x;
+                searchers[0].y = runner.y;
                 step(0.016);
                 return { state, lives };
             });
@@ -803,26 +779,26 @@ test.describe('Rally-X', () => {
                 startGame();
                 score = 1500;
                 lives = 1;
-                enemies[0].x = car.x;
-                enemies[0].y = car.y;
+                searchers[0].x = runner.x;
+                searchers[0].y = runner.y;
                 step(0.016);
             });
             await expect(page.locator('#overlay')).toHaveClass(/visible/);
             await expect(page.locator('#overlay-title')).toContainText(/game over/i);
             await expect(page.locator('#overlay-score')).toContainText('1500');
-            await expect(page.locator('#btn-start')).toHaveText('Play Again');
+            await expect(page.locator('#btn-start')).toHaveText('Try Again');
         });
 
         test('nothing moves once the game is over', async ({ page }) => {
             const moved = await page.evaluate(() => {
                 startGame();
                 lives = 1;
-                enemies[0].x = car.x;
-                enemies[0].y = car.y;
+                searchers[0].x = runner.x;
+                searchers[0].y = runner.y;
                 step(0.016);
-                const before = { x: car.x, y: car.y, e: enemies[0].x };
+                const before = { x: runner.x, y: runner.y, e: searchers[0].x };
                 for (let i = 0; i < 30; i++) step(0.016);
-                return car.x !== before.x || car.y !== before.y || enemies[0].x !== before.e;
+                return runner.x !== before.x || runner.y !== before.y || searchers[0].x !== before.e;
             });
             expect(moved).toBe(false);
         });
@@ -832,8 +808,8 @@ test.describe('Rally-X', () => {
                 startGame();
                 score = 2600;
                 lives = 1;
-                enemies[0].x = car.x;
-                enemies[0].y = car.y;
+                searchers[0].x = runner.x;
+                searchers[0].y = runner.y;
                 step(0.016);
                 return window.localStorage.getItem('rally-x-best');
             });
@@ -848,8 +824,8 @@ test.describe('Rally-X', () => {
                 startGame();
                 score = 100;
                 lives = 1;
-                enemies[0].x = car.x;
-                enemies[0].y = car.y;
+                searchers[0].x = runner.x;
+                searchers[0].y = runner.y;
                 step(0.016);
             });
             await expect(page.locator('#best')).toHaveText('9000');
@@ -857,9 +833,10 @@ test.describe('Rally-X', () => {
 
         test('Space restarts after a game over', async ({ page }) => {
             await page.evaluate(() => { startGame(); endGame(); });
+            await page.waitForTimeout(SETTLE);
             await page.keyboard.press('Space');
             expect(await page.evaluate(() => ({ state, score, lives }))).toEqual(
-                await page.evaluate(() => ({ state: 'running', score: 0, lives: START_LIVES })),
+                await page.evaluate(() => ({ state: 'playing', score: 0, lives: START_LIVES })),
             );
         });
     });
@@ -873,23 +850,23 @@ test.describe('Rally-X', () => {
             await page.keyboard.press('p');
             expect(await page.evaluate(() => state)).toBe('paused');
             await page.keyboard.press('p');
-            expect(await page.evaluate(() => state)).toBe('running');
+            expect(await page.evaluate(() => state)).toBe('playing');
         });
 
-        test('pausing freezes the car and the fuel', async ({ page }) => {
+        test('pausing freezes the runner and the grain', async ({ page }) => {
             const changed = await page.evaluate(() => {
                 startGame();
                 setDirection(1, 0);
-                togglePause();
-                const before = { x: car.x, y: car.y, fuel };
+                pauseGame();
+                const before = { x: runner.x, y: runner.y, grain };
                 for (let i = 0; i < 20; i++) step(0.016);
-                return car.x !== before.x || car.y !== before.y || fuel !== before.fuel;
+                return runner.x !== before.x || runner.y !== before.y || grain !== before.grain;
             });
             expect(changed).toBe(false);
         });
 
         test('the overlay explains the pause', async ({ page }) => {
-            await page.evaluate(() => { startGame(); togglePause(); });
+            await page.evaluate(() => { startGame(); pauseGame(); });
             await expect(page.locator('#overlay')).toHaveClass(/visible/);
             await expect(page.locator('#overlay-title')).toContainText(/paused/i);
         });
@@ -899,14 +876,14 @@ test.describe('Rally-X', () => {
             expect(await page.evaluate(() => state)).toBe('idle');
         });
 
-        test('smoke cannot be dropped while paused', async ({ page }) => {
-            const clouds = await page.evaluate(() => {
+        test('grain cannot be scattered while paused', async ({ page }) => {
+            const herds = await page.evaluate(() => {
                 startGame();
-                togglePause();
-                dropSmoke();
-                return smokes.length;
+                pauseGame();
+                scatterGrain();
+                return herds.length;
             });
-            expect(clouds).toBe(0);
+            expect(herds).toBe(0);
         });
     });
 
@@ -919,7 +896,7 @@ test.describe('Rally-X', () => {
                 startGame();
                 draw();
                 const ctx = document.getElementById('canvas').getContext('2d');
-                const data = ctx.getImageData(0, 0, VIEW_W, VIEW_H).data;
+                const data = ctx.getImageData(0, 0, 300, 300).data;
                 const seen = new Set();
                 for (let i = 0; i < data.length; i += 4) {
                     seen.add(`${data[i]},${data[i + 1]},${data[i + 2]}`);
@@ -930,12 +907,12 @@ test.describe('Rally-X', () => {
             expect(painted).toBe(true);
         });
 
-        test('the radar draws the whole map', async ({ page }) => {
+        test('the map draws the whole map', async ({ page }) => {
             const painted = await page.evaluate(() => {
                 startGame();
                 draw();
-                const ctx = document.getElementById('radar').getContext('2d');
-                const data = ctx.getImageData(0, 0, RADAR_W, RADAR_H).data;
+                const ctx = document.getElementById('map').getContext('2d');
+                const data = ctx.getImageData(0, 0, 180, 180).data;
                 const seen = new Set();
                 for (let i = 0; i < data.length; i += 4) {
                     seen.add(`${data[i]},${data[i + 1]},${data[i + 2]}`);
@@ -949,7 +926,7 @@ test.describe('Rally-X', () => {
         test('the animation loop runs without errors', async ({ page }) => {
             const errors = [];
             page.on('pageerror', (e) => errors.push(e.message));
-            await page.evaluate(() => startGame());
+            await page.evaluate(() => { startGame(); autoStep = true; });
             await page.waitForTimeout(500);
             expect(errors).toEqual([]);
             expect(await page.evaluate(() => state)).not.toBe('idle');
