@@ -104,7 +104,7 @@ test.describe('the river', () => {
         for (const r of rocks) {
             const row = rows[Math.floor(r.y / H)];
             const room = Math.max(r.x - r.w / 2 - row.left, row.right - r.x - r.w / 2);
-            expect(room).toBeGreaterThanOrEqual(56); // the boat is 26 wide
+            expect(room).toBeGreaterThanOrEqual(56); // the boat is 22 wide
         }
     });
 });
@@ -236,7 +236,7 @@ test.describe('bread', () => {
         const r = await page.evaluate(() => {
             addThing('rock', boat.x, distance + 60);
             throwLoaf();
-            for (let i = 0; i < 20; i++) step(1 / 60);
+            for (let i = 0; i < 8; i++) step(1 / 60);
             const rock = [score, loaf, things.length];
             loaf = { x: 40, y: distance + 100, spin: 0 };
             step(1 / 60);

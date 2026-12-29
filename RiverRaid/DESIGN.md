@@ -65,6 +65,9 @@ place is also worth 80 if you throw it a loaf, but then its keeper goes home and
 you cannot rest there. That choice is the heart of the game. Burning is taken off
 before resting is added, so a full boat stays exactly full.
 
+**Being fair.** The boat is a little smaller to the rules than in the picture, and the
+water 160 units either way is cleared after a mishap.
+
 **A step**, in order: the boat, new river, other boats, the loaf, what the boat
 touches, strength, the end of the river.
 
@@ -98,7 +101,7 @@ saves, keys and window sizes, and `bread-upon-the-waters.touch.spec.js` the phon
 Tests turn `autoStep` off and call `step()` themselves.
 
 `playRiver` in `helpers.js` rows a whole river as a careful person might. Each river
-must be cleared with three seeds, at least two of them within three lives, so a
+must be cleared with eight seeds, at least six of them within three lives, so a
 change that makes a river unfair or impossible fails.
 
 ## Bugs fixed
@@ -118,8 +121,8 @@ change that makes a river unfair or impossible fails.
 ## Assumptions
 
 1. **The rivers are real and so are the verses; the boats, gates and keepers are made
-   up.** Verses are from the King James Version, which can be quoted freely. A cut
-   is shown by an ellipsis.
+   up.** Verses are from the King James Version, which can be quoted freely. Some
+   are part of a longer verse.
 2. **Nobody is hurt.** Boats that are fed sail on. A mishap costs a life and the crew
    sets out again.
 3. **Twelve rivers instead of one without end.** An endless river cannot be finished,

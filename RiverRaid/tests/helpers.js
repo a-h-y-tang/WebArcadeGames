@@ -22,6 +22,7 @@ async function open(page, saved = {}) {
 /** Starts a river with nothing on it but water, and no current. */
 const start = (page, n = 1) => page.evaluate((r) => {
     startGame(r);
+    makeRiver(20000); // all of it now, so that nothing new turns up later
     things.length = 0;
     for (const row of rows) Object.assign(row, { left: 120, right: 360 });
     river().current = 0;
@@ -72,6 +73,8 @@ function playRiver({ n, seed, seconds = 150 }) {
             if (wish !== null) cost += Math.abs(x - wish) * 0.3;
             if (cost < bestCost) { bestCost = cost; bestX = x; }
         }
+        keys.down = strength > 35 && things.some((o) => !['rest', 'gate'].includes(o.type) // ease off for what is in the way
+            && o.y > distance && o.y < distance + 130 && Math.abs(o.x - boat.x) < 70);
         keys.left = bestX < boat.x - 4;
         keys.right = bestX > boat.x + 4;
         const ahead = things.filter((o) => !o.open && o.y > distance && o.y < distance + LOAF_RANGE)

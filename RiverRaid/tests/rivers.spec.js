@@ -24,10 +24,10 @@ test.describe('the twelve rivers', () => {
         test(`river ${n} can be rowed, and with three lives`, async ({ page }) => {
             await open(page);
             const runs = [];
-            for (const seed of [11, 222, 3333]) runs.push(await page.evaluate(playRiver, { n, seed }));
+            for (const seed of [11, 222, 3333, 4, 55, 666, 7777, 88]) runs.push(await page.evaluate(playRiver, { n, seed }));
             const told = JSON.stringify(runs);
             expect(runs.every((r) => r.cleared), told).toBe(true);
-            expect(runs.filter((r) => r.lost < 3).length, told).toBeGreaterThanOrEqual(2);
+            expect(runs.filter((r) => r.lost < 3).length, told).toBeGreaterThanOrEqual(6);
         });
     }
 
@@ -69,7 +69,7 @@ test.describe('the twelve rivers', () => {
         await page.keyboard.press('ArrowLeft');
         await expect(page.locator('#pick-name')).toHaveText('2. Arnon');
         await page.locator('#btn-next').click();
-        await page.locator('#btn-next').click(); // no further
+        await page.locator('#btn-next').click({ force: true }); // marked disabled: no further
         await page.keyboard.press('Space');
         expect(await page.evaluate(() => level)).toBe(3);
     });
