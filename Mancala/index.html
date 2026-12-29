@@ -2,38 +2,79 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mancala</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Seedtime and Harvest</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Mancala</h1>
-        <div id="hud">
-            <span>You: <strong id="p1-store">0</strong></span>
-            <span id="turn">Your move</span>
-            <span>CPU: <strong id="p2-store">0</strong></span>
-        </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="700" height="300"></canvas>
-            <div id="overlay">
-                <p id="overlay-title">Game Over</p>
-                <p id="overlay-sub"></p>
-                <button id="btn-play">Play Again</button>
+    <main id="play">
+        <header id="bar">
+            <div class="stat"><span>Field</span> <strong id="stat-field">1/12</strong></div>
+            <div class="stat"><span>Score</span> <strong id="stat-score">0</strong></div>
+            <div class="stat"><span>Tries</span> <strong id="stat-tries">3</strong></div>
+            <button id="btn-hint" type="button">Hint</button>
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-menu" type="button">Menu</button>
+        </header>
+        <div id="board-wrap">
+            <div id="board">
+                <canvas id="canvas" aria-hidden="true"></canvas>
+                <div id="furrows" role="group" aria-label="Your furrows"></div>
             </div>
         </div>
-        <div id="controls">
-            <button id="btn-restart">New Game</button>
+        <p id="status" role="status"></p>
+        <p class="keys" id="keys"><kbd>1</kbd>–<kbd>6</kbd> or click to sow &nbsp; <kbd>H</kbd> hint &nbsp; <kbd>U</kbd> undo &nbsp; <kbd>M</kbd> menu</p>
+    </main>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="card-title">
+        <div id="card">
+            <h1 id="card-title">Seedtime and Harvest</h1>
+            <p id="card-line"></p>
+            <p id="card-words"></p>
+            <div id="help" hidden>
+                <p>Gather more seed into your barn than your neighbour does. The red barn is yours, and so are the furrows outlined in gold on your turn.</p>
+                <ul>
+                    <li><b>Sow.</b> Choose a furrow. Its seeds fall one by one in the places that follow, your own barn among them.</li>
+                    <li><b>Sow again.</b> If the last seed falls in your barn, you have another turn.</li>
+                    <li><b>Reap.</b> If the last seed falls in an empty furrow of yours, you gather it and all the seed opposite.</li>
+                </ul>
+                <p>The field is done when either side has no seed left to sow. What still stands goes to its owner. You have three tries to lose.</p>
+                <p>A win pays 100, with 10 for each seed you are ahead and more in later fields. A hint or an undo costs 20 of it.</p>
+                <p class="keys"><kbd>1</kbd>–<kbd>6</kbd> sow, or arrows and <kbd>Enter</kbd>. Point at a furrow to see where its last seed falls.</p>
+            </div>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Field</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Field before">◀</button>
+                <strong id="pick-name" aria-live="polite"></strong>
+                <button id="btn-next" type="button" aria-label="Field after">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-start" type="button" class="primary">Start</button>
+                <button id="btn-new" type="button" hidden>New journey</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-help" type="button">How to play</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
         </div>
-        <p id="controls-hint">Click one of your pits (bottom row) or press <strong>1–6</strong> &nbsp;·&nbsp; land the last stone in your store for another turn</p>
     </div>
+
+    <script src="rules.js"></script>
+    <script src="fields.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
     <script src="../shared/touch-controls.js"></script>
-    <script>
-        TouchControls.init({
-            hint: 'Tap one of your pits (bottom row) · land the last stone in your store for another turn',
-            say: [[/Click/g, 'Tap'], [/click/g, 'tap']],
-        });
-    </script>
+    <script>TouchControls.init({ fit: false, hide: '.keys' }); // the game fits its own board</script>
+    <script src="ui.js"></script>
 </body>
 </html>

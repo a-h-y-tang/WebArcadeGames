@@ -22,6 +22,8 @@ test.describe('Seedtime and Harvest on a phone', () => {
         await start(page, 1, [4, 4, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 0]);
         await furrow(page, 3).tap();
         expect(await page.evaluate(() => journey.board.slice(0, 7))).toEqual([4, 4, 0, 5, 5, 5, 1]);
+        await page.evaluate(() => settle());
+        expect(await page.evaluate(() => aimed), 'no mark is left behind').toBe(-1);
     });
 
     test('hint, undo and menu work by touch', async ({ page }) => {

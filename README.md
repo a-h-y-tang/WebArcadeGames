@@ -75,7 +75,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Dig Dug | [DigDug/](DigDug/) | Complete |
 | Tower of Hanoi | [TowerOfHanoi/](TowerOfHanoi/) | Complete |
 | Ultimate Tic-Tac-Toe | [UltimateTicTacToe/](UltimateTicTacToe/) | Complete |
-| Seedtime and Harvest | [Mancala/](Mancala/) | In Progress |
+| Seedtime and Harvest | [Mancala/](Mancala/) | Complete |
 | Xonix | [Xonix/](Xonix/) | Complete |
 | Sudoku | [Sudoku/](Sudoku/) | Complete |
 | Pill Drop | [PillDrop/](PillDrop/) | Complete |

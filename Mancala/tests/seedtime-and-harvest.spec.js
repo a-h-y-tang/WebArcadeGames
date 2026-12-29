@@ -1,6 +1,6 @@
 // The game on a desktop: a journey through the fields, scores, menus, input, screen.
 const { test, expect } = require('@playwright/test');
-const { SETTLE, open, start, finish } = require('./helpers');
+const { SETTLE, ENDS, open, start, finish } = require('./helpers');
 
 const FOURS = [4, 4, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 0];
 const j = (page) => page.evaluate(() => JSON.parse(JSON.stringify(journey)));
@@ -37,7 +37,7 @@ test.describe('menu', () => {
     test('a field reached before can be started from', async ({ page }) => {
         await open(page, { 'mancala-reached': '4' });
         await expect(page.locator('#pick-name')).toContainText('4.');
-        await page.locator('#btn-next').click();
+        await page.locator('#btn-next').click({ force: true }); // as far as it goes
         await expect(page.locator('#pick-name')).toContainText('4.');
         await page.locator('#btn-prev').click();
         await expect(page.locator('#pick-name')).toContainText('3.');
@@ -86,7 +86,7 @@ test.describe('play', () => {
         await page.keyboard.press('1');
         const once = (await j(page)).board;
         await page.keyboard.press('2');
-        await furrow(page, 4).click();
+        await furrow(page, 4).click({ force: true }); // Playwright waits for aria-disabled buttons
         await page.evaluate(() => settle());
         await page.keyboard.press('2');
         expect((await j(page)).board).toEqual(once);
@@ -248,6 +248,7 @@ test.describe('the journey', () => {
         await start(page, 3, null, { score: 410 });
         await page.keyboard.press('m');
         await page.waitForTimeout(SETTLE);
+        await expect(page.locator('#btn-new')).toHaveText('New journey from field 1');
         await page.locator('#btn-new').click();
         expect(await j(page)).toMatchObject({ score: 0, tries: 3, phase: 'play' });
         expect(await page.evaluate(() => loadScores())).toEqual([score('Friend', 410, 3)]);
@@ -290,6 +291,24 @@ test.describe('top five', () => {
         await page.locator('#btn-scores').click();
         await expect(rows(page)).toHaveCount(1);
         await expect(rows(page)).toContainText('Martha');
+    });
+
+    test('the menu key cannot skip a result while the last seed is falling', async ({ page }) => {
+        await open(page);
+        await start(page, 1, ENDS.lost, { score: 250, tries: 1 });
+        await page.keyboard.press('6');
+        await page.keyboard.press('m');
+        await expect(page.locator('#card-title')).toHaveText('Journey’s end');
+        await expect(page.locator('#name-form')).toBeVisible();
+    });
+
+    test('a name typed but not saved is kept on the way out', async ({ page }) => {
+        await open(page);
+        await start(page, 1, null, { score: 250, tries: 1 });
+        await finish(page, 'lost');
+        await page.keyboard.type('Tabitha');
+        await page.locator('#btn-home').click();
+        expect(await page.evaluate(() => loadScores())).toEqual([score('Tabitha', 250)]);
     });
 
     test('names are shown as text and cut to twelve letters', async ({ page }) => {

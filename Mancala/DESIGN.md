@@ -1,81 +1,115 @@
-# Mancala — Design
+# Seedtime and Harvest: design
 
 ## Concept
 
-Mancala is one of the oldest known board games. This version implements the
-popular **Kalah** ruleset: a two-row board of six pits per side, four stones in
-each, and a *store* (the large pit) at each end. You play the bottom row
-against a simple CPU on the top row. Whoever gathers the most stones in their
-store wins.
+Mancala (the Kalah rules) as a journey through twelve fields. Sowing and reaping are
+already the game's own words, so the theme is Genesis 8:22 and the farmland of the
+Bible. The opponent is a neighbour, not an enemy. The folder and catalogue id are
+unchanged, so links still work.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `rules.js` | the rules and the neighbour's thinking; never touches the page |
+| `fields.js` | the twelve fields: verse, sowing, strength, colours |
+| `scores.js` | everything saved, checked as it is read |
+| `game.js` | the journey, scoring, help and motion |
+| `draw.js` | where everything is, and the picture |
+| `ui.js` | cards, input, fitting the screen, the main loop |
+
+They are classic scripts loaded in that order, so the tests reach every name.
 
 ## Mechanics
 
-Board indices form a single counter-clockwise loop:
+**Position.** A board is fourteen counts in sowing order: your furrows 0 to 5, your
+barn 6, the neighbour's furrows 7 to 12, their barn 13. `sowPit()` returns a new board
+and what happened on the way (path, reaping, final sweep, whose turn).
 
-```
-   12 11 10  9  8  7        CPU pits (player 2)
-13                    6     stores: 13 = CPU, 6 = You
-    0  1  2  3  4  5        Your pits (player 1)
-```
+**True and shown.** `journey.board` changes the moment a furrow is chosen, and is
+saved then. `shown` is what the player sees, and catches up as `motion`, a queue of
+short phases, plays out. A test plays every field and checks that the two always meet.
 
-- **Sowing:** pick a non-empty pit on your side, lift all its stones, and drop
-  them one at a time into each following pit going counter-clockwise —
-  including your own store, but **skipping your opponent's store**.
-- **Extra turn:** if your last stone lands in your own store, you immediately
-  move again.
-- **Capture:** if your last stone lands in an *empty pit on your own side* and
-  the pit directly opposite (the opponent's) holds stones, you capture that
-  stone plus everything opposite into your store.
-- **Game end:** as soon as one player's six pits are all empty, the game ends
-  and every remaining stone is swept into its owner's store.
-- **Winner:** the player with more stones in their store. Equal stores tie.
+**Settling.** A field is won, lost and paid for at that same moment, before anything
+moves, so closing the page can neither lose a result nor count it twice.
+
+**Score.** Listed in [README.md](README.md). A win is never worth less than 20.
+
+## The neighbour
+
+`bestMove()` is a negamax search with alpha-beta. `depth` is how many sowings it looks
+ahead, and `slip` the share of turns on which it sows any furrow at all. Hints use the
+same search, seven sowings deep.
+
+The table gives how often two simulated players win each field, over 300 games: a
+casual one (one sowing ahead, 25% slips) and a careful one (three ahead, 10%). The
+script is not in the repository, and no person has play-tested the fields.
+
+| # | Field | Verse | In each furrow | Depth, slip | Casual | Careful |
+|---|---|---|---|---|---|---|
+| 1 | Seedtime | Genesis 8:22 | 4 4 4 4 4 4 | 1, 60% | 80% | 97% |
+| 2 | Isaac in Gerar | Genesis 26:12 | 3 3 3 3 3 3, neighbour first | 1, 60% | 70% | 87% |
+| 3 | Joseph's Plenty | Genesis 41:49 | 5 5 5 5 5 5 | 1, 30% | 61% | 95% |
+| 4 | Hills and Valleys | Deuteronomy 11:11 | 2 4 6 6 4 2 | 1, 30% | 63% | 85% |
+| 5 | Gideon's Wheat | Judges 6:11 | 8 0 0 0 0 8 | 1, 30% | 66% | 90% |
+| 6 | Barley at Bethlehem | Ruth 1:22 | 1 2 3 4 5 6 | 2, 20% | 31% | 94% |
+| 7 | The Valley of Beth-shemesh | 1 Samuel 6:13 | 6 4 2 2 4 6 | 2, 20% | 67% | 86% |
+| 8 | Ornan's Threshingfloor | 1 Chronicles 21:20 | 0 6 0 6 0 6 | 2, 20% | 25% | 78% |
+| 9 | Sown in Tears | Psalm 126:5 | 4 4 4 4 4 4 | 3, 10% | 20% | 75% |
+| 10 | Fallow Ground | Hosea 10:12 | 0 0 9 9 0 0 | 3, 10% | 10% | 59% |
+| 11 | White Already to Harvest | John 4:35 | 5 5 5 5 5 5 | 4, 10% | 17% | 66% |
+| 12 | Sown Bountifully | 2 Corinthians 9:6 | 6 6 6 6 6 6 | 5, 10% | 10% | 40% |
 
 ## Controls
 
-| Action           | Input                                        |
-|------------------|----------------------------------------------|
-| Sow a pit        | Click one of your pits (bottom row)          |
-| Sow pit 1–6      | Press **1**–**6** (left to right)            |
-| New game         | The **New Game** button                      |
+Listed in [README.md](README.md). Each of your furrows is a real button laid over the
+canvas, so mouse, touch, keyboard focus and screen readers all work the same way. A
+finger that slides off before lifting sows nothing.
 
-The CPU takes its turn automatically a beat after yours.
+## Screen
 
-## The CPU
+`layOut()` fits the board to the room the page leaves it. When that is narrow, the
+board turns a quarter round: your barn is at the bottom and your furrows run down the
+left. Seed still goes round the same way, and each furrow is wide enough for a finger.
+The canvas uses real device pixels, up to three per CSS pixel. Nothing flies under
+`prefers-reduced-motion`.
 
-`aiMove()` is a greedy one-ply chooser. For each of its legal pits it simulates
-the sow on a board copy and scores the result by the stones gained in its store,
-with a bonus for moves that earn an extra turn; ties resolve toward the pit
-nearest its store. It then plays the best pit for real. It is deliberately
-simple — good enough to be a real opponent without being unbeatable.
+## Saves
 
-## Code structure
+| Key | Value |
+|---|---|
+| `mancala-scores` | the top five: name, score, field |
+| `mancala-name` | the last name signed |
+| `mancala-reached` | the last field that may be started from |
+| `mancala-journey` | the unfinished journey, with the position after each sowing |
 
-The rules are pure and fully deterministic so the Playwright suite can drive
-them without timers or randomness:
+A finished journey enters the list at once under the last name used, and signing it
+changes the name. If the browser refuses storage, everything lasts as long as the page.
 
-- **`applySow(bd, pit, player)`** sows into any board array and returns whether
-  an extra turn was earned; it handles store-skipping and captures. Both the
-  real move and the CPU's look-ahead reuse it.
-- **`sow(pit)`** wraps `applySow` on the live `board`: it validates legality,
-  resolves end-of-game (`collectRemaining`), and passes the turn.
-- **`legalMove`, `winner`, `isSideEmpty`, `oppositePit`** are small helpers the
-  tests assert against directly.
-- **`requestAnimationFrame` is not used** — the board is static, so `render()`
-  is called only after state changes. CPU pacing uses `setTimeout` purely for
-  feel and never affects the pure logic.
-- Top-level bindings are plain `let`/`const` in a non-module script, reachable
-  from tests via `page.evaluate`.
+## Tests
+
+`rules.spec.js` covers the rules, the fields and the neighbour,
+`seedtime-and-harvest.spec.js` the game on a desktop, and
+`seedtime-and-harvest.touch.spec.js` the phone. The cases from the old suite were kept,
+rewritten for the new names.
+
+## Bugs and gaps fixed
+
+- **On a phone the furrows were about 37 pixels across**, in a blurry, shrunken board.
+- **A sowing happened all at once**, so it was hard to see what the computer had done.
+- **The computer looked one sowing ahead** and played the same game every time.
+- **The number keys ignored the numeric keypad**, and took Ctrl+1 to Ctrl+6 from the
+  browser.
+- **There were no levels, scores, hints, undo or explanation of the rules**, and
+  leaving the page lost the game.
 
 ## Assumptions
 
-- **Ruleset:** Kalah (6 pits, 4 stones, capture-from-empty, extra-turn-on-store)
-  is used — the most common digital Mancala. Regional variants (e.g. Oware's
-  different capture rules, multi-lap sowing) are out of scope; the simpler,
-  most widely recognised rules were chosen.
-- **Filename:** the task asked for `DESIGN.md`, but every existing game in this
-  repo uses a lowercase `design.md`, and the root README references it. This
-  file is `design.md` for consistency and holds all the requested content.
-- **Single player:** the game is you vs. a built-in CPU rather than
-  hot-seat two-player, matching the arcade "pick up and play" feel of the repo.
-- **Capture rule detail:** a capture requires the landing pit to have been empty
-  before the final stone (`board[pit] === 1` after landing) — standard Kalah.
+- **The branch is named after the game's new name**, as the task asks.
+- **The top five is for journeys**, not single fields.
+- **Starting from a later field may reach the top five.** It leaves fewer fields to
+  score in, so it is no advantage.
+- **A new journey ends the unfinished one**, whose score is kept under the last name.
+- **A lost or tied field pays nothing**, so losing on purpose gains nothing.
+- **Undo does not reach back past reloading the page.**
+- **Verses are from the King James Version**, some shortened.

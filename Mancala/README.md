@@ -1,42 +1,40 @@
-# Mancala
+# Seedtime and Harvest
 
-One of the world's oldest board games, played against a built-in CPU. Scoop the
-stones from a pit and sow them around the board, angling for extra turns and
-captures until one side runs empty. Whoever has hoarded the most stones in their
-store wins. This is the classic **Kalah** ruleset.
+> "While the earth remaineth, seedtime and harvest… shall not cease." (Genesis 8:22)
+
+Mancala, one of the oldest games there is, in twelve fields of the Bible. Sow your
+seed, reap what you can, and gather more into your barn than your neighbour does.
+
+![Seedtime and Harvest](screenshot.png)
 
 ## How to play
 
-1. Open `index.html` in any modern browser (no build step, no server).
-2. You are the **bottom** row; the CPU plays the top row.
-3. Click one of your pits (or press **1**–**6**) to sow its stones.
+Open `index.html` in any modern browser. Your barn is the red one, and your furrows
+are outlined in gold when you may sow. Choose one, and its seeds fall one by one in
+the places that follow: your furrows, your barn, then your neighbour's furrows. Their
+barn is passed over.
 
-### Controls
+- **Sow again:** if the last seed falls in your barn, you have another turn.
+- **Reap:** if the last seed falls in an empty furrow of yours, and there is seed
+  opposite, you gather both.
+- **The end:** when either side has no seed left to sow, what still stands goes to its
+  owner, and the fuller barn wins.
 
-| Action           | Input                                        |
-|------------------|----------------------------------------------|
-| Sow a pit        | Click one of your pits (bottom row)          |
-| Sow pit 1–6      | Press **1**–**6** (left to right)            |
-| New game         | The **New Game** button                      |
+There are **twelve fields**, each with its own verse, sowing and neighbour. You have
+three tries to lose in all; a tie costs nothing. You can start again from any field
+reached, and an unfinished journey is kept for later.
 
-## Rules
+**Score:** a win pays 100, with 20 more for each field before it and 10 for each seed
+you are ahead. A hint or an undo costs 20 of that. Tries left after the last field pay
+200 each. The top five scores are kept with names, under **High scores** on the menu.
 
-- Stones are sown one per pit, counter-clockwise, into your own store but
-  **skipping the opponent's store**.
-- Land your last stone in **your store** and you take another turn.
-- Land your last stone in an **empty pit on your side** while the pit opposite
-  has stones, and you **capture** both into your store.
-- When either player's six pits are all empty the game ends, and each side
-  sweeps its remaining stones into its own store.
-- Most stones in your store wins; an even split is a tie.
+| | Mouse | Touch | Keyboard |
+|---|---|---|---|
+| Sow a furrow | Click it | Tap it | `1` to `6`, or arrows and `Enter` |
+| See where its last seed falls | Point at it | | Arrows |
+| Hint, undo, menu | Buttons | Buttons | `H`, `U`, `M` or `Esc` |
 
 ## Development
 
-Tests live in `tests/` and run through the repo's shared Playwright setup:
-
-```powershell
-npx playwright test Mancala/tests/
-```
-
-See [design.md](design.md) for the rules engine, the CPU heuristic, and the
-design decisions behind them.
+From the repository root: `npm install`, then `npx playwright test Mancala`. See
+[DESIGN.md](DESIGN.md) for how it works.
