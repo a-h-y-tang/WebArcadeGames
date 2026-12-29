@@ -142,6 +142,12 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 
 #btn-pause { min-width: 44px; padding: 0; font-size: 13px; }
 
+/* A narrow board has no room for long scores beside the best, which is on the menu. */
+@media (max-width: 380px), (max-height: 420px) {
+    .hud { gap: 6px; }
+    .stat:nth-of-type(5) { display: none; }
+}
+
 /* Two columns of touch buttons, so each stands where its hop goes. */
 body #tc-bar .tc-group { flex-direction: column; }
 body #tc-bar .tc-btn { width: 2.4em; height: 2.4em; font-size: 1.75em; }
@@ -153,7 +159,7 @@ body #tc-bar .tc-btn { width: 2.4em; height: 2.4em; font-size: 1.75em; }
     .tc-touch .hud { position: absolute; top: 0; right: 100%; flex-direction: column; align-items: flex-start; margin-right: 14px; padding: 0; gap: 2px; }
     .tc-touch .stat .label { font-size: 11px; }
     .tc-touch .stat strong { font-size: 15px; }
-    .tc-touch .stat:nth-of-type(5) { display: none; } /* the best score is on the menu */
+    .stat:nth-of-type(5) { display: none; }
     .tc-touch #btn-pause { position: absolute; top: 0; left: calc(100% + var(--view, 620px) + 28px); }
     #controls-hint { display: none; }
     .card { padding: 12px 16px; gap: 8px; width: min(560px, 100%); }

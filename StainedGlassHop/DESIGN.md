@@ -83,6 +83,9 @@ under the right. Tapping or clicking the board hops towards that point.
 | `stainedglass-reached` | how many windows are open |
 | `stainedglass-name` | the last name used |
 
+Two tabs never undo each other: the higher number wins. The best score is saved at
+every pause too, as a phone may close a background page without warning.
+
 If the browser blocks storage they last as long as the page. A top five score
 nobody signs, or a game left halfway, is kept under the last name used.
 

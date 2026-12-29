@@ -40,10 +40,25 @@ test.describe('Stained Glass Hop on a phone', () => {
         await expect.poll(() => page.evaluate(() => [hopper.r, hopper.c])).toEqual([1, 1]);
     });
 
+    test('a second thumb on the board counts while the first is still down', async ({ page }) => {
+        await quietStart(page);
+        const touch = (type, id, x, y) => page.evaluate(([t, i, fx, fy]) => {
+            const box = canvas.getBoundingClientRect();
+            canvas.dispatchEvent(new PointerEvent(t, {
+                pointerId: i, isPrimary: i === 1, pointerType: 'touch', bubbles: true,
+                clientX: box.left + box.width * fx, clientY: box.top + box.height * fy,
+            }));
+        }, [type, id, x, y]);
+        await touch('pointerdown', 1, 0.2, 0.9);
+        await expect.poll(() => page.evaluate(() => [hopper.r, hopper.c, hopper.mode])).toEqual([1, 0, 'stand']);
+        await touch('pointerdown', 2, 0.8, 0.9);
+        await expect.poll(() => page.evaluate(() => [hopper.r, hopper.c])).toEqual([2, 1]);
+    });
+
     test('the board, the figures and the buttons keep clear of each other, upright or sideways', async ({ page }) => {
         await quietStart(page);
-        await page.evaluate(() => { score = 88888; lives = 5; updateHud(); });
-        for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 320, height: 500 }, { width: 568, height: 320 }]) {
+        await page.evaluate(() => { score = 88888; best = 131250; lives = 5; loadWindow(12); updateHud(); });
+        for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 320, height: 568 }, { width: 320, height: 480 }, { width: 568, height: 320 }]) {
             await page.setViewportSize(size);
             await page.waitForTimeout(250);
             await T.expectPhoneReady(page);

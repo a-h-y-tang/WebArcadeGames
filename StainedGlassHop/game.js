@@ -125,10 +125,6 @@ function beginAtTop() {
 // ---------------------------------------------------------------------------
 
 function enterWindow(n) {
-    if (n > reached) {
-        reached = n;
-        store.set(REACHED_KEY, reached);
-    }
     loadWindow(n);
     state = 'playing';
     hideOverlay();
@@ -149,6 +145,7 @@ function nextWindow() {
 function pauseGame() {
     if (state !== 'playing') return;
     state = 'paused';
+    keepBest(); // a phone may close a page in the background without a word
     showScreen('paused');
 }
 
@@ -159,10 +156,8 @@ function resumeGame() {
 }
 
 function keepBest() {
-    if (score > best) {
-        best = score;
-        store.set(BEST_KEY, best);
-    }
+    best = Math.max(score, loadBest()); // another tab may have done better
+    store.set(BEST_KEY, best);
 }
 
 function endGame() {
@@ -182,10 +177,8 @@ function clearWindow() {
         return;
     }
     if (level % EXTRA_LIFE_EVERY === 0) lives = Math.min(MAX_LIVES, lives + 1);
-    if (level + 1 > reached) {
-        reached = level + 1;
-        store.set(REACHED_KEY, reached);
-    }
+    reached = Math.max(level + 1, loadReached()); // another tab may be further on
+    store.set(REACHED_KEY, reached);
     keepBest();
     state = 'cleared';
     updateHud();
@@ -245,7 +238,9 @@ function moveHopper(dt) {
     } else {
         standOn(hopper.r, hopper.c);
         lightPane(hopper.r, hopper.c);
-        if (state === 'playing' && next && !touching()) press(next);
+        if (state !== 'playing') return;
+        updateTouching(); // what is on this pane counts before he hops on
+        if (next) press(next);
     }
 }
 

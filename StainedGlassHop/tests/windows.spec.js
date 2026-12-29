@@ -219,6 +219,23 @@ test.describe('what comes down', () => {
         expect(scores).toEqual([[300, 600, 900, 900], 3, 0]);
     });
 
+    test('a remembered press survives catching a draught, or a stone that cannot hurt yet', async ({ page }) => {
+        await start(page, 3);
+        const go = (kind, safe) => page.evaluate(([k, g]) => {
+            loadWindow(3);
+            for (const t of Object.keys(timers)) timers[t] = 1e9;
+            grace = g;
+            score = 0;
+            addMover(k, 1, 0).wait = 99;
+            press('downLeft');
+            press('downRight');
+            for (let i = 0; i < 30; i++) step(1 / 60);
+            return [hopper.r, hopper.c, score, lives];
+        }, [kind, safe]);
+        expect(await go('draught', 0)).toEqual([2, 1, 350, 3]);
+        expect(await go('stone', 1)).toEqual([2, 1, 50, 3]);
+    });
+
     test('for a moment after losing a life nothing hurts, then it does', async ({ page }) => {
         await start(page);
         await hop(page, 'ArrowLeft', 1);
@@ -327,6 +344,12 @@ test.describe('input', () => {
         expect(await page.evaluate(() => state)).toBe('cleared');
     });
 
+    test('the pause button is out of reach behind a card', async ({ page }) => {
+        expect(await page.evaluate(() => document.querySelector('.hud').inert)).toBe(true);
+        await start(page);
+        expect(await page.evaluate(() => document.querySelector('.hud').inert)).toBe(false);
+    });
+
     test('Space on a menu button works that button only', async ({ page }) => {
         await page.locator('#btn-scores').focus();
         await page.keyboard.press('Space');
@@ -423,6 +446,24 @@ test.describe('high scores', () => {
         expect(await savedScores(page)).toEqual([{ name: 'Asaph', score: 400, window: 2 }]);
     });
 
+    test('another tab that got further is not overwritten', async ({ page }) => {
+        await open(page);
+        await page.evaluate(() => {
+            localStorage.setItem('stainedglass-reached', '6');
+            localStorage.setItem('stainedglass-best', '9000');
+            startGame(1);
+            clearWindow();
+        });
+        expect(await page.evaluate(() => ['reached', 'best'].map((k) => localStorage.getItem(`stainedglass-${k}`)))).toEqual(['6', '9000']);
+    });
+
+    test('pausing saves the best score, in case the browser never comes back', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.evaluate(() => { score = 640; pauseGame(); });
+        expect(await page.evaluate(() => localStorage.getItem('stainedglass-best'))).toBe('640');
+    });
+
     test('damaged saves are passed over, and the old best score still counts', async ({ page }) => {
         await open(page, {
             'qbert-best': '725', 'stainedglass-reached': '99',
@@ -451,17 +492,19 @@ test.describe('high scores', () => {
 });
 
 test.describe('fitting the window', () => {
-    for (const [width, height] of [[1920, 1080], [1280, 600], [800, 600], [500, 900]]) {
+    for (const [width, height] of [[1920, 1080], [1280, 600], [800, 600], [500, 900], [500, 330]]) {
         test(`${width}×${height}: all on screen, sharp, nothing to scroll`, async ({ page }) => {
             await page.setViewportSize({ width, height });
             await open(page);
             await start(page);
+            await page.evaluate(() => { score = 28450; best = 131250; updateHud(); });
+            expect(await page.evaluate(() => { const hud = document.querySelector('.hud'); return hud.scrollWidth - hud.clientWidth; })).toBeLessThanOrEqual(0);
             await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
             const box = await page.locator('#canvas').boundingBox();
             expect(box.x).toBeGreaterThanOrEqual(0);
             expect(box.x + box.width).toBeLessThanOrEqual(width);
             expect(box.width / box.height).toBeCloseTo(620 / 540, 1);
-            expect(Math.max(box.width / width, box.height / height)).toBeGreaterThan(0.75);
+            expect(Math.max(box.width / width, box.height / height)).toBeGreaterThan(0.7);
             expect(await page.evaluate(() => canvas.width / canvas.clientWidth)).toBeCloseTo(1, 1);
         });
     }

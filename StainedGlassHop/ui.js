@@ -3,6 +3,7 @@
 const byId = (id) => document.getElementById(id);
 const root = document.documentElement;
 const game = byId('game');
+const hud = game.querySelector('.hud');
 const boardWrap = byId('board-wrap');
 const overlay = byId('overlay');
 const btnStart = byId('btn-start');
@@ -92,6 +93,7 @@ function showScreen(name) {
     nameForm.hidden = !signing;
     showScores(name === 'scores' || (ended && !signing));
 
+    hud.inert = true;
     overlay.classList.add('visible');
     overlay.scrollTop = 0;
     byId('live').textContent = [title, line, sub].filter(Boolean).join('. ');
@@ -103,6 +105,7 @@ function showScreen(name) {
 }
 
 function hideOverlay() {
+    hud.inert = false;
     overlay.classList.remove('visible');
     if (document.activeElement) document.activeElement.blur(); // keys go to the game
 }
@@ -239,7 +242,7 @@ document.addEventListener('keydown', (e) => {
 
 // A click or a tap on the board hops towards it.
 canvas.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || !e.isPrimary) return;
+    if (e.button !== 0) return; // but any finger: thumbs overlap in quick play
     const box = canvas.getBoundingClientRect();
     const from = centre(hopper.r, hopper.c);
     const x = ((e.clientX - box.left) / box.width) * BOARD_W;
