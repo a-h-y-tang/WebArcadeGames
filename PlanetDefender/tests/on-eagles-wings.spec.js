@@ -429,13 +429,13 @@ test.describe('On Eagles’ Wings', () => {
                 thornsEnabled = false;
                 lambs.length = 0;   // nothing to abduct, so the kite just loiters
                 birds.length = 0;
-                birds.push(makeKite(100, GROUND_Y - 40)); // keeps the camp alive
+                spawnKite(100, GROUND_Y - 40); // keeps the camp alive
                 eagle.x = 1600;
                 eagle.y = EAGLE_MIN_Y;
             });
             // Stop just after the threshold: a falcon homes in fast enough to
             // ram the eagle (and vanish with it) within a couple of seconds.
-            await advance(page, 60 * (await page.evaluate(() => FALCON_AFTER)) + 30);
+            await advance(page, 60 * (await page.evaluate(() => CAMPS[0].falconAfter)) + 30);
             const types = await page.evaluate(() => birds.map((e) => e.type));
             expect(types).toContain('falcon');
         });
@@ -708,7 +708,7 @@ test.describe('On Eagles’ Wings', () => {
             });
             await advance(page, 2);
             const best = await page.evaluate(() =>
-                parseInt(localStorage.getItem('land-defender-best') || '0', 10)
+                parseInt(localStorage.getItem('planet-defender-best') || '0', 10)
             );
             expect(best).toBe(4200);
             await expect(page.locator('#best')).toHaveText('4200');
@@ -717,7 +717,7 @@ test.describe('On Eagles’ Wings', () => {
         test('an extra life is awarded every 10000 points', async ({ page }) => {
             await startEmpty(page);
             const after = await page.evaluate(() => {
-                addScore(EXTRA_LIFE_EVERY);
+                award(EXTRA_LIFE_EVERY);
                 return lives;
             });
             expect(after).toBe(4);
@@ -838,6 +838,7 @@ test.describe('On Eagles’ Wings', () => {
             });
             await advance(page, 2);
             await page.waitForTimeout(SETTLE);
+            await page.keyboard.press('Enter'); // signs the score
             await page.keyboard.press('Space');
             const r = await page.evaluate(() => ({ state, score, lives, camp, n: lambs.length }));
             expect(r.state).toBe('playing');

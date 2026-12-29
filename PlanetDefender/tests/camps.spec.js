@@ -26,7 +26,7 @@ test.describe('the twelve camps', () => {
     test('they grow harder', async ({ page }) => {
         const camps = await page.evaluate(() => CAMPS);
         for (let i = 1; i < camps.length; i++) {
-            expect(camps[i].kites).toBeGreaterThanOrEqual(camps[i - 1].kites);
+            expect(camps[i].kites * camps[i].flocks).toBeGreaterThanOrEqual(camps[i - 1].kites * camps[i - 1].flocks);
             expect(camps[i].pace).toBeGreaterThan(camps[i - 1].pace);
             expect(camps[i].falconAfter).toBeLessThanOrEqual(camps[i - 1].falconAfter);
         }
@@ -105,6 +105,28 @@ test.describe('birds', () => {
         expect(counts[11][0]).toBeGreaterThan(0);
     });
 
+    test('a flock follows the last one when it is gone, or in time', async ({ page }) => {
+        const count = () => page.evaluate(() => [birds.filter((b) => b.type === 'kite').length, flocksLeft, state]);
+        await page.evaluate(() => { spawnEnabled = false; startGame(8); });
+        expect(await count()).toEqual([5, 2, 'playing']);
+        await page.evaluate(() => { birds.length = 0; step(1 / 60); });
+        expect(await count()).toEqual([5, 1, 'playing']);
+        await page.evaluate(() => { for (const b of birds) b.x = wrapX(eagle.x + 1600); flockTimer = 0.01; step(1 / 60); });
+        expect(await count()).toEqual([10, 0, 'playing']);
+        await page.evaluate(() => { birds.length = 0; step(1 / 60); });
+        expect((await count())[2]).toBe('cleared');
+    });
+
+    test('with the flock scattered no more kites come', async ({ page }) => {
+        await page.evaluate(() => { startGame(8); lambs.length = 1; loseLamb(lambs[0]); });
+        expect(await page.evaluate(() => birds.every((b) => b.type === 'vulture'))).toBe(true);
+        await page.evaluate(() => { birds.length = 0; step(1 / 60); });
+        expect(await page.evaluate(() => state)).toBe('cleared');
+        await expect(page.locator('#overlay-title')).toHaveText('Wilderness of Sin is behind you');
+        await page.evaluate(() => nextCamp());
+        expect(await page.evaluate(() => lambs.length)).toBe(10);
+    });
+
     test('no kite starts near the eagle', async ({ page }) => {
         const near = await page.evaluate(() => {
             let min = Infinity;
@@ -131,7 +153,7 @@ test.describe('birds', () => {
             for (let off = 0; off < 50; off += 5) {
                 birds.length = 0; gusts.length = 0; fireCooldown = 0;
                 Object.assign(eagle, { x: 400, y: 200, vx: 0, vy: 0, facing: 1 });
-                Object.assign(spawnKite(600 + off, 200), { state: 'lift' }); // rising slowly
+                Object.assign(spawnKite(600 + off, 208), { state: 'lift' }); // rising slowly through the line
                 gust();
                 for (let i = 0; i < 6; i++) advanceBy(0.1); // ten frames a second
                 if (birds.length) missed.push(off);
