@@ -38,7 +38,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Asteroids | [Asteroids/](Asteroids/) | Complete |
 | Air Hockey | [AirHockey/](AirHockey/) | Complete |
 | Battleship | [Battleship/](Battleship/) | Complete |
-| Sliding Puzzle | [SlidingPuzzle/](SlidingPuzzle/) | Complete |
+| Pitch the Camp | [SlidingPuzzle/](SlidingPuzzle/) | In Progress |
 | Skeet Shooter | [SkeetShooter/](SkeetShooter/) | Complete |
 | Fruit Slice | [FruitSlice/](FruitSlice/) | Complete |
 | Artillery Duel | [ArtilleryDuel/](ArtilleryDuel/) | Complete |
