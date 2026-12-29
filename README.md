@@ -26,7 +26,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Dino Run | [DinoRun/](DinoRun/) | Complete |
 | Whack-a-Mole | [WhackAMole/](WhackAMole/) | Complete |
 | Bubble Shooter | [BubbleShooter/](BubbleShooter/) | Complete |
-| Gleaning Fields | [GleaningFields/](GleaningFields/) | Complete |
+| Gleaning Fields | [GleaningFields/](GleaningFields/) | In Progress |
 | Bomberman | [Bomberman/](Bomberman/) | Complete |
 | Vineyard Keeper | [VineyardKeeper/](VineyardKeeper/) | Complete |
 | Tron Light Cycles | [Tron/](Tron/) | Complete |

@@ -1,89 +1,96 @@
-# Gleaning Fields -Man — Design
-
-Gleaning Fields is a Bible-themed maze-chase game (Ruth 2). The code keeps the
-genre's internal names: `pac` is Ruth, `ghosts` are the little foxes, `pellets`
-are grains of barley and power pellets are oil lamps. A frightened fox can be
-caught ("eaten" in the code) and its eyes run home.
+# Gleaning Fields: design
 
 ## Concept
 
-A compact take on the 1980 maze classic. Guide Pac-Man around a walled maze,
-eating every pellet while three ghosts hunt you down. Grab a flashing **power
-pellet** and the tables turn — the ghosts panic and you can eat them for big
-points. Clear the maze to advance to a faster level. Get caught by a ghost and
-you lose a life; lose all three and it's game over.
+A maze chase on Ruth 2. Ruth gathers barley behind the reapers in the field of Boaz
+while little foxes (Song of Songs 2:15) try to catch her. A lamp sends them running.
 
-Runs entirely on a single HTML5 `<canvas>` — open `index.html`, no build step.
+It was one maze, repeated faster and faster, with one saved score. It is now twelve
+fields that follow the chapter, each with its own maze, and it has an end.
 
 ## Mechanics
 
-- **Grid maze.** The maze is a fixed 19×21 tile grid (`#` walls, `.` pellets,
-  `o` power pellets). It was authored so the whole open area is a single
-  connected region and there are exactly four power pellets, one per corner.
-- **Tile-tick movement.** Every entity moves one whole tile per "tick". Pac-Man
-  and the ghosts advance in lock-step, which keeps the simulation perfectly
-  deterministic and easy to test. On-screen the motion is smoothly interpolated
-  between tiles so it doesn't look choppy.
-- **Steering.** You set a *desired* direction with the arrow keys or WASD;
-  Pac-Man turns to it as soon as that direction is open (so you can pre-turn
-  into a junction), otherwise he keeps going until he hits a wall and stops.
-- **Pellets.** Eating a pellet scores 10; a power pellet scores 50 and starts a
-  6-second **frightened** window.
-- **Ghosts.** Each tick a ghost picks the legal move (never reversing, unless
-  boxed in) that best serves its goal, with a fixed up→down→left→right
-  tie-break so behaviour is deterministic:
-  - **Chase** (normal): step that *minimises* Manhattan distance to Pac-Man.
-  - **Frightened** (power active): step that *maximises* distance from Pac-Man
-    — they flee — and they can be eaten.
-  - **Eyes** (just eaten): head back to the pen; harmless to Pac-Man until they
-    arrive home and revive.
-- **Eating ghosts.** While frightened, touching a ghost scores 200 and turns it
-  into eyes that scurry home. Touching a normal ghost costs a life and resets
-  everyone's position (pellets are kept).
-- **Levels.** Clear every pellet and the maze restocks, positions reset, and the
-  tick gets faster (down to a floor), so later levels are harder.
-- **Best score** persists to `localStorage` under `pacman-best`.
+**Mazes.** 19 × 21 tiles, written out in `fields.js`. All are closed in, in one
+piece, and without dead ends, so there is always a way on.
+
+| Tile | |
+|---|---|
+| `#` | hedge |
+| `.` | barley |
+| `o` | lamp |
+| `h` | barley, and where handfuls fall |
+| `w` | water jar |
+| `P` | where Ruth starts |
+| `D` `-` | the foxes' den and its mouth, which only foxes use |
+| space | bare ground; at the edge, a gap that leads to the other side |
+
+**Moving.** Everyone goes from the middle of one tile to the middle of the next:
+`col, row` is the last tile reached, `dir` the way out of it and `t` how far, from 0
+to 1. Ruth takes a turn as soon as there is an opening, and can turn back anywhere.
+`step(dt)` works in slices of 1/120 s, so the frame rate makes no difference.
+
+**Foxes** leave the den one by one. At each tile they take the way that leads
+straightest to their quarry and never turn back.
+
+| Kind | Quarry |
+|---|---|
+| Tracker (orange) | Ruth |
+| Cutter-off (dark red) | four tiles ahead of her |
+| Shy (sand) | Ruth, until within six tiles; then its corner |
+| Wanderer (brown) | none: any way at random |
+
+Now and then all go to their corners for a few seconds, which gives her a rest.
+
+**Lamps** frighten every fox that is out or in the den: they turn round, slow down
+and run from her. Touched, a fox runs home, for 200, 400, 800 and 1600 points under
+one lamp, and comes out unafraid.
+
+**Handfuls of purpose** (Ruth 2:16) are let fall when a third and two thirds of the
+grain is in, for nine seconds.
+
+**Water jars** (Ruth 2:9) make her a third quicker for five seconds.
+
+**Points.** Grain 10, lamp or jar 50, handful 100 × the field's number, 1000 for
+each life left at the end. One more life at 10,000.
+
+**States.** `idle`, `running`, `paused`, `cleared` (the card between fields), `over`
+and `won`. While `hold` counts down nobody moves: before a start, and when caught.
 
 ## Controls
 
-| Action          | Keys                        |
-|-----------------|-----------------------------|
-| Move            | `←` `↑` `→` `↓` or `W A S D` |
-| Pause / resume  | `P`                         |
-| Start / restart | `Space` or any arrow while idle/over |
+See the [README](README.md). Play can stop between a press and its landing, so menus
+ignore presses for the first half second.
 
-## Architecture
+## Code layout
 
-Mirrors the conventions of the other games in this repo:
+| File | Contents |
+|---|---|
+| `fields.js` | the twelve fields: maze, verse, difficulty, colours |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules: all state, and `step()` |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | figures, menus, input, fitting the screen, the frame loop |
 
-- **State machine**: `idle`, `running`, `paused`, `over`. An overlay `<div>` is
-  shown for every state except `running`.
-- **Deterministic simulation.** `moveOnce()` advances the whole world by exactly
-  one tile-tick (move Pac-Man → eat → move ghosts → resolve collisions).
-  `step(dt)` accumulates real elapsed time and calls `moveOnce()` once per
-  `stepMs`, so physics is frame-rate independent. The Playwright tests drive
-  `moveOnce()` / `handleCollisions()` directly for tile-exact, race-free checks.
-- **Globals for testability.** `pac`, `ghosts`, `pellets`, `dotsLeft`, `score`,
-  `lives`, `level`, `state`, the maze constants, and the core functions are all
-  declared at script top level so tests can read and manipulate them through
-  `page.evaluate`, exactly as the other games' tests do.
-- **Rendering** interpolates each entity between its previous and current tile by
-  `moveAcc / stepMs` for smooth motion; walls are rounded blue tiles, pellets are
-  dots, frightened ghosts turn blue and flash as time runs out.
+They are classic scripts sharing one scope, in that order, so that the tests can
+reach every name. `game.js` calls `showScreen`, `hideOverlay` and `updateHud`.
 
-## Assumptions
+Hedges and ground are drawn once for each field and size, then copied every frame.
 
-Chosen to keep this first version simple; recorded here per the repo's guidance:
+## Saves
 
-- **Ghosts and Pac-Man move at the same speed** (one tile per tick). The arcade
-  slows frightened ghosts and varies speeds per level; here only the *behaviour*
-  changes when frightened, not the speed. The maze layout and clumping AI still
-  make it winnable.
-- **All ghosts chase Pac-Man directly** (Blinky-style), rather than each using a
-  distinct target/scatter personality. They differ only in colour.
-- **No ghost "leave the pen" timing.** Ghosts start on open path tiles and roam
-  immediately; there is no pen-exit sequence.
-- **No side tunnels / screen wrap.** The maze is fully walled on all four edges.
-- **Ghost-eat bonus is a flat 200** rather than the doubling 200/400/800/1600
-  chain of the original.
-- **Canvas is a fixed 456×504** (19×21 tiles at 24px). No responsive resizing.
+| Key | Value |
+|---|---|
+| `pacman-best` | best score, from the game's first version |
+| `gleaningfields-scores` | the top five: `[{ name, score, field }]` |
+| `gleaningfields-reached` | how many fields are open |
+| `gleaningfields-name` | the last name signed |
+
+If the browser blocks storage they last as long as the page. A top five score nobody
+signs, or a game left halfway, is kept under the last name used.
+
+## Tests
+
+`gleaning-fields.spec.js` has the original rules, `fields.spec.js` everything new,
+and `gleaning-fields.touch.spec.js` the phone. Tests turn `autoStep` off and call
+`step()` themselves. `playField` in `helpers.js` plays as a careful person might, and
+must clear every field, so a change that makes one unfair fails.
