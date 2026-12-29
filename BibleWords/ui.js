@@ -250,6 +250,7 @@ function renderPicker() {
 
 function showMenu() {
     asking = false;
+    if (inHand()) picked = game.scroll;
     renderPicker();
     showCard('menu', {
         title: 'Bible Words',

@@ -220,6 +220,21 @@ test.describe('coming back later', () => {
     }
 });
 
+test('a save without a typed row can still be typed into', async ({ page }) => {
+    await open(page, { [KEYS.save]: { phase: 'guess', scroll: 0, index: 0, words: ['light', 'earth', 'night'], guesses: [], lamps: 3, score: 0, current: null } });
+    await page.locator('#btn-continue').click();
+    await guess(page, 'moldy');
+    expect(await page.evaluate(() => game.guesses.length)).toBe(1);
+});
+
+test('the menu offers the scroll the game in hand has come to', async ({ page }) => {
+    await open(page);
+    await begin(page);
+    for (const w of ['light', 'earth', 'night']) { await guess(page, w); await goOn(page); }
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#pick-name')).toContainText('The Ark and the Rainbow');
+});
+
 test.describe('high scores', () => {
     /** Finds one word, then loses all three lamps. */
     async function lose(page) {

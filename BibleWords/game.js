@@ -213,7 +213,7 @@ function restoreGame() {
         index: s.index,
         words,
         guesses: guesses.map((word) => ({ word, marks: evaluate(word, words[s.index]) })),
-        current: /^[a-z]{0,5}$/.test(s.current) ? s.current : '',
+        current: typeof s.current === 'string' && /^[a-z]{0,5}$/.test(s.current) ? s.current : '',
         hinted: s.hinted === true,
         missed: s.missed === true,
         lamps: s.lamps,
