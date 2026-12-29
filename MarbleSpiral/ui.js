@@ -129,7 +129,7 @@ function showScores(visible, mine = -1) {
     table.tBodies[0].replaceChildren(...list.map((s, i) => {
         const row = document.createElement('tr');
         row.classList.toggle('mine', i === mine);
-        for (const text of [i + 1, s.name, s.score, s.fold]) row.insertCell().textContent = text;
+        for (const text of [i + 1, s.name, s.score, s.work]) row.insertCell().textContent = text;
         return row;
     }));
 }

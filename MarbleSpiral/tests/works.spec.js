@@ -63,6 +63,36 @@ test.describe('the twelve works', () => {
         });
     }
 
+    test('wild play on every work never breaks the line', async ({ page }) => {
+        await open(page);
+        const wrong = await page.evaluate(() => {
+            let s = 77;
+            random = () => { s = (s * 48271) % 2147483647; return s / 2147483647; };
+            const found = [];
+            for (let n = 1; n <= WORKS.length; n++) {
+                startGame(n);
+                lives = 99;
+                let last = 0;
+                for (let f = 0; f < 60 * 90 && state === 'running'; f++) {
+                    if (random() < 0.1) spindle.angle = random() * 7;
+                    if (random() < 0.05) swapYarn();
+                    if (random() < 0.2) throwYarn();
+                    step(1 / 20 * random());
+                    const tight = line.some((b, i) => i && line[i - 1].dist - b.dist < D - 1e-6);
+                    const sound = line.every((b) => YARNS[b.color] && Number.isFinite(b.dist) && (b.dist < LEN || fallFor > 0));
+                    const back = score < last && score !== scoreBrought;
+                    if (tight || !sound || back || !YARNS[spindle.now] || !YARNS[spindle.next]) {
+                        found.push([n, f, tight, sound, back]);
+                        break;
+                    }
+                    last = score;
+                }
+            }
+            return found;
+        });
+        expect(wrong).toEqual([]);
+    });
+
     test('the first work can be finished by someone in no hurry', async ({ page }) => {
         await open(page);
         for (const seed of [11, 222, 3333, 4]) {
@@ -138,7 +168,7 @@ test.describe('high scores', () => {
             { name: 'P1', score: 900, work: 1 }, { name: 'Miriam', score: 500, work: 3 }, { name: 'P2', score: 300, work: 1 },
         ]);
         await page.locator('#btn-scores').click();
-        await expect(scoreRows(page).nth(1)).toContainText('Miriam');
+        await expect(scoreRows(page).nth(1).locator('td')).toHaveText(['2', 'Miriam', '500', '3']);
     });
 
     test('only five are kept, and a sixth place is not asked for a name', async ({ page }) => {
