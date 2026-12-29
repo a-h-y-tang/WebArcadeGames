@@ -1343,7 +1343,7 @@
   {
     "id": "words-of-life",
     "name": "Words of Life",
-    "description": "Typing game - catch the falling Bible words by typing them before they reach the ground",
+    "description": "Typing game - catch the falling words of twelve Bible verses, from Let there be light to No more tears",
     "category": "Action",
     "dir": "WordsOfLife",
     "path": "games/WordsOfLife/index.html",

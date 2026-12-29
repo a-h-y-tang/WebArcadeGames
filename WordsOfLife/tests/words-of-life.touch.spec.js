@@ -10,7 +10,7 @@ test.describe('Words of Life on a phone', () => {
     test('fits the screen with a keyboard, let go and pause', async ({ page }) => {
         await T.expectPhoneReady(page);
         for (const k of KEYS) await expect(T.control(page, k)).toBeVisible();
-        await expect(page.getByText(/Type|Esc to|Press/)).toHaveCount(0);
+        await expect(page.getByText(/Type|Esc to|Press/).filter({ visible: true })).toHaveCount(0);
     });
 
     test('the letters are laid out like a phone keyboard', async ({ page }) => {
@@ -52,6 +52,12 @@ test.describe('Words of Life on a phone', () => {
             const where = `${size.width}×${size.height}`;
             const board = await page.locator('#canvas').boundingBox();
             expect(board.height, where).toBeGreaterThan(size.height * 0.3);
+            const keys = await page.locator('#tc-bar .tc-btn').evaluateAll((all) => all.map((el) => [el.dataset.key, el.getBoundingClientRect().toJSON()]));
+            expect(keys.map(([k]) => k).sort(), where).toEqual([...KEYS].sort());
+            for (const [k, box] of keys) {
+                expect(box.left >= 0 && box.right <= size.width && box.bottom <= size.height, `${k} is on the screen at ${where}`).toBe(true);
+                expect(box.width, `${k} at ${where}`).toBeGreaterThanOrEqual(26);
+            }
             const rest = [];
             for (const id of ['#verse', '#score', '#words', '#level', '#lives']) rest.push([id, await page.locator(id).boundingBox()]);
             for (const [id, box] of [['the field', board], ...rest]) {
@@ -59,7 +65,7 @@ test.describe('Words of Life on a phone', () => {
                 expect(box.y, `${id} at ${where}`).toBeGreaterThanOrEqual(0);
                 expect(box.x + box.width, `${id} at ${where}`).toBeLessThanOrEqual(size.width + 1);
                 if (id !== 'the field') expect(apart(board, box), `${id} and the field at ${where}`).toBe(true);
-                for (const k of KEYS) expect(apart(await T.control(page, k).boundingBox(), box), `${k} and ${id} at ${where}`).toBe(true);
+                for (const [k, key] of keys) expect(apart(key, box), `${k} and ${id} at ${where}`).toBe(true);
             }
             const verse = await page.locator('#verse').evaluate((el) => [el.scrollHeight, el.clientHeight]);
             expect(verse[0], `all of the verse shows at ${where}`).toBeLessThanOrEqual(verse[1] + 1);

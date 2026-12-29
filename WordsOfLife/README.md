@@ -1,49 +1,62 @@
 # Words of Life
 
-*"Lord, to whom shall we go? You have the words of eternal life."* — John 6:68
+> Lord, to whom shall we go? thou hast the words of eternal life.
+> — John 6:68
 
-A typing game with words from the Bible. Words like *grace*, *manna* and
-*shepherd* drift down from the top of the screen — **type them** to catch them
-before they reach the ground. Miss three words and it's game over.
+A typing game. The words of a Bible verse fall from the sky: type them to catch
+them, and each one takes its place in the verse. Twelve verses, from *Let there be
+light* to *God shall wipe away all tears*, as the night turns to day.
 
-![Words of Life gameplay](screenshot.png)
+Open `index.html` in any browser. There is no build step and no server.
+
+![Words of Life](screenshot.png)
 
 ## How to play
 
-1. Open `index.html` in any browser — no build step or server required.
-2. Press **any letter** (or click **Start Game**) to begin.
-3. Words fall from the top. Start typing a word's letters to lock onto it:
-   - The letters you've matched turn **green**.
-   - The next letter you need glows **yellow**.
-   - Finish the word to catch it and score `10 × (word length)` points.
-4. Only one word is targeted at a time. Wrong keys are ignored, so a stray
-   keystroke won't ruin a word you're in the middle of.
-5. Every word that slips past the dashed line at the bottom costs a
-   life. Lose all **3 lives** and the game ends.
-6. It speeds up as you go — words fall faster and spawn more often.
+Type the first letter of a falling word to take hold of it, then the rest. You
+hold one word at a time. If two words begin with the same letter, you get the
+lower one. A wrong letter does no harm to the word.
+
+Words fall in the order of the verse, so knowing it helps. Short words, *the* and
+*and* are there from the start.
+
+A word that reaches the ground costs a life, and falls again. You have three
+lives, and gain one after the fourth and eighth verses. Any verse you have reached
+can be started from the menu.
+
+There are three paces: **Gentle** for new typists, **Steady**, and **Swift** for
+fast ones.
 
 ## Controls
 
-| Key | Action |
-|---|---|
-| `A`–`Z` | Type the falling words |
-| `Esc` | Pause / resume |
-| Any letter | Start / restart |
+| Key | Touch | Action |
+|---|---|---|
+| `A` to `Z` | the letters | type |
+| `Backspace` | ⌫ | let go of a word, to type another |
+| `Esc` | ❚❚ | pause |
+| `Space` or `Enter` | the buttons | start, go on |
 
-Pause is on **Esc** (not a letter) so every letter stays free for typing.
+On a phone, upright or sideways, the game has its own keyboard.
 
 ## Scoring
 
-- **10 points per letter** of each word you complete.
-- Your best score is saved in the browser via `localStorage`.
+| | Points |
+|---|---|
+| Each letter of a word caught | 10 |
+| Catching a word early | up to 10 more a letter, the higher the better |
+| A verse with no word dropped | 100 |
+| A verse with no wrong letter | 100 |
 
-## Under the hood
+All but the first are paid when the verse is finished, and count double at the
+Steady pace and three times at Swift.
 
-See [DESIGN.md](DESIGN.md) for the game concept, mechanics, state model and the
-test hooks used by the Playwright suite.
+The best five scores are kept in the browser with the names you give them. Open
+them with **High scores** on the menu.
 
 ## Tests
 
 ```powershell
 npx playwright test WordsOfLife/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how it works.
