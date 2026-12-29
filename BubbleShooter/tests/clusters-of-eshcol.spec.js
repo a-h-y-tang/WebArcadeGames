@@ -397,6 +397,13 @@ test.describe('Clusters of Eshcol', () => {
             expect(await stateOf(page)).toBe('firing');
         });
 
+        test('Space goes on after pausing with the button', async ({ page }) => {
+            await startBare(page);
+            await page.locator('#btn-pause').click();
+            await page.keyboard.press('Space');
+            expect(await stateOf(page)).toBe('ready');
+        });
+
         test('from there the menu can be reached, and the place is still open', async ({ page }) => {
             await page.evaluate(() => { startGame(1); });
             await page.keyboard.press('p');

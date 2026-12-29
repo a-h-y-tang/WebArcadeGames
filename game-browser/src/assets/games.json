@@ -172,8 +172,8 @@
   },
   {
     "id": "bubble-shooter",
-    "name": "Bubble Shooter",
-    "description": "Aim and pop bubbles before they overflow",
+    "name": "Clusters of Eshcol",
+    "description": "Toss fruit to the vine, match three and pick it bare, through twelve places the spies saw",
     "category": "Puzzle",
     "dir": "BubbleShooter",
     "path": "games/BubbleShooter/index.html",
