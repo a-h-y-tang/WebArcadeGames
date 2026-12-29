@@ -1,302 +1,365 @@
+// The game as it is played on a computer: keyboard, mouse, menus and storage.
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
+const { GAME_URL, KEYS, open, begin, guess, miss, goOn, five } = require('./helpers');
 
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
+const title = (page) => page.locator('#overlay-title');
+const overlay = (page) => page.locator('#overlay');
+const tile = (page, row, col) => page.locator('#grid .row').nth(row).locator('.tile').nth(col);
+const saved = (page, key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
 
-test.describe('Bible Words', () => {
-    test.beforeEach(async ({ page }) => {
-        await page.goto(GAME_URL);
-    });
+test.afterEach(async ({ page }) => { expect(page.gameErrors || []).toEqual([]); });
 
-    // -----------------------------------------------------------------------
-    // Initial / static state
-    // -----------------------------------------------------------------------
-    test.describe('initial state', () => {
-        test('page title is Bible Words', async ({ page }) => {
-            await expect(page).toHaveTitle('Bible Words');
-        });
-
-        test('start overlay is visible', async ({ page }) => {
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-        });
-
-        test('overlay prompts the player to start', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText('Press');
-        });
-
-        test('streak starts at 0', async ({ page }) => {
-            await expect(page.locator('#streak')).toHaveText('0');
-        });
-
-        test('best starts at 0 with empty localStorage', async ({ page }) => {
-            await expect(page.locator('#best')).toHaveText('0');
-        });
-
-        test('canvas is 400x600', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '400');
-            await expect(canvas).toHaveAttribute('height', '600');
-        });
-
-        test('state is idle before starting', async ({ page }) => {
-            expect(await page.evaluate(() => state)).toBe('idle');
-        });
-
-        test('there are five columns and six rows', async ({ page }) => {
-            const dims = await page.evaluate(() => ({ len: WORD_LEN, rows: MAX_ROWS }));
-            expect(dims.len).toBe(5);
-            expect(dims.rows).toBe(6);
-        });
-
-        test('the word list is non-empty and all words are five letters', async ({ page }) => {
-            const ok = await page.evaluate(() =>
-                WORDS.length > 0 && WORDS.every(w => w.length === WORD_LEN));
-            expect(ok).toBe(true);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Starting
-    // -----------------------------------------------------------------------
-    test.describe('starting', () => {
-        test('pressing Space starts the game', async ({ page }) => {
-            await page.keyboard.press(' ');
-            expect(await page.evaluate(() => state)).toBe('playing');
-        });
-
-        test('start button starts the game', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            expect(await page.evaluate(() => state)).toBe('playing');
-        });
-
-        test('overlay hides after starting', async ({ page }) => {
-            await page.keyboard.press(' ');
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-        });
-
-        test('the answer is a valid five-letter word from the list', async ({ page }) => {
-            await page.keyboard.press(' ');
-            const ok = await page.evaluate(() =>
-                answer.length === WORD_LEN && WORDS.includes(answer));
-            expect(ok).toBe(true);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Scoring (evaluate) — pure logic
-    // -----------------------------------------------------------------------
-    test.describe('scoring', () => {
-        test('an exact match is all correct', async ({ page }) => {
-            const marks = await page.evaluate(() => evaluate('crane', 'crane'));
-            expect(marks).toEqual(['correct', 'correct', 'correct', 'correct', 'correct']);
-        });
-
-        test('a disjoint guess is all absent', async ({ page }) => {
-            const marks = await page.evaluate(() => evaluate('fudgy', 'crank'));
-            expect(marks).toEqual(['absent', 'absent', 'absent', 'absent', 'absent']);
-        });
-
-        test('present letters are marked when in the wrong position', async ({ page }) => {
-            const marks = await page.evaluate(() => evaluate('react', 'crane'));
-            // r(present) e(present) a(correct) c(present) t(absent)
-            expect(marks).toEqual(['present', 'present', 'correct', 'present', 'absent']);
-        });
-
-        test('duplicate guessed letters respect the answer letter count', async ({ page }) => {
-            // answer 'abbey' has two b's; guess 'bobby' has three b's.
-            const marks = await page.evaluate(() => evaluate('bobby', 'abbey'));
-            // b(present) o(absent) b(correct) b(absent) y(correct)
-            expect(marks).toEqual(['present', 'absent', 'correct', 'absent', 'correct']);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Typing
-    // -----------------------------------------------------------------------
-    test.describe('typing', () => {
-        test('typing letters fills the current row', async ({ page }) => {
-            const cur = await page.evaluate(() => {
-                startGame('crane');
-                typeLetter('h');
-                typeLetter('e');
-                typeLetter('l');
-                return current;
-            });
-            expect(cur).toBe('hel');
-        });
-
-        test('backspace removes the last letter', async ({ page }) => {
-            const cur = await page.evaluate(() => {
-                startGame('crane');
-                typeLetter('a');
-                typeLetter('b');
-                backspace();
-                return current;
-            });
-            expect(cur).toBe('a');
-        });
-
-        test('typing does not exceed the word length', async ({ page }) => {
-            const cur = await page.evaluate(() => {
-                startGame('crane');
-                for (const ch of 'abcdefgh') typeLetter(ch);
-                return current;
-            });
-            expect(cur.length).toBe(5);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Submitting guesses
-    // -----------------------------------------------------------------------
-    test.describe('submitting', () => {
-        test('an incomplete guess is rejected', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame('crane');
-                typeLetter('a');
-                typeLetter('b');
-                return submitGuess();
-            });
-            expect(res.ok).toBe(false);
-            expect(res.invalid).toBe(true);
-        });
-
-        test('a word not in the list is rejected', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame('crane');
-                for (const ch of 'zzzzz') typeLetter(ch);
-                return { r: submitGuess(), rows: guesses.length };
-            });
-            expect(res.r.ok).toBe(false);
-            expect(res.r.invalid).toBe(true);
-            expect(res.rows).toBe(0);
-        });
-
-        test('a valid guess is accepted and recorded with marks', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame('crane');
-                for (const ch of 'react') typeLetter(ch);
-                const r = submitGuess();
-                return { r, rows: guesses.length, current };
-            });
-            expect(res.r.ok).toBe(true);
-            expect(res.r.marks.length).toBe(5);
-            expect(res.rows).toBe(1);
-            // The current row is cleared after a successful submit.
-            expect(res.current).toBe('');
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Win / lose
-    // -----------------------------------------------------------------------
-    test.describe('win and lose', () => {
-        test('guessing the answer wins the game', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame('crane');
-                for (const ch of 'crane') typeLetter(ch);
-                const r = submitGuess();
-                return { r, state };
-            });
-            expect(res.r.won).toBe(true);
-            expect(res.state).toBe('won');
-        });
-
-        test('a win shows a congratulatory overlay', async ({ page }) => {
-            await page.evaluate(() => {
-                startGame('crane');
-                for (const ch of 'crane') typeLetter(ch);
-                submitGuess();
-            });
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText(/win|nice|got it|splendid/i);
-        });
-
-        test('six wrong guesses lose the game and reveal the answer', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame('crane');
-                for (let i = 0; i < 6; i++) {
-                    for (const ch of 'moldy') typeLetter(ch);
-                    submitGuess();
-                }
-                return { state, rows: guesses.length };
-            });
-            expect(res.state).toBe('lost');
-            expect(res.rows).toBe(6);
-            await expect(page.locator('#overlay-score')).toContainText(/crane/i);
-        });
-
-        test('no input is accepted after the game is over', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame('crane');
-                for (const ch of 'crane') typeLetter(ch);
-                submitGuess(); // win
-                typeLetter('x'); // ignored
-                return current;
-            });
-            expect(res).toBe('');
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Keyboard hint state
-    // -----------------------------------------------------------------------
-    test.describe('keyboard hints', () => {
-        test('letters gain their best discovered state', async ({ page }) => {
-            const states = await page.evaluate(() => {
-                startGame('crane');
-                for (const ch of 'react') typeLetter(ch);
-                submitGuess();
-                return { a: keyState('a'), c: keyState('c'), t: keyState('t') };
-            });
-            expect(states.a).toBe('correct'); // 'a' is in the right spot
-            expect(states.c).toBe('present'); // 'c' is in the word, wrong spot
-            expect(states.t).toBe('absent'); // 't' not in the word
-        });
-
-        test('correct outranks a previous present for the same letter', async ({ page }) => {
-            const s = await page.evaluate(() => {
-                startGame('crane');
-                for (const ch of 'react') typeLetter(ch); // 'r' is present (pos 0)
-                submitGuess();
-                for (const ch of 'brave') typeLetter(ch); // 'r' now correct (pos 1)
-                submitGuess();
-                return keyState('r');
-            });
-            expect(s).toBe('correct');
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Streak persistence
-    // -----------------------------------------------------------------------
-    test.describe('streak', () => {
-        test('a win increases the streak and best, and best persists', async ({ page }) => {
-            await page.evaluate(() => {
-                startGame('crane');
-                for (const ch of 'crane') typeLetter(ch);
-                submitGuess();
-            });
-            await expect(page.locator('#streak')).toHaveText('1');
-            await expect(page.locator('#best')).toHaveText('1');
+test.describe('menu', () => {
+    test('has the right name, and starts by button, Space or Enter', async ({ page }) => {
+        await open(page);
+        await expect(page).toHaveTitle('Bible Words');
+        await expect(title(page)).toHaveText('Bible Words');
+        for (const start of [() => page.locator('#btn-start').click(), () => page.keyboard.press(' '), () => page.keyboard.press('Enter')]) {
             await page.reload();
-            await expect(page.locator('#best')).toHaveText('1');
-        });
+            await start();
+            await expect(overlay(page)).toBeHidden();
+            await expect(page.locator('#scroll-name')).toContainText('In the Beginning');
+        }
+    });
 
-        test('a loss resets the current streak to zero', async ({ page }) => {
-            const streakAfter = await page.evaluate(() => {
-                startGame('crane');
-                for (const ch of 'crane') typeLetter(ch);
-                submitGuess(); // win -> streak 1
-                startGame('crane');
-                for (let i = 0; i < 6; i++) {
-                    for (const ch of 'moldy') typeLetter(ch);
-                    submitGuess();
-                }
-                return streak;
-            });
-            expect(streakAfter).toBe(0);
-        });
+    test('offers only the scrolls that have been reached', async ({ page }) => {
+        await open(page, { [KEYS.reached]: '3' });
+        await expect(page.locator('#pick-name')).toContainText('The Family of Abraham');
+        await expect(page.locator('#btn-forward')).toHaveAttribute('aria-disabled', 'true');
+        await page.locator('#btn-forward').click();
+        await expect(page.locator('#pick-name')).toContainText('The Family of Abraham');
+        await page.locator('#btn-back').click();
+        await expect(page.locator('#pick-name')).toContainText('The Ark and the Rainbow');
+        await page.locator('#btn-start').click();
+        await expect(page.locator('#scroll-name')).toContainText('The Ark and the Rainbow');
+    });
+
+    test('has no picker before a second scroll is reached', async ({ page }) => {
+        await open(page);
+        await expect(page.locator('#picker')).toBeHidden();
     });
 });
+
+test.describe('playing', () => {
+    test.beforeEach(async ({ page }) => { await open(page); await begin(page); });
+
+    test('letters, Backspace and Enter work from the keyboard', async ({ page }) => {
+        await page.keyboard.type('NIGHX');
+        await page.keyboard.press('Backspace');
+        await page.keyboard.type('t');
+        await expect(tile(page, 0, 4)).toHaveText('T');
+        await page.keyboard.press('Enter');
+        await expect(tile(page, 0, 0)).toHaveClass(/absent/);
+        await expect(tile(page, 0, 1)).toHaveClass(/correct/);
+        await expect(page.locator('#grid .row').first()).toHaveAttribute('aria-label', /N not in the word, I in place/);
+        await expect(page.locator('.key[data-key="n"]')).toHaveClass(/absent/);
+        await expect(page.locator('.key[data-key="n"]')).toHaveAttribute('aria-label', 'N, not in the word');
+    });
+
+    test('the keys on the screen work with a mouse, and do not take Enter from the keyboard', async ({ page }) => {
+        for (const k of 'light') await page.locator(`.key[data-key="${k}"]`).click();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#told')).toBeVisible();
+        expect(await page.evaluate(() => game.guesses.length)).toBe(1);
+    });
+
+    test('the keys on the screen work with Tab and Enter, once', async ({ page }) => {
+        await page.locator('.key[data-key="q"]').focus();
+        await page.keyboard.press('Enter');
+        expect(await page.evaluate(() => game.current)).toBe('q');
+    });
+
+    test('a short or unknown word says so and keeps the letters', async ({ page }) => {
+        await guess(page, 'lig');
+        await expect(page.locator('#message')).toHaveText('Not enough letters');
+        await guess(page, 'zz');
+        await expect(page.locator('#message')).toHaveText('LIGZZ is not in the word list');
+        await expect(tile(page, 0, 0)).toHaveText('L');
+        await page.keyboard.press('Backspace');
+        await expect(page.locator('#message')).toHaveText('');
+    });
+
+    test('browser shortcuts type nothing', async ({ page }) => {
+        await page.keyboard.press('Control+b');
+        await page.keyboard.press('Alt+x');
+        expect(await page.evaluate(() => game.current)).toBe('');
+    });
+
+    test('a held Enter sends one guess', async ({ page }) => {
+        await page.keyboard.type('right');
+        await page.keyboard.down('Enter');
+        await page.keyboard.type('light');
+        await page.keyboard.down('Enter'); // a repeat, as it was never let go
+        expect(await page.evaluate(() => [game.guesses.length, game.current])).toEqual([1, 'light']);
+        await page.keyboard.up('Enter');
+    });
+
+    test('the verse is shown with its word left out', async ({ page }) => {
+        await page.locator('#btn-hint').click();
+        await expect(page.locator('#hint-verse')).toContainText('And God said, Let there be');
+        await expect(page.locator('#hint-verse')).not.toContainText(/light/i);
+        await expect(page.locator('#btn-hint')).toBeHidden();
+    });
+
+    test('? asks for the verse too', async ({ page }) => {
+        await page.keyboard.press('?');
+        await expect(page.locator('#hint-verse')).toBeVisible();
+    });
+
+    test('a word found shows its verse, the points and the next word', async ({ page }) => {
+        await guess(page, 'light');
+        const told = page.locator('#told');
+        await expect(told).toContainText('LIGHT');
+        await expect(told).toContainText('Let there be light: and there was light.');
+        await expect(told).toContainText('Genesis 1:3');
+        await expect(told).toContainText('600');
+        await expect(page.locator('#score')).toHaveText('600');
+        await expect(page.locator('#keyboard')).toBeHidden();
+        await page.locator('#btn-next').click();
+        await expect(page.locator('#word')).toHaveText('2/3');
+        await expect(tile(page, 0, 0)).toHaveText('');
+        await expect(page.locator('#keyboard')).toBeVisible();
+    });
+
+    test('a word missed is told, and a lamp goes out', async ({ page }) => {
+        await miss(page);
+        await expect(page.locator('#told')).toContainText('LIGHT');
+        await expect(page.locator('#lamps')).toHaveAttribute('aria-label', '2 of 3');
+        await expect(page.locator('#lamps .lit')).toHaveCount(2);
+    });
+
+    test('Escape opens the menu, and the game goes on where it was', async ({ page }) => {
+        await guess(page, 'right');
+        await page.keyboard.type('ni');
+        await page.keyboard.press('Escape');
+        await expect(overlay(page)).toBeVisible();
+        await page.keyboard.type('x'); // nothing is typed behind the menu
+        await page.locator('#btn-continue').click();
+        await expect(overlay(page)).toBeHidden();
+        expect(await page.evaluate(() => [game.guesses.length, game.current])).toEqual([1, 'ni']);
+    });
+
+    test('a guess is read out', async ({ page }) => {
+        await guess(page, 'right');
+        await expect(page.locator('#live')).toContainText('R not in the word');
+    });
+});
+
+test.describe('coming back later', () => {
+    test('a reload keeps the guesses, the lamps, the points and the verse', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await miss(page);
+        await goOn(page);
+        await page.keyboard.press('?');
+        await guess(page, 'heart');
+        await page.reload();
+        await expect(page.locator('#btn-continue')).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#word')).toHaveText('2/3');
+        await expect(page.locator('#lamps')).toHaveAttribute('aria-label', '2 of 3');
+        await expect(tile(page, 0, 0)).toHaveText('H');
+        await expect(page.locator('#hint-verse')).toBeVisible();
+        await guess(page, 'earth');
+        await expect(page.locator('#score')).toHaveText('250');
+    });
+
+    test('a reload after a word is over neither pays twice nor offers it again', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await guess(page, 'light');
+        await page.reload();
+        await page.locator('#btn-continue').click();
+        await expect(page.locator('#told')).toContainText('LIGHT');
+        await expect(page.locator('#score')).toHaveText('600');
+        await goOn(page);
+        await expect(page.locator('#word')).toHaveText('2/3');
+        await expect(page.locator('#streak')).toHaveText('1');
+    });
+
+    test('a new game over an old one asks first', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await guess(page, 'light');
+        await page.keyboard.press('Escape');
+        await page.locator('#btn-start').click();
+        await expect(overlay(page)).toBeVisible();
+        await expect(page.locator('#overlay-sub')).toContainText('600 points');
+        await page.locator('#btn-start').click();
+        await expect(overlay(page)).toBeHidden();
+        await expect(page.locator('#score')).toHaveText('0');
+    });
+
+    for (const [what, value] of [
+        ['nonsense', '{oops'],
+        ['null', 'null'],
+        ['a scroll that is not there', { phase: 'guess', scroll: 99, index: 0, words: ['light', 'earth', 'night'], guesses: [], lamps: 3, score: 0 }],
+        ['words of another scroll', { phase: 'guess', scroll: 2, index: 0, words: ['light', 'earth', 'night'], guesses: [], lamps: 3, score: 0 }],
+        ['a guess that is not a word', { phase: 'guess', scroll: 0, index: 0, words: ['light', 'earth', 'night'], guesses: ['<b>x'], lamps: 3, score: 0 }],
+        ['too many lamps', { phase: 'guess', scroll: 0, index: 0, words: ['light', 'earth', 'night'], guesses: [], lamps: 50, score: 0 }],
+        ['a finished word still open', { phase: 'guess', scroll: 0, index: 0, words: ['light', 'earth', 'night'], guesses: ['light'], lamps: 3, score: 0 }],
+    ]) {
+        test(`a damaged save (${what}) is put aside`, async ({ page }) => {
+            await open(page, { [KEYS.save]: value });
+            await expect(page.locator('#btn-continue')).toBeHidden();
+            await page.locator('#btn-start').click();
+            await guess(page, 'moldy');
+            expect(await page.evaluate(() => game.guesses.length)).toBe(1);
+        });
+    }
+});
+
+test.describe('high scores', () => {
+    /** Finds one word, then loses all three lamps. */
+    async function lose(page) {
+        await begin(page);
+        await guess(page, 'light');
+        await goOn(page);
+        await miss(page); await goOn(page);
+        await miss(page); await goOn(page);
+        await miss(page); await goOn(page);
+        await expect(title(page)).toHaveText('The lamps are out');
+    }
+    const SCORE = 600 + 100; // the word, and the one lamp left at the end of the scroll
+
+    test('a top five score asks for a name, and is kept and shown from the menu', async ({ page }) => {
+        await open(page);
+        await lose(page);
+        await expect(page.locator('#name-input')).toBeFocused();
+        await page.keyboard.type('Ruth');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#scores .mine')).toContainText('Ruth');
+        expect(await saved(page, KEYS.scores)).toEqual([{ name: 'Ruth', score: SCORE, scroll: 2 }]);
+        await page.reload();
+        await expect(page.locator('#best')).toHaveText(String(SCORE));
+        await expect(page.locator('#btn-continue')).toBeHidden();
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#scores tbody tr')).toHaveCount(1);
+        await expect(page.locator('#scores tbody tr')).toContainText(/1\s*Ruth\s*700\s*2/);
+    });
+
+    test('the last name is offered again', async ({ page }) => {
+        await open(page, { [KEYS.name]: 'Boaz' });
+        await lose(page);
+        await expect(page.locator('#name-input')).toHaveValue('Boaz');
+    });
+
+    test('the list never holds more than five, and the lowest drops out', async ({ page }) => {
+        await open(page, { [KEYS.scores]: five });
+        await lose(page);
+        await page.locator('#name-input').fill('Ruth');
+        await page.locator('#name-form button').click();
+        const list = await saved(page, KEYS.scores);
+        expect(list.map((s) => s.name)).toEqual(['Player 1', 'Player 2', 'Player 3', 'Ruth', 'Player 4']);
+    });
+
+    test('a score outside the top five asks for nothing', async ({ page }) => {
+        await open(page, { [KEYS.scores]: five.map((s) => ({ ...s, score: s.score + 5000 })) });
+        await lose(page);
+        await expect(page.locator('#name-form')).toBeHidden();
+        await expect(page.locator('#btn-start')).toBeFocused();
+    });
+
+    test('leaving without saving still keeps the score, once', async ({ page }) => {
+        await open(page);
+        await lose(page);
+        await page.locator('#btn-home').click();
+        expect(await saved(page, KEYS.scores)).toEqual([{ name: 'Friend', score: SCORE, scroll: 2 }]);
+        await page.locator('#btn-start').click();
+        await expect(overlay(page)).toBeHidden();
+        expect(await saved(page, KEYS.scores)).toHaveLength(1);
+    });
+
+    test('closing the page before saving loses nothing', async ({ page }) => {
+        await open(page);
+        await lose(page);
+        await page.reload();
+        await page.locator('#btn-continue').click();
+        await goOn(page);
+        await expect(page.locator('#name-form')).toBeVisible();
+        await page.keyboard.press('Enter');
+        expect(await saved(page, KEYS.scores)).toHaveLength(1);
+    });
+
+    test('names are shown as plain text and cut to twelve letters', async ({ page }) => {
+        await open(page, { [KEYS.scores]: [{ name: '<img src=x onerror=boom()>', score: 50, scroll: 1 }] });
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#scores tbody')).toContainText('<img src=x o');
+        await expect(page.locator('#scores img')).toHaveCount(0);
+    });
+
+    test('damaged scores are left out', async ({ page }) => {
+        await open(page, { [KEYS.scores]: [null, { name: 'A' }, { name: 'B', score: 'x', scroll: 1 }, { name: 'C', score: 10, scroll: 1 }], [KEYS.longest]: 'abc' });
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#scores tbody tr')).toHaveCount(1);
+        await expect(page.locator('#overlay-sub')).not.toContainText('NaN');
+    });
+
+    test('with no scores yet the list says so', async ({ page }) => {
+        await open(page);
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#overlay-sub')).toContainText('No scores yet');
+        await page.keyboard.press('Escape');
+        await expect(title(page)).toHaveText('Bible Words');
+    });
+
+    test('an old longest streak is kept', async ({ page }) => {
+        await open(page, { [KEYS.longest]: '17', [KEYS.streak]: '4' });
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#overlay-sub')).toContainText('17');
+        await begin(page);
+        await guess(page, 'light');
+        await expect(page.locator('#streak')).toHaveText('5');
+    });
+});
+
+test('finishing the twelfth scroll is a win', async ({ page }) => {
+    await open(page);
+    await begin(page, ['faith', 'grace', 'alpha'], 11);
+    for (const w of ['faith', 'grace', 'alpha']) { await guess(page, w); await goOn(page); }
+    await expect(title(page)).toHaveText('All twelve scrolls!');
+    await expect(page.locator('#name-form')).toBeVisible();
+});
+
+test('the game can be played with storage blocked', async ({ page }) => {
+    page.gameErrors = [];
+    page.on('pageerror', (e) => page.gameErrors.push(e.message));
+    await page.addInitScript(() => {
+        Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('no', 'SecurityError'); } });
+    });
+    await page.goto(GAME_URL);
+    await begin(page);
+    await guess(page, 'light');
+    await goOn(page);
+    await expect(page.locator('#word')).toHaveText('2/3');
+});
+
+for (const [width, height] of [[1280, 720], [1920, 1080], [800, 600], [320, 568], [390, 844], [568, 320], [844, 390], [768, 1024]]) {
+    test(`everything fits a ${width}x${height} window`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await open(page);
+        const inside = async (what) => {
+            const out = await page.evaluate(() => {
+                const bad = [...document.querySelectorAll('.hud *, #scroll-name, .tile, .key, #btn-hint, #hint-verse, #told, #btn-next')]
+                    .filter((e) => e.offsetWidth > 0)
+                    .filter((e) => { const r = e.getBoundingClientRect(); return r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5; })
+                    .map((e) => e.id || e.className || e.tagName);
+                const told = document.querySelector('#told');
+                if (told.scrollHeight > told.clientHeight + 1) bad.push('told scrolls');
+                const box = (s) => document.querySelector(s).getBoundingClientRect();
+                const g = box('#grid'), d = box('#desk');
+                if (g.bottom > d.top + 0.5 && g.right > d.left + 0.5) bad.push('grid over desk');
+                return [...new Set(bad)];
+            });
+            expect(out, what).toEqual([]);
+        };
+        await begin(page, ['pearl', 'sheep', 'lamps'], 10); // the longest verse
+        await inside('keys');
+        await page.keyboard.press('?');
+        await inside('hint');
+        await guess(page, 'pearl');
+        await page.locator('#btn-next').waitFor();
+        await inside('told');
+        expect(await tile(page, 0, 0).evaluate((e) => e.offsetWidth)).toBeGreaterThanOrEqual(30);
+    });
+}
