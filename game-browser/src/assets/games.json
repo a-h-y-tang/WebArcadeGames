@@ -496,8 +496,8 @@
   },
   {
     "id": "hashi",
-    "name": "Hashi",
-    "description": "Connect islands with bridges in a logic puzzle",
+    "name": "Knit Together",
+    "description": "Tie cords between numbered houses until all are joined into one, across twelve boards of the logic puzzle Hashi (Bridges)",
     "category": "Puzzle",
     "dir": "Hashi",
     "path": "games/Hashi/index.html",

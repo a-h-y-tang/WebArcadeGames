@@ -51,12 +51,19 @@ test.describe('every board', () => {
     test('the solver agrees with trying everything, on small random boards', async ({ page }) => {
         const wrong = await page.evaluate(() => {
             let seed = 11;
-            const roll = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+            const roll = (n) => { seed = (seed * 48271) % 2147483647; return Math.floor((seed / 2147483647) * n); };
             const counts = new Set();
             for (let t = 0; t < 400; t++) {
-                const map = Array.from({ length: 5 }, (_, r) => Array.from({ length: 5 }, (_, c) => (
+                // Boards with two answers are rare, so one is put in by hand.
+                const map = t === 0 ? ['3.3', '...', '3.3'] : Array.from({ length: 5 }, (_, r) => Array.from({ length: 5 }, (_, c) => (
                     (r + c) % 2 === 0 && roll(2) ? String(1 + roll(3)) : '.')).join(''));
                 const b = parseLevel({ map, most: 2 });
+                if (t % 2) { // half the boards are made from cords, so that they have an answer
+                    const c = noCords(b);
+                    c.forEach((_, i) => { if (!isCrossed(b, c, i) && roll(4)) c[i] = 1 + roll(2); });
+                    b.houses.forEach((house, h) => { house.need = cordsAt(b, c, h); });
+                    if (b.houses.some((house) => !house.need)) continue;
+                }
                 if (b.houses.length < 2 || b.pairs.length > 8) continue;
                 let n = 0;
                 for (let code = 0; code < 3 ** b.pairs.length; code++) {
@@ -66,7 +73,7 @@ test.describe('every board', () => {
                 counts.add(Math.min(n, 2));
                 if (solutions(b, 1000).length !== n) return `${map.join('/')}: ${n}`;
             }
-            return counts.size === 3 ? '' : 'the boards tried were all alike';
+            return counts.size === 3 ? '' : `only boards with ${[...counts]} answers were tried`;
         });
         expect(wrong).toBe('');
     });
@@ -182,7 +189,7 @@ test.describe('tying cords', () => {
             return [allFilled(board, cords), state];
         });
         expect(got).toEqual([true, 'playing']);
-        await expect(page.locator('#message')).toContainText(/not all joined/i);
+        await expect(page.locator('#message')).toContainText(/not all joined into one/i);
     });
 
     test('houses that do not face each other cannot be joined', async ({ page }) => {

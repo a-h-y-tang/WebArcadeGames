@@ -252,7 +252,7 @@ test.describe('the end of a journey', () => {
         const names = await page.evaluate(() => [
             cleanName('   '), cleanName('  Mary   Magdalene of Magdala '), cleanName('<b>x</b>'), cleanName('🕯'.repeat(20)),
         ]);
-        expect(names).toEqual(['Pilgrim', 'Mary Magdale', '<b>x</b>', '🕯'.repeat(12)]);
+        expect(names).toEqual(['Friend', 'Mary Magdale', '<b>x</b>', '🕯'.repeat(12)]);
         await page.evaluate(() => { addScore('<b>x</b>', 10, 5); showScores(); });
         await expect(page.locator('#scores b')).toHaveCount(0);
         await expect(page.locator('#scores')).toContainText('<b>x</b>');
@@ -522,6 +522,39 @@ test.describe('fits any window', () => {
             // Nearly all of the narrower room is used.
             expect(Math.max(board.width / w, board.height / h)).toBeGreaterThan(0.55);
             expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
+        });
+    }
+
+    for (const [w, h] of [[667, 342], [568, 320], [390, 664], [320, 568]]) {
+        test(`the longest messages fit at ${w} x ${h}, and the board keeps its size`, async ({ page }) => {
+            await page.setViewportSize({ width: w, height: h });
+            await open(page);
+            await page.evaluate(() => { startJourney(); showHint(); });
+            const texts = await page.evaluate(() => {
+                const all = LEVELS.map((lv) => lv.tip || '');
+                hint = { pair: 0, change: 1, house: -1 };
+                all.push(hintText());
+                hint = { pair: 0, change: 1, house: 0 };
+                all.push(`${hintText()} (20 points)`);
+                hint = null;
+                for (const act of [() => { tie(0); tie(0); tie(3); tie(3); }, () => refuse('Two ways cross here. Drag from one house to another instead.')]) {
+                    act();
+                    all.push(notice);
+                }
+                return all;
+            });
+            const sizes = new Set();
+            for (const text of texts) {
+                await page.evaluate((t) => { $('message').textContent = t; fitBoard(); }, text);
+                sizes.add((await page.locator('#canvas').boundingBox()).width);
+                for (const id of ['#canvas', '#message', '#btn-menu']) {
+                    const b = await page.locator(id).boundingBox();
+                    expect(b.y + b.height, `${id} with “${text}”`).toBeLessThanOrEqual(h);
+                }
+                const [message, tools] = [await page.locator('#message').boundingBox(), await page.locator('.tools').boundingBox()];
+                expect(message.y + message.height).toBeLessThanOrEqual(tools.y);
+            }
+            expect(sizes.size).toBe(1);
         });
     }
 
