@@ -33,6 +33,7 @@ const PUFF_GAP = 340; // between puffs, however they are asked for
 
 const LEAP_SPEED = 0.2;
 const LEAP_STEER = 0.09;
+const HOME_SPEED = 0.4;    // back into the ranks
 const LEAP_COMMIT_Y = 340; // below this a leaper no longer turns
 
 const CLOUD_EVERY = 18000;
@@ -63,7 +64,7 @@ let best = loadBest();
 let reached = loadReached();
 
 let locusts, crop, pot, puffs, husks, cloud, effects;
-let marchDir, huskTimer, huskCount, leapCount, diveTimer, cloudTimer, wind, safe, fireTimer, asked, cloudPaid;
+let marchDir, huskTimer, huskCount, huskTurn, leapCount, diveTimer, cloudTimer, wind, safe, fireTimer, asked, cloudPaid;
 
 const keys = { left: false, right: false, fire: false };
 let aimX = null; // where a finger or the mouse wants the pot, or null
@@ -111,7 +112,7 @@ function loadField(n) {
     huskTimer = field().huskEvery;
     diveTimer = field().leapEvery;
     cloudTimer = CLOUD_EVERY / 2;
-    huskCount = leapCount = 0;
+    huskCount = huskTurn = leapCount = 0;
     wind = safe = fireTimer = 0;
     asked = cloudPaid = false;
 }
@@ -147,6 +148,7 @@ function resumeGame() {
 }
 
 function keepBest() {
+    best = Math.max(best, loadBest()); // another tab may have done better
     if (score <= best) return;
     best = score;
     store.set(BEST_KEY, best);
@@ -168,6 +170,7 @@ function clearField() {
         return;
     }
     if (level % EXTRA_LIFE_EVERY === 0) lives = Math.min(MAX_LIVES, lives + 1);
+    reached = Math.max(reached, loadReached());
     if (level + 1 > reached) {
         reached = level + 1;
         store.set(REACHED_KEY, reached);
@@ -302,15 +305,13 @@ function tickLeapers(dt) {
             }
             if (l.y > HEIGHT) { // out below; home again from above
                 l.dive = 'home';
+                l.x = l.hx;
                 l.y = -l.h;
             }
         } else {
-            l.x = l.hx;
-            l.y += LEAP_SPEED * field().speed * dt;
-            if (l.y >= l.hy) {
-                l.y = l.hy;
-                l.dive = null;
-            }
+            l.x += clamp(l.hx - l.x, -HOME_SPEED * dt, HOME_SPEED * dt);
+            l.y += clamp(l.hy - l.y, -HOME_SPEED * dt, HOME_SPEED * dt);
+            if (l.x === l.hx && l.y === l.hy) l.dive = null;
         }
     }
 }
@@ -329,7 +330,7 @@ function dropHusk() {
     const cols = [...new Set(ranks.map((l) => l.col))].sort((a, b) => a - b);
     const col = huskCount % 3 === 0
         ? ranks.reduce((a, b) => (near(b) < near(a) ? b : a)).col
-        : cols[(huskCount * 4) % cols.length];
+        : cols[huskTurn++ % cols.length];
     const from = ranks.filter((l) => l.col === col).reduce((a, b) => (b.y > a.y ? b : a));
     husks.push({ x: from.x + from.w / 2 - 2, y: from.y + from.h, w: 4, h: 10 });
 }
@@ -363,6 +364,7 @@ function tickCloud(dt) {
 function blowWind() {
     cloud = null;
     husks = [];
+    for (const l of locusts) if (l.dive) l.dive = 'home';
     wind = WIND_MS;
     if (!cloudPaid) score += CLOUD_POINTS; // once a field, or the best score would go to whoever waited
     cloudPaid = true;
@@ -401,7 +403,7 @@ function eatCrop() {
 /** What reaches the pot: a leaper, a husk, or the whole swarm. */
 function checkPot() {
     if (!safe) {
-        const leaper = locusts.find((l) => l.alive && l.dive && overlap(l, pot));
+        const leaper = locusts.find((l) => l.alive && l.dive === 'down' && overlap(l, pot));
         if (leaper) leaper.alive = false;
         if (leaper || husks.some((h) => overlap(h, pot))) loseLife();
     }
@@ -413,7 +415,7 @@ function checkPot() {
             l.hy -= up;
             if (!l.dive) l.y = l.hy;
         }
-        loseLife();
+        if (!safe) loseLife();
     }
 }
 

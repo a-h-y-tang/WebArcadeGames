@@ -45,11 +45,13 @@ gives the same result.
 a late step aside works. Missed, they go out below and return from above.
 
 **West wind.** For 1.2 s the swarm rises instead of marching, never above where it
-began, and nothing falls or leaps. Only the first cloud in a field pays; otherwise
+began, husks are cleared, leapers go back to
+their places, and nothing new falls or leaps. Only the first cloud in a field pays; otherwise
 the best score would go to whoever left one locust and waited.
 
-**Losing a life.** Husks are cleared and nothing can hit the pot for 1.5 s. It
-blinks meanwhile.
+**Losing a life.** Husks are cleared and no life can be lost for 1.5 s; a landing
+in that time only sends the swarm back up. The pot blinks meanwhile, or is faint
+where the player has asked for less motion.
 
 **States.** `idle`, `running`, `paused`, `cleared` (the card between fields) and
 `over`, with `won` for the last field.
@@ -58,9 +60,9 @@ blinks meanwhile.
 
 New things come one at a time: brown locusts in field 4, orange in field 6. Speed,
 husk rate and husk speed only rise. They were set by running `playField` in
-`tests/helpers.js`, a simple player, at several reaction times: it clears a field in
-about 10 to 50 seconds, loses no more than two lives in each of the first six, and more
-in the last three.
+`tests/helpers.js`, a simple player, at five reaction times from 100 to 450 ms. It
+clears a field in about 10 to 50 seconds, and loses at most two lives in each of the
+first six and at most five in each of the rest. No person's play was measured.
 
 ## Saved in the browser
 

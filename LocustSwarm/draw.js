@@ -121,7 +121,9 @@ function drawSmoke(x, y, r, alpha) {
 }
 
 function drawPot(time) {
-    if (safe > 0 && !calm.matches && Math.floor(safe / 125) % 2) return; // blinks while nothing can hit it
+    // While nothing can hit it, it blinks, or is faint for those who want less motion.
+    if (safe > 0 && !calm.matches && Math.floor(safe / 125) % 2) return;
+    if (safe > 0 && calm.matches) ctx.globalAlpha = 0.5;
     const x = pot.x + pot.w / 2;
     const { y } = pot;
     if (state !== 'over') {
@@ -137,6 +139,7 @@ function drawPot(time) {
     ctx.fillRect(x - 8, y - 1, 16, 5);
     ctx.fillStyle = '#ff9d3c'; // embers
     ellipse(x, y, 6, 1.8);
+    ctx.globalAlpha = 1;
 }
 
 function drawCloud() {

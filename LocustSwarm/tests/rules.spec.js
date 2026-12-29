@@ -165,6 +165,17 @@ test.describe('the swarm', () => {
     });
 });
 
+test('one moment never costs two lives', async ({ page }) => {
+    await start(page);
+    const r = await page.evaluate(() => {
+        swarm().forEach((l) => { l.hy += 330; l.y = l.hy; });
+        husks = [{ x: pot.x + 10, y: pot.y, w: 4, h: 10 }];
+        step(1);
+        return [lives, Math.min(...swarm().map((l) => l.y))];
+    });
+    expect(r).toEqual([2, 56]);
+});
+
 test.describe('husks and the crop', () => {
     test('a husk falls from the lowest locust of a column', async ({ page }) => {
         await start(page);
@@ -191,6 +202,22 @@ test.describe('husks and the crop', () => {
         });
         expect(far[2]).toBeLessThan(Math.min(far[0], far[1]));
         expect(far[5]).toBe(far[2]);
+    });
+
+    test('every column takes its turn, however many are left', async ({ page }) => {
+        await start(page, 10);
+        const idle = await page.evaluate(() => {
+            const out = [];
+            for (let n = 11; n >= 1; n--) {
+                locusts = locusts.filter((l) => l.col < n);
+                husks = [];
+                movePot(WIDTH); // the husks aimed at the pot come from the last column
+                for (let i = 0; i < 40; i++) dropHusk();
+                if (new Set(husks.map((h) => h.x)).size !== n) out.push(n);
+            }
+            return out;
+        });
+        expect(idle).toEqual([]);
     });
 
     test('the crop stops a husk and loses a piece, but lets smoke by', async ({ page }) => {
@@ -324,6 +351,20 @@ test.describe('the west wind', () => {
         });
         expect(r).toMatchObject({ paid: 100, husks: 0, cloud: null, held: true });
         expect(r.lifted).toBeGreaterThan(40);
+    });
+
+    test('the wind sends a leaper back to its place', async ({ page }) => {
+        await start(page, 6);
+        expect(await page.evaluate(() => {
+            leap();
+            const l = locusts.find((o) => o.dive);
+            l.x = pot.x;
+            l.y = 400;
+            blowWind();
+            let low = 0;
+            for (let i = 0; i < 300 && l.dive; i++) { step(16); low = Math.max(low, l.y); }
+            return [lives, l.alive, l.dive, low <= 400, l.x === l.hx];
+        })).toEqual([3, true, null, true, true]);
     });
 
     test('only the first cloud in a field pays, so waiting for more earns nothing', async ({ page }) => {

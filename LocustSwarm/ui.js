@@ -91,7 +91,7 @@ function showScreen(name) {
 
     overlay.classList.add('visible');
     overlay.scrollTop = 0;
-    byId('live').textContent = [title, line, sub].filter(Boolean).join('. ');
+    byId('live').textContent = [title, line, sub, byId('overlay-goal').textContent].filter(Boolean).join('. ');
     if (signing) {
         nameInput.value = store.get(NAME_KEY) ? cleanName(store.get(NAME_KEY)) : '';
         // On a phone this would throw the keyboard over the result.
@@ -201,10 +201,20 @@ window.addEventListener('pagehide', () => { if (state !== 'idle') goHome(); });
 const MOVES = { ArrowLeft: 'left', ArrowRight: 'right', a: 'left', d: 'right' };
 const held = new Set(); // two keys can mean the same way, so each is counted
 
+// The key and a finger can both hold the smoke; it stops when neither does.
+const firing = new Set();
+function fireFrom(source, on) {
+    if (on) firing.add(source);
+    else firing.delete(source);
+    holdFire(firing.size > 0);
+}
+
 function letGo() {
     held.clear();
     keys.left = keys.right = false;
     dropPointer();
+    fireFrom('key', false);
+    asked = false; // an early tap is not kept through a pause
 }
 
 const keyName = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
@@ -212,9 +222,9 @@ const keyName = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
 document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target === nameInput) return;
     const key = keyName(e);
-    if (state === 'running' && key === ' ') {
+    if (state === 'running' && (key === ' ' || key === 'Enter')) { // Enter is for the menus only
         e.preventDefault();
-        if (!e.repeat) holdFire(true);
+        if (key === ' ' && !e.repeat) fireFrom('key', true);
     } else if (key === ' ' || key === 'Enter') {
         if (e.target instanceof HTMLButtonElement) { // the button answers itself
             if (e.repeat) e.preventDefault(); // but not to a key still held from before
@@ -240,7 +250,7 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('keyup', (e) => {
     const key = keyName(e);
-    if (key === ' ') holdFire(false);
+    if (key === ' ') fireFrom('key', false);
     held.delete(key);
     if (MOVES[key]) keys[MOVES[key]] = [...held].some((k) => MOVES[k] === MOVES[key]);
 });
@@ -263,7 +273,7 @@ function aimAt(e) {
 
 function dropPointer() {
     pointer = aimX = null;
-    holdFire(false);
+    fireFrom('pointer', false);
 }
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -271,7 +281,7 @@ canvas.addEventListener('pointerdown', (e) => {
     pointer = e.pointerId;
     canvas.setPointerCapture(pointer);
     aimAt(e);
-    holdFire(true);
+    fireFrom('pointer', true);
 });
 canvas.addEventListener('pointermove', (e) => { if (e.pointerId === pointer) aimAt(e); });
 for (const end of ['pointerup', 'pointercancel']) {

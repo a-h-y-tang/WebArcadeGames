@@ -59,6 +59,44 @@ test.describe('menu and keys', () => {
         expect(await page.evaluate(() => [state, keys.right, keys.fire])).toEqual(['paused', false, false]);
     });
 
+    test('Enter in the middle of a field does nothing', async ({ page }) => {
+        await open(page);
+        await start(page, 7);
+        await page.evaluate(() => { score = 1234; lives = 2; });
+        await page.keyboard.press('Enter');
+        expect(await page.evaluate(() => [state, level, score, lives])).toEqual(['running', 7, 1234, 2]);
+    });
+
+    test('Space and the mouse can both hold the smoke, and letting go of one leaves the other', async ({ page }) => {
+        await open(page);
+        await start(page);
+        const box = await page.locator('#canvas').boundingBox();
+        const fire = () => page.evaluate(() => keys.fire);
+        await page.mouse.move(box.x + 100, box.y + 300);
+        await page.mouse.down();
+        await page.keyboard.press('Space');
+        expect(await fire()).toBe(true);
+        await page.keyboard.down('Space');
+        await page.mouse.up();
+        expect(await fire()).toBe(true);
+        await page.keyboard.up('Space');
+        expect(await fire()).toBe(false);
+    });
+
+    test('a tap from before a pause does not puff after it', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.keyboard.press('Space');
+        await page.keyboard.press('Space');
+        expect(await page.evaluate(() => {
+            window.dispatchEvent(new Event('blur'));
+            resumeGame();
+            puffs = [];
+            step(PUFF_GAP + 20);
+            return puffs.length;
+        })).toBe(0);
+    });
+
     test('browser shortcuts are left alone', async ({ page }) => {
         await open(page);
         await start(page);
@@ -221,6 +259,19 @@ test.describe('high scores', () => {
         await finish(page, 5000);
         expect(await page.evaluate(() => localStorage.getItem('space-invaders-best'))).toBe('5000');
         await expect(page.locator('#best')).toHaveText('5000');
+    });
+
+    test('a game in another tab is not undone', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.evaluate(() => { // saved by the other tab, after this one opened
+            localStorage.setItem('locustswarm-reached', '7');
+            localStorage.setItem('space-invaders-best', '9000');
+            locusts.forEach((l) => { l.alive = false; });
+            step(16);
+        });
+        expect(await page.evaluate(() => [localStorage.getItem('locustswarm-reached'), localStorage.getItem('space-invaders-best')])).toEqual(['7', '9000']);
+        await expect(page.locator('#best')).toHaveText('9000');
     });
 
     test('damaged saves are ignored', async ({ page }) => {
