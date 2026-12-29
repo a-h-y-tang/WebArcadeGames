@@ -1,79 +1,64 @@
-# Road Rush — Design
+# Riders in Haste: design
 
 ## Concept
 
-Road Rush is a top-down endless highway dodger. You drive a car up a
-four-lane road while oncoming traffic streams toward you. Hop between lanes to
-thread the gaps; a single collision ends the run. The longer you survive the
-faster the road scrolls, so the difficulty ramps continuously. Score is the
-distance travelled.
+A lane dodger on Esther 8. The king's posts ride out from Shushan with sealed
+letters, and the player rides one of them: past what is on the road, and over the
+baskets where each province waits for its letter.
 
-This is the first driving/racing game in the repo — every other game is a
-shooter, puzzle, platformer, or paddle game — so it fills an empty genre.
+Two things in the chapter shaped the game. Verse 10 names the mounts, "horseback,
+and riders on mules, camels, and young dromedaries", so there are four, three roads
+each. Verse 9 counts "an hundred twenty and seven provinces", so the twelve roads
+hold 127 letters.
+
+It was Road Rush: one endless road, one life, one saved number.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `roads.js` | the twelve roads, what travels on them, and `buildRoad(n)` |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules: `step(ms)` and all state |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | HUD, menus, input, fitting the screen, the frame loop |
+
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `showScreen`, `hideOverlay` and `updateHud` in `ui.js`, and
+otherwise does not touch the page.
 
 ## Mechanics
 
-- **Lane hopping.** The player car sits near the bottom of the road and snaps
-  between four discrete lanes. Each left/right press moves one lane and is
-  clamped at the road edges — you can't drive onto the shoulder.
-- **Oncoming traffic.** Enemy cars appear at the top in random lanes and move
-  down the screen at the current road speed. A spawn cadence tied to distance
-  keeps a steady but survivable stream, and the spawner never fills every lane
-  at once, so there is always a gap.
-- **Collision ends the run.** If the player's rectangle overlaps any traffic
-  car's rectangle, the game is over. Best distance is saved in `localStorage`.
-- **Speed ramp.** Road speed starts at a base value and grows with distance
-  travelled, up to a cap. Faster road = faster traffic = higher score rate.
-- **Scrolling road.** Dashed lane markings scroll downward to sell the sense of
-  motion; they are purely cosmetic.
+**World.** 400 by 600 units, whatever the size on the screen, with four lanes. The
+rider stays at one height and the road comes down.
 
-## Physics / update model
+**Everything is placed by distance.** A thing has `at`, the distance ridden when it
+reaches the rider, and `rate`, how fast it nears compared with the road: 1 for what
+stands still, less for what goes the same way, more for what comes against you. So
+where everything is depends only on `dist`, and the speed of the road can change
+without changing whether the road can be ridden.
 
-A single pure function `step(dt)` advances the simulation. `dt` is milliseconds
-since the previous step, normalized to 60 FPS frames (`f = dt / 16.67`) so
-behavior is frame-rate independent:
+**Building a road.** `buildRoad(n)` first walks a way through: a lane for each row
+of traffic, at most two lanes from the last, with time to change over. Only then does
+it block other lanes, and it puts the letters on the way. So every road can be ridden
+with no stumble and every letter delivered. The random numbers are seeded by the road,
+so a road is the same each time and can be learnt.
 
-1. Recompute `speed` from distance travelled (base + ramp, capped).
-2. Add `speed * f` to `traveled`; `score` is `floor(traveled)`.
-3. Move every traffic car down by `speed * f`. Cars that pass the bottom edge
-   are removed and `carsDodged` is incremented.
-4. Advance the spawn accumulator; when it crosses the interval, spawn one car in
-   a random lane that isn't the same as the most recent spawn (keeps a gap).
-5. Scroll the dashed lane markings.
-6. If the player's rectangle overlaps any car's rectangle, end the game.
+**Changing lanes.** A press moves `player.lane` at once and `player.x` slides after
+it. Bumping is judged by where the rider is seen, a little smaller than drawn.
 
-The game loop uses a fixed-timestep accumulator over `requestAnimationFrame`:
-real elapsed time is consumed in fixed `STEP_MS` chunks, so the number of
-physics steps over a wall-clock interval is deterministic regardless of frame
-rate.
+**Stumbling.** A bump costs a life and the run of letters, and nothing can be bumped
+for 1.6 s. The rider blinks, or is faint where the player has asked for less motion.
 
-## Controls
+**States.** `idle`, `running`, `paused`, `cleared` (the card between roads) and
+`over`, with `won` for the last road.
 
-- **Left:** ArrowLeft or `A`
-- **Right:** ArrowRight or `D`
-- **Start / Restart:** ArrowLeft/Right, `A`/`D`, Space, or the on-screen button
-- **Pause / Resume:** `P`
+## Saved in the browser
 
-## Testing hooks
+| Key | What |
+|---|---|
+| `roadrush-scores` | the top five: name, score, road |
+| `roadrush-reached` | the furthest road open |
+| `roadrush-name` | the last name signed |
 
-Following the repo convention, game state is exposed as module-level globals so
-Playwright can read and manipulate it via `page.evaluate`: `player`, `cars`,
-`state`, `score`, `best`, `speed`, `carsDodged`, the constants (`W`, `H`,
-`NUM_LANES`, `LANE_W`, `CAR_W`, `CAR_H`, `START_LANE`), and the functions
-`startGame`, `endGame`, `step`, and `laneX`. Because the loop is skipped while
-`state !== 'running'`, tests pause the game and call `step(dt)` directly to
-exercise physics (movement, collision, scoring) deterministically.
-
-## Assumptions
-
-- **Simpler-interpretation choices** (per the task's guidance to prefer the
-  simpler reading and keep going):
-  - Discrete four-lane snapping rather than free-analog steering — cleaner to
-    play and to test, and true to the classic lane-dodger.
-  - One life, no shields/power-ups/fuel — a single collision ends the run.
-  - Score is integer distance rather than a themed points system.
-- Canvas is a fixed 400×600 and does not resize responsively; the surrounding
-  page is centered like the other games in the repo.
-- `Math.random` chooses spawn lanes. Tests never depend on exact random spawns —
-  they manipulate state directly or assert monotonic behavior, mirroring how the
-  existing suites handle randomness.
+If storage is refused, the page keeps them in memory until it is closed.
