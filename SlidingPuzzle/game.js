@@ -11,6 +11,7 @@ let won = false;       // over, by finishing the twelfth camp
 let level = 1;
 let score = 0;
 let earned = 0;        // what the last camp paid
+enterEndedJourney();
 let best = loadBest();
 let reached = loadReached();
 
@@ -37,10 +38,14 @@ function pointsFor(n, taken, target) {
     return Math.round(worthOf(n) * Math.max(0.25, Math.min(1, target / taken)));
 }
 
-/** Puts camp `n` in place, mixed up and ready. */
-function pitch(n) {
+function goTo(n) {
     level = n;
     camp = makeCamp(CAMPS[n - 1]);
+}
+
+/** Puts camp `n` in place, mixed up and ready. */
+function pitch(n) {
+    goTo(n);
     do {
         board = mixUp(camp, CAMPS[n - 1].mix, random);
         way = solve(camp, board);
@@ -71,19 +76,23 @@ function startJourney(n) {
 
 /** Goes on with a saved journey. A board that does not fit its camp is mixed afresh. */
 function resumeJourney(saved) {
-    startJourney(saved.camp);
+    goTo(saved.camp);
     score = saved.score;
+    won = false;
     if (fits(saved)) {
         ({ board, moves, aim } = saved);
         way = null;
         settleBoard();
+    } else {
+        pitch(level);
     }
-    changed();
+    begin();
 }
 
 function fits(saved) {
     const inOrder = (cells) => [...cells].sort((a, b) => a - b).join();
-    return Array.isArray(saved.board) && inOrder(saved.board) === inOrder(camp.goal)
+    return Array.isArray(saved.board) && saved.board.every(Number.isInteger)
+        && inOrder(saved.board) === inOrder(camp.goal)
         && camp.goal.every((v, i) => (v === WALL) === (saved.board[i] === WALL))
         && !isPitched(camp, saved.board) && canFinish(camp, saved.board)
         && isCount(saved.moves) && isCount(saved.aim) && saved.aim >= 1;
@@ -105,10 +114,8 @@ function finishCamp() {
         return;
     }
     state = 'cleared';
-    if (level + 1 > reached) {
-        reached = level + 1;
-        store.set(REACHED_KEY, reached);
-    }
+    reached = Math.max(loadReached(), level + 1); // another tab may have gone further
+    store.set(REACHED_KEY, reached);
     changed();
     showScreen('cleared');
 }
@@ -138,7 +145,7 @@ function resumeGame() {
 
 /** After anything that counts: the figures are redrawn, and the journey is saved as it stands. */
 function changed() {
-    if (state === 'over') store.remove(JOURNEY_KEY);
+    if (state === 'over') store.set(JOURNEY_KEY, JSON.stringify({ camp: level, score, ended: true }));
     else if (state === 'cleared') store.set(JOURNEY_KEY, JSON.stringify({ camp: level + 1, score }));
     else store.set(JOURNEY_KEY, JSON.stringify({ camp: level, score, board, moves, aim }));
     updateHud();
@@ -161,8 +168,10 @@ function pushTent(from, dir) {
     lastPush = { dir, from };
 
     const [advice] = way || [];
-    way = advice && advice.from === from && advice.dir === dir ? way.slice(1) : null;
-    hint = null;
+    if (!advice || !isPartOf(advice, from, dir, gap)) way = null;
+    else if (advice.from === from) way = way.slice(1);
+    // Otherwise only some of the line has gone, and the advice still stands.
+    if (!way || way[0] !== advice) hint = null;
 
     const before = board;
     board = push(camp, board, from, dir);
@@ -171,6 +180,15 @@ function pushTent(from, dir) {
     if (isPitched(camp, board)) finishCamp();
     else changed();
     return true;
+}
+
+/** Is this push the one advised, or the front of the same line? */
+function isPartOf(advice, from, dir, gap) {
+    if (advice.dir !== dir) return false;
+    for (let at = advice.from; at >= 0 && at !== gap; at = camp.next[dir][at]) {
+        if (at === from) return true;
+    }
+    return false;
 }
 
 /** A press on a cell: its tent goes to the nearest gap in line with it. */
@@ -210,6 +228,5 @@ function askHobab() {
     if (!way) return;
     [hint] = way;
     moves += HINT_MOVES;
-    lastPush = null;
     changed();
 }

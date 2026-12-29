@@ -32,11 +32,11 @@ let screen = 'menu';
 let pick = reached;      // the camp chosen on the menu, from 1
 let halfway = null;      // a journey that can be gone on with
 let signing = false;     // a top five score is waiting for a name
-let shownAt = -Infinity; // when the last card came up by itself
+let shownAt = -Infinity; // when the last card came up
 let cardTimer = 0;
 
 const CARD_DELAY = 700; // time to see the finished camp before the card covers it
-const SETTLE_MS = 400;  // presses this soon after a card are left over from play
+const SETTLE_MS = 400;  // presses this soon after a card were meant for what it covered
 const settling = () => performance.now() - shownAt < SETTLE_MS;
 
 const GOAL = 'Slide every tent to the place with its number, about the tabernacle.';
@@ -88,8 +88,9 @@ function openCard(name) {
     if (name === 'menu') showPick();
 
     const ended = name === 'over' || name === 'won';
-    if (ended || name === 'cleared') shownAt = performance.now();
+    shownAt = performance.now();
     signing = ended && rankOf(score) >= 0;
+    if (ended && !signing) store.remove(JOURNEY_KEY); // nothing to enter
     nameForm.hidden = !signing;
     showScores(name === 'scores' || (ended && !signing));
 
@@ -98,6 +99,7 @@ function openCard(name) {
     overlay.scrollTop = 0;
     byId('live').textContent = [title, line, sub].filter(Boolean).join('. ');
     if (signing) {
+        typing = false;
         nameInput.value = store.get(NAME_KEY) ? cleanName(store.get(NAME_KEY)) : '';
         // On a phone this would throw the keyboard over the result.
         if (!root.classList.contains('tc-touch')) nameInput.focus();
@@ -145,6 +147,7 @@ function signScore(name) {
     nameForm.hidden = true;
     if (name && name.trim()) store.set(NAME_KEY, cleanName(name));
     const place = addScore(name, score, level);
+    store.remove(JOURNEY_KEY);
     best = loadBest();
     updateHud();
     return place;
@@ -166,7 +169,8 @@ function goHome() {
 
 /** A fresh journey from the chosen camp. The score of one left halfway is not lost. */
 function newJourney() {
-    if (halfway) addScore(store.get(NAME_KEY), halfway.score, halfway.camp);
+    const left = loadJourney(); // read again: another tab may have entered it already
+    if (left) addScore(store.get(NAME_KEY), left.score, left.camp);
     best = loadBest();
     startJourney(pick);
 }
@@ -184,10 +188,10 @@ function proceed() {
 
 const settled = (then) => () => { if (!settling()) then(); };
 btnStart.addEventListener('click', proceed);
-btnNew.addEventListener('click', newJourney);
-btnEnd.addEventListener('click', endJourney);
+btnNew.addEventListener('click', settled(newJourney));
+btnEnd.addEventListener('click', settled(endJourney));
 btnHome.addEventListener('click', settled(goHome));
-btnScores.addEventListener('click', () => { openCard('scores'); btnHome.focus(); });
+btnScores.addEventListener('click', settled(() => { openCard('scores'); btnHome.focus(); }));
 
 function choose(e, by) {
     pick += by;
@@ -196,6 +200,13 @@ function choose(e, by) {
 }
 btnPrev.addEventListener('click', (e) => choose(e, -1));
 btnNext.addEventListener('click', (e) => choose(e, 1));
+
+let typing = false; // a key has been pressed afresh in the name box
+nameInput.addEventListener('keydown', (e) => {
+    // Keys still going from play when the journey ended are not part of a name.
+    if (settling() || (e.repeat && !typing)) e.preventDefault();
+    else typing = true;
+});
 
 nameForm.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -273,11 +284,12 @@ canvas.addEventListener('pointerup', (e) => {
     const across = dx > 0 ? 'right' : 'left';
     const along = dy > 0 ? 'down' : 'up';
     const dir = Math.abs(dx) > Math.abs(dy) ? across : along;
-    // A swipe that starts on no tent, or one that cannot go, is an arrow key.
-    if (cell < 0 || !pushTent(cell, dir)) arrow(dir);
+    // A swipe that starts on no tent is an arrow key.
+    if (cell >= 0 && board[cell] > 0) pushTent(cell, dir);
+    else arrow(dir);
 });
 
-canvas.addEventListener('pointercancel', () => { press = null; });
+canvas.addEventListener('pointercancel', (e) => { if (press && press.id === e.pointerId) press = null; });
 
 // ---------------------------------------------------------------------------
 // Fitting the screen
@@ -343,4 +355,5 @@ function frame(now) {
 }
 
 openCard('menu');
+shownAt = -Infinity; // the first card covers nothing
 requestAnimationFrame(frame);

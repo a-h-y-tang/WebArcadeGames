@@ -78,14 +78,29 @@ function loadReached() {
 }
 
 /**
- * The journey left unfinished, or null: { camp, score }, with { board, moves, aim }
- * too if a camp was begun. The board itself is checked when play goes on.
+ * The journey as it was last saved, or null: { camp, score }, with { board, moves,
+ * aim } too if a camp was begun, or `ended` if it is over and only its score is
+ * still to be entered. The board itself is checked when play goes on.
  */
-function loadJourney() {
+function savedJourney() {
     let saved = null;
     try { saved = JSON.parse(store.get(JOURNEY_KEY)); } catch (_) { /* damaged */ }
     if (!saved || !isCount(saved.camp) || saved.camp < 1 || saved.camp > CAMPS.length) return null;
     let most = 0;
-    for (let n = 1; n < saved.camp; n++) most += worthOf(n);
+    for (let n = 1; n < saved.camp + (saved.ended ? 1 : 0); n++) most += worthOf(n);
     return isCount(saved.score) && saved.score <= most ? saved : null;
+}
+
+/** The journey left halfway, or null. */
+function loadJourney() {
+    const saved = savedJourney();
+    return saved && !saved.ended ? saved : null;
+}
+
+/** Enters the score of a journey that ended, if the page closed before it was signed. */
+function enterEndedJourney() {
+    const saved = savedJourney();
+    if (!saved || !saved.ended) return;
+    addScore(store.get(NAME_KEY), saved.score, saved.camp);
+    store.remove(JOURNEY_KEY);
 }

@@ -80,7 +80,7 @@ device pixels, up to three per CSS pixel, and is drawn only when something chang
 
 | Key | Value |
 |---|---|
-| `sliding-puzzle-journey` | the journey in hand: `{ camp, score, board, moves, aim }` |
+| `sliding-puzzle-journey` | the journey in hand: `{ camp, score, board, moves, aim }`, or `{ camp, score, ended }` until its score is entered |
 | `sliding-puzzle-scores` | the top five: `[{ name, score, camp }]` |
 | `sliding-puzzle-reached` | how many camps are open |
 | `sliding-puzzle-name` | the last name used |
@@ -102,6 +102,12 @@ window sizes, and `pitch-the-camp.touch.spec.js` the phone.
 - Tents jumped to their new place, so a push of three was hard to follow.
 - Closing the page lost the puzzle.
 
+Found in review of the new version, and fixed: a double tap on **Menu** could start a
+new journey over the saved one; a score could be lost if the page closed as a journey
+ended; a save with text for numbers hung the page; and a second tab could enter a
+journey twice or close camps already reached. For the first of these, every card
+ignores presses for its first 0.4 seconds.
+
 ## Assumptions
 
 1. **The camps are twelve of those listed in Numbers 33,** in order, not all of them.
@@ -119,4 +125,5 @@ window sizes, and `pitch-the-camp.touch.spec.js` the phone.
 8. **Mixing again is free.** It gives up the moves made, and scores compare to the aim
    of the new mix.
 9. **A journey replaced by a new one is entered in the scores** under the last name
-   used, as is a score nobody signed.
+   used, as is a score nobody signed,
+   even if the page closes first.

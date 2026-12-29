@@ -58,6 +58,27 @@ test.describe('Sliding tents', () => {
         expect((await rows(page))[1]).toBe('5 7 . .');
     });
 
+    test('dragging a tent that cannot go moves nothing else', async ({ page }) => {
+        await start(page, 2, ['T 2 1', '3 4 5', '6 . .']);
+        const { x, y } = await cellAt(page, 1);
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 60, y);
+        await page.mouse.up();
+        expect(await rows(page)).toEqual(['T 2 1', '3 4 5', '6 . .']);
+        expect(await get(page, 'moves')).toBe(0);
+    });
+
+    test('a second finger lifted away does not spoil the first', async ({ page }) => {
+        await start(page, 6, ['T 1 2 3', '4 5 6 7', '8 9 10 11', '12 13 . 14']);
+        const { x, y } = await cellAt(page, 10);
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.evaluate(() => canvas.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 99 })));
+        await page.mouse.up();
+        expect(await get(page, 'moves')).toBe(1);
+    });
+
     for (const [key, dir, after] of [
         ['ArrowUp', 'up', ['T 1 2 3', '4 5 6 7', '8 13 9 10', '12 . 14 11']],
         ['s', 'down', ['T 1 2 3', '4 . 6 7', '8 5 9 10', '12 13 14 11']],
@@ -143,6 +164,18 @@ test.describe('A camp from start to finish', () => {
         expect(await get(page, 'moves')).toBe(3);
         await page.keyboard.press('ArrowUp');
         expect(await get(page, 'state')).toBe('cleared');
+    });
+
+    test('advice to push a line stands while it is pushed a tent at a time', async ({ page }) => {
+        await start(page, 6, ['T 1 2 3', '4 5 6 7', '8 9 10 11', '. 12 13 14']);
+        await page.keyboard.press('h');
+        expect(await get(page, 'hint')).toEqual({ from: 15, dir: 'left' });
+        await page.keyboard.press('ArrowLeft');
+        expect(await get(page, 'hint')).toEqual({ from: 15, dir: 'left' });
+        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('ArrowLeft');
+        expect(await get(page, 'state')).toBe('cleared');
+        expect(await get(page, 'moves')).toBe(4); // three for asking, one for the line
     });
 
     test('following Hobab all the way finishes any camp', async ({ page }) => {

@@ -28,7 +28,7 @@ p, h1 { margin: 0; }
 /* --board-w and --board-h, the size of the board, are set by fitBoard() in ui.js. */
 #game { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 
-.hud { display: flex; justify-content: space-between; gap: 18px; width: 100%; }
+.hud { display: flex; justify-content: space-between; gap: 8px; width: 100%; }
 .stat { display: flex; flex-direction: column; line-height: 1.2; white-space: nowrap; }
 .stat .label { font-size: 12px; color: var(--muted); }
 .stat strong { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -42,7 +42,7 @@ canvas {
     touch-action: none;
 }
 
-.tools { display: flex; justify-content: center; gap: 8px; }
+.tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: calc(100vw - 16px); }
 .tools button { padding: 6px 10px; font-size: 14px; white-space: nowrap; }
 .tools small { display: block; font-size: 11px; font-weight: 400; }
 
@@ -146,6 +146,6 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 /* A short, wide window, such as a phone held sideways: see fitBoard(). */
 .sideways #game { flex-direction: row; gap: 12px; }
 .sideways .hud { width: auto; min-width: 56px; flex-direction: column; justify-content: center; gap: 6px; }
-.sideways .tools { flex-direction: column; }
+.sideways .tools { flex-flow: column nowrap; }
 .sideways #controls-hint { display: none; }
 .sideways .card { padding: 12px 16px; gap: 8px; width: min(560px, 100%); }

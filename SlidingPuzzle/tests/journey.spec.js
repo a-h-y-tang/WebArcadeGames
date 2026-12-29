@@ -35,7 +35,32 @@ test.describe('From camp to camp', () => {
         expect(await get(page, 'state')).toBe('over');
         await expect(page.locator('#overlay-title')).toHaveText('The journey is done');
         await expect(page.locator('#name-form')).toBeVisible();
+        await page.waitForTimeout(CARD);
+        await page.locator('#name-input').fill('Ruth');
+        await page.keyboard.press('Enter');
         expect(await saved(page, 'journey')).toBeNull();
+        await page.reload();
+        expect(JSON.parse(await saved(page, 'scores'))).toHaveLength(1);
+    });
+
+    test('a score is safe from the moment the journey ends, before its card comes up', async ({ page }) => {
+        await open(page);
+        await start(page, 12);
+        await finishCamp(page);
+        await page.reload();
+        await expect(page.locator('#btn-start')).toHaveText('Start');
+        const [first, ...rest] = JSON.parse(await saved(page, 'scores'));
+        expect([first.name, first.camp, rest.length]).toEqual(['Friend', 12, 0]);
+        await expect(page.locator('#best')).toHaveText(String(first.score));
+        expect(await saved(page, 'journey')).toBeNull();
+    });
+
+    test('a camp opened in another tab stays open', async ({ page }) => {
+        await open(page);
+        await start(page, 1);
+        await page.evaluate(() => localStorage.setItem('sliding-puzzle-reached', '7'));
+        await finishCamp(page);
+        expect(await saved(page, 'reached')).toBe('7');
     });
 
     test('the arrows on the menu choose among the camps reached', async ({ page }) => {
@@ -77,8 +102,14 @@ test.describe('A journey left halfway', () => {
         await start(page, 6);
         const before = await rows(page);
         await page.locator('#btn-pause').click();
+        await page.waitForTimeout(CARD);
         await page.locator('#btn-home').click();
         await expect(page.locator('#overlay-title')).toHaveText('Pitch the Camp');
+        // The second tap of a double tap lands on whatever button has come up there.
+        await page.evaluate(() => { for (const id of ['btn-new', 'btn-scores', 'btn-start']) byId(id).click(); });
+        expect(await get(page, 'state')).toBe('idle');
+        await expect(page.locator('#overlay-title')).toHaveText('Pitch the Camp');
+        await page.waitForTimeout(CARD);
         await page.locator('#btn-start').click();
         expect(await rows(page)).toEqual(before);
     });
@@ -92,6 +123,15 @@ test.describe('A journey left halfway', () => {
         await page.locator('#btn-new').click();
         expect(await page.evaluate(() => [level, score, state])).toEqual([4, 0, 'playing']);
         expect(JSON.parse(await saved(page, 'scores'))).toEqual([{ name: 'Ruth', score: 555, camp: 4 }]);
+    });
+
+    test('is entered once, though the menu is open in two tabs', async ({ page }) => {
+        await open(page, { 'sliding-puzzle-journey': { camp: 5, score: 900 }, 'sliding-puzzle-reached': '5' });
+        const other = await page.context().newPage();
+        await other.goto(page.url());
+        await other.locator('#btn-new').click();
+        await page.locator('#btn-new').click();
+        expect(JSON.parse(await saved(page, 'scores'))).toHaveLength(1);
     });
 
     const base = { camp: 6, score: 100, moves: 3, aim: 9 };
@@ -111,6 +151,7 @@ test.describe('A journey left halfway', () => {
     for (const [what, value] of [
         ['with a tent missing', { ...base, board: goal.map((v) => (v === 14 ? 13 : v)) }],
         ['that can never be finished', { ...base, board: swap }],
+        ['of words, not numbers', { ...base, board: goal.map((v) => (v < 0 ? v : String(v))) }],
         ['already finished', { ...base, board: goal }],
     ]) {
         test(`a board ${what} is mixed afresh`, async ({ page }) => {
@@ -171,6 +212,16 @@ test.describe('The top five', () => {
         expect(await get(page, 'state')).toBe('over');
     });
 
+    test('keys left over from play stay out of the name', async ({ page }) => {
+        await open(page);
+        await page.evaluate(() => { startJourney(3); score = 300; endJourney(); });
+        await page.keyboard.type('dd');
+        await expect(page.locator('#name-input')).toHaveValue('');
+        await page.waitForTimeout(CARD);
+        await page.keyboard.type('Dan');
+        await expect(page.locator('#name-input')).toHaveValue('Dan');
+    });
+
     test('names are text, never markup', async ({ page }) => {
         await open(page, { [SCORES]: [{ name: '<img src=x>', score: 5, camp: 1 }] });
         await page.locator('#btn-scores').click();
@@ -203,7 +254,7 @@ test.describe('The top five', () => {
 });
 
 test.describe('Fitting the window', () => {
-    for (const [width, height] of [[1280, 720], [1920, 1080], [800, 600], [500, 400], [1000, 380]]) {
+    for (const [width, height] of [[1280, 720], [1920, 1080], [800, 600], [500, 400], [1000, 380], [240, 400]]) {
         test(`every camp fits ${width}×${height}`, async ({ page }) => {
             await page.setViewportSize({ width, height });
             await open(page);

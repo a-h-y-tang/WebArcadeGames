@@ -19,7 +19,7 @@ test.describe('Pitch the Camp on a phone', () => {
         const { x, y } = await cellAt(page, 13);
         await page.touchscreen.tap(x, y);
         await expect.poll(async () => (await rows(page))[3]).toBe('12 . 13 14');
-        await T.swipe(page, page.locator('#canvas'), 'down');
+        await T.drag(page, page.locator('#canvas'), [0.375, 0.62], [0.375, 0.9]);
         await expect.poll(() => page.evaluate(() => moves)).toBe(2);
     });
 
@@ -29,6 +29,7 @@ test.describe('Pitch the Camp on a phone', () => {
         await expect.poll(() => page.evaluate(() => !!hint)).toBe(true);
         await page.locator('#btn-pause').tap();
         await expect.poll(() => page.evaluate(() => state)).toBe('paused');
+        await page.waitForTimeout(CARD);
         await page.locator('#btn-start').tap();
         await expect.poll(() => page.evaluate(() => state)).toBe('playing');
     });
@@ -65,6 +66,7 @@ test.describe('Pitch the Camp on a phone', () => {
         await page.locator('#name-input').fill('Ruth');
         await page.locator('#name-form button').tap();
         await page.locator('#btn-home').tap();
+        await page.waitForTimeout(CARD);
         await page.locator('#btn-scores').tap();
         await expect(page.locator('#scores tbody tr')).toContainText(['Ruth']);
     });
