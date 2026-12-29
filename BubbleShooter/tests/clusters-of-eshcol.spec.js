@@ -225,8 +225,10 @@ test.describe('Clusters of Eshcol', () => {
         test('a click on the ground beside the basket does nothing', async ({ page }) => {
             await page.evaluate(([a, b]) => { shooter.color = a; shooter.nextColor = b; }, [A, B]);
             const box = await page.locator('#canvas').boundingBox();
-            for (const x of [0.1, 0.92]) await page.mouse.click(box.x + box.width * x, box.y + (box.height * 490) / 520);
-            expect(await page.evaluate(() => [shooter.color, shooter.nextColor, state])).toEqual([A, B, 'ready']);
+            for (const x of [0.1, 0.92]) {
+                await page.mouse.click(box.x + box.width * x, box.y + (box.height * 490) / 520);
+                expect(await page.evaluate(() => [shooter.color, shooter.nextColor, state])).toEqual([A, B, 'ready']);
+            }
         });
 
         test('holding Space does not empty the basket', async ({ page }) => {
