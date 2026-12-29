@@ -228,9 +228,9 @@ function keyInPlay(e) {
         letGo();
     } else if (isLetter(e.key)) {
         if (!e.repeat) typeKey(e.key);
-    } else if (e.key !== ' ') { // Space would scroll the page
+    } else if (e.key.length > 1) { // Tab, F5 and the like are the browser's
         return;
-    }
+    } // Space would scroll the page, and ' or / open a search in Firefox
     e.preventDefault();
 }
 

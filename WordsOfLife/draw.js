@@ -132,7 +132,9 @@ function drawEffect(e) {
 function draw() {
     ctx.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
     drawScene();
-    for (const w of words) if (w !== activeWord) drawWord(w);
-    if (activeWord) drawWord(activeWord);
+    if (state !== 'paused') { // a pause is not for reading ahead
+        for (const w of words) if (w !== activeWord) drawWord(w);
+        if (activeWord) drawWord(activeWord);
+    }
     effects.forEach(drawEffect);
 }

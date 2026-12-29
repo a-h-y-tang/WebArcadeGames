@@ -49,6 +49,8 @@ and no word pays twice.
 **When play stops** the player is probably mid-word. Keys are ignored until half a
 second passes without one, or 2.5 seconds in all.
 
+**During a pause** the words are hidden, so that it gives no time to read ahead.
+
 ## Screen
 
 `fitField()` gives the field the room left by the figures, the verse and the touch

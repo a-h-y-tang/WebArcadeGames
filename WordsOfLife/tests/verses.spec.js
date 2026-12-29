@@ -223,6 +223,13 @@ test.describe('typing', () => {
         expect(await get(page, () => words[0].typed)).toBe(4);
     });
 
+    test("punctuation is kept from the browser: ' and / open Firefox's quick find", async ({ page }) => {
+        const kept = await get(page, () => ["'", '/', ' '].map((key) => !document.body.dispatchEvent(
+            new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))));
+        expect(kept).toEqual([true, true, true]);
+        expect(await get(page, () => slips)).toBe(0);
+    });
+
     test('capitals count too', async ({ page }) => {
         await get(page, () => { words.length = 0; spawnWord('god', 100); });
         await page.keyboard.press('G');
@@ -236,6 +243,25 @@ test.describe('pausing', () => {
         await start(page);
         await get(page, () => window.dispatchEvent(new Event('blur')));
         expect(await get(page, () => state)).toBe('paused');
+    });
+
+    test('the words are hidden during a pause, so it gives no time to read ahead', async ({ page }) => {
+        await open(page);
+        await start(page);
+        const drawn = await get(page, () => {
+            const texts = [];
+            const real = ctx.fillText;
+            ctx.fillText = (t) => texts.push(t);
+            step(50);
+            draw();
+            const playing = texts.length;
+            texts.length = 0;
+            pauseGame();
+            draw();
+            ctx.fillText = real;
+            return [playing, texts.length];
+        });
+        expect(drawn).toEqual([3, 0]);
     });
 
     test('a long gap between frames does not drop the words', async ({ page }) => {
