@@ -46,6 +46,10 @@ test.describe('Wilderness Wanderings on a phone', () => {
             expect(board.y, where).toBeGreaterThanOrEqual(0);
             expect(board.y + board.height, where).toBeLessThanOrEqual(size.height + 1);
             expect(board.height, where).toBeGreaterThan(Math.min(size.width, size.height) * 0.7);
+            expect(await page.evaluate(() => {
+                const el = document.getElementById('caption');
+                return el.scrollWidth <= el.clientWidth;
+            }), `the caption fits at ${where}`).toBe(true);
             for (const k of BUTTONS) {
                 const b = await T.control(page, k).boundingBox();
                 expect(apart(b, board), `${k} and the board at ${where}`).toBe(true);

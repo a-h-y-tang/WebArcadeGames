@@ -1,318 +1,348 @@
-// Wilderness Wanderings — lead the pillar of fire through a procedurally
-// generated desert maze to the green exit (the Promised Land) before time runs
-// out (Exodus 13:21). State is kept in top-level globals (matching the other games in this
-// repo) so the Playwright suite can read `maze`, `player`, `exit`, etc. and
-// drive the game deterministically via `movePlayer()` and `solvePath()`.
+// Wilderness Wanderings: the rules. The state is in plain top-level variables, so
+// draw.js and ui.js can read it and the tests can set it up. Nothing here touches the
+// page: it calls updateHud(), say(), showScreen() and hideOverlay() in ui.js.
 
-const CANVAS = 500;
-const BASE_SIZE = 10;   // starting maze is BASE_SIZE × BASE_SIZE cells
-const MAX_SIZE = 20;    // cap so cells stay large enough to see
-const SECONDS_PER_CELL = 2.5; // time budget scales with maze width
+const START_TRIES = 3;
+const STEP = 0.1;         // seconds a cell, walking on
+const HOLD_DELAY = 0.2;   // how long a key is held before it walks on
+const PILLAR_COST = 5;    // seconds
+const PILLAR_REACH = 12;  // steps it marks
+const WELL_SECONDS = 10;
+const SIGHT = 2.3;        // cells lit at night
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const levelEl = document.getElementById('level');
-const scoreEl = document.getElementById('score');
-const timeEl = document.getElementById('time');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const CAMP_POINTS = 100;
+const SECOND_POINTS = 2;
+const BREAD_POINTS = 20;
+const ALL_BREAD_POINTS = 50;
 
-// Wall order per cell: [top, right, bottom, left].
-// Each move knows which wall it must cross and the delta it applies.
-const MOVES = {
-    ArrowUp:    { dx: 0, dy: -1, wall: 0 },
-    ArrowRight: { dx: 1, dy: 0, wall: 1 },
-    ArrowDown:  { dx: 0, dy: 1, wall: 2 },
-    ArrowLeft:  { dx: -1, dy: 0, wall: 3 },
-    w: { dx: 0, dy: -1, wall: 0 },
-    d: { dx: 1, dy: 0, wall: 1 },
-    s: { dx: 0, dy: 1, wall: 2 },
-    a: { dx: -1, dy: 0, wall: 3 },
-};
+let state = 'idle'; // idle | playing | paused | lost | arrived | over
+let won = false;
+let level = 1;
+let score = 0;
+let campScore = 0;  // the score when this camp's journey began
+let tries = START_TRIES;
+let best = loadBest();
+let reached = loadReached();
 
-// --- State ---
-let maze, player, exit, COLS, ROWS, CELL;
-let level, score, best, state, timeLeft, timeLimit, lastTs, animId;
+let maze, COLS, ROWS, player, exit;
+let things = [];       // { kind: 'bread' | 'well' | 'standard', name?, x, y, taken }
+let timeLimit = 0;
+let timeLeft = 0;
+let daylightPoints = 0; // what the last camp paid for the time left
+let seen = new Set();  // cells seen so far, by cellId(): used at night
+let trail = [];        // the cells the pillar has marked
+let footsteps = [];    // the last few cells walked, for those who follow
 
-function sizeForLevel(l) {
-    return Math.min(MAX_SIZE, BASE_SIZE + (l - 1) * 2);
-}
+let held = [];         // ways held down, the newest last
+let running = null;    // { way, next }: a run down a passage, and the turn asked for
+let walkTimer = 0;     // seconds until the next step may be taken
 
-function timeForLevel(l) {
-    return sizeForLevel(l) * SECONDS_PER_CELL;
-}
+const stage = () => STAGES[level - 1];
+const cellId = (x, y) => y * COLS + x;
+const isAt = (a, b) => a.x === b.x && a.y === b.y;
+const toFind = (kind) => things.filter((t) => t.kind === kind && !t.taken);
 
-// Iterative recursive-backtracker: carves a perfect maze (one path between any
-// two cells). Border walls are never removed, so the maze is always enclosed.
-function generateMaze(cols, rows) {
-    const grid = [];
-    for (let y = 0; y < rows; y++) {
-        const row = [];
-        for (let x = 0; x < cols; x++) {
-            row.push({ walls: [true, true, true, true], visited: false });
-        }
-        grid.push(row);
-    }
+// ---------------------------------------------------------------------------
+// Setting out
+// ---------------------------------------------------------------------------
 
-    const stack = [];
-    let cx = 0;
-    let cy = 0;
-    grid[0][0].visited = true;
-    let visited = 1;
-    const total = cols * rows;
+/** A day long enough to look about: it allows for the size of the maze and for its route. */
+const dayLength = (cols, route) => Math.round(6 + cols * 0.9 + route * 0.35);
 
-    while (visited < total) {
-        const neighbors = [];
-        if (cy > 0 && !grid[cy - 1][cx].visited) neighbors.push({ nx: cx, ny: cy - 1, wall: 0, opp: 2 });
-        if (cx < cols - 1 && !grid[cy][cx + 1].visited) neighbors.push({ nx: cx + 1, ny: cy, wall: 1, opp: 3 });
-        if (cy < rows - 1 && !grid[cy + 1][cx].visited) neighbors.push({ nx: cx, ny: cy + 1, wall: 2, opp: 0 });
-        if (cx > 0 && !grid[cy][cx - 1].visited) neighbors.push({ nx: cx - 1, ny: cy, wall: 3, opp: 1 });
-
-        if (neighbors.length) {
-            const n = neighbors[Math.floor(Math.random() * neighbors.length)];
-            grid[cy][cx].walls[n.wall] = false;
-            grid[n.ny][n.nx].walls[n.opp] = false;
-            grid[n.ny][n.nx].visited = true;
-            visited++;
-            stack.push({ x: cx, y: cy });
-            cx = n.nx;
-            cy = n.ny;
-        } else {
-            const back = stack.pop();
-            cx = back.x;
-            cy = back.y;
-        }
-    }
-    return grid;
-}
-
-// Breadth-first shortest path of move keys from the player to the exit.
-// Tests replay this to solve a level without depending on the random layout.
-function solvePath() {
-    const key = (x, y) => y * COLS + x;
-    const dirs = [
-        { k: 'ArrowUp', dx: 0, dy: -1, wall: 0 },
-        { k: 'ArrowRight', dx: 1, dy: 0, wall: 1 },
-        { k: 'ArrowDown', dx: 0, dy: 1, wall: 2 },
-        { k: 'ArrowLeft', dx: -1, dy: 0, wall: 3 },
-    ];
-    const prev = new Map();
-    const seen = new Set([key(player.x, player.y)]);
-    const queue = [{ x: player.x, y: player.y }];
-
-    while (queue.length) {
-        const cur = queue.shift();
-        if (cur.x === exit.x && cur.y === exit.y) break;
-        const cell = maze[cur.y][cur.x];
-        for (const d of dirs) {
-            if (cell.walls[d.wall]) continue;
-            const nx = cur.x + d.dx;
-            const ny = cur.y + d.dy;
-            if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) continue;
-            const kk = key(nx, ny);
-            if (seen.has(kk)) continue;
-            seen.add(kk);
-            prev.set(kk, { px: cur.x, py: cur.y, dir: d.k });
-            queue.push({ x: nx, y: ny });
-        }
-    }
-
-    const path = [];
-    let ck = key(exit.x, exit.y);
-    while (prev.has(ck)) {
-        const p = prev.get(ck);
-        path.unshift(p.dir);
-        ck = key(p.px, p.py);
-    }
-    return path;
-}
-
-// --- Game flow ---
-function setupLevel() {
-    const size = sizeForLevel(level);
+function loadStage(n) {
+    level = n;
+    const { size, loops, bread, wells = 0, standards } = stage();
     COLS = size;
     ROWS = size;
-    CELL = Math.floor(CANVAS / size);
-    maze = generateMaze(COLS, ROWS);
-    player = { x: 0, y: 0 };
+    maze = makeMaze(COLS, ROWS, loops);
     exit = { x: COLS - 1, y: ROWS - 1 };
-    timeLimit = timeForLevel(level);
+
+    const kinds = [
+        ...(standards ? STANDARDS.map((name) => ({ kind: 'standard', name })) : []),
+        ...Array(wells).fill({ kind: 'well' }),
+        ...Array(bread).fill({ kind: 'bread' }),
+    ];
+    // Dead ends first, to be worth looking into; then anywhere.
+    const start = { x: 0, y: 0 };
+    const all = maze.flatMap((row, y) => row.map((_, x) => ({ x, y })));
+    const ends = deadEnds(maze);
+    const places = [...shuffle(ends), ...shuffle(all.filter((c) => !ends.some((e) => isAt(c, e))))]
+        .filter((c) => !isAt(c, start) && !isAt(c, exit));
+    things = kinds.map((thing, i) => ({ ...thing, ...places[i] }));
+
+    setOut();
+    timeLimit = dayLength(COLS, solvePath().length);
     timeLeft = timeLimit;
-    lastTs = null;
-    updateHud();
-    draw();
 }
 
-function startGame() {
-    level = 1;
+/** Puts the company at the start of the maze in hand, with nothing yet found. */
+function setOut() {
+    player = { x: 0, y: 0 };
+    for (const t of things) t.taken = false;
+    timeLeft = timeLimit;
+    seen = new Set();
+    trail = [];
+    footsteps = [];
+    standStill();
+    look();
+}
+
+function startGame(n = 1) {
     score = 0;
-    state = 'playing';
-    overlay.classList.remove('visible');
-    setupLevel();
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
+    tries = START_TRIES;
+    won = false;
+    beginStage(n);
 }
 
-function nextLevel() {
-    score++;
-    level++;
-    setupLevel();
+function beginStage(n) {
+    loadStage(n);
+    campScore = score;
+    play();
+}
+
+const nextStage = () => beginStage(level + 1);
+
+function retryStage() {
+    score = campScore;
+    setOut();
+    play();
+}
+
+function play() {
+    state = 'playing';
+    updateHud();
+    say(`${level}. ${stage().name}${stage().standards ? ': 4 flags to find' : ''}`);
+    hideOverlay();
+}
+
+// ---------------------------------------------------------------------------
+// Walking
+// ---------------------------------------------------------------------------
+
+const canMove = (from, way) => !maze[from.y][from.x].walls[MOVES[way].wall];
+
+/** One step. Returns whether there was a way. */
+function movePlayer(way) {
+    if (state !== 'playing' || !MOVES[way] || !canMove(player, way)) return false;
+    footsteps = [player, ...footsteps].slice(0, 2);
+    player = cellBeside(player, way);
+    if (trail.length) {
+        if (isAt(player, trail[0])) trail.shift();
+        else trail = [];
+    }
+    look();
+    const found = things.find((t) => !t.taken && isAt(t, player));
+    if (found) take(found);
+    if (isAt(player, exit)) reachCamp();
+    updateHud();
+    return true;
+}
+
+function look() {
+    const r = Math.floor(SIGHT);
+    for (let y = Math.max(0, player.y - r); y <= Math.min(ROWS - 1, player.y + r); y++) {
+        for (let x = Math.max(0, player.x - r); x <= Math.min(COLS - 1, player.x + r); x++) {
+            if (Math.hypot(x - player.x, y - player.y) <= SIGHT) seen.add(cellId(x, y));
+        }
+    }
+}
+
+function take(thing) {
+    thing.taken = true;
+    if (thing.kind === 'well') {
+        timeLeft += WELL_SECONDS;
+        say(`A well! ${WELL_SECONDS} seconds more`);
+    } else if (thing.kind === 'standard') {
+        const left = toFind('standard').length;
+        say(`The flag of ${thing.name}! ${left ? `${left} to find` : 'Now to the camp'}`);
+    } else {
+        const all = !toFind('bread').length;
+        score += BREAD_POINTS + (all ? ALL_BREAD_POINTS : 0);
+        say(all ? `All the bread gathered! +${BREAD_POINTS + ALL_BREAD_POINTS}` : `Bread +${BREAD_POINTS}`);
+    }
+}
+
+/** A key goes down: one step now, and more if it is held. */
+function press(way) {
+    running = null;
+    if (!held.includes(way)) held.push(way);
+    if (movePlayer(way)) walkTimer = HOLD_DELAY;
+}
+
+function release(way) {
+    held = held.filter((h) => h !== way);
+}
+
+function standStill() {
+    held = [];
+    running = null;
+    walkTimer = 0;
+}
+
+/** A swipe: along the passage to the next choice. Asked for on the run, it can wait. */
+function run(way) {
+    if (state !== 'playing') return;
+    if (movePlayer(way)) {
+        if (state !== 'playing') return; // that was the camp
+        running = { way, next: null };
+        walkTimer = STEP;
+    } else if (running) {
+        running.next = way;
+    }
+}
+
+/** The way a run goes on from here, or null where it stops. */
+function runOnward() {
+    const { way, next } = running;
+    if (next && canMove(player, next)) {
+        running.next = null;
+        return next;
+    }
+    if (isAt(player, exit)) return null;
+    const onward = waysFrom(maze, player).filter((w) => w !== OPPOSITE[way]);
+    return onward.length === 1 ? onward[0] : null;
+}
+
+function walkOn() {
+    if (running) {
+        const way = runOnward();
+        if (way) running.way = way;
+        else running = null;
+        return way !== null && movePlayer(way);
+    }
+    return [...held].reverse().some(movePlayer); // the newest way that is open
+}
+
+// ---------------------------------------------------------------------------
+// Finding the way
+// ---------------------------------------------------------------------------
+
+/** The route from a cell to the nearest standard not yet found, or else to the camp. */
+function nextLeg(from, standards) {
+    if (!standards.length) return { target: exit, route: routeBetween(maze, from, exit) };
+    const steps = distances(maze, from);
+    const target = standards.reduce((a, b) => (steps[b.y][b.x] < steps[a.y][a.x] ? b : a));
+    return { target, route: routeBetween(maze, from, target) };
+}
+
+/** A whole route to the camp by way of the standards still to be found, as a list of ways. */
+function solvePath() {
+    const route = [];
+    let from = player;
+    let left = toFind('standard');
+    for (;;) {
+        const leg = nextLeg(from, left);
+        route.push(...leg.route);
+        if (leg.target === exit) return route;
+        from = leg.target;
+        left = left.filter((t) => t !== leg.target);
+    }
+}
+
+/** Waits for the pillar to go ahead, and marks where it went. */
+function askPillar() {
+    if (state !== 'playing' || trail.length) return;
+    if (timeLeft <= PILLAR_COST) {
+        say('There is no time to wait');
+        return;
+    }
+    timeLeft -= PILLAR_COST;
+    running = null;
+    let here = player;
+    trail = nextLeg(player, toFind('standard')).route.slice(0, PILLAR_REACH).map((way) => {
+        here = cellBeside(here, way);
+        return here;
+    });
+    say(`The pillar goes before you: ${PILLAR_COST} seconds`);
+    updateHud();
+}
+
+// ---------------------------------------------------------------------------
+// Camps, tries and the end
+// ---------------------------------------------------------------------------
+
+/** Whether the company stands in the camp, with nothing left to find. */
+const atCamp = () => isAt(player, exit) && !toFind('standard').length;
+
+function reachCamp() {
+    const left = toFind('standard').length;
+    if (left) {
+        say(`Not yet: ${left} ${left === 1 ? 'flag' : 'flags'} still to find`);
+        return;
+    }
+    daylightPoints = Math.floor(timeLeft) * SECOND_POINTS;
+    score += CAMP_POINTS + daylightPoints;
+    if (level === STAGES.length) {
+        won = true;
+        endGame();
+        return;
+    }
+    state = 'arrived';
+    standStill();
+    keepBest();
+    if (level + 1 > reached) {
+        reached = level + 1;
+        store.set(REACHED_KEY, reached);
+    }
+    showScreen('arrived');
+}
+
+function timeUp() {
+    tries--;
+    if (tries <= 0) {
+        endGame();
+        return;
+    }
+    state = 'lost';
+    standStill();
+    updateHud();
+    showScreen('lost');
 }
 
 function endGame() {
     state = 'over';
-    cancelAnimationFrame(animId);
-    if (score > best) {
-        best = score;
-        bestEl.textContent = best;
-        try { localStorage.setItem('maze-best', String(best)); } catch (e) {}
-    }
-    overlayTitle.textContent = "Time's Up!";
-    overlayScore.textContent = `${score} solved`;
-    overlaySub.textContent = 'Press an arrow key or click Play Again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
-    draw();
+    standStill();
+    keepBest();
+    updateHud();
+    showScreen(won ? 'won' : 'over');
 }
 
-// Attempt a move. Returns true if the player actually moved.
-function movePlayer(k) {
-    if (state !== 'playing') return false;
-    const m = MOVES[k];
-    if (!m) return false;
-    const cell = maze[player.y][player.x];
-    if (cell.walls[m.wall]) return false; // wall in the way
-    const nx = player.x + m.dx;
-    const ny = player.y + m.dy;
-    if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) return false;
-    player.x = nx;
-    player.y = ny;
-    if (player.x === exit.x && player.y === exit.y) {
-        nextLevel();
-    } else {
-        draw();
-    }
-    return true;
+function keepBest() {
+    if (score <= best) return;
+    best = score;
+    store.set(BEST_KEY, best);
 }
 
-// --- Timer loop ---
-function loop(ts) {
+function pauseGame() {
     if (state !== 'playing') return;
-    if (lastTs == null) lastTs = ts;
-    const dt = (ts - lastTs) / 1000;
-    lastTs = ts;
-    timeLeft -= dt;
-    if (timeLeft <= 0) {
-        timeLeft = 0;
-        timeEl.textContent = '0';
-        endGame();
+    state = 'paused';
+    standStill();
+    showScreen('paused');
+}
+
+function resumeGame() {
+    if (state !== 'paused') return;
+    state = 'playing';
+    hideOverlay();
+}
+
+/** Moves the clock on. */
+function step(dt) {
+    if (state !== 'playing') return;
+    timeLeft = Math.max(0, timeLeft - dt);
+    if (timeLeft === 0) {
+        timeUp();
         return;
     }
-    timeEl.textContent = String(Math.ceil(timeLeft));
-    animId = requestAnimationFrame(loop);
-}
-
-// --- Rendering ---
-function updateHud() {
-    levelEl.textContent = level;
-    scoreEl.textContent = score;
-    timeEl.textContent = String(Math.ceil(timeLeft));
-}
-
-function line(x1, y1, x2, y2) {
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-}
-
-function draw() {
-    ctx.fillStyle = '#3a2c1c';           // desert sand at night
-    ctx.fillRect(0, 0, CANVAS, CANVAS);
-
-    const ox = Math.floor((CANVAS - CELL * COLS) / 2);
-    const oy = Math.floor((CANVAS - CELL * ROWS) / 2);
-
-    // Exit goal (glowing).
-    if (exit) {
-        ctx.save();
-        // the Promised Land: green pasture
-        ctx.shadowColor = '#4ade80';
-        ctx.shadowBlur = 22;
-        ctx.fillStyle = '#22c55e';
-        ctx.fillRect(ox + exit.x * CELL + 3, oy + exit.y * CELL + 3, CELL - 6, CELL - 6);
-        ctx.restore();
-    }
-
-    // Walls: rocky canyon ridges.
-    ctx.strokeStyle = '#c9a46a';
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-    for (let y = 0; y < ROWS; y++) {
-        for (let x = 0; x < COLS; x++) {
-            const c = maze[y][x];
-            const px = ox + x * CELL;
-            const py = oy + y * CELL;
-            if (c.walls[0]) line(px, py, px + CELL, py);
-            if (c.walls[1]) line(px + CELL, py, px + CELL, py + CELL);
-            if (c.walls[2]) line(px, py + CELL, px + CELL, py + CELL);
-            if (c.walls[3]) line(px, py, px, py + CELL);
+    walkTimer -= dt;
+    while (walkTimer <= 0) {
+        if (!walkOn() || state !== 'playing') {
+            walkTimer = 0; // a way that opens is taken at once
+            break;
         }
+        walkTimer += STEP;
     }
-
-    // Player.
-    if (player) {
-        // the pillar of fire leading the way
-        ctx.fillStyle = '#fb923c';
-        ctx.shadowColor = '#fbbf24';
-        ctx.shadowBlur = 12;
-        ctx.beginPath();
-        ctx.arc(
-            ox + player.x * CELL + CELL / 2,
-            oy + player.y * CELL + CELL / 2,
-            Math.max(3, CELL * 0.28),
-            0, Math.PI * 2);
-        ctx.fill();
-        ctx.shadowBlur = 0;
-    }
+    updateHud();
 }
 
-// --- Input ---
-document.addEventListener('keydown', (e) => {
-    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (!(k in MOVES)) return;
-    e.preventDefault();
-    if (state === 'idle' || state === 'over') {
-        startGame();
-        return;
-    }
-    if (state === 'playing') {
-        movePlayer(k);
-    }
-});
-
-btnStart.addEventListener('click', startGame);
-
-// --- Init ---
-best = parseInt((() => {
-    try { return localStorage.getItem('maze-best') || '0'; } catch (e) { return '0'; }
-})(), 10);
-if (!Number.isFinite(best)) best = 0;
-bestEl.textContent = best;
-
-level = 1;
-score = 0;
-state = 'idle';
-timeLeft = 0;
-COLS = BASE_SIZE;
-ROWS = BASE_SIZE;
-CELL = Math.floor(CANVAS / BASE_SIZE);
-maze = generateMaze(COLS, ROWS);
-player = { x: 0, y: 0 };
-exit = { x: COLS - 1, y: ROWS - 1 };
-updateHud();
-draw();
+loadStage(1);

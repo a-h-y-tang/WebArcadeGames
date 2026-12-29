@@ -5,8 +5,7 @@ const read = (page, fn) => page.evaluate(fn);
 const step = (page, seconds) => page.evaluate((s) => { for (let t = 0; t < s - 1e-9; t += 0.05) step(0.05); }, seconds);
 const scoresOf = (list) => JSON.stringify(list.map(([name, score, camp = 1]) => ({ name, score, camp })));
 
-// A corridor with a bend in it, then a fork:   S . . .
-//                                              . . . v     (down, then a fork)
+// A passage with a bend in it, then a fork: left to a dead end, or down to the camp.
 const BEND = [
     '#########',
     '#S      #',
@@ -57,7 +56,7 @@ test.describe('choosing a camp', () => {
         await open(page, { 'wilderness-reached': '4' });
         await expect(page.locator('#pick-name')).toHaveText('4. Marah');
         await expect(page.locator('#btn-next')).toHaveAttribute('aria-disabled', 'true');
-        await page.locator('#btn-next').click();
+        await page.locator('#btn-next').click({ force: true });
         await expect(page.locator('#pick-name')).toHaveText('4. Marah');
         await page.keyboard.press('ArrowLeft');
         await page.locator('#btn-prev').click();
@@ -136,10 +135,15 @@ test.describe('walking', () => {
         await read(page, () => { run('ArrowRight'); run('ArrowLeft'); });
         await step(page, 0.3);
         expect(await at(page)).toEqual([0, 0]); // back again: that way was open at once
-        await read(page, () => run('ArrowRight'));
-        await step(page, 0.1);
-        await read(page, () => run('ArrowDown'));
-        await step(page, 2);
+        await build(page, [
+            '###########',
+            '#S        #',
+            '##### #####',
+            '#    E    #',
+            '###########',
+        ]);
+        await read(page, () => { run('ArrowRight'); run('ArrowDown'); });
+        await step(page, 1);
         expect(await read(page, () => state)).toBe('arrived');
     });
 
@@ -187,7 +191,7 @@ test.describe('on the way', () => {
     test('the camp stays shut until the standards are found', async ({ page }) => {
         await read(page, () => { things = [{ kind: 'standard', name: 'Judah', x: 0, y: 2 }]; player = { x: 3, y: 1 }; movePlayer('ArrowDown'); });
         expect(await read(page, () => state)).toBe('playing');
-        await expect(page.locator('#caption')).toContainText('standard');
+        await expect(page.locator('#caption')).toContainText('1 flag');
         expect(await read(page, () => solvePath().length)).toBe(10); // there and back
         await solve(page);
         expect(await read(page, () => state)).toBe('arrived');
@@ -320,6 +324,16 @@ test.describe('pause', () => {
         await page.waitForTimeout(SETTLE);
         await page.keyboard.press('Enter');
         await expect(page.locator('#scores tbody tr')).toContainText(['Miriam']);
+    });
+
+    test('leaving from a camp ends the game there, and the next camp is ahead', async ({ page }) => {
+        await solve(page);
+        await page.waitForTimeout(SETTLE);
+        await page.locator('#btn-home').click();
+        await expect(page.locator('#overlay-sub')).toContainText('ended at Succoth');
+        await page.waitForTimeout(SETTLE);
+        await page.locator('#btn-home').click();
+        await expect(page.locator('#pick-name')).toHaveText('2. Etham');
     });
 
     test('leaving with nothing goes straight to the menu', async ({ page }) => {

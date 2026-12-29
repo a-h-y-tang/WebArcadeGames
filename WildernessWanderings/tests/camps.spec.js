@@ -93,7 +93,7 @@ test('the shortest route ends every stage, with time in hand', async ({ page }) 
     }
 });
 
-test('someone trying passages without a plan mostly gets there', async ({ page }) => {
+test('someone trying passages without a plan gets there, flags aside', async ({ page }) => {
     // Explores depth first, going back at dead ends, at six cells a second. It cannot
     // see the maze from above, as a player can, so a player should do better.
     const rates = await page.evaluate(() => {
@@ -122,7 +122,21 @@ test('someone trying passages without a plan mostly gets there', async ({ page }
             return made / 60;
         });
     });
-    console.log('explorer:', rates.map((r) => r.toFixed(2)).join(' '));
-    for (const r of rates) expect(r).toBeGreaterThan(0.4);
-    expect(rates[0]).toBeGreaterThan(0.85);
+    // Not the camps with flags: a player sees where those are, and this does not.
+    const flags = await page.evaluate(() => STAGES.map((s) => Boolean(s.standards)));
+    rates.forEach((r, i) => { if (!flags[i]) expect(r, `camp ${i + 1}`).toBeGreaterThan(0.85); });
+});
+
+test('the day is always long enough for the best route at a third of walking speed', async ({ page }) => {
+    const short = await page.evaluate(() => {
+        let worst = Infinity;
+        for (let n = 1; n <= STAGES.length; n++) {
+            for (let k = 0; k < 60; k++) {
+                loadStage(n);
+                worst = Math.min(worst, timeLimit - solvePath().length * STEP * 3);
+            }
+        }
+        return worst;
+    });
+    expect(short).toBeGreaterThan(0);
 });

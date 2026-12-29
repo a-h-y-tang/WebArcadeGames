@@ -23,7 +23,8 @@ ahead and shows the way when it is waited for, which is what Exodus 13:21 says i
 - **Bread** — 20 points each. All of it: 50 more.
 - **Wells** — ten seconds more, once each.
 - **Standards** — Judah, Reuben, Ephraim and Dan (Numbers 2). Where they are out,
-  the camp does not open until all four are found.
+  the camp does not open until all four are found. The screen calls them flags, which
+  is shorter and plainer.
 - **Night** — only what is near the company is lit. Ground already seen stays faintly
   visible, and the pillar of fire over the camp always shows.
 - **Waiting for the pillar** — costs five seconds of the day and marks the next twelve
@@ -88,6 +89,9 @@ If the browser refuses storage, all this is kept for as long as the page is open
 - The score counts points now, so the old best (mazes solved) cannot be compared. It
   opens that many camps instead.
 - The folder, catalogue id and name are unchanged, so links still work.
+- The clock was set with a bot that tries passages without a plan, and by the length of
+  the best route (`camps.spec.js`), not by watching people play. It always allows that
+  route at a third of walking speed.
 - The arrows no longer start a game: on the menu they choose the camp.
 - Numbers 33 lists more than forty camps. The twelve here are the best known, in order.
 - A game left from the pause screen has ended. If its score is in the top five, the
