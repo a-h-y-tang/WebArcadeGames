@@ -138,10 +138,10 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Robot Arena | [RobotArena/](RobotArena/) | Complete |
 | Scramble | [Scramble/](Scramble/) | Complete |
 | Planet Defender | [PlanetDefender/](PlanetDefender/) | Complete |
-| Stones of Remembrance | [StonesOfRemembrance/](StonesOfRemembrance/) | Complete |
 | Canyon Raider | [CanyonRaider/](CanyonRaider/) | Complete |
 | Air Traffic Control | [AirTrafficControl/](AirTrafficControl/) | Complete |
 | Ophir Gold | [OphirGold/](OphirGold/) | Complete |
+| Stones of Remembrance | [StonesOfRemembrance/](StonesOfRemembrance/) | Complete |
 | Down in a Basket | [SkyscraperSpy/](SkyscraperSpy/) | Complete |
 | Time Pilot | [TimePilot/](TimePilot/) | Complete |
 | Light of the World | [LightOfTheWorld/](LightOfTheWorld/) | Complete |
