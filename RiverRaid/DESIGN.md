@@ -108,10 +108,10 @@ change that makes a river unfair or impossible fails.
 
 - Depots came at random, so a tank could run dry with none on the way. A resting
   place now comes within a set number of rows.
-- After a missed shot at full speed the next could wait almost four seconds.
+- After a missed shot at full speed the next could wait several seconds, longer in
+  each section.
 - A bridge crossed in the safe moment after a crash was never counted, so its
   section never ended.
-- When one step could reach two targets, the missile hit the older, not the nearer.
 - A best score was lost if the page closed before the game ended.
 - Keys held when the last life went could restart the game before the result was read.
 - Switching window with a key down left the jet turning, and the game running.

@@ -258,6 +258,18 @@ test.describe('strength', () => {
         await expect(page.locator('#strength')).toHaveClass(/low/);
     });
 
+    test('the bar turns red in the same step as the warning on the board', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            strength = LOW + 0.4;
+            step(0);
+            const before = document.getElementById('strength').classList.contains('low');
+            strength = LOW - 0.1; // the same whole number as before
+            step(0);
+            return [before, document.getElementById('strength').classList.contains('low')];
+        });
+        expect(r).toEqual([false, true]);
+    });
+
     test('a resting place gives it back, never past full, and is safe to touch', async ({ page }) => {
         await page.evaluate(() => { strength = 30; addThing('rest', boat.x, distance + 10); });
         await advance(page, 12);

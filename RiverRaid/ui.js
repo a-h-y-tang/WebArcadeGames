@@ -28,13 +28,13 @@ function updateHud() {
     setText('lives', lives);
     setText('best', best);
     setText('gates', `${gatesPassed}/${river().gates}`);
+    const bar = byId('strength');
+    bar.classList.toggle('low', strength <= LOW);
     const left = Math.round((strength / FULL) * 100);
     if (left === shownStrength) return;
     shownStrength = left;
-    const bar = byId('strength');
     bar.setAttribute('aria-valuenow', left);
     bar.style.setProperty('--left', `${left}%`);
-    bar.classList.toggle('low', strength <= LOW);
 }
 
 // ---------------------------------------------------------------------------
