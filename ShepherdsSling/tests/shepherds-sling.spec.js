@@ -11,7 +11,7 @@ test.describe('the menu', () => {
         await expect(page.locator('#overlay-title')).toHaveText("Shepherd's Sling");
         await expect(page.locator('#overlay-sub')).toContainText('Psalm 78:70');
         await expect(page.locator('#overlay-help')).toHaveText('Press Space to start');
-        for (const [id, text] of [['score', '0'], ['best', '0'], ['level', '1/12'], ['left', '8'], ['lives', '3']]) {
+        for (const [id, text] of [['score', '0'], ['best', '0'], ['level', '1/12'], ['left', '10'], ['lives', '3']]) {
             await expect(page.locator(`#${id}`)).toHaveText(text);
         }
         expect(await page.evaluate(() => state)).toBe('idle');
@@ -40,7 +40,7 @@ test.describe('the menu', () => {
             startGame();
         });
         expect(await page.evaluate(() => [state, score, lives, toCome, basket.y, beasts.length, rocks.length, stones.length]))
-            .toEqual(['playing', 0, 3, 8, 240, 0, 0, 0]);
+            .toEqual(['playing', 0, 3, 10, 240, 0, 0, 0]);
     });
 });
 
@@ -202,6 +202,23 @@ test.describe('beasts', () => {
         expect(await shot()).toEqual([200, 0]);
     });
 
+    test('the last one goes on falling behind the card, but not behind a pause', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            toCome = 0;
+            sendHome(addBeast('wolf', 300, 200), 100);
+            step(1 / 60);
+            const ages = [effects[0].age];
+            step(1 / 60);
+            ages.push(effects[0].age);
+            const then = state;
+            state = 'paused';
+            step(1 / 60);
+            ages.push(effects[0].age);
+            return [then, ages[1] > ages[0], ages[2] === ages[1]];
+        });
+        expect(r).toEqual(['cleared', true, true]);
+    });
+
     test('one that reaches the fold costs a life', async ({ page }) => {
         const r = await page.evaluate(() => {
             addBeast('wolf', FOLD_X - 20, 100);
@@ -268,8 +285,8 @@ test.describe('the boulder', () => {
     test('comes once, when half the beasts have', async ({ page }) => {
         const r = await page.evaluate(() => {
             const seen = [];
+            toCome = 6; step(1 / 60); seen.push(boulder !== null);
             toCome = 5; step(1 / 60); seen.push(boulder !== null);
-            toCome = 4; step(1 / 60); seen.push(boulder !== null);
             boulder = null; step(1 / 60); seen.push(boulder !== null);
             return seen;
         });

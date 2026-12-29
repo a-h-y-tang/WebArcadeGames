@@ -36,7 +36,9 @@ stays at `BASKET_X` and rides between `BASKET_TOP` and `BASKET_BOTTOM`.
 key slings again every 0.3 seconds while there is room. A stone hits only the nearest
 thing it reaches in a step.
 
-**Beasts.** Each fold sends a set number (`count`), one about every `every` seconds.
+**Beasts.** Each fold sends a set number (`count`), one about every `every` seconds. Its
+share of bears and lions is exact, and only their order is shuffled, so a fold that says
+it has lions always does.
 
 | Beast | Balloons | Pace | Points | Rocks | From |
 |---|---|---|---|---|---|
@@ -94,7 +96,8 @@ signs, or a game left halfway, is kept under the last name used.
 and window sizes, and `shepherds-sling.touch.spec.js` the phone. Tests turn `autoStep`
 off and call `step()` themselves.
 
-`playFold` in `helpers.js` keeps a whole fold as a careful person might. Each fold must
+`playFold` in `helpers.js` keeps a whole fold as a careful person might: it decides a
+little over twice a second and its aim is a little out. Each fold must
 be finished with eight seeds, at least six of them within three lives, so a change
 that makes a fold unfair or impossible fails.
 

@@ -87,7 +87,7 @@ test.describe('the twelve folds', () => {
         await open(page, { 'shepherdssling-reached': '3' });
         await expect(page.locator('#pick-name')).toHaveText('3. Gibeah');
         await page.keyboard.press('ArrowLeft');
-        await expect(page.locator('#pick-name')).toHaveText('2. Valley of Elah');
+        await expect(page.locator('#pick-name')).toHaveText('2. Elah');
         await page.locator('#btn-next').click();
         await page.locator('#btn-next').click({ force: true }); // marked disabled: no further
         await page.keyboard.press('Space');

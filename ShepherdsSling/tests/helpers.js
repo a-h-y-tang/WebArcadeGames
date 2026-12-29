@@ -36,24 +36,26 @@ async function finish(page, points) {
 
 /**
  * Keeps one fold the way a careful person might, and says how it went. It sees
- * only what the board shows, moves the basket with the keys, and thinks again
- * five times a second. Runs in the page: page.evaluate(playFold, { n, seed }).
+ * only what the board shows, moves the basket with the keys, makes up its mind
+ * `every` frames (a bit over twice a second), and is up to 14 units out in its aim. Runs in the page: page.evaluate(playFold, { n, seed }).
  */
-function playFold({ n, seed, seconds = 180 }) {
+function playFold({ n, seed, every = 26, seconds = 180 }) {
     let s = seed;
     random = () => { s = (s * 48271) % 2147483647; return s / 2147483647; };
+    let e = seed;
+    const error = () => { e = (e * 48271) % 2147483647; return (e / 2147483647 - 0.5) * 28; };
     startGame(n);
     lives = 99;
     let left = lives;
     let t = 0;
     let goal = basket.y;
     for (; t < seconds * 60 && state === 'playing'; t++) {
-        if (t % 12 === 0) {
+        if (t % every === 0) {
             // The one that will be at the fold soonest, less those a stone is on its way to.
             const taken = (b) => stones.filter((o) => Math.abs(o.y - b.y) < 28 && o.x > b.x).length >= b.balloons;
             const next = beasts.filter((b) => b.x > 10 && !taken(b))
                 .sort((a, b) => (FOLD_X - a.x) / a.speed - (FOLD_X - b.x) / b.speed)[0];
-            goal = next ? next.y : VIEW_H / 2;
+            goal = next ? next.y + error() : VIEW_H / 2;
             const rock = rocks.find((r) => r.x > 300 && Math.abs(r.y - goal) < 36);
             const stopped = rock && stones.some((o) => Math.abs(o.y - rock.y) < 10 && o.x > rock.x);
             if (rock && !stopped && rock.x > 420) goal = rock.y + (basket.y < rock.y ? -40 : 40);

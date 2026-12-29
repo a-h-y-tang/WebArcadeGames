@@ -2,51 +2,70 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Shepherd's Sling</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="game">
         <header class="hud">
-            <h1>SHEPHERD'S SLING</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Wave</span><span id="level">1</span></div>
-                <div class="stat"><span class="label">Lives</span><span id="lives">3</span></div>
-                <div class="stat"><span class="label">Wolves</span><span id="wolves">8</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-            </div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Beasts</span><strong id="left">10</strong></div>
+            <div class="stat"><span class="label">Fold</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
         </header>
-
-        <div class="board-wrap">
-            <canvas id="canvas" width="640" height="480"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">SHEPHERD'S SLING</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Game</button>
-            </div>
+        <div id="board-wrap">
+            <canvas id="canvas" width="640" height="480" role="img" aria-label="David in a basket on a rope beside a sheepfold, with beasts drifting towards him under balloons"></canvas>
         </div>
+        <p id="controls-hint"><kbd>↑</kbd> <kbd>↓</kbd> or mouse ride the basket &nbsp; <kbd>Space</kbd> or click sling &nbsp; <kbd>P</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
 
-        <div class="help">
-            <p><kbd>↑</kbd> <kbd>↓</kbd> ride the basket</p>
-            <p><kbd>Space</kbd> sling a stone</p>
-            <p><kbd>P</kbd> pause</p>
-            <p>Pop every balloon — a wolf that reaches the sheepfold costs a life</p>
-            <p class="verse">&ldquo;When a lion or a bear came and carried off a sheep from the flock, I went after it.&rdquo; &mdash; 1 Samuel 17:34-35</p>
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Shepherd's Sling</h1>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub"></p>
+                <p id="overlay-goal"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Fold</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous fold">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next fold">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start Game</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
+            </div>
         </div>
     </main>
 
+    <script src="folds.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false, // the game sizes its own board: see fitBoard()
             pad: 'updown',
             buttons: [{ label: 'Sling', key: ' ' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: '▲ ▼ ride the basket · Sling a stone · ❚❚ pause',
-            help: '.help',
-            say: [['Press Space or click Start to play', 'Tap Start to play'], [/Press P or Enter/g, 'Tap ❚❚'], [/Press Space/g, 'Tap Sling'], [/Press P/g, 'Tap ❚❚']],
+            hide: '#controls-hint',
+            say: [['Press P to resume', 'Tap Resume to go on'], ['Press Space to start', '▲ ▼ or a finger on the board rides the basket · Sling slings a stone']],
         });
     </script>
 </body>
