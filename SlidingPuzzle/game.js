@@ -1,243 +1,215 @@
+// Pitch the Camp: the journey. All the state is here; draw.js shows it, and ui.js
+// turns presses into the calls below.
+
+const HINT_MOVES = 3;  // what asking Hobab costs
+const LEAST_AIM = 4;   // a camp that takes fewer slides than this is mixed again
+
+let random = Math.random; // the tests put a seeded one here
+
+let state = 'idle';    // idle, playing, paused, cleared (between camps) or over
+let won = false;       // over, by finishing the twelfth camp
+let level = 1;
+let score = 0;
+let earned = 0;        // what the last camp paid
+let best = loadBest();
+let reached = loadReached();
+
+let camp = null;       // the shape and the finished board: see makeCamp()
+let board = [];
+let active = 0;        // the gap the arrow keys fill
+let moves = 0;
+let aim = 0;           // how many slides Hobab would take
+let way = null;        // his way from here, if it is known
+let hint = null;       // the slide he has just shown
+let lastPush = null;   // { dir, from } of the last slide
+
 // ---------------------------------------------------------------------------
-// Sliding Puzzle (15-puzzle) — slide numbered tiles back into order.
-//
-// The board is a flat array `tiles` of length SIZE*SIZE. Each entry is the
-// number on that cell; 0 is the empty space. index = row * SIZE + col.
+// A journey
 // ---------------------------------------------------------------------------
 
-const SIZE = 4;
-const CANVAS = 480;
-const TILE = CANVAS / SIZE; // 120
-const BEST_KEY = 'sliding-puzzle-best';
-
-// The solved arrangement: 1..15 in order, blank last.
-const GOAL = [...Array(SIZE * SIZE).keys()].map((n) => (n + 1) % (SIZE * SIZE));
-
-const CLR = {
-    bg:        '#161b22',
-    gap:       '#0d1117',
-    tile:      '#1f6feb',
-    tileHome:  '#238636',   // tile already in its goal position
-    tileEdge:  '#0d1117',
-    text:      '#f0f6fc',
-};
-
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const movesEl = document.getElementById('moves');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlaySub = document.getElementById('overlay-sub');
-const btnNew = document.getElementById('btn-new');
-
-// --- State ---
-let tiles;
-let moves;
-let state;   // 'playing' | 'won'
-let best;    // number | null
-
-// --- Helpers -------------------------------------------------------------
-
-const blankPos = () => tiles.indexOf(0);
-const rowOf = (i) => Math.floor(i / SIZE);
-const colOf = (i) => i % SIZE;
-
-function isSolved() {
-    return tiles.every((v, i) => v === GOAL[i]);
+/** What camp `n` pays at the most. Later camps are harder, so they pay more. */
+function worthOf(n) {
+    return 100 * n;
 }
 
-// --- Movement ------------------------------------------------------------
+/** Full pay for Hobab's number of moves or fewer, then in proportion, down to a quarter. */
+function pointsFor(n, taken, target) {
+    return Math.round(worthOf(n) * Math.max(0.25, Math.min(1, target / taken)));
+}
 
-// Slide the tile at `index` (and any tiles between it and the blank) toward the
-// blank. Only works when `index` shares a row or column with the blank.
-// Returns true if the board changed.
-function moveTile(index) {
-    if (state === 'won') return false;
-    if (tiles[index] === 0) return false;
+/** Puts camp `n` in place, mixed up and ready. */
+function pitch(n) {
+    level = n;
+    camp = makeCamp(CAMPS[n - 1]);
+    do {
+        board = mixUp(camp, CAMPS[n - 1].mix, random);
+        way = solve(camp, board);
+    } while (!way || way.length < LEAST_AIM);
+    aim = way.length;
+    moves = 0;
+    settleBoard();
+}
 
-    const blank = blankPos();
-    let step;
-    if (rowOf(index) === rowOf(blank)) {
-        step = colOf(blank) > colOf(index) ? -1 : 1;
-    } else if (colOf(index) === colOf(blank)) {
-        step = rowOf(blank) > rowOf(index) ? -SIZE : SIZE;
-    } else {
-        return false; // not aligned with the blank
+function settleBoard() {
+    active = board.indexOf(GAP);
+    hint = null;
+    lastPush = null;
+}
+
+function begin() {
+    state = 'playing';
+    changed();
+    hideOverlay();
+}
+
+function startJourney(n) {
+    score = 0;
+    won = false;
+    pitch(n);
+    begin();
+}
+
+/** Goes on with a saved journey. A board that does not fit its camp is mixed afresh. */
+function resumeJourney(saved) {
+    startJourney(saved.camp);
+    score = saved.score;
+    if (fits(saved)) {
+        ({ board, moves, aim } = saved);
+        way = null;
+        settleBoard();
     }
+    changed();
+}
 
-    // Walk the blank toward the target one cell at a time, dragging tiles.
-    let bi = blank;
-    while (bi !== index) {
-        const ni = bi + step;
-        tiles[bi] = tiles[ni];
-        tiles[ni] = 0;
-        bi = ni;
+function fits(saved) {
+    const inOrder = (cells) => [...cells].sort((a, b) => a - b).join();
+    return Array.isArray(saved.board) && inOrder(saved.board) === inOrder(camp.goal)
+        && camp.goal.every((v, i) => (v === WALL) === (saved.board[i] === WALL))
+        && !isPitched(camp, saved.board) && canFinish(camp, saved.board)
+        && isCount(saved.moves) && isCount(saved.aim) && saved.aim >= 1;
+}
+
+/** Stirs the same camp up again, and counts from nothing. */
+function mixAgain() {
+    if (state !== 'playing') return;
+    pitch(level);
+    changed();
+}
+
+function finishCamp() {
+    earned = pointsFor(level, moves, aim);
+    score += earned;
+    if (level === CAMPS.length) {
+        won = true;
+        endJourney();
+        return;
     }
+    state = 'cleared';
+    if (level + 1 > reached) {
+        reached = level + 1;
+        store.set(REACHED_KEY, reached);
+    }
+    changed();
+    showScreen('cleared');
+}
 
-    moves++;
+function nextCamp() {
+    pitch(level + 1);
+    begin();
+}
+
+function endJourney() {
+    state = 'over';
+    changed();
+    showScreen(won ? 'won' : 'over');
+}
+
+function pauseGame() {
+    if (state !== 'playing') return;
+    state = 'paused';
+    showScreen('paused');
+}
+
+function resumeGame() {
+    if (state !== 'paused') return;
+    state = 'playing';
+    hideOverlay();
+}
+
+/** After anything that counts: the figures are redrawn, and the journey is saved as it stands. */
+function changed() {
+    if (state === 'over') store.remove(JOURNEY_KEY);
+    else if (state === 'cleared') store.set(JOURNEY_KEY, JSON.stringify({ camp: level + 1, score }));
+    else store.set(JOURNEY_KEY, JSON.stringify({ camp: level, score, board, moves, aim }));
     updateHud();
-    draw();
+}
 
-    if (isSolved()) onWin();
+// ---------------------------------------------------------------------------
+// Sliding
+// ---------------------------------------------------------------------------
+
+/** Pushes the tent in cell `from`, and any between it and the gap. Says whether it could. */
+function pushTent(from, dir) {
+    if (state !== 'playing') return false;
+    const gap = gapFrom(camp, board, from, dir);
+    if (gap < 0) return false;
+
+    // Filling the gap the last slide left, the same way, is that same line moving on:
+    // one move, as it is when the line is pushed all at once.
+    const goesOn = lastPush && lastPush.dir === dir && lastPush.from === gap;
+    if (!goesOn) moves++;
+    lastPush = { dir, from };
+
+    const [advice] = way || [];
+    way = advice && advice.from === from && advice.dir === dir ? way.slice(1) : null;
+    hint = null;
+
+    const before = board;
+    board = push(camp, board, from, dir);
+    active = from;
+    showSlide(before, dir);
+    if (isPitched(camp, board)) finishCamp();
+    else changed();
     return true;
 }
 
-// Arrow input: slide the single tile neighbouring the blank in the given
-// direction into the gap. The arrow points where the tile travels.
-function slide(dir) {
-    const blank = blankPos();
-    const r = rowOf(blank);
-    const c = colOf(blank);
-    let target = -1;
-    if (dir === 'up'    && r < SIZE - 1) target = blank + SIZE; // tile below moves up
-    if (dir === 'down'  && r > 0)        target = blank - SIZE; // tile above moves down
-    if (dir === 'left'  && c < SIZE - 1) target = blank + 1;    // tile right moves left
-    if (dir === 'right' && c > 0)        target = blank - 1;    // tile left moves right
-    if (target !== -1) moveTile(target);
+/** A press on a cell: its tent goes to the nearest gap in line with it. */
+function tap(cell) {
+    const steps = (dir) => {
+        const gap = gapFrom(camp, board, cell, dir);
+        return gap < 0 ? Infinity : Math.abs(gap - cell) / (dir === 'up' || dir === 'down' ? camp.cols : 1);
+    };
+    const [dir] = [...DIRS].sort((a, b) => steps(a) - steps(b));
+    return pushTent(cell, dir);
 }
 
-// --- Win / scoring -------------------------------------------------------
-
-function onWin() {
-    state = 'won';
-    if (best === null || moves < best) {
-        best = moves;
-        try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) { /* ignore */ }
-    }
-    updateHud();
-    const label = moves === 1 ? '1 move' : `${moves} moves`;
-    showOverlay('Solved!', `Completed in ${label}`);
+/** An arrow key: the tent beside the active gap goes that way into it. */
+function arrow(dir) {
+    if (state !== 'playing') return;
+    const beside = camp.next[OPPOSITE[dir]][active];
+    if (beside >= 0 && board[beside] === GAP) chooseGap(beside);
+    else if (beside >= 0) pushTent(beside, dir);
 }
 
-// --- Board setup ---------------------------------------------------------
-
-// Set an explicit board (used by tests and internally). Resets the round.
-function setBoard(arr) {
-    tiles = arr.slice();
-    moves = 0;
-    state = 'playing';
-    hideOverlay();
-    updateHud();
-    draw();
+function chooseGap(cell) {
+    active = cell;
+    lastPush = null;
+    redraw();
 }
 
-// Scramble from the solved state with random legal slides, guaranteeing the
-// puzzle is solvable and not already complete.
-function scramble() {
-    tiles = GOAL.slice();
-    let blank = tiles.length - 1;
-    let prev = -1;
-    const total = 400 + Math.floor(Math.random() * 100);
-    for (let k = 0; k < total; k++) {
-        const r = rowOf(blank);
-        const c = colOf(blank);
-        const nbrs = [];
-        if (r > 0) nbrs.push(blank - SIZE);
-        if (r < SIZE - 1) nbrs.push(blank + SIZE);
-        if (c > 0) nbrs.push(blank - 1);
-        if (c < SIZE - 1) nbrs.push(blank + 1);
-        // Avoid immediately undoing the previous move for a better shuffle.
-        const choices = nbrs.filter((n) => n !== prev);
-        const pick = choices[Math.floor(Math.random() * choices.length)];
-        tiles[blank] = tiles[pick];
-        tiles[pick] = 0;
-        prev = blank;
-        blank = pick;
-    }
-    if (isSolved()) scramble();
+function nextGap() {
+    if (state !== 'playing') return;
+    const later = board.indexOf(GAP, active + 1);
+    chooseGap(later < 0 ? board.indexOf(GAP) : later);
 }
 
-function newGame() {
-    scramble();
-    moves = 0;
-    state = 'playing';
-    hideOverlay();
-    updateHud();
-    draw();
+/** Hobab shows the next slide. Asking again before it is made is free. */
+function askHobab() {
+    if (state !== 'playing' || hint) return;
+    if (!way) way = solve(camp, board);
+    if (!way) return;
+    [hint] = way;
+    moves += HINT_MOVES;
+    lastPush = null;
+    changed();
 }
-
-// --- HUD & overlay -------------------------------------------------------
-
-function updateHud() {
-    movesEl.textContent = String(moves);
-    bestEl.textContent = best === null ? '—' : String(best);
-}
-
-function showOverlay(title, sub) {
-    overlayTitle.textContent = title;
-    overlaySub.textContent = sub;
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// --- Rendering -----------------------------------------------------------
-
-function draw() {
-    ctx.fillStyle = CLR.gap;
-    ctx.fillRect(0, 0, CANVAS, CANVAS);
-
-    for (let i = 0; i < tiles.length; i++) {
-        const v = tiles[i];
-        if (v === 0) continue;
-        const x = colOf(i) * TILE;
-        const y = rowOf(i) * TILE;
-        const pad = 4;
-
-        ctx.fillStyle = v === GOAL[i] ? CLR.tileHome : CLR.tile;
-        ctx.beginPath();
-        ctx.roundRect(x + pad, y + pad, TILE - 2 * pad, TILE - 2 * pad, 12);
-        ctx.fill();
-
-        ctx.fillStyle = CLR.text;
-        ctx.font = '700 44px "Segoe UI", system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(String(v), x + TILE / 2, y + TILE / 2 + 2);
-    }
-}
-
-// --- Input ---------------------------------------------------------------
-
-const KEY_DIR = {
-    ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
-    w: 'up', s: 'down', a: 'left', d: 'right',
-    W: 'up', S: 'down', A: 'left', D: 'right',
-};
-
-window.addEventListener('keydown', (e) => {
-    if (KEY_DIR[e.key]) {
-        e.preventDefault();
-        slide(KEY_DIR[e.key]);
-    } else if (e.key === 'n' || e.key === 'N') {
-        e.preventDefault();
-        newGame();
-    }
-});
-
-canvas.addEventListener('click', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    // Account for any CSS scaling of the canvas.
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const px = (e.clientX - rect.left) * scaleX;
-    const py = (e.clientY - rect.top) * scaleY;
-    const col = Math.floor(px / TILE);
-    const row = Math.floor(py / TILE);
-    if (col < 0 || col >= SIZE || row < 0 || row >= SIZE) return;
-    moveTile(row * SIZE + col);
-});
-
-btnNew.addEventListener('click', () => newGame());
-
-// --- Boot ---
-best = null;
-try {
-    const stored = localStorage.getItem(BEST_KEY);
-    if (stored !== null) best = Number(stored);
-} catch (e) { /* ignore */ }
-
-newGame();

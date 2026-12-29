@@ -158,7 +158,7 @@ test.describe('A camp from start to finish', () => {
                 }
                 return { asked: count, first: planned };
             });
-            expect(await get(page, 'state')).toBe('cleared');
+            expect(await get(page, 'state')).toBe(n === 12 ? 'over' : 'cleared');
             expect(asked, `camp ${n}`).toBe(first); // his advice is the way the aim was set by
         }
     });
