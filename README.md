@@ -25,7 +25,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Lamps Burning | [LightsOut/](LightsOut/) | Complete |
 | Dino Run | [DinoRun/](DinoRun/) | Complete |
 | Whack-a-Mole | [WhackAMole/](WhackAMole/) | Complete |
-| Bubble Shooter | [BubbleShooter/](BubbleShooter/) | Complete |
+| Clusters of Eshcol | [BubbleShooter/](BubbleShooter/) | In Progress |
 | Gleaning Fields | [GleaningFields/](GleaningFields/) | Complete |
 | Bomberman | [Bomberman/](Bomberman/) | Complete |
 | Vineyard Keeper | [VineyardKeeper/](VineyardKeeper/) | Complete |
