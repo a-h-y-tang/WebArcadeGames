@@ -68,7 +68,7 @@ function screenText(name) {
 
 /** What the last place paid, under its card. */
 function clearedNote() {
-    const life = level % EXTRA_LIFE_EVERY === 0 ? ' You have a life more.' : '';
+    const life = gainedLife ? ' You have a life more.' : '';
     return `${grainBonus()} for the grain left over.${life}`;
 }
 

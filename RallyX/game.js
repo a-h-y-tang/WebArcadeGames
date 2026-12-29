@@ -45,6 +45,7 @@ const STILL = { x: 0, y: 0 };
 
 let state = 'idle';   // 'idle' | 'playing' | 'paused' | 'cleared' | 'over'
 let won = false;      // over, and by clearing the last place
+let gainedLife = false; // by clearing the place just left
 let level = 1;        // the place, from 1
 let score = 0;
 let best = loadBest();
@@ -288,7 +289,8 @@ const grainBonus = () => Math.round(grain) * GRAIN_POINTS;
 
 function clearPlace() {
     score += grainBonus();
-    if (level % EXTRA_LIFE_EVERY === 0) lives = Math.min(MAX_LIVES, lives + 1);
+    gainedLife = level % EXTRA_LIFE_EVERY === 0 && lives < MAX_LIVES;
+    if (gainedLife) lives++;
     if (level === PLACES.length) {
         won = true;
         endGame();

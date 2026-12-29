@@ -82,7 +82,11 @@ test.describe('the twelve places', () => {
         const after = (n, have) => page.evaluate(([c, l]) => { startGame(c); lives = l; clearPlace(); return lives; }, [n, have]);
         expect(await after(4, 3)).toBe(4);
         expect(await after(5, 3)).toBe(3);
+        await expect(page.locator('#overlay-goal')).not.toContainText('a life more');
         expect(await after(8, 5)).toBe(5);
+        await expect(page.locator('#overlay-goal')).not.toContainText('a life more'); // there was no room for it
+        await after(8, 4);
+        await expect(page.locator('#overlay-goal')).toContainText('You have a life more.');
     });
 
     test('places reached can be started from the menu, and stay open', async ({ page }) => {
