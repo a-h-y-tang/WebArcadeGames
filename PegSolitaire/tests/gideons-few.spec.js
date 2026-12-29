@@ -170,6 +170,37 @@ test.describe('taking back and hints', () => {
         expect(await page.evaluate(() => board.hints)).toBe(1);
     });
 
+    test('a hint marks one hole only, and Enter then makes the jump', async ({ page }) => {
+        await open(page);
+        await practise(page, 7);    // the first jar to move here could go two ways
+        await page.keyboard.press('h');
+        await expect(page.locator('.hinted')).toHaveCount(1);
+        await expect(page.locator('.target')).toHaveCount(1);
+        await expect(page.locator('.hinted')).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#jars')).toHaveText('19');
+    });
+
+    test('messages keep to one line on a narrow phone', async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await open(page);
+        await practise(page, 0);
+        const said = await page.evaluate(() => {
+            const heights = [];
+            const note = () => heights.push([$('status').textContent, $('status').offsetHeight]);
+            pick(holeAt(1, 3)); note();                     // nowhere to go
+            pick(holeAt(2, 2)); note();                     // picked
+            pick(holeAt(0, 2)); note();                     // out of reach
+            hintFound({ back: 12, way: [] }); note();
+            hintFound({ back: 0, way: null }); note();
+            hintFound({ back: 3, way: null }); note();
+            while (allJumps(board).length) { const { from, to } = allJumps(board)[0]; jump(from, to); }
+            note();
+            return heights;
+        });
+        for (const [text, height] of said) expect(height, text).toBe(24);
+    });
+
     test('asking twice for the same hint is counted once', async ({ page }) => {
         await open(page);
         await practise(page, 2);

@@ -874,8 +874,8 @@
   },
   {
     "id": "peg-solitaire",
-    "name": "Peg Solitaire",
-    "description": "Jump pegs to eliminate them from the board",
+    "name": "Gideon's Few",
+    "description": "Peg solitaire with Gideon's jars: jump them home until one is left, on twelve boards",
     "category": "Puzzle",
     "dir": "PegSolitaire",
     "path": "games/PegSolitaire/index.html",

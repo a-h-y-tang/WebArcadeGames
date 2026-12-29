@@ -1,83 +1,115 @@
-# Peg Solitaire — Design
+# Gideon's Few: design
 
 ## Concept
 
-A single-file, canvas implementation of the classic **Peg Solitaire** (the
-English cross board). The board is a plus-shaped grid of 33 holes. It starts
-full of pegs except for the centre. On each move you jump one peg straight over
-an adjacent peg into the empty hole beyond it, removing the jumped peg. The goal
-is to clear the board down to a **single peg** — ideally in the centre.
+Peg solitaire was one board, one saved number, and no help when stuck. It is now
+twelve boards that follow Gideon from the winepress (Judges 6:11) to the camp at
+Harod (Judges 7:3). The rules of peg solitaire are unchanged. The theme fits the
+rules: a full English board has 32 pegs, Gideon's camp had 32,000 men, and both
+are about sending most of them home. Nobody is hurt; jars that are jumped over
+go home.
 
-## The board
+## Files
 
-A 7×7 grid with the four 2×2 corners cut away, leaving a cross of **33 cells**.
-`board[r][c]` holds one of:
+| File | What it holds |
+|---|---|
+| `rules.js` | The holes, the jumps, the twelve boards, and points. No page access. |
+| `solver.js` | The search behind the hints. No page access. |
+| `scores.js` | Everything in localStorage, checked as it is read. |
+| `game.js` | State, screens, input and drawing. |
+| `index.html`, `style.css` | The page, the jar and flame pictures (SVG), and the layout. |
 
-- `INVALID (-1)` — a cut corner, not part of the board
-- `EMPTY (0)` — a hole with no peg
-- `PEG (1)` — a hole with a peg
+## Rules and boards
 
-A cell is a real hole when it is in bounds and lies in the vertical bar
-(`2 ≤ c ≤ 4`) **or** the horizontal bar (`2 ≤ r ≤ 4`). The opening position fills
-every hole with a peg except the centre `(3,3)`, giving **32 pegs**.
+The 33 holes are numbered along the rows (`HOLES`), and `JUMPS` lists all 76
+jumps as `{ from, over, to }`. A board is
+`{ level, jars, jumps, back, hints }`, where `jars` is 33 true/false values.
+Taking back a jump reverses the last one in `jumps`.
 
-## Moves
+The boards are drawn as text in `BOARDS`. They mostly get harder, with two easier
+ones (The Trumpet, The Hill of Moreh) as a rest. The tests solve each one, so a
+board that cannot be finished in the centre fails the suite.
 
-A move jumps a peg two cells in one of the four orthogonal directions:
+A board has no "game over". When no jumps are left the message says so and
+**Take back** lights up, with the board still in view.
 
-- The **source** `(r,c)` holds a peg.
-- The **middle** cell (one step toward the target) holds a peg.
-- The **target** `(r±2, c)` or `(r, c±2)` is an empty hole.
+## The solver
 
-Applying the jump empties the source and middle cells and fills the target — one
-peg removed per jump. Diagonal jumps are not allowed.
+`seek(board)` is a depth-first search that remembers lost positions. It also
+stops early when a weighing (a "pagoda function") proves a position lost: each
+hole has a number, chosen so that no jump can raise the total of the holes with
+jars, so a total below the centre's own number can never end there. The weights
+were found by linear programming over random positions. A test checks that no
+jump raises a total, and another compares the solver with a plain search.
 
-- `jumpTarget(fr,fc,tr,tc)` returns the jumped middle cell if the jump is legal,
-  or `null`.
-- `movesFrom(r,c)` lists every legal target for the peg at `(r,c)`.
-- `allMoves()` lists every legal `{from,to}` on the board.
-- `applyJump(fr,fc,tr,tc)` performs a legal jump.
+If the position is lost, the search steps back through the jumps made until it
+finds one that is not, and the hint says how many to take back.
 
-## Controls
+The search is a generator. `askHint` runs it for 12 ms at a time so the page never
+freezes. On about 380 random positions from the last three boards, half were
+answered within about 20 ms, 90% within 0.4 s and all within 2.1 s on a desktop.
+It gives up after 800,000 positions, about 2% of the time, and says so. Once a way
+is found it is kept (`plan`), so following hints does not search again.
 
-Two-click selection:
+## State
 
-1. **Click a peg** to select it (selectable pegs — those with at least one legal
-   jump — are highlighted).
-2. **Click a highlighted empty hole** to jump the selected peg there.
+`state` is `title`, `playing`, `paused` or `cleared`. `run` is the journey, or
+`null` in practice. `boardChanged` is called after every jump or take-back and
+drops whatever was true only of the old position: the picked jar, the hint, and
+any search still running.
 
-Clicking another peg re-selects it; clicking elsewhere clears the selection.
-Click **Start / Play Again**, or press any key, to begin or restart.
+## Input
 
-## Scoring, win & lose
+- Holes are buttons, so touch, mouse, keyboard and screen readers share one path
+  (`pick`). Arrows move between holes and stop at the edge of the cross.
+- A jar can also be dragged. The button stays still and only its picture moves,
+  so the hole under the pointer can be found with `elementFromPoint`.
 
-- `score` counts pegs removed (each jump = +1). Starting with 32 pegs, clearing
-  to one peg scores **31**.
-- When no legal move remains the game ends:
-  - **1 peg left → "Solved!"** (a perfect finish adds a note if it's the centre).
-  - **more than 1 peg → "Stuck!"**
-- `best` (persisted to `localStorage` under `peg-solitaire-best`) tracks the most
-  pegs you have ever removed in a game — higher is better.
+## Saving
 
-## Rendering
+| Key | Value |
+|---|---|
+| `peg-solitaire-scores` | The top five: `{ name, score, ms }`, best first; the quicker of two equals leads |
+| `peg-solitaire-name` | The last name entered |
+| `peg-solitaire-run` | The journey: boards cleared, points, time, and the jumps made |
+| `peg-solitaire-progress` | The highest board open |
+| `peg-solitaire-bests` | The best result on each board: `{ left, centre }` |
+| `peg-solitaire-best` | From the old version, read only: most pegs removed |
 
-Pure Canvas 2D: sunken circular holes on a wooden-toned board, pegs drawn as
-shaded domes, the selected peg ringed, and translucent target dots on the holes
-it can jump to. A HUD shows pegs left, pegs removed (score), and your best.
+A saved board is its list of jumps, played again by the rules when loaded, so an
+edited or broken save cannot make an impossible position. If the browser blocks
+storage, everything is kept in memory until the page is closed.
+
+## Bugs found and fixed
+
+- The game did not start if the browser blocked storage.
+- A saved best that was not a number showed as `NaN`.
+- Any key, even Tab, restarted a finished game before the result could be read.
+- The game could not be played with a keyboard.
+- A finished board covered the jars with a panel, so you could not see how you
+  got stuck.
+- On a phone, a tap soon after a drag was lost, because the browser took the end
+  of the drag for a fling. The board now cancels `touchmove` while a jar is held.
+
+## Tests
+
+- `rules.spec.js`: rules, boards, points, solver and saving.
+- `gideons-few.spec.js`: play by mouse and keyboard, the whole journey, and six
+  window sizes from 320×568 to 1920×1080.
+- `gideons-few.touch.spec.js`: play by touch on an emulated iPhone 13.
+
+The old suite was rewritten because the game's state changed shape. Its rule
+checks (33 holes, 32 pegs, four opening jumps, no diagonal jumps, and so on) are
+all still there.
 
 ## Assumptions
 
-Choices that resolve ambiguities toward the simplest faithful interpretation:
-
-1. **File naming.** The repo convention is a lowercase `design.md` per game, so
-   this file is `design.md` despite the task brief saying `DESIGN.md`. The
-   Assumptions section lives here.
-2. **English cross board** (33 holes) rather than the European/other variants —
-   the most widely recognised layout.
-3. **No forced-capture or single-peg-path rules.** Any legal jump may be played;
-   the game simply ends when no jumps remain. This keeps the rules approachable.
-4. **"Best" = most pegs removed.** Peg Solitaire has no running score, so the
-   repo's `best` slot tracks the largest number of pegs you have cleared in a
-   finished game.
-5. **Move hints are always on** (selectable pegs and legal targets are shown) to
-   keep the puzzle approachable.
+- The folder, page address and storage keys keep the old name, so links and
+  saved results still work.
+- The old single best counts as a result on The Whole Camp. Someone who had
+  solved the old board finds every board open, but the last jar's place was not
+  saved, so it does not count as the centre.
+- Only a journey can enter the top five, since practice boards can be repeated.
+- Starting a board again costs the same as taking back each of its jumps.
+  Otherwise it would be a free way around the cost.
+- Quotations are from the King James Version, as elsewhere in the collection.

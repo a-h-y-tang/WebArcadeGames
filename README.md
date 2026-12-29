@@ -88,7 +88,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Checkers | [Checkers/](Checkers/) | Complete |
 | Flood It | [FloodIt/](FloodIt/) | Complete |
 | Gomoku | [Gomoku/](Gomoku/) | Complete |
-| Gideon's Few | [PegSolitaire/](PegSolitaire/) | In Progress |
+| Gideon's Few | [PegSolitaire/](PegSolitaire/) | Complete |
 | Frostbite | [Frostbite/](Frostbite/) | Complete |
 | Calcudoku | [Calcudoku/](Calcudoku/) | Complete |
 | Pinball | [Pinball/](Pinball/) | Complete |
