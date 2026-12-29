@@ -76,7 +76,7 @@
     <script src="../shared/touch-controls.js"></script>
     <script>
         // fit: the game sizes its own board, see fitBoard().
-        TouchControls.init({ fit: false, say: [[/^Click/, 'Tap']], hide: '.help' });
+        TouchControls.init({ fit: false, say: [[/^Click/, 'Tap'], [/\bclick\b/g, 'tap']], hide: '.help' });
     </script>
 </body>
 </html>

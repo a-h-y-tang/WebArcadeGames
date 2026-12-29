@@ -12,7 +12,11 @@ test.describe('Knit Together on a phone', () => {
         await page.locator('#btn-journey').tap();
         await T.expectPhoneReady(page);
         await expect(page.locator('.help')).toBeHidden();
-        await expect(page.locator('#message')).toContainText(/^Tap/);
+        for (const n of [0, 1]) {
+            await page.evaluate((i) => loadLevel(i), n);
+            await expect(page.locator('#message')).toContainText(/^Tap/);
+            await expect(page.locator('#message')).not.toContainText(/click/i);
+        }
     });
 
     test('buttons are big enough for a finger', async ({ page }) => {

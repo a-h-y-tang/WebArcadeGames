@@ -127,6 +127,21 @@ test.describe('hints', () => {
         await expect(page.locator('#overlay-points')).toContainText('+80');
     });
 
+    test('a refused cord does not use up the hint', async ({ page }) => {
+        await open(page);
+        await page.evaluate(() => {
+            loadLevel(2);
+            const p = board.crossings.findIndex((x) => x.length);
+            tie(board.crossings[p][0]);
+            showHint();
+            tie(p);
+        });
+        await expect(page.locator('#message')).toContainText(/cannot cross/i);
+        await page.keyboard.press('h');
+        await expect(page.locator('#message')).toContainText(/here/);
+        expect(await page.evaluate(() => [hints, hint !== null])).toEqual([1, true]);
+    });
+
     test('a hinted board opens the next but sets no best', async ({ page }) => {
         await open(page);
         await page.evaluate(() => { loadLevel(0); showHint(); });
@@ -415,6 +430,54 @@ test.describe('mouse', () => {
         await page.evaluate(() => tie(crossing[1]));
         await page.mouse.click(p.x, p.y);
         expect(await page.evaluate(() => crossing.map((i) => cords[i]))).toEqual([0, 2]);
+    });
+});
+
+test.describe('odd presses', () => {
+    test('a button held down while another board opens does nothing there', async ({ page }) => {
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        await open(page);
+        await page.evaluate(() => loadLevel(11));
+        const p = await houseSpot(page, 23);
+        await page.mouse.move(p.x, p.y);
+        await page.mouse.down();
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(100);
+        await page.mouse.up();
+        expect(await page.evaluate(() => [level, state, held, moves])).toEqual([0, 'playing', -1, 0]);
+        expect(errors).toEqual([]);
+    });
+
+    test('Ctrl and a click, a right-click on a Mac, does not tie as well', async ({ page }) => {
+        await open(page);
+        await page.evaluate(() => loadLevel(0));
+        const p = await spot(page, 2.5, 0.5);
+        await page.keyboard.down('Control');
+        await page.mouse.click(p.x, p.y);
+        await page.keyboard.up('Control');
+        expect(await page.evaluate(() => moves)).toBe(0);
+    });
+
+    test('a long press by finger takes no cord off, in browsers that do not say it was a finger', async ({ page }) => {
+        await open(page);
+        const left = await page.evaluate(() => {
+            loadLevel(0);
+            tie(0);
+            const box = canvas.getBoundingClientRect();
+            const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 10, bubbles: true };
+            canvas.dispatchEvent(new PointerEvent('pointerdown', { ...at, pointerType: 'touch', isPrimary: true, button: 2 }));
+            canvas.dispatchEvent(new MouseEvent('contextmenu', at));
+            return cords[0];
+        });
+        expect(left).toBe(1);
+    });
+
+    test('plays in browsers without the newest array methods', async ({ page }) => {
+        await page.addInitScript(() => { delete Array.prototype.with; delete Array.prototype.toSorted; });
+        await open(page);
+        expect(await page.evaluate(() => { loadLevel(0); return [tie(0), undo()]; })).toEqual([true, true]);
     });
 });
 

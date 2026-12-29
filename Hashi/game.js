@@ -25,6 +25,8 @@ let notice = '';                // why the last press did nothing
 let state = 'title';            // 'title' | 'playing' | 'solved' | 'complete'
 let run = null;                 // the journey being walked, or null on a single board
 let held = -1;                  // the house picked up, waiting for one to tie it to
+let press = null;               // { id, from, house, to } while a finger or the mouse button is down
+let pressedBy = 'mouse';        // what kind of pointer the last press was
 let cursor = 0;                 // the house the keyboard is at
 let cursorShown = false;        // only once the keyboard is used
 let bests = loadBests();
@@ -56,6 +58,7 @@ function loadLevel(index) {
     hint = null;
     notice = '';
     held = -1;
+    press = null;
     cursor = 0;
     state = 'playing';
     tiedAt.clear();
@@ -83,7 +86,7 @@ function nextLevel() {
 /** Changes the cords on a pair and sees what comes of it. */
 function setCords(pair, count) {
     past.push(cords);
-    cords = cords.with(pair, count);
+    cords = cords.map((n, p) => (p === pair ? count : n));
     moves++;
     tiedAt.set(pair, performance.now());
     afterChange();
@@ -104,7 +107,6 @@ function afterChange() {
 /** Says why a press did nothing. */
 function refuse(why) {
     notice = why;
-    hint = null;
     updateHud();
     announce(why);
     return false;
@@ -135,12 +137,14 @@ function undo() {
 }
 
 function showHint() {
-    if (state !== 'playing' || hint) return;
-    hint = nextHint(board, cords, answer);
+    if (state !== 'playing') return;
     notice = '';
-    held = -1;
-    hints++;
-    keepRun();
+    if (!hint) {    // asked again before a move, the same one is shown for nothing
+        hint = nextHint(board, cords, answer);
+        held = -1;
+        hints++;
+        keepRun();
+    }
     updateHud();
     const { a, b } = board.pairs[hint.pair];
     announce(`Hint, between ${describeHouse(a)} and ${describeHouse(b)}: ${hintText()}`);
@@ -316,6 +320,7 @@ function showHome() {
     state = 'title';
     hint = null;
     held = -1;
+    press = null;
     const saved = loadRun();
     if (saved && saved.over) {
         showResult(saved);
@@ -473,10 +478,10 @@ function pressGap(point) {
     else if (here.length) tie(here[0]);
 }
 
-let press = null;   // { id, from, house, to } while a finger or the mouse button is down
-
 function onPointerDown(event) {
-    if (press || state !== 'playing' || event.button !== 0) return;
+    pressedBy = event.pointerType;
+    // Ctrl and a click is a Mac's right-click: see onContextMenu().
+    if (press || state !== 'playing' || event.button !== 0 || event.ctrlKey) return;
     const from = pointAt(event);
     press = { id: event.pointerId, from, to: from, house: houseAt(from) };
     cursorShown = false;
@@ -511,8 +516,8 @@ function onPointerUp(event) {
 
 function onContextMenu(event) {
     event.preventDefault();
-    // A long press on a phone also comes here; there it is part of a drag.
-    if (event.pointerType === 'touch') return;
+    // A long press by finger also comes here; it may be the start of a drag.
+    if (pressedBy === 'touch') return;
     const here = pairsAt(pointAt(event));
     if (here.length === 1) untie(here[0]);
 }
