@@ -98,8 +98,8 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Chain Reaction | [ChainReaction/](ChainReaction/) | Complete |
 | Futoshiki | [Futoshiki/](Futoshiki/) | Complete |
 | Darts (501) | [Darts/](Darts/) | Complete |
-| Faithful Scribe | [FaithfulScribe/](FaithfulScribe/) | Complete |
 | Light Up (Akari) | [LightUp/](LightUp/) | Complete |
+| Faithful Scribe | [FaithfulScribe/](FaithfulScribe/) | Complete |
 | Jacob's Ladder | [JacobsLadder/](JacobsLadder/) | Complete |
 | Hnefatafl | [Hnefatafl/](Hnefatafl/) | Complete |
 | Klotski | [Klotski/](Klotski/) | Complete |
