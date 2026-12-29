@@ -1,371 +1,285 @@
-// ---------------------------------------------------------------------------
-// Frostbite — hop the drifting ice floes, harvest blocks, build the igloo.
-// Motion is in pixels-per-millisecond so the pure stepper update(dt) is
-// frame-rate independent and can be driven directly from tests. Whether a
-// point sits on a floe is the pure function floeUnder(lane, x).
-// ---------------------------------------------------------------------------
+// Cedars to Joppa: the rules. step(ms) moves everything on; the tests call it too.
 
-const WIDTH = 500;
-const HEIGHT = 500;
+const W = 400;
+const H = 520;
+const ROW_Y = [128, 196, 262, 328, 394, 466]; // the middle of each row
+const NEAR = 5;                               // the near shore; row 0 is the far one
+const LANE_PACE = [1.15, 1, 1.3, 1.05];       // rows 1 to 4, times the work's speed
+const LANE_START = [-14, 18, -8, 6];          // how far each row's first float is off the middle
 
-const FLOE_W = 88;
-const FLOE_GAP = 46;
-const PERIOD = FLOE_W + FLOE_GAP;   // 134
-const LANE_H = 44;
+const START_LIVES = 3;
+const MOST_LIVES = 5;
+const TICK_MS = 10;
+const WALK = 0.17;           // units a ms
+const SIDE = 12;             // as near as the player gets to the side of the board
+const EASE = 6;              // how far past the end of a float a foot still finds it
+const FOOT = 2;
+const SUNK_MS = 1100;        // in the water, before starting again from the near shore
 
-const BLOCKS_PER_IGLOO = 15;
-const TEMP_MAX = 45;
-const PLAYER_HALF = 13;
-const PLAYER_SPEED = 0.26;          // px/ms (held keys)
+const BASKET_MS = 8000;
+const BASKET_FIRST = 3000;
+const BASKET_REACH = 16;
+const SWELL_WARN = 1300;
+const SWELL_PACE = 0.24;     // units a ms
+const SWELL_REACH = 14;
+const TIDE_WARN = 1500;
 
-// Row centres, top (0) to bottom (5). Rows 0 and 5 are shore; 1–4 are lanes.
-const ROW_Y = [58, 165, 245, 325, 405, 468];
+const TIMBER_POINTS = 10;    // times the work's number
+const WORK_POINTS = 100;     // times the work's number
+const DAY_POINTS = 2;        // times the work's number, for each second left
+const BASKET_POINTS = 50;
+const LIFE_POINTS = 500;     // when the house is finished
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const levelEl = document.getElementById('level');
-const blocksEl = document.getElementById('blocks');
-const livesEl = document.getElementById('lives');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+let state = 'idle'; // idle | running | paused | cleared | over
+let won = false;
+let level = 1;      // the work, from 1
+let work;           // WORKS[level - 1]
+let lanes;          // rows 1 to 4: { dir, speed, offset, fresh }
+let player;         // { row, x, k, from, hoppedAt }: k is the float underfoot; the last two are for the picture
+let walking = 0;    // -1 | 0 | 1, set by the keys, the pad or a finger
+let clock = 0;      // ms played of this work
+let daylight = 0;   // ms left
+let timber = 0;
+let basket = null;  // { lane, k }: on float k of that row
+let baskets = 0;    // how many have come
+let nextBasket = 0;
+let swell = null;   // { lane, dir, x, wait }
+let swells = 0;
+let nextSwell = 0;
+let tideIn = 0;     // ms until it turns
+let sunk = 0;       // ms left in the water after a fall
+let sunkBy = '';    // water | swell | night
+let pops = [];      // points to show: { x, row, text, at }
+let score = 0;
+let lives = START_LIVES;
+let gained = false; // whether the last work brought a life
+let reached = loadReached();
+let best = loadBest();
 
-// --- State ---
-let state, score, best, lives, level, blocks, temperature;
-let player, lanes;
-let lastTime, animId;
-const keys = { left: false, right: false };
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const isLane = (row) => row > 0 && row < NEAR;
+const period = () => work.width + work.gap;
+const floatLeft = (lane, k) => lane.offset + k * period();
+/** The number of the float that x is on, or whose water behind it x is in. */
+const floatNear = (lane, x) => Math.floor((x - lane.offset + EASE) / period());
 
-// --- Difficulty ---
-function laneSpeed(lvl) { return Math.min(0.20, 0.05 + (lvl - 1) * 0.02); }  // px/ms
-function tempRate(lvl)  { return 0.0010 + (lvl - 1) * 0.0004; }              // units/ms
-
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-
-// The core collision rule: is x over ice (true) or a gap (false) in this lane?
-function floeUnder(lane, x) {
-    const local = (((x - lane.offset) % PERIOD) + PERIOD) % PERIOD;
-    return local < FLOE_W;
+/** The number of the float under x, or null for water. */
+function floatAt(lane, x) {
+    const k = floatNear(lane, x);
+    return x - floatLeft(lane, k) <= work.width + EASE ? k : null;
 }
 
-function rowY(r) { return ROW_Y[r]; }
-function isLane(r) { return r >= 1 && r <= 4; }
-
-function resetLanes() {
-    // Offsets chosen so the centre column is on a floe in every lane at the
-    // start of a level, making the first hop up from the shore always fair.
-    lanes = [
-        { dir:  1, offset: 40,  color: 'white' },
-        { dir: -1, offset: 70,  color: 'white' },
-        { dir:  1, offset: 100, color: 'white' },
-        { dir: -1, offset: 55,  color: 'white' },
-    ];
+function startDay() {
+    player = { row: NEAR, x: W / 2, k: null, from: NEAR, hoppedAt: -Infinity };
+    daylight = work.day * 1000;
+    sunk = 0;
+    swell = null;
+    nextSwell = work.swell;
 }
 
-// --- HUD ---
-function updateHud() {
-    scoreEl.textContent = score;
-    levelEl.textContent = level;
-    blocksEl.textContent = blocks;
-    livesEl.textContent = Math.max(0, lives);
+function loadWork(n) {
+    level = n;
+    work = WORKS[n - 1];
+    lanes = LANE_PACE.map((pace, i) => ({
+        dir: i % 2 ? -1 : 1,
+        speed: work.speed * pace,
+        offset: W / 2 - work.width / 2 + LANE_START[i],
+        fresh: true,
+    }));
+    clock = timber = baskets = swells = 0;
+    basket = null;
+    nextBasket = BASKET_FIRST;
+    tideIn = work.tide;
+    pops = [];
+    startDay();
 }
 
-// --- Lifecycle ---
-function startGame() {
-    score = 0;
-    lives = 3;
-    level = 1;
-    blocks = 0;
-    temperature = TEMP_MAX;
-    resetLanes();
-    player = { row: 5, x: WIDTH / 2 };
-    keys.left = keys.right = false;
+function begin() {
     state = 'running';
-    lastTime = null;
-
+    walking = 0;
+    hideOverlay();
     updateHud();
-    if (best > 0) bestEl.textContent = best;
-    overlay.classList.remove('visible');
+}
 
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
+function startGame(n = 1) {
+    score = 0;
+    lives = START_LIVES;
+    won = false;
+    loadWork(n);
+    begin();
+}
+
+function nextWork() {
+    loadWork(level + 1);
+    begin();
+}
+
+function pauseGame() {
+    if (state !== 'running') return;
+    state = 'paused';
+    showScreen('paused');
 }
 
 function resumeGame() {
-    state = 'running';
-    lastTime = null;
-    overlay.classList.remove('visible');
-    animId = requestAnimationFrame(loop);
+    if (state === 'paused') begin();
 }
 
 function endGame() {
     state = 'over';
-    if (score > best) {
-        best = score;
-        bestEl.textContent = best;
-        localStorage.setItem('frostbite-best', best);
-    }
-    showOverlay('Game Over', `${score} pts`, 'Press Space to play again', 'Play Again');
-}
-
-function nextLevel() {
-    level++;
-    score += Math.floor(temperature) * 2;   // bank the remaining warmth
-    blocks = 0;
-    temperature = TEMP_MAX;
-    resetLanes();
-    player.row = 5;
-    player.x = WIDTH / 2;
+    best = Math.max(best, score);
     updateHud();
+    showScreen(won ? 'won' : 'over');
 }
 
-function loseLife() {
-    lives--;
-    livesEl.textContent = Math.max(0, lives);
-    if (lives <= 0) {
+const dayPoints = () => Math.floor(daylight / 1000) * DAY_POINTS * level;
+
+function finishWork() {
+    score += WORK_POINTS * level + dayPoints();
+    if (level === WORKS.length) {
+        score += LIFE_POINTS * lives;
+        won = true;
         endGame();
         return;
     }
-    player.row = 5;
-    player.x = WIDTH / 2;
-    temperature = TEMP_MAX;
+    gained = level % STAGE === 0 && lives < MOST_LIVES;
+    if (gained) lives++;
+    state = 'cleared';
+    if (level + 1 > reached) {
+        reached = level + 1;
+        store.set(REACHED_KEY, reached);
+    }
+    updateHud();
+    showScreen('cleared');
+}
+
+function earn(points) {
+    score += points;
+    pops = [...pops.slice(-3), { x: player.x, row: player.row, text: `+${points}`, at: clock }];
+}
+
+function fall(by) {
+    lives--;
+    sunk = SUNK_MS;
+    sunkBy = by;
+}
+
+/** One row up (-1) or down (1), whatever is there. */
+function hop(by) {
+    const row = player.row + by;
+    if (state !== 'running' || sunk || row < 0 || row > NEAR) return;
+    player.from = player.row;
+    player.hoppedAt = clock;
+    player.row = row;
+    if (isLane(row)) land(lanes[row - 1]);
+    else if (row === 0 && timber >= work.need) finishWork();
+}
+
+function land(lane) {
+    const k = floatAt(lane, player.x);
+    if (k === null) {
+        fall('water');
+        return;
+    }
+    player.k = k;
+    keepOn(lane, k);
+    if (!lane.fresh || timber >= work.need) return;
+    lane.fresh = false;
+    timber++;
+    earn(TIMBER_POINTS * level);
+    if (lanes.every((l) => !l.fresh)) for (const l of lanes) l.fresh = true;
+}
+
+function keepOn(lane, k) {
+    const left = floatLeft(lane, k);
+    player.x = clamp(player.x, left + FOOT, left + work.width - FOOT);
+}
+
+function newSwell(i) {
+    const dir = -lanes[i].dir;
+    return { lane: i, dir, x: dir > 0 ? -20 : W + 20, wait: SWELL_WARN };
+}
+
+/** Puts a basket on the next float to come in at the side. */
+function newBasket(i) {
+    const lane = lanes[i];
+    const k = lane.dir > 0
+        ? Math.ceil((-work.width - lane.offset) / period()) - 1
+        : Math.floor((W - lane.offset) / period()) + 1;
+    return { lane: i, k };
+}
+
+const drift = (lane, ms) => (lane.dir * lane.speed * ms) / 1000;
+
+function moveSea(ms) {
+    if (work.tide && (tideIn -= ms) <= 0) {
+        tideIn += work.tide;
+        for (const lane of lanes) lane.dir = -lane.dir;
+    }
+    for (const lane of lanes) lane.offset += drift(lane, ms);
+
+    if (basket) {
+        const left = floatLeft(lanes[basket.lane], basket.k);
+        if (left < -2 * period() || left > W + 2 * period()) basket = null;
+    }
+    if ((nextBasket -= ms) <= 0) {
+        nextBasket += BASKET_MS;
+        if (!basket) basket = newBasket((level + 3 * baskets++) % lanes.length);
+    }
+
+    if (swell && swell.wait > 0) {
+        swell.wait -= ms;
+    } else if (swell) {
+        swell.x += swell.dir * SWELL_PACE * ms;
+        if (swell.x < -20 || swell.x > W + 20) swell = null;
+    }
+    if (work.swell && (nextSwell -= ms) <= 0) {
+        nextSwell += work.swell;
+        swell = newSwell(isLane(player.row) ? player.row - 1 : swells % lanes.length);
+        swells++;
+    }
+}
+
+function movePlayer(ms) {
+    const lane = isLane(player.row) && lanes[player.row - 1];
+    player.x += walking * WALK * ms;
+    if (lane) {
+        player.x += drift(lane, ms);
+        keepOn(lane, player.k);
+    }
+    player.x = clamp(player.x, SIDE, W - SIDE);
+    if (lane && floatAt(lane, player.x) !== player.k) fall('water'); // carried off the side
+}
+
+/** What the player has run into, or picked up. */
+function meetThings() {
+    const i = player.row - 1;
+    if (swell && !(swell.wait > 0) && swell.lane === i && Math.abs(swell.x - player.x) < SWELL_REACH) {
+        fall('swell');
+    } else if (basket && basket.lane === i && basket.k === player.k
+        && Math.abs(floatLeft(lanes[i], basket.k) + work.width / 2 - player.x) < BASKET_REACH) {
+        basket = null;
+        earn(BASKET_POINTS);
+    }
+}
+
+function tick(ms) {
+    clock += ms;
+    moveSea(ms);
+    if (sunk) {
+        sunk = Math.max(0, sunk - ms);
+        if (sunk) return;
+        if (lives <= 0) endGame();
+        else startDay();
+        return;
+    }
+    movePlayer(ms);
+    if (!sunk) meetThings();
+    daylight = Math.max(0, daylight - ms);
+    if (!sunk && !daylight) fall('night');
+}
+
+/** Moves the game on by this many ms, in ticks small enough that nothing is skipped. */
+function step(ms) {
+    for (let left = ms; left > 0 && state === 'running'; left -= TICK_MS) tick(Math.min(TICK_MS, left));
     updateHud();
 }
-
-// --- Vertical hops (discrete) ---
-function hopVertical(d) {
-    const target = player.row + d;
-    if (target < 0 || target > 5) return;   // can't leave the board
-    player.row = target;
-    resolveLanding();
-}
-
-function resolveLanding() {
-    const r = player.row;
-
-    if (r === 0) {                           // top shore
-        if (blocks >= BLOCKS_PER_IGLOO) nextLevel();
-        return;
-    }
-    if (r === 5) return;                      // bottom shore is always safe
-
-    const lane = lanes[r - 1];
-    if (!floeUnder(lane, player.x)) {         // hopped onto open water
-        loseLife();
-        return;
-    }
-    if (lane.color === 'white') {             // harvest a fresh block
-        lane.color = 'blue';
-        blocks++;
-        score += 10;
-        updateHud();
-        if (lanes.every(l => l.color === 'blue')) {
-            lanes.forEach(l => (l.color = 'white'));   // all mined → refresh
-        }
-    }
-}
-
-// --- Physics stepper (pure; the loop calls it only while running) ---
-function update(dt) {
-    const speed = laneSpeed(level);
-
-    // Drift the lanes, keeping offsets bounded to one period.
-    for (const lane of lanes) {
-        lane.offset = (((lane.offset + lane.dir * speed * dt) % PERIOD) + PERIOD) % PERIOD;
-    }
-
-    // Held-key horizontal movement.
-    if (keys.left)  player.x -= PLAYER_SPEED * dt;
-    if (keys.right) player.x += PLAYER_SPEED * dt;
-
-    // Ride the floe you're standing on.
-    if (isLane(player.row)) {
-        player.x += lanes[player.row - 1].dir * speed * dt;
-    }
-    player.x = clamp(player.x, PLAYER_HALF, WIDTH - PLAYER_HALF);
-
-    // The cold creeps in.
-    temperature -= tempRate(level) * dt;
-    if (temperature <= 0) {
-        temperature = 0;
-        loseLife();          // frozen
-    }
-}
-
-// --- Rendering ---
-function draw() {
-    // Water.
-    ctx.fillStyle = '#0b2740';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    // Shore bands (top with igloo, bottom start).
-    ctx.fillStyle = '#cfe8ff';
-    ctx.fillRect(0, 0, WIDTH, 92);
-    ctx.fillRect(0, HEIGHT - 46, WIDTH, 46);
-
-    drawIgloo();
-    drawLanes();
-    drawTempBar();
-    drawPlayer();
-}
-
-function drawLanes() {
-    for (let i = 0; i < lanes.length; i++) {
-        const lane = lanes[i];
-        const y = ROW_Y[i + 1] - LANE_H / 2;
-        ctx.fillStyle = lane.color === 'white' ? '#eaf4ff' : '#3aa0e0';
-        // Draw floes across the width, starting one period to the left.
-        for (let x = lane.offset - PERIOD; x < WIDTH; x += PERIOD) {
-            ctx.beginPath();
-            ctx.roundRect(x, y, FLOE_W, LANE_H, 8);
-            ctx.fill();
-        }
-    }
-}
-
-function drawIgloo() {
-    const cx = WIDTH - 60, cy = 78, R = 40;
-    // Outline dome.
-    ctx.strokeStyle = '#7fb0d6';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, Math.PI, 0);
-    ctx.stroke();
-    // Fill proportional to blocks built.
-    const frac = Math.min(1, blocks / BLOCKS_PER_IGLOO);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(cx - R, cy - R * frac, R * 2, R * frac);
-    ctx.clip();
-    ctx.fillStyle = frac >= 1 ? '#8ee0ff' : '#bcd8ef';
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, Math.PI, 0);
-    ctx.fill();
-    ctx.restore();
-    // Door when complete.
-    if (frac >= 1) {
-        ctx.fillStyle = '#06283b';
-        ctx.beginPath();
-        ctx.arc(cx, cy, 11, Math.PI, 0);
-        ctx.fill();
-    }
-}
-
-function drawTempBar() {
-    const w = 160, h = 8, x = 12, y = 12;
-    const frac = clamp(temperature / TEMP_MAX, 0, 1);
-    ctx.fillStyle = '#123a56';
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 4);
-    ctx.fill();
-    // Warm (blue-green) when high, red when dangerously low.
-    ctx.fillStyle = frac > 0.3 ? '#38bdf8' : '#ef4444';
-    ctx.beginPath();
-    ctx.roundRect(x, y, w * frac, h, 4);
-    ctx.fill();
-}
-
-function drawPlayer() {
-    const x = player.x, y = ROW_Y[player.row];
-    // Parka body.
-    ctx.fillStyle = '#f97316';
-    ctx.beginPath();
-    ctx.roundRect(x - 10, y - 8, 20, 22, 5);
-    ctx.fill();
-    // Head / hood.
-    ctx.fillStyle = '#fde68a';
-    ctx.beginPath();
-    ctx.arc(x, y - 12, 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#0d1117';
-    ctx.beginPath();
-    ctx.arc(x - 2.5, y - 12, 1.4, 0, Math.PI * 2);
-    ctx.arc(x + 2.5, y - 12, 1.4, 0, Math.PI * 2);
-    ctx.fill();
-}
-
-// --- Loop ---
-function loop(ts) {
-    if (state !== 'running') return;
-    if (lastTime == null) lastTime = ts;
-    let dt = ts - lastTime;
-    lastTime = ts;
-    if (dt > 50) dt = 50;   // clamp after a backgrounded tab
-    update(dt);
-    draw();
-    animId = requestAnimationFrame(loop);
-}
-
-// --- Overlay helpers ---
-function showOverlay(title, sc, sub, btn) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = sc;
-    overlaySub.textContent = sub;
-    btnStart.textContent = btn;
-    overlay.classList.add('visible');
-}
-
-function togglePause() {
-    if (state === 'running') {
-        state = 'paused';
-        showOverlay('Paused', '', 'Press P to resume', 'Resume');
-    } else if (state === 'paused') {
-        resumeGame();
-    }
-}
-
-// --- Input ---
-document.addEventListener('keydown', e => {
-    const k = e.key;
-
-    if (k === 'p' || k === 'P') { togglePause(); return; }
-
-    const up    = k === 'ArrowUp'    || k === 'w' || k === 'W';
-    const down  = k === 'ArrowDown'  || k === 's' || k === 'S';
-    const left  = k === 'ArrowLeft'  || k === 'a' || k === 'A';
-    const right = k === 'ArrowRight' || k === 'd' || k === 'D';
-    const space = k === ' ' || k === 'Spacebar';
-
-    // First press from an overlay just starts the game.
-    if (state !== 'running' && state !== 'paused' && (up || down || left || right || space)) {
-        startGame();
-        e.preventDefault();
-        return;
-    }
-    if (state !== 'running') return;
-
-    if (up)    { hopVertical(-1); e.preventDefault(); }
-    if (down)  { hopVertical(1);  e.preventDefault(); }
-    if (left)  { keys.left = true;  e.preventDefault(); }
-    if (right) { keys.right = true; e.preventDefault(); }
-    if (space) e.preventDefault();
-});
-
-document.addEventListener('keyup', e => {
-    const k = e.key;
-    if (k === 'ArrowLeft'  || k === 'a' || k === 'A') keys.left = false;
-    if (k === 'ArrowRight' || k === 'd' || k === 'D') keys.right = false;
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') resumeGame();
-    else startGame();
-});
-
-// --- Init ---
-best = parseInt(localStorage.getItem('frostbite-best') || '0', 10);
-bestEl.textContent = best;
-state = 'idle';
-score = 0;
-lives = 3;
-level = 1;
-blocks = 0;
-temperature = TEMP_MAX;
-resetLanes();
-player = { row: 5, x: WIDTH / 2 };
-updateHud();
-draw();

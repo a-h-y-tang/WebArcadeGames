@@ -2,7 +2,7 @@
 
 ## Concept
 
-A river-hopper on 1 Kings 5. Hiram of Tyre sends cedar and fir for the house of the
+A hopping game on 1 Kings 5. Hiram of Tyre sends cedar and fir for the house of the
 LORD "by sea in floats", and the player is one of the men who unload them: out over
 four rows of drifting floats, a timber from each fresh row, and ashore with the load
 before night.
@@ -62,6 +62,23 @@ Nothing is left to chance, so a work is the same each time for the same play.
 **States.** `idle`, `running`, `paused`, `cleared` (the card between works) and `over`,
 with `won` for the last work. `sunk` counts down the moment after a fall, in which
 presses do nothing.
+
+## Levels
+
+| Works | Timbers | New |
+|---|---|---|
+| 1 to 4 | 16 | baskets |
+| 5 to 8 | 20 | swells, and a life |
+| 9 to 12 | 24 | the turning tide, and a life |
+
+From work to work the floats get faster and narrower and the water between them wider,
+and within each four the days get shorter.
+
+They were set with a simple computer player that looks at the board at fixed times and
+hops when it is well over a float. Looking every 250 ms, it does every work in one day
+with no fall, and a test holds that true. Looking every 400 ms, it does the first seven
+so, and falls or is caught by night on works 8, 10, 11 and 12. **No person's play was
+measured.**
 
 ## Saved in the browser
 

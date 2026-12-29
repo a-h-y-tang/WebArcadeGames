@@ -28,7 +28,7 @@ test('the first hop from the near shore is safe on every work', async ({ page })
 
 /**
  * Plays a work through with hops a person could make: it looks four times a second,
- * hops only when well over a float, and gets out of the way of swells.
+ * hops only when well over a float, and hops back from swells and the sides of the board.
  */
 function play(n) {
     startGame(n);
@@ -48,7 +48,8 @@ function play(n) {
         const fresh = [1, 2, 3, 4].filter((r) => lanes[r - 1].fresh && r !== row);
         const goal = timber >= work.need ? 0 : fresh.sort((a, b) => Math.abs(a - row) - Math.abs(b - row))[0];
         const by = Math.sign(goal - row);
-        const chased = isLane(row) && swell && swell.lane === row - 1;
+        const lane = isLane(row) && lanes[row - 1];
+        const chased = lane && ((swell && swell.lane === row - 1) || (lane.dir > 0 ? player.x > W - 90 : player.x < 90));
         if (roomy(row + by)) hop(by);
         else if (chased && roomy(row - by)) hop(-by);
         // Keep off the sides; otherwise go to where the next float is.
@@ -56,9 +57,8 @@ function play(n) {
         if (player.x < 80) walking = 1;
         else if (player.x > W - 80) walking = -1;
         else if (isLane(player.row + by) && !roomy(player.row + by)) {
-            const lane = lanes[player.row + by - 1];
-            const mids = [];
-            for (let k = floatNear(lane, player.x) - 1; k <= floatNear(lane, player.x) + 1; k++) mids.push(floatLeft(lane, k) + work.width / 2);
+            const next = lanes[player.row + by - 1];
+            const mids = [-1, 0, 1].map((d) => floatLeft(next, floatNear(next, player.x) + d) + work.width / 2);
             const mid = mids.sort((a, b) => Math.abs(a - player.x) - Math.abs(b - player.x))[0];
             walking = Math.sign(mid - player.x);
         }
