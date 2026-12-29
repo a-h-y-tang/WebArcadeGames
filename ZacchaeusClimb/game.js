@@ -1,412 +1,290 @@
-// --- Field & object dimensions ---
-const WIDTH = 400;
-const HEIGHT = 600;
-const PLAYER_W = 34;
-const PLAYER_H = 34;
-const PLATFORM_W = 68;
-const PLATFORM_H = 14;
+// Zacchaeus Climb: the state of a climb and what moves it on. The page is only
+// reached through ui.js (showScreen, hideOverlay, updateHud). The names are the
+// genre's: `player` is Zacchaeus, `platforms` are branches.
 
-// Motion is expressed in pixels-per-millisecond (and gravity per ms²) so the
-// simulation is frame-rate independent, matching the other games in this repo.
-const GRAVITY = 0.0018;        // downward acceleration
-const JUMP_VELOCITY = 0.62;    // fixed upward speed of every bounce
-const MOVE_SPEED = 0.32;       // horizontal steering speed
-const MOVING_SPEED = 0.12;     // drift speed of moving platforms
+const LIVES = 3;
+const FIG_POINTS = 50;
+const LIFE_POINTS = 500;   // for each life left at the top of the tree
+const CATCH_MS = 900;      // how long he sits on the branch that caught him
+const WIND_CALM = 3200;
+const WIND_BLOW = 2600;
+const MAX_STEP = 16;       // longer frames are taken in pieces
 
-// The world only scrolls once the player climbs above this line (40% down).
-const CAMERA_LINE = HEIGHT * 0.4;
+let state = 'idle';        // idle | running | paused | cleared | over | won
+let stage = 0;             // the bough, from 0
+let player, platforms, figs, facing;
+let generated;             // the highest branch grown so far
+let height = 0;            // climbed on this bough, in pixels
+let bank = 0;              // points from earlier boughs, and from figs
+let score = 0;             // bank + height
+let lives = LIVES;
+let best = loadBest();
+let reached = loadReached();
+let catchTime = 0;
+let windClock = 0;
+let clock = 0;             // time played on this bough, for the drawing
+let floaters = [];         // "+50" and the like
 
-// Vertical spacing between generated platforms. The single-jump apex is
-// JUMP_VELOCITY² / (2·GRAVITY) ≈ 107 px, so MAX_GAP stays comfortably below it
-// and every generated layout is reachable.
-const MIN_GAP = 55;
-const MAX_GAP = 95;
+// ---------------------------------------------------------------------------
+// The branches in view
+// ---------------------------------------------------------------------------
 
-// How far a falling player's feet may overshoot a platform top and still land.
-const LANDING_TOL = 12;
-
-// Platform colours by type.
-// Branches of the sycamore-fig tree (Luke 19:4): leafy, swaying, or a dry twig.
-const PLATFORM_COLORS = {
-    normal: '#4d7c0f',
-    moving: '#84cc16',
-    breakable: '#a16207',
-};
-
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-
-// --- State ---
-let player, platforms, score, best, height, state, lastTime, animId, facing;
-const keys = {};
-
-// -----------------------------------------------------------------------
-// Seeded RNG (mulberry32) — keeps generation self-contained and reseedable.
-// -----------------------------------------------------------------------
-let rngState = 0x9e3779b9;
-function seedRng(s) {
-    rngState = s >>> 0;
-}
-function rand() {
-    rngState = (rngState + 0x6d2b79f5) | 0;
-    let t = rngState;
-    t = Math.imul(t ^ (t >>> 15), 1 | t);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-}
-
-// -----------------------------------------------------------------------
-// Platform generation
-// -----------------------------------------------------------------------
-function makePlatform(y) {
-    const x = rand() * (WIDTH - PLATFORM_W);
-    const r = rand();
-    let type = 'normal';
-    let vx = 0;
-    if (r < 0.14) {
-        type = 'breakable';
-    } else if (r < 0.34) {
-        type = 'moving';
-        vx = (rand() < 0.5 ? -1 : 1) * MOVING_SPEED;
-    }
-    return { x, y, w: PLATFORM_W, h: PLATFORM_H, type, alive: true, vx };
-}
-
-// A breakable platform gives no bounce, so if it were the only platform in its
-// band the run would dead-end. Guarantee a safe normal platform alongside it,
-// on the opposite half of the screen.
-function makeNormalBeside(p) {
-    let x;
-    if (p.x < WIDTH / 2) {
-        x = WIDTH / 2 + rand() * (WIDTH / 2 - PLATFORM_W);
-    } else {
-        x = rand() * (WIDTH / 2 - PLATFORM_W);
-    }
-    x = Math.max(0, Math.min(WIDTH - PLATFORM_W, x));
-    return { x, y: p.y, w: PLATFORM_W, h: PLATFORM_H, type: 'normal', alive: true, vx: 0 };
-}
-
-// Ensure platforms exist upward until the topmost one is above `topLimit`.
 function fillPlatformsUpTo(topLimit) {
-    let minY = platforms.length ? Math.min(...platforms.map(p => p.y)) : HEIGHT;
-    while (minY > topLimit) {
-        const gap = MIN_GAP + rand() * (MAX_GAP - MIN_GAP);
-        minY -= gap;
-        const p = makePlatform(minY);
-        platforms.push(p);
-        if (p.type === 'breakable') {
-            platforms.push(makeNormalBeside(p));
+    const spec = STAGES[stage];
+    const lookoutY = START_Y - spec.length + height;
+    while (generated.y > topLimit && generated.type !== 'lookout') {
+        const left = generated.y - lookoutY;
+        if (left <= MAX_GAP) {
+            generated = makeBranch('lookout', WIDTH / 2, lookoutY, WIDTH);
+            platforms.push(generated);
+            return;
         }
+        // Never leaves a sliver of a gap under the lookout.
+        const gap = Math.min(between(...spec.gap), left - MIN_GAP);
+        generated = growBranch(spec, generated, generated.y - gap);
+        platforms.push(generated);
+        if (generated.type !== 'moving' && rand() < (spec.twigs || 0)) platforms.push(growTwig(generated));
+        if (rand() < spec.figs) figs.push(growFig(generated));
     }
 }
 
-// Drop platforms that have scrolled off the bottom, then top up the column.
-function recyclePlatforms() {
-    platforms = platforms.filter(p => p.y <= HEIGHT + 40);
+function scrollBy(delta) {
+    for (const p of platforms) p.y += delta;
+    // Still tracked if it is no longer in the list.
+    if (!platforms.includes(generated)) generated.y += delta;
+    for (const f of figs) f.y += delta;
+    for (const f of floaters) f.y += delta;
+    height += delta;
+    platforms = platforms.filter((p) => p.y <= HEIGHT + 40);
+    figs = figs.filter((f) => f.y <= HEIGHT + 40);
     fillPlatformsUpTo(-PLATFORM_H);
 }
 
-function resetWorld() {
-    platforms = [];
-    const startY = HEIGHT - 80;
-    platforms.push({
-        x: WIDTH / 2 - PLATFORM_W / 2,
-        y: startY,
-        w: PLATFORM_W,
-        h: PLATFORM_H,
-        type: 'normal',
-        alive: true,
-        vx: 0,
-    });
-    fillPlatformsUpTo(-PLATFORM_H);
-
-    player = {
-        x: WIDTH / 2 - PLAYER_W / 2,
-        y: startY - PLAYER_H,
-        vx: 0,
-        vy: 0,
-        w: PLAYER_W,
-        h: PLAYER_H,
-    };
-    facing = 1;
+function loadStage(i) {
+    stage = i;
     height = 0;
+    windClock = 0;
+    clock = 0;
+    catchTime = 0;
+    floaters = [];
+    figs = [];
+    generated = makeBranch('normal', WIDTH / 2, START_Y, PLATFORM_W);
+    platforms = [generated];
+    fillPlatformsUpTo(-PLATFORM_H);
+    player = { x: (WIDTH - PLAYER_W) / 2, y: START_Y - PLAYER_H, vx: 0, vy: 0, w: PLAYER_W, h: PLAYER_H };
+    facing = 1;
+}
+
+// ---------------------------------------------------------------------------
+// A climb
+// ---------------------------------------------------------------------------
+
+function startGame(from = 0, seed = Date.now()) {
+    seedRng(seed);
+    bank = 0;
     score = 0;
+    lives = LIVES;
+    beginStage(from);
 }
 
-// -----------------------------------------------------------------------
-// Game lifecycle
-// -----------------------------------------------------------------------
-function startGame() {
-    seedRng((0x9e3779b9 ^ performance.now() * 1000) >>> 0);
-    resetWorld();
+function beginStage(i) {
+    loadStage(i);
+    player.vy = -JUMP_VELOCITY;
     state = 'running';
-
-    scoreEl.textContent = score;
-    overlay.classList.remove('visible');
-
-    player.vy = -JUMP_VELOCITY; // launch off the starting platform
-
-    lastTime = null;
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
+    hideOverlay();
+    updateHud();
 }
 
-function endGame() {
-    state = 'over';
-    if (score > best) {
-        best = score;
-        bestEl.textContent = best;
-        localStorage.setItem('doodlejump-best', best);
+function nextStage() {
+    lives = Math.min(LIVES, lives + 1);
+    beginStage(stage + 1);
+}
+
+function finishStage() {
+    player.vy = 0;
+    height = climbOf(stage); // he may land before the view has quite caught up
+    countScore();
+    bank = score;
+    if (stage === STAGES.length - 1) {
+        score += lives * LIFE_POINTS;
+        endClimb('won');
+        return;
     }
-    overlayTitle.textContent = 'Game Over';
-    overlayScore.textContent = `${score} pts`;
-    overlaySub.textContent = 'Press Space to play again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
+    if (reached < stage + 2) {
+        reached = stage + 2;
+        store.set(REACHED_KEY, reached);
+    }
+    state = 'cleared';
+    updateHud();
+    showScreen('cleared');
+}
+
+function endClimb(how) {
+    state = how;
+    keepBest();
+    updateHud();
+    showScreen(how);
+}
+
+function endGame() { endClimb('over'); }
+
+function keepBest() {
+    if (score <= best) return;
+    best = score;
+    store.set(BEST_KEY, best);
 }
 
 function pauseGame() {
+    if (state !== 'running') return;
     state = 'paused';
-    overlayTitle.textContent = 'Paused';
-    overlayScore.textContent = '';
-    overlaySub.textContent = 'Press P to resume';
-    btnStart.textContent = 'Resume';
-    overlay.classList.add('visible');
+    showScreen('paused');
 }
 
 function resumeGame() {
+    if (state !== 'paused') return;
     state = 'running';
-    overlay.classList.remove('visible');
-    lastTime = null;
-    animId = requestAnimationFrame(loop);
+    hideOverlay();
 }
 
-// -----------------------------------------------------------------------
-// Physics — advance the world by dt milliseconds
-// -----------------------------------------------------------------------
+/** A fall costs a life; the lowest branch in view catches him. */
+function fall() {
+    lives--;
+    if (lives <= 0) {
+        lives = 0;
+        endGame();
+        return;
+    }
+    for (const p of platforms) if (p.type === 'frail') p.alive = true;
+    let catcher = null;
+    for (const p of platforms) {
+        if (p.type === 'breakable' || p.type === 'lookout' || p.y > HEIGHT - 60) continue;
+        if (!catcher || p.y > catcher.y) catcher = p;
+    }
+    if (!catcher) {
+        catcher = makeBranch('normal', WIDTH / 2, START_Y, PLATFORM_W);
+        platforms.push(catcher);
+    }
+    sitOn(catcher);
+    player.vy = 0;
+    catchTime = CATCH_MS;
+    player.seat = catcher;
+    updateHud();
+}
+
+function sitOn(p) {
+    player.x = p.x + (p.w - player.w) / 2;
+    player.y = p.y - player.h;
+}
+
+// ---------------------------------------------------------------------------
+// Moving on by dt milliseconds
+// ---------------------------------------------------------------------------
+
 function step(dt) {
+    for (let left = dt; left > 0 && state === 'running'; left -= MAX_STEP) {
+        advance(Math.min(left, MAX_STEP));
+    }
+}
+
+/** The push of the wind now: 0 when calm, and each gust the other way. */
+function windNow() {
+    const strength = STAGES[stage].wind || 0;
+    const cycle = WIND_CALM + WIND_BLOW;
+    if (!strength || windClock % cycle < WIND_CALM) return 0;
+    return Math.floor(windClock / cycle) % 2 ? -strength : strength;
+}
+
+function advance(dt) {
+    clock += dt;
+    windClock += dt;
+    swayBranches(dt);
+    floaters.forEach((f) => { f.t -= dt; });
+    floaters = floaters.filter((f) => f.t > 0);
+
+    if (catchTime > 0) {
+        sitOn(player.seat);
+        catchTime -= dt;
+        if (catchTime <= 0) player.vy = -JUMP_VELOCITY;
+        return;
+    }
+
+    const dir = steering();
+    if (dir) facing = dir;
+    player.x += (dir * MOVE_SPEED + windNow()) * dt;
+    if (player.x > WIDTH) player.x -= WIDTH;
+    else if (player.x + player.w < 0) player.x += WIDTH;
+
+    const feet = player.y + player.h;
+    // Exact for constant gravity, so a bounce is as high at any frame rate.
+    player.y += player.vy * dt + (GRAVITY * dt * dt) / 2;
+    player.vy += GRAVITY * dt;
+
+    pickFigs();
+    if (player.vy > 0) land(feet);
     if (state !== 'running') return;
 
-    // Moving platforms drift and reverse at the walls.
-    for (const p of platforms) {
-        if (p.type === 'moving' && p.alive) {
-            p.x += p.vx * dt;
-            if (p.x <= 0) {
-                p.x = 0;
-                p.vx = Math.abs(p.vx);
-            } else if (p.x + p.w >= WIDTH) {
-                p.x = WIDTH - p.w;
-                p.vx = -Math.abs(p.vx);
-            }
-        }
-    }
-
-    // Gravity and vertical motion.
-    player.vy += GRAVITY * dt;
-    player.y += player.vy * dt;
-
-    // Horizontal wrap-around.
-    if (player.x > WIDTH) {
-        player.x -= WIDTH;
-    } else if (player.x + player.w < 0) {
-        player.x += WIDTH;
-    }
-
-    // Landing: only while falling, against the first overlapping live platform.
-    if (player.vy > 0) {
-        const feet = player.y + player.h;
-        for (const p of platforms) {
-            if (!p.alive) continue;
-            const overlapX = player.x + player.w > p.x && player.x < p.x + p.w;
-            const overlapY = feet >= p.y && feet <= p.y + p.h + LANDING_TOL;
-            if (overlapX && overlapY) {
-                if (p.type === 'breakable') {
-                    p.alive = false; // breaks, no bounce — fall through
-                } else {
-                    player.y = p.y - player.h;
-                    player.vy = -JUMP_VELOCITY;
-                }
-                break;
-            }
-        }
-    }
-
-    // Camera: climbing above the line scrolls the world down and scores height.
     if (player.y < CAMERA_LINE) {
-        const delta = CAMERA_LINE - player.y;
-        player.y = CAMERA_LINE;
-        for (const p of platforms) p.y += delta;
-        height += delta;
-        score = Math.floor(height);
-        scoreEl.textContent = score;
-        recyclePlatforms();
+        const delta = Math.min(CAMERA_LINE - player.y, climbOf(stage) - height);
+        if (delta > 0) {
+            player.y += delta;
+            scrollBy(delta);
+        }
     }
-
-    // Falling below the bottom ends the run.
-    if (player.y > HEIGHT) {
-        endGame();
-    }
+    countScore();
+    if (player.y > HEIGHT) fall();
 }
 
-// -----------------------------------------------------------------------
-// Main loop
-// -----------------------------------------------------------------------
-function updatePlayerFromKeys(dt) {
-    let dx = 0;
-    if (keys['ArrowLeft'] || keys['a'] || keys['A']) dx -= 1;
-    if (keys['ArrowRight'] || keys['d'] || keys['D']) dx += 1;
-    if (dx !== 0) {
-        facing = dx;
-        player.x += dx * MOVE_SPEED * dt;
-        if (player.x > WIDTH) player.x -= WIDTH;
-        else if (player.x + player.w < 0) player.x += WIDTH;
-    }
+function countScore() {
+    const now = bank + Math.floor(height);
+    if (now === score) return;
+    score = now;
+    updateHud();
 }
 
-function loop(timestamp) {
-    if (!lastTime) lastTime = timestamp;
-    const elapsed = Math.min(50, timestamp - lastTime); // clamp big frame gaps
-    lastTime = timestamp;
-
-    if (state === 'running') {
-        updatePlayerFromKeys(elapsed);
-        step(elapsed);
-    }
-
-    draw();
-
-    if (state === 'running') {
-        animId = requestAnimationFrame(loop);
-    }
-}
-
-// -----------------------------------------------------------------------
-// Rendering
-// -----------------------------------------------------------------------
-function draw() {
-    // Background gradient.
-    const g = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-    g.addColorStop(0, '#6fa8dc');
-    g.addColorStop(1, '#f3e2b3');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    // Platforms.
+function swayBranches(dt) {
     for (const p of platforms) {
-        if (!p.alive) continue;
-        // the wooden branch, with leaves on top
-        ctx.fillStyle = '#7c4a24';
-        roundRect(ctx, p.x, p.y + p.h * 0.4, p.w, p.h * 0.6, 4);
-        ctx.fillStyle = PLATFORM_COLORS[p.type] || PLATFORM_COLORS.normal;
-        if (p.type !== 'breakable') {
-            for (let lx = p.x + 6; lx < p.x + p.w - 2; lx += 10) {
-                ctx.beginPath();
-                ctx.ellipse(lx, p.y + p.h * 0.35, 6, 4, 0, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        } else {
-            roundRect(ctx, p.x, p.y + p.h * 0.4, p.w, p.h * 0.6, 4);
-        }
-        if (p.type === 'breakable') {
-            // A crack down the middle.
-            ctx.strokeStyle = '#0d1117';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(p.x + p.w / 2, p.y + 2);
-            ctx.lineTo(p.x + p.w / 2 - 4, p.y + p.h - 2);
-            ctx.stroke();
+        if (p.type !== 'moving') continue;
+        p.x += p.vx * dt;
+        if (p.x <= 0) {
+            p.x = 0;
+            p.vx = Math.abs(p.vx);
+        } else if (p.x + p.w >= WIDTH) {
+            p.x = WIDTH - p.w;
+            p.vx = -Math.abs(p.vx);
         }
     }
-
-    drawPlayer();
 }
 
-function drawPlayer() {
-    const x = player.x;
-    const y = player.y;
-    const w = player.w;
-    const h = player.h;
-
-    // Zacchaeus: a short man in a fine purple robe and a white head wrap.
-    ctx.fillStyle = '#7e3fa0';
-    roundRect(ctx, x, y + h * 0.45, w, h * 0.55, 8);
-    ctx.fillStyle = '#e9b98c';
-    roundRect(ctx, x + w * 0.1, y + h * 0.1, w * 0.8, h * 0.55, 9);
-    ctx.fillStyle = '#f8fafc';
-    roundRect(ctx, x + w * 0.05, y, w * 0.9, h * 0.2, 6);
-
-    // Eyes (looking in the direction of travel).
-    const eyeY = y + h * 0.38;
-    const eyeDX = facing >= 0 ? w * 0.62 : w * 0.38;
-    ctx.fillStyle = '#0d1117';
-    ctx.beginPath();
-    ctx.arc(x + w * 0.38, eyeY, 3, 0, Math.PI * 2);
-    ctx.arc(x + eyeDX, eyeY, 3, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Little smile.
-    ctx.strokeStyle = '#0d1117';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(x + w / 2, y + h * 0.58, w * 0.22, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
-}
-
-function roundRect(c, x, y, w, h, r) {
-    c.beginPath();
-    c.roundRect(x, y, w, h, r);
-    c.fill();
-}
-
-// -----------------------------------------------------------------------
-// Input
-// -----------------------------------------------------------------------
-const START_KEYS = [' ', 'ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'];
-const MOVE_KEYS = ['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'];
-
-document.addEventListener('keydown', e => {
-    const k = e.key;
-
-    if (k === 'p' || k === 'P') {
-        if (state === 'running') pauseGame();
-        else if (state === 'paused') resumeGame();
+/** Comes down on the highest branch his feet passed since `before`. */
+function land(before) {
+    const now = player.y + player.h;
+    let on = null;
+    for (const p of platforms) {
+        if (!p.alive || p.y < before - 0.01 || p.y > now) continue;
+        if (!overlaps(player.x, player.w, p.x, p.w)) continue;
+        if (p.type === 'breakable') p.alive = false; // snaps, and he falls on through
+        else if (!on || p.y < on.y) on = p;
+    }
+    if (!on) return;
+    player.y = on.y - player.h;
+    if (on.type === 'lookout') {
+        finishStage();
         return;
     }
+    player.vy = on.type === 'springy' ? -SPRING_VELOCITY : -JUMP_VELOCITY;
+    if (on.type === 'frail') on.alive = false;
+    // Broken branches above him grow back, or the next one could be out of reach.
+    for (const p of platforms) if (p.type === 'frail' && p.y < on.y) p.alive = true;
+}
 
-    if (state !== 'running' && state !== 'paused' && START_KEYS.includes(k)) {
-        startGame();
-        e.preventDefault();
-        return;
-    }
-
-    if (state === 'running' && MOVE_KEYS.includes(k)) {
-        keys[k] = true;
-        e.preventDefault();
-    }
-});
-
-document.addEventListener('keyup', e => {
-    keys[e.key] = false;
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') resumeGame();
-    else startGame();
-});
-
-// -----------------------------------------------------------------------
-// Init (idle screen)
-// -----------------------------------------------------------------------
-best = parseInt(localStorage.getItem('doodlejump-best') || '0', 10);
-bestEl.textContent = best;
-state = 'idle';
-resetWorld();
-scoreEl.textContent = score;
-draw();
+function pickFigs() {
+    figs = figs.filter((f) => {
+        const near = overlaps(player.x, player.w, f.x - 8, 16)
+            && f.y + 9 > player.y && f.y - 9 < player.y + player.h;
+        if (near) {
+            bank += FIG_POINTS;
+            floaters.push({ x: f.x, y: f.y, text: `+${FIG_POINTS}`, t: 800 });
+        }
+        return !near;
+    });
+}

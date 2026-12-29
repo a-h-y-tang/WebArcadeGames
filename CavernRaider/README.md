@@ -1,51 +1,65 @@
-# Cavern Raider
+# Hezekiah's Tunnel
 
-A side-scrolling cave flight, built with plain HTML5 canvas and JavaScript — no
-build step, no dependencies. Fly a scout ship through an endless winding cave
-that tightens and speeds up the deeper you go. The rock wrecks you on contact,
-missile bases launch at you from the floor, and your fuel is always running
-out — the only way to top it up is to blow up the fuel tanks stashed along the
-cave floor.
+*"...he made a pool, and a conduit, and brought water into the city."* (2 Kings 20:20)
 
-Inspired by the 1981 Konami classic *Scramble*.
+A side-scrolling flight through the tunnel King Hezekiah had cut under Jerusalem.
+You are a dove carrying a small lamp from the Gihon Spring to the Pool of Siloam:
+1,200 cubits of winding rock, in twelve stretches of a hundred. Mind the walls,
+the bats and the loose stones, and light the lamps along the floor to keep your
+own from burning out.
 
-![Cavern Raider screenshot](screenshot.png)
+(It was called Cavern Raider before, which is why the folder still is.)
+
+![Hezekiah's Tunnel](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any modern browser. Press **Space** (or click **Launch**)
-to begin.
+Open `index.html` in any modern browser. There is no build step.
 
-| Key | Action |
-|---|---|
-| ← / → / ↑ / ↓ | Fly the ship |
-| A / D / W / S | Fly the ship |
-| Space | Fire the laser (start / restart when idle or after a game over) |
-| X or B | Drop a bomb |
-| P | Pause / resume |
+| Keyboard | Phone | Action |
+|---|---|---|
+| Arrows or W A S D | Pad, or lead the dove with a finger on the board | Fly |
+| Space (hold to keep shining) | Beam | Shine the beam forward |
+| X or B (hold to keep dropping) | Spark | Drop a spark |
+| P or Esc | ❚❚ | Pause / resume |
+| Space or Enter | The button on screen | Start / carry on |
+| ← / → on the start screen | ◀ ▶ | Choose any stretch you have reached |
 
-- **Don't touch the rock.** The cave is jagged and it closes in — what you see is
-  exactly what wrecks you.
-- **Shoot the fuel tanks.** Every tank is 26 units of fuel and 30 points. A full
-  tank is about 38 seconds of flight, so skipping tanks is what actually ends
-  most runs.
-- **Missile bases** wake up when you get within about 300 px and climb after you.
-  Kill them early — they're 50 points each.
-- **Bombs** arc forward and down. Use them for targets tucked under a low roof
-  that the laser can't get level with.
-- **Depth** climbs every 2400 px flown. Each level makes the cave faster *and*
-  narrower.
-- You get 3 ships. A crash costs one and the cave picks up where it stopped, with
-  a fresh tank. Your best score is saved in the browser's `localStorage`.
+A mouse works like a finger: hold the button on the board and lead the dove.
+
+- **The rock.** The pale line is exactly what counts as touching.
+- **Lamps on the floor.** Reach one with the beam or a spark and it lights up,
+  giving you 26 of your 100 oil and 30 points. No oil, no light.
+- **Bats** rise as you come near. The beam sends them off unharmed, for 50 points.
+- **Loose stones** shake, then fall. The beam breaks them up, for 40 points.
+- **The dark.** Some stretches are unlit, and a full lamp shines further.
+- **Lamps.** You carry three. Touching anything, or running dry, puts one out, and
+  you carry on from the same place with the next. The fifth and ninth stretches
+  begin with a spare.
+- **Score.** Distance flown, everything you light or clear, and 100 plus your
+  remaining oil for each stretch finished.
+
+The tunnel is the same every time, so it can be learned. **Without End**, after the
+last stretch in the list, is a new tunnel each time that never reaches the pool.
+Your best score and furthest stretch are saved in the browser.
+
+## The history
+
+2 Kings 20:20 and 2 Chronicles 32:30 tell how Hezekiah brought the waters of Gihon
+into the city, and the tunnel can still be walked today. An inscription found in it
+says that two crews dug toward each other until each could hear the other's voice,
+that the water then ran 1,200 cubits, and that the rock stood 100 cubits above
+their heads. The stretches are named after that account; the bats, the stones and
+the dove are the game's own.
 
 ## Development
 
-Cavern Raider follows the repo-wide test setup. From the repository root:
+From the repository root:
 
-```powershell
+```
 npm install
 npx playwright install chromium
 npx playwright test CavernRaider/tests/
 ```
 
-`DESIGN.md` explains how the cave generator and the simulation work.
+[DESIGN.md](DESIGN.md) explains how it works.

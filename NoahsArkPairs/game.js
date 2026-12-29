@@ -1,381 +1,500 @@
-// --- Board geometry ---
-const WIDTH = 500;
-const HEIGHT = 500;
-const COLS = 4;
-const ROWS = 4;
-const TOTAL_PAIRS = (COLS * ROWS) / 2;   // 8
+// Noah's Ark Pairs: state, screens, input and layout. The rules are in rules.js
+// and saving is in scores.js. The state lives on the global scope on purpose:
+// the Playwright suite drives the game directly (startPractice, flipAt, pause).
 
-const CARD = 100;                        // card side in px
-const GAP = 16;                          // gap between cards
-const GRID_W = COLS * CARD + (COLS - 1) * GAP;
-const GRID_H = ROWS * CARD + (ROWS - 1) * GAP;
-const OFFSET_X = (WIDTH - GRID_W) / 2;
-const OFFSET_Y = (HEIGHT - GRID_H) / 2;
+const MISS_MS = 900;            // how long a missed pair stays up
+const SKIP_AFTER_MS = 250;      // after this, the next card may be turned at once
+const CLEARED_PAUSE_MS = 800;   // time to see the finished board
+const TICK_MS = 200;
+const LONGEST_TICK_MS = 1000;   // a computer that slept was not playing
+const MAX_CARD = 130;
+const MIN_CARD = 40;
+const TURN_GAIN = 1.15;         // only lay the grid the other way if cards grow this much
 
-// The animals that went into the ark two by two (Genesis 7:9).
-const SYMBOLS = ['🦁', '🐘', '🦒', '🐑', '🐫', '🐻', '🦓', '🐢'];
+const $ = (id) => document.getElementById(id);
 
-const MISMATCH_DELAY = 700;              // ms a mismatch lingers before flipping back
+let state = 'title';            // title | playing | paused | cleared
+let board = deal(0);
+let run = null;                 // the voyage, or null in practice
+let miss = null;                // the two cards of a miss still showing
+let missedAt = 0;
+let missTimer = 0;
+let clearedTimer = 0;
+let boardMs = 0;                // time on this board, in practice and on a voyage
+let lastTick = 0;
+let cursor = 0;
+let wide = false;               // the grid lies on its side
+let tiles = [];
+let bests = loadBests();
+let progress = loadProgress(bests);
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const movesEl = document.getElementById('moves');
-const pairsEl = document.getElementById('pairs');
-const timeEl = document.getElementById('time');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const plural = (n, word) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
 
-// --- State ---
-let cards, state, moves, matchedPairs, best;
-let firstPick, secondPick, lockBoard, mismatchTimer;
-let cursor, elapsed, lastTime, animId;
-
-// -----------------------------------------------------------------------
-// Geometry helpers
-// -----------------------------------------------------------------------
-function cardRect(i) {
-    const col = i % COLS;
-    const row = Math.floor(i / COLS);
-    return {
-        x: OFFSET_X + col * (CARD + GAP),
-        y: OFFSET_Y + row * (CARD + GAP),
-        w: CARD,
-        h: CARD,
-    };
+function clock(ms) {
+    const s = Math.floor(ms / 1000);
+    const two = (n) => String(n).padStart(2, '0');
+    const h = Math.floor(s / 3600);
+    const m = Math.floor(s / 60) % 60;
+    return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 }
 
-function pointToIndex(px, py) {
-    for (let i = 0; i < cards.length; i++) {
-        const r = cardRect(i);
-        if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return i;
-    }
-    return -1;
+// ---------------------------------------------------------------------------
+// Playing a board
+// ---------------------------------------------------------------------------
+
+/** Puts a board on the table and starts play. */
+function playOn(next) {
+    clearTimeout(missTimer);
+    clearTimeout(clearedTimer);
+    miss = null;
+    board = next;
+    boardMs = 0;
+    cursor = board.first ?? 0;
+    state = 'playing';
+    buildGrid();
+    hidePanel();
+    tiles[cursor].focus({ preventScroll: true });
 }
 
-// -----------------------------------------------------------------------
-// Deck
-// -----------------------------------------------------------------------
-function buildDeck() {
-    const deck = [];
-    for (const sym of SYMBOLS) {
-        deck.push(sym, sym);
-    }
-    // Fisher–Yates shuffle for genuine replay variety
-    for (let i = deck.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [deck[i], deck[j]] = [deck[j], deck[i]];
-    }
-    cards = deck.map(sym => ({ symbol: sym, faceUp: false, matched: false, reveal: 0 }));
+function startPractice(level) {
+    run = null;
+    playOn(deal(level));
 }
 
-// -----------------------------------------------------------------------
-// HUD
-// -----------------------------------------------------------------------
-function updateMovesHud() { movesEl.textContent = moves; }
-function updatePairsHud() { pairsEl.textContent = `${matchedPairs}/${TOTAL_PAIRS}`; }
-function updateTimeHud() { timeEl.textContent = `${Math.floor(elapsed / 1000)}s`; }
-function updateBestHud() { bestEl.textContent = best == null ? '—' : String(best); }
-
-// -----------------------------------------------------------------------
-// Game lifecycle
-// -----------------------------------------------------------------------
-function startGame() {
-    buildDeck();
-    state = 'running';
-    moves = 0;
-    matchedPairs = 0;
-    firstPick = null;
-    secondPick = null;
-    lockBoard = false;
-    mismatchTimer = 0;
-    cursor = 0;
-    elapsed = 0;
-
-    updateMovesHud();
-    updatePairsHud();
-    updateTimeHud();
-    overlay.classList.remove('visible');
-
-    lastTime = null;
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
+function playVoyage() {
+    if (!run.board) run.board = deal(run.level);
+    openBoard(run.level + 1);
+    saveRun(run);
+    playOn(run.board);
 }
 
-function winGame() {
-    state = 'won';
-    for (const c of cards) c.reveal = 1;
+const isUp = (i) => i === board.first || board.found.includes(i) || (miss !== null && miss.includes(i));
 
-    if (best == null || moves < best) {
-        best = moves;
-        localStorage.setItem('memory-match-best', String(best));
-    }
-    updateBestHud();
-
-    overlayTitle.textContent = 'You Win!';
-    overlayScore.textContent = `${moves} moves · ${Math.floor(elapsed / 1000)}s`;
-    overlaySub.textContent = 'Press Space to play again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
-    cancelAnimationFrame(animId);
-    draw();
-}
-
-function pauseGame() {
-    state = 'paused';
-    overlayTitle.textContent = 'Paused';
-    overlayScore.textContent = '';
-    overlaySub.textContent = 'Press P to resume';
-    btnStart.textContent = 'Resume';
-    overlay.classList.add('visible');
-    cancelAnimationFrame(animId);
-    draw();
-}
-
-function resumeGame() {
-    state = 'running';
-    overlay.classList.remove('visible');
-    lastTime = null;
-    animId = requestAnimationFrame(loop);
-}
-
-// -----------------------------------------------------------------------
-// Core rule: reveal a card
-// -----------------------------------------------------------------------
 function flipAt(i) {
-    if (state !== 'running') return;
-    if (lockBoard) return;
-    if (i < 0 || i >= cards.length) return;
+    if (state !== 'playing') return;
+    if (miss) {
+        if (performance.now() - missedAt < SKIP_AFTER_MS) return;
+        settleMiss();
+    }
+    const turn = turnOver(board, i);
+    if (!turn) return;
+    cursor = i;
+    const name = KINDS[board.deck[i]].name;
+    if (turn.kind === 'first') {
+        announce(name);
+    } else if (turn.kind === 'pair') {
+        announce(`${name}, a pair. ${board.found.length / 2} of ${BOARDS[board.level].pairs} found.`);
+    } else {
+        announce(`${name}, not a pair.`);
+        miss = turn.cards;
+        missedAt = performance.now();
+        missTimer = setTimeout(settleMiss, MISS_MS);
+    }
+    if (isCleared(board)) finishBoard();
+    else if (run) saveRun(run);
+    render();
+}
 
-    const c = cards[i];
-    if (c.matched || c.faceUp) return;
+/** Turns a missed pair face down again. */
+function settleMiss() {
+    clearTimeout(missTimer);
+    miss = null;
+    render();
+}
 
-    c.faceUp = true;
+function finishBoard() {
+    state = 'cleared';
+    const { level, moves, slips } = board;
+    const number = level + 1;
+    const record = bests[number] !== undefined && moves < bests[number];
+    if (bests[number] === undefined || record) {
+        bests[number] = moves;
+        store.set(BESTS_KEY, JSON.stringify(bests));
+    }
+    openBoard(Math.min(number + 1, BOARDS.length));
+    let gained = 0;
+    if (run) {      // saved now, in case the page is closed before the panel is up
+        gained = boardPoints(level, slips);
+        Object.assign(run, { level: number, points: run.points + gained, board: null, over: number === BOARDS.length });
+        saveRun(run);
+    }
+    clearedTimer = setTimeout(() => showCleared(gained, record), CLEARED_PAUSE_MS);
+}
 
-    if (firstPick === null) {
-        firstPick = i;
+function openBoard(number) {
+    if (number <= progress) return;
+    progress = number;
+    store.set(PROGRESS_KEY, String(progress));
+}
+
+function pause() {
+    if (state !== 'playing') return;
+    tick();
+    state = 'paused';
+    settleMiss();   // or a pause would give longer to look
+    if (run) saveRun(run);
+    showPanel({
+        title: 'Paused',
+        sub: `${BOARDS[board.level].name}, ${board.found.length / 2} of ${plural(BOARDS[board.level].pairs, 'pair')} found`,
+        buttons: { 'btn-resume': 'Resume', ...(run ? {} : { 'btn-again': 'Start again' }), 'btn-home': 'Menu' },
+    });
+}
+
+function resume() {
+    if (state !== 'paused') return;
+    state = 'playing';
+    hidePanel();
+    tiles[cursor].focus({ preventScroll: true });
+}
+
+/** Counts time, but only while a board is in play. */
+function tick() {
+    const now = performance.now();
+    const passed = Math.min(now - lastTick, LONGEST_TICK_MS);
+    lastTick = now;
+    if (state !== 'playing') return;
+    boardMs += passed;
+    if (run) run.ms += passed;
+    $('time').textContent = clock(run ? run.ms : boardMs);
+}
+
+// ---------------------------------------------------------------------------
+// The voyage and its score
+// ---------------------------------------------------------------------------
+
+function onVoyage() {
+    run = loadRun() || newRun();
+    if (run.over) showResult();
+    else playVoyage();
+}
+
+/** Asks first: an ended voyage cannot be taken up again. */
+function askToEnd() {
+    showPanel({
+        title: 'End the voyage?',
+        sub: 'The points you have will count. The rest of the boards will not be sailed.',
+        buttons: { 'btn-voyage': 'Keep sailing', 'btn-finish': 'End the voyage', 'btn-home': 'Menu' },
+    });
+}
+
+function endVoyage() {
+    run = loadRun();
+    if (!run) {             // already ended in another tab
+        showHome();
         return;
     }
+    run.over = true;
+    run.board = null;
+    saveRun(run);
+    showResult();
+}
 
-    // second pick completes an attempt
-    secondPick = i;
-    moves++;
-    updateMovesHud();
+/** The end of a voyage: the name form if the score makes the list. */
+function showResult() {
+    state = 'title';
+    const { points, ms, level } = run;
+    const title = level === BOARDS.length ? 'Dry land!' : 'Voyage ended';
+    const line = `${plural(points, 'point')} from ${plural(level, 'board')} in ${clock(ms)}.`;
+    if (rankOf(points, ms) < 0) {
+        clearRun();
+        const sub = points ? `${line} Not among the top five this time.` : 'No boards cleared, so no points to keep.';
+        showPanel({ title, sub, scores: -1, buttons: { 'btn-voyage': 'Begin the voyage', 'btn-home': 'Menu' } });
+        return;
+    }
+    const last = store.get(NAME_KEY);
+    $('name-input').value = last === null ? '' : cleanName(last);
+    showPanel({ title, sub: `${line} That is among the top five!`, form: true, buttons: {} });
+}
 
-    if (cards[firstPick].symbol === c.symbol) {
-        cards[firstPick].matched = true;
-        c.matched = true;
-        matchedPairs++;
-        updatePairsHud();
-        firstPick = null;
-        secondPick = null;
-        if (matchedPairs === TOTAL_PAIRS) winGame();
-    } else {
-        lockBoard = true;
-        mismatchTimer = MISMATCH_DELAY;
+function signScore() {
+    const ended = loadRun();
+    if (!ended || !ended.over) {    // signed in another tab, which may be on a new voyage
+        showScores();
+        return;
+    }
+    const name = cleanName($('name-input').value);
+    store.set(NAME_KEY, name);
+    const place = addScore(name, ended.points, ended.ms);
+    clearRun();
+    showScores(place);
+}
+
+// ---------------------------------------------------------------------------
+// Panels. One card serves as title, result, board list, name form and high
+// scores; each screen names the parts and the buttons it wants.
+// ---------------------------------------------------------------------------
+
+function showPanel({ title, sub = '', points = '', verse = null, form = false, scores = null, boards = false, buttons }) {
+    $('overlay-title').textContent = title;
+    $('overlay-sub').textContent = sub;
+    $('overlay-points').textContent = points;
+    $('overlay-verse').textContent = '';
+    if (verse) {
+        const cite = document.createElement('cite');
+        cite.textContent = verse.ref;
+        $('overlay-verse').append(`“${verse.verse}”`, cite);
+    }
+    $('name-form').hidden = !form;
+    renderScores(scores);
+    renderBoards(boards);
+    for (const button of document.querySelectorAll('.buttons button')) {
+        button.hidden = !(button.id in buttons);
+        button.textContent = buttons[button.id] || '';
+    }
+    $('overlay').hidden = false;
+    $('overlay').scrollTop = 0;
+    $('play').inert = true;
+    // On a phone, focus the card itself: a field would bring up the keyboard.
+    const finger = window.matchMedia('(pointer: coarse)').matches;
+    const first = form ? $('name-input') : document.querySelector('.buttons button:not([hidden])');
+    (finger ? document.querySelector('.panel') : first).focus({ preventScroll: true });
+    if (form && !finger) first.select();
+}
+
+function hidePanel() {
+    $('overlay').hidden = true;
+    $('play').inert = false;
+    lastTick = performance.now();
+    fitBoard();
+}
+
+function showHome() {
+    state = 'title';
+    const saved = loadRun();
+    let sub = 'Turn two cards at a time and bring every pair into the ark.';
+    if (saved && saved.over) sub = `A voyage of ${plural(saved.points, 'point')} is waiting to be signed.`;
+    else if (saved) sub = `Your voyage is at board ${saved.level + 1} of ${BOARDS.length}, with ${plural(saved.points, 'point')}.`;
+    showPanel({
+        title: "Noah's Ark Pairs",
+        sub,
+        verse: BOARDS[0],
+        buttons: {
+            'btn-voyage': !saved ? 'Begin the voyage' : saved.over ? 'Sign your score' : 'Continue the voyage',
+            ...(saved && !saved.over ? { 'btn-end': 'End the voyage' } : {}),
+            'btn-boards': 'Boards',
+            'btn-scores': 'High scores',
+        },
+    });
+}
+
+function showCleared(gained, record) {
+    const { level, moves, slips } = board;
+    const here = BOARDS[level];
+    const last = level + 1 === BOARDS.length;
+    const how = slips ? plural(slips, 'slip') : 'no slips';
+    showPanel({
+        title: run && last ? 'Dry land!' : 'All aboard!',
+        sub: `${here.pairs} pairs in ${plural(moves, 'move')}, with ${how}.${record ? ' Your best yet!' : ''}`,
+        points: run ? `+${plural(gained, 'point')} · ${run.points.toLocaleString('en')} in all` : '',
+        verse: here,
+        buttons: {
+            ...(run && last ? { 'btn-next': 'See your score' } : {}),
+            ...(!last ? { 'btn-next': 'Next board' } : {}),
+            ...(run ? {} : { 'btn-again': 'Play again', 'btn-boards': 'Boards' }),
+            'btn-home': 'Menu',
+        },
+    });
+}
+
+function onNext() {
+    if (!run) startPractice(board.level + 1);
+    else if (run.over) showResult();
+    else playVoyage();
+}
+
+function showBoards() {
+    state = 'title';
+    showPanel({
+        title: 'Boards',
+        sub: 'Practise any board you have reached. Only voyages earn points.',
+        boards: true,
+        buttons: { 'btn-home': 'Menu' },
+    });
+}
+
+/** The high scores, with the one at `mine` picked out. */
+function showScores(mine = -1) {
+    showPanel({
+        title: 'High scores',
+        sub: loadScores().length ? '' : 'No voyages yet. Set sail, and yours can be the first.',
+        scores: mine,
+        buttons: { 'btn-home': 'Menu' },
+    });
+}
+
+/** Fills in the list, or puts it away if `mine` is null or it is empty. */
+function renderScores(mine) {
+    const list = mine === null ? [] : loadScores();
+    $('scores').hidden = !list.length;
+    $('scores').tBodies[0].replaceChildren(...list.map(({ name, score, ms }, i) => {
+        const row = document.createElement('tr');
+        row.classList.toggle('mine', i === mine);
+        for (const text of [i + 1, name, score.toLocaleString('en'), clock(ms)]) row.insertCell().textContent = text;
+        return row;
+    }));
+}
+
+function renderBoards(shown) {
+    $('level-select').hidden = !shown;
+    $('level-select').replaceChildren(...(shown ? BOARDS : []).map(({ name, pairs }, i) => {
+        const number = i + 1;
+        const best = bests[number];
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.disabled = number > progress;
+        const note = document.createElement('small');
+        note.textContent = best === undefined ? `${pairs} pairs` : `best ${best}`;
+        button.append(String(number), note);
+        button.setAttribute('aria-label', `${number}, ${name}, ${pairs} pairs${best === undefined ? '' : `, best ${best} moves`}`);
+        button.classList.toggle('done', best !== undefined);
+        button.addEventListener('click', () => startPractice(i));
+        return button;
+    }));
+}
+
+function announce(text) {
+    $('announce').textContent = text;
+}
+
+// ---------------------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------------------
+
+function buildGrid() {
+    const { name, sky } = BOARDS[board.level];
+    document.body.dataset.sky = sky;
+    $('board-name').textContent = name;
+    $('aboard').replaceChildren();
+    tiles = board.deck.map((_, i) => {
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'card-tile';
+        tile.innerHTML = '<span class="flip"><span class="back"></span><span class="front"><span class="face"></span><span class="name"></span></span></span>';
+        tile.addEventListener('click', () => flipAt(i));
+        tile.addEventListener('focus', () => { setCursor(i); });
+        return tile;
+    });
+    $('grid').replaceChildren(...tiles);
+    render();
+}
+
+function render() {
+    const { level, deck, found, moves, slips } = board;
+    const { pairs, short } = BOARDS[level];
+    $('level').textContent = `${level + 1}/${BOARDS.length}`;
+    $('pairs').textContent = `${found.length / 2}/${pairs}`;
+    $('moves').textContent = moves;
+    $('slips').textContent = slips;
+    $('time').textContent = clock(run ? run.ms : boardMs);
+    const best = bests[level + 1];
+    $('run').textContent = run ? plural(run.points, 'point') : best === undefined ? '' : `Best: ${best} moves`;
+
+    tiles.forEach((tile, i) => {
+        const up = isUp(i);
+        const kind = KINDS[deck[i]];
+        const [row, col] = wide ? [i % short, Math.floor(i / short)] : [Math.floor(i / short), i % short];
+        tile.classList.toggle('up', up);
+        tile.classList.toggle('found', found.includes(i));
+        tile.classList.toggle('missed', miss !== null && miss.includes(i));
+        // The picture is not on the page until its card is turned.
+        tile.querySelector('.face').textContent = up ? kind.face : '';
+        tile.querySelector('.name').textContent = up ? kind.name : '';
+        const what = !up ? 'face down' : found.includes(i) ? `${kind.name}, found` : kind.name;
+        tile.setAttribute('aria-label', `Row ${row + 1}, column ${col + 1}, ${what}`);
+        tile.tabIndex = i === cursor ? 0 : -1;
+    });
+
+    for (let n = $('aboard').childElementCount; n < found.length / 2; n++) {
+        const animal = document.createElement('span');
+        animal.textContent = KINDS[deck[found[n * 2]]].face;
+        $('aboard').append(animal);
     }
 }
 
-function resolveMismatch() {
-    if (firstPick !== null && cards[firstPick]) cards[firstPick].faceUp = false;
-    if (secondPick !== null && cards[secondPick]) cards[secondPick].faceUp = false;
-    firstPick = null;
-    secondPick = null;
-    lockBoard = false;
-    mismatchTimer = 0;
+/**
+ * Makes the cards as large as the space allows. Card i is at row i / short,
+ * column i % short of an upright grid. On a wide screen the grid lies on its
+ * side, with rows and columns swapped, so cards keep the same neighbours.
+ */
+function fitBoard() {
+    const { short, long } = BOARDS[board.level];
+    const stage = $('stage');
+    const gap = stage.clientWidth < 500 ? 6 : 10;
+    const size = (cols, rows) => Math.min(
+        (stage.clientWidth - gap * (cols - 1)) / cols,
+        (stage.clientHeight - gap * (rows - 1)) / rows,
+        MAX_CARD,
+    );
+    const upright = size(short, long);
+    const lying = size(long, short);
+    const turn = wide ? upright > lying * TURN_GAIN : lying > upright * TURN_GAIN;
+    if (turn) wide = !wide;
+    const card = Math.max(MIN_CARD, Math.floor(wide ? lying : upright));
+    const grid = $('grid');
+    grid.classList.toggle('wide', wide);
+    grid.style.setProperty('--short', short);
+    grid.style.setProperty('--card', `${card}px`);
+    grid.style.setProperty('--gap', `${gap}px`);
+    grid.classList.toggle('named', card >= 72);
+    if (turn) render();
 }
 
-// -----------------------------------------------------------------------
-// Cursor
-// -----------------------------------------------------------------------
-function moveCursor(dx, dy) {
-    let col = cursor % COLS;
-    let row = Math.floor(cursor / COLS);
-    col = Math.max(0, Math.min(COLS - 1, col + dx));
-    row = Math.max(0, Math.min(ROWS - 1, row + dy));
-    cursor = row * COLS + col;
-}
-
-// -----------------------------------------------------------------------
-// Main loop
-// -----------------------------------------------------------------------
-function loop(ts) {
-    if (lastTime == null) lastTime = ts;
-    const dt = ts - lastTime;
-    lastTime = ts;
-
-    if (state === 'running') {
-        elapsed += dt;
-        updateTimeHud();
-
-        if (lockBoard) {
-            mismatchTimer -= dt;
-            if (mismatchTimer <= 0) resolveMismatch();
-        }
-
-        // ease card flip animations
-        for (const c of cards) {
-            const target = (c.faceUp || c.matched) ? 1 : 0;
-            c.reveal += (target - c.reveal) * Math.min(1, dt / 90);
-            if (Math.abs(target - c.reveal) < 0.01) c.reveal = target;
-        }
-
-        draw();
-        animId = requestAnimationFrame(loop);
-    }
-}
-
-// -----------------------------------------------------------------------
-// Rendering
-// -----------------------------------------------------------------------
-function draw() {
-    ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    const g = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-    g.addColorStop(0, '#2f3d5c');
-    g.addColorStop(1, '#141a28');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    for (let i = 0; i < cards.length; i++) drawCard(i);
-
-    // Selection cursor while playing
-    if (state === 'running') {
-        const r = cardRect(cursor);
-        ctx.strokeStyle = '#ffd166';
-        ctx.lineWidth = 3;
-        roundRectPath(r.x - 2, r.y - 2, r.w + 4, r.h + 4, 12);
-        ctx.stroke();
-    }
-}
-
-function drawCard(i) {
-    const c = cards[i];
-    const r = cardRect(i);
-    const cx = r.x + r.w / 2;
-    const cy = r.y + r.h / 2;
-
-    // flip scale: full at reveal 0 (back) and 1 (front), pinched at the midpoint
-    const scaleX = Math.abs(2 * c.reveal - 1);
-    const showFront = c.reveal >= 0.5;
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(Math.max(0.02, scaleX), 1);
-    ctx.translate(-cx, -cy);
-
-    if (showFront) {
-        // Front face
-        ctx.fillStyle = c.matched ? '#123726' : '#e8eef7';
-        ctx.strokeStyle = c.matched ? '#38f28d' : '#8ab4f8';
-        ctx.lineWidth = 3;
-        roundRectPath(r.x, r.y, r.w, r.h, 12);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.font = '48px "Segoe UI Emoji", "Noto Color Emoji", serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.globalAlpha = c.matched ? 0.85 : 1;
-        ctx.fillText(c.symbol, cx, cy + 2);
-        ctx.globalAlpha = 1;
-    } else {
-        // Back face: gopher-wood planks of the ark
-        const bg = ctx.createLinearGradient(r.x, r.y, r.x + r.w, r.y + r.h);
-        bg.addColorStop(0, '#9a6b3f');
-        bg.addColorStop(1, '#5c3b1e');
-        ctx.fillStyle = bg;
-        ctx.strokeStyle = '#c08a52';
-        ctx.lineWidth = 2;
-        roundRectPath(r.x, r.y, r.w, r.h, 12);
-        ctx.fill();
-        ctx.stroke();
-
-        // a little rainbow, God's promise after the flood (Genesis 9:13)
-        ctx.lineWidth = 3;
-        ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6'].forEach((col, i) => {
-            ctx.strokeStyle = col;
-            ctx.beginPath();
-            ctx.arc(cx, cy + 8, 18 - i * 3.5, Math.PI, 0);
-            ctx.stroke();
-        });
-    }
-
-    ctx.restore();
-}
-
-function roundRectPath(x, y, w, h, rad) {
-    ctx.beginPath();
-    ctx.moveTo(x + rad, y);
-    ctx.arcTo(x + w, y, x + w, y + h, rad);
-    ctx.arcTo(x + w, y + h, x, y + h, rad);
-    ctx.arcTo(x, y + h, x, y, rad);
-    ctx.arcTo(x, y, x + w, y, rad);
-    ctx.closePath();
-}
-
-// -----------------------------------------------------------------------
+// ---------------------------------------------------------------------------
 // Input
-// -----------------------------------------------------------------------
-document.addEventListener('keydown', e => {
-    const k = e.key;
+// ---------------------------------------------------------------------------
 
-    if (k === 'p' || k === 'P') {
-        if (state === 'running') pauseGame();
-        else if (state === 'paused') resumeGame();
-        return;
-    }
+function setCursor(i) {
+    tiles[cursor].tabIndex = -1;
+    cursor = i;
+    tiles[cursor].tabIndex = 0;
+}
 
-    if (state !== 'running' && state !== 'paused' && (k === ' ' || k === 'Enter')) {
-        startGame();
-        e.preventDefault();
-        return;
-    }
+function moveCursor(dx, dy) {
+    const { short, long } = BOARDS[board.level];
+    if (wide) [dx, dy] = [dy, dx];
+    const col = Math.min(short - 1, Math.max(0, cursor % short + dx));
+    const row = Math.min(long - 1, Math.max(0, Math.floor(cursor / short) + dy));
+    tiles[row * short + col].focus({ preventScroll: true });
+}
 
-    if (state !== 'running') return;
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
-    if (k === 'ArrowLeft') { moveCursor(-1, 0); e.preventDefault(); }
-    else if (k === 'ArrowRight') { moveCursor(1, 0); e.preventDefault(); }
-    else if (k === 'ArrowUp') { moveCursor(0, -1); e.preventDefault(); }
-    else if (k === 'ArrowDown') { moveCursor(0, 1); e.preventDefault(); }
-    else if (k === 'Enter' || k === ' ') { flipAt(cursor); e.preventDefault(); }
-});
-
-canvas.addEventListener('click', e => {
-    if (state !== 'running') return;
-    const rect = canvas.getBoundingClientRect();
-    const px = (e.clientX - rect.left) * (WIDTH / rect.width);
-    const py = (e.clientY - rect.top) * (HEIGHT / rect.height);
-    const i = pointToIndex(px, py);
-    if (i >= 0) {
-        cursor = i;
-        flipAt(i);
+document.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.target === $('name-input')) return;
+    const { key } = event;
+    if (key === 'p' || key === 'P' || key === 'Escape') {
+        if (event.repeat) return;
+        if (state === 'playing') pause();
+        else if (state === 'paused') resume();
+    } else if (state === 'playing' && key in ARROWS) {
+        event.preventDefault();
+        moveCursor(...ARROWS[key]);
+    } else if (event.repeat && (key === 'Enter' || key === ' ')) {
+        event.preventDefault();     // a held key presses a button once
     }
 });
 
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') resumeGame();
-    else startGame();
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+$('name-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    signScore();
 });
 
-// -----------------------------------------------------------------------
-// Init (idle screen)
-// -----------------------------------------------------------------------
-const storedBest = localStorage.getItem('memory-match-best');
-best = storedBest == null ? null : parseInt(storedBest, 10);
-updateBestHud();
-state = 'idle';
-moves = 0;
-matchedPairs = 0;
-firstPick = null;
-secondPick = null;
-lockBoard = false;
-cursor = 0;
-elapsed = 0;
-buildDeck();
-updateMovesHud();
-updatePairsHud();
-updateTimeHud();
-draw();
+const onClick = (id, action) => $(id).addEventListener('click', () => action());
+onClick('btn-pause', pause);
+onClick('btn-resume', resume);
+onClick('btn-next', onNext);
+onClick('btn-again', () => startPractice(board.level));
+onClick('btn-voyage', onVoyage);
+onClick('btn-end', askToEnd);
+onClick('btn-finish', endVoyage);
+onClick('btn-boards', showBoards);
+onClick('btn-scores', () => showScores());
+onClick('btn-home', showHome);
+
+new ResizeObserver(fitBoard).observe($('stage'));
+setInterval(tick, TICK_MS);
+
+buildGrid();    // a board to see behind the title
+fitBoard();
+showHome();

@@ -1,371 +1,339 @@
+// The board itself: dealing, turning cards, slips, pausing and input.
+// Voyages, scores and saved games are in voyage.spec.js.
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
+const { GAME_URL, playBoard, setDeck, clearBoard } = require('./helpers');
 
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
+test.beforeEach(async ({ page }) => { await page.goto(GAME_URL); });
 
-// Force a known, match-friendly deck: pairs live at (0,1), (2,3), (4,5)...
-// Returns after the deck is installed so tests are layout-independent.
-async function setKnownDeck(page) {
-    await page.evaluate(() => {
-        for (let i = 0; i < cards.length; i++) {
-            cards[i].symbol = String.fromCharCode(65 + Math.floor(i / 2)); // A,A,B,B,...
-            cards[i].faceUp = false;
-            cards[i].matched = false;
+test.describe('the twelve boards', () => {
+    test('there are twelve, and none is smaller than the one before', async ({ page }) => {
+        const pairs = await page.evaluate(() => BOARDS.map((b) => b.pairs));
+        expect(pairs).toHaveLength(12);
+        expect(pairs).toEqual([...pairs].sort((a, b) => a - b));
+    });
+
+    test('every board has a shape that holds its cards exactly', async ({ page }) => {
+        const wrong = await page.evaluate(() => BOARDS.filter((b) => b.short * b.long !== b.pairs * 2 || b.short > b.long));
+        expect(wrong).toEqual([]);
+    });
+
+    test('every board has a name and a verse from Genesis', async ({ page }) => {
+        const boards = await page.evaluate(() => BOARDS.map(({ name, verse, ref }) => ({ name, verse, ref })));
+        for (const b of boards) {
+            expect(b.name).not.toBe('');
+            expect(b.verse.length).toBeGreaterThan(20);
+            expect(b.ref).toMatch(/^Genesis [6-9]:\d+$/);
         }
-        firstPick = null;
-        secondPick = null;
-        lockBoard = false;
-        moves = 0;
-        matchedPairs = 0;
-    });
-}
-
-test.describe("Noah's Ark Pairs", () => {
-    test.beforeEach(async ({ page }) => {
-        await page.goto(GAME_URL);
+        expect(new Set(boards.map((b) => b.name)).size).toBe(12);
     });
 
-    // -----------------------------------------------------------------------
-    // Initial state
-    // -----------------------------------------------------------------------
-    test.describe('initial state', () => {
-        test("page title is Noah's Ark Pairs", async ({ page }) => {
-            await expect(page).toHaveTitle("Noah's Ark Pairs");
-        });
-
-        test('start overlay is visible', async ({ page }) => {
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-        });
-
-        test('overlay prompts to press a key', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText('Press');
-        });
-
-        test('moves start at 0', async ({ page }) => {
-            await expect(page.locator('#moves')).toHaveText('0');
-        });
-
-        test('pairs start at 0/8', async ({ page }) => {
-            await expect(page.locator('#pairs')).toHaveText('0/8');
-        });
-
-        test('best starts as — when localStorage is empty', async ({ page }) => {
-            await expect(page.locator('#best')).toHaveText('—');
-        });
-
-        test('canvas is 500×500', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '500');
-            await expect(canvas).toHaveAttribute('height', '500');
-        });
-
-        test('state is idle before starting', async ({ page }) => {
-            expect(await page.evaluate(() => state)).toBe('idle');
-        });
-
-        test('there are 16 cards, all face down and unmatched', async ({ page }) => {
-            const r = await page.evaluate(() => ({
-                n: cards.length,
-                anyUp: cards.some(c => c.faceUp),
-                anyMatched: cards.some(c => c.matched),
-            }));
-            expect(r.n).toBe(16);
-            expect(r.anyUp).toBe(false);
-            expect(r.anyMatched).toBe(false);
-        });
-
-        test('the deck holds 8 symbols, each appearing exactly twice', async ({ page }) => {
-            const counts = await page.evaluate(() => {
-                const m = {};
-                for (const c of cards) m[c.symbol] = (m[c.symbol] || 0) + 1;
-                return m;
-            });
-            const values = Object.values(counts);
-            expect(values.length).toBe(8);
-            expect(values.every(v => v === 2)).toBe(true);
-        });
+    test('every kind of picture has a different name', async ({ page }) => {
+        const { names, count, faces } = await page.evaluate(() => ({
+            count: Object.keys(KINDS).length,
+            names: new Set(Object.values(KINDS).map((k) => k.name)).size,
+            faces: new Set(Object.values(KINDS).map((k) => k.face)).size,
+        }));
+        expect(names).toBe(count);
+        expect(faces).toBe(count);
     });
 
-    // -----------------------------------------------------------------------
-    // Starting the game
-    // -----------------------------------------------------------------------
-    test.describe('starting the game', () => {
-        test('Space dismisses the overlay', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-        });
-
-        test('Enter dismisses the overlay', async ({ page }) => {
-            await page.keyboard.press('Enter');
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-        });
-
-        test('Start button dismisses the overlay', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-        });
-
-        test('state is running after start', async ({ page }) => {
-            await page.keyboard.press('Space');
-            expect(await page.evaluate(() => state)).toBe('running');
-        });
+    test('dealing puts exactly two of each picture on every board', async ({ page }) => {
+        const bad = await page.evaluate(() => BOARDS.flatMap((b, level) => {
+            const out = [];
+            for (let n = 0; n < 40; n++) {
+                const { deck } = deal(level);
+                const tally = {};
+                for (const id of deck) tally[id] = (tally[id] || 0) + 1;
+                const fair = deck.length === b.pairs * 2
+                    && Object.keys(tally).length === b.pairs
+                    && Object.values(tally).every((v) => v === 2)
+                    && deck.every((id) => id in KINDS);
+                if (!fair) out.push(level);
+            }
+            return out;
+        }));
+        expect(bad).toEqual([]);
     });
 
-    // -----------------------------------------------------------------------
-    // Flipping and matching
-    // -----------------------------------------------------------------------
-    test.describe('flipping and matching', () => {
-        test('flipping a face-down card turns it face up', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await setKnownDeck(page);
-            const up = await page.evaluate(() => { flipAt(0); return cards[0].faceUp; });
-            expect(up).toBe(true);
-        });
+    test('two deals of a board are laid out differently', async ({ page }) => {
+        const layouts = await page.evaluate(() => new Set(Array.from({ length: 10 }, () => deal(11).deck.join())).size);
+        expect(layouts).toBeGreaterThan(5);
+    });
+});
 
-        test('two cards with the same symbol match and stay face up', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await setKnownDeck(page);
-            const r = await page.evaluate(() => {
-                flipAt(0); flipAt(1);           // both 'A'
-                return {
-                    m0: cards[0].matched, m1: cards[1].matched,
-                    up0: cards[0].faceUp, up1: cards[1].faceUp,
-                    pairs: matchedPairs,
-                };
-            });
-            expect(r.m0).toBe(true);
-            expect(r.m1).toBe(true);
-            expect(r.up0).toBe(true);
-            expect(r.up1).toBe(true);
-            expect(r.pairs).toBe(1);
-        });
+test.describe('turning cards', () => {
+    test.beforeEach(async ({ page }) => { await playBoard(page, 3); await setDeck(page); });
 
-        test('a completed attempt increments the move counter', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await setKnownDeck(page);
-            const moves = await page.evaluate(() => { flipAt(0); flipAt(1); return moves; });
-            expect(moves).toBe(1);
-        });
-
-        test('two cards with different symbols do not match', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await setKnownDeck(page);
-            const r = await page.evaluate(() => {
-                flipAt(0); flipAt(2);           // 'A' vs 'B'
-                return { m0: cards[0].matched, m2: cards[2].matched, locked: lockBoard };
-            });
-            expect(r.m0).toBe(false);
-            expect(r.m2).toBe(false);
-            expect(r.locked).toBe(true); // board locks awaiting flip-back
-        });
-
-        test('resolveMismatch flips the two mismatched cards back down', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await setKnownDeck(page);
-            const r = await page.evaluate(() => {
-                flipAt(0); flipAt(2);
-                resolveMismatch();
-                return { up0: cards[0].faceUp, up2: cards[2].faceUp, locked: lockBoard };
-            });
-            expect(r.up0).toBe(false);
-            expect(r.up2).toBe(false);
-            expect(r.locked).toBe(false);
-        });
-
-        test('an already-matched card cannot be flipped again', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await setKnownDeck(page);
-            const stillMatched = await page.evaluate(() => {
-                flipAt(0); flipAt(1);           // match A,A
-                flipAt(0);                       // try to flip a matched card
-                return cards[0].matched && cards[0].faceUp && firstPick === null;
-            });
-            expect(stillMatched).toBe(true);
-        });
-
-        test('clicking the same card twice does not complete a pair', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await setKnownDeck(page);
-            const r = await page.evaluate(() => {
-                flipAt(0); flipAt(0);
-                return { second: secondPick, moves };
-            });
-            expect(r.second).toBeNull();
-            expect(r.moves).toBe(0);
-        });
-
-        test('a third flip is ignored while the board is locked after a mismatch', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await setKnownDeck(page);
-            const up = await page.evaluate(() => {
-                flipAt(0); flipAt(2);           // mismatch → locked
-                flipAt(4);                       // should be ignored
-                return cards[4].faceUp;
-            });
-            expect(up).toBe(false);
-        });
+    test('a board starts with every card face down', async ({ page }) => {
+        await expect(page.locator('.card-tile')).toHaveCount(16);
+        await expect(page.locator('.card-tile.up')).toHaveCount(0);
+        await expect(page.locator('#pairs')).toHaveText('0/8');
+        await expect(page.locator('#moves')).toHaveText('0');
+        await expect(page.locator('#slips')).toHaveText('0');
     });
 
-    // -----------------------------------------------------------------------
-    // Winning
-    // -----------------------------------------------------------------------
-    async function winWithKnownDeck(page) {
-        await setKnownDeck(page);
-        await page.evaluate(() => {
-            for (let p = 0; p < 8; p++) { flipAt(p * 2); flipAt(p * 2 + 1); }
+    test('clicking a card turns it over', async ({ page }) => {
+        await page.locator('.card-tile').nth(5).click();
+        await expect(page.locator('.card-tile').nth(5)).toHaveClass(/up/);
+        await expect(page.locator('#moves')).toHaveText('0');
+    });
+
+    test('a matching pair stays up, counts one move and goes aboard', async ({ page }) => {
+        await page.locator('.card-tile').nth(0).click();
+        await page.locator('.card-tile').nth(1).click();
+        await expect(page.locator('.card-tile.found')).toHaveCount(2);
+        await expect(page.locator('#pairs')).toHaveText('1/8');
+        await expect(page.locator('#moves')).toHaveText('1');
+        await expect(page.locator('#aboard span')).toHaveCount(1);
+    });
+
+    test('a miss turns both cards back by itself', async ({ page }) => {
+        await page.locator('.card-tile').nth(0).click();
+        await page.locator('.card-tile').nth(2).click();
+        await expect(page.locator('.card-tile.up')).toHaveCount(2);
+        await expect(page.locator('#moves')).toHaveText('1');
+        await expect(page.locator('.card-tile.up')).toHaveCount(0);
+        await expect(page.locator('#pairs')).toHaveText('0/8');
+    });
+
+    test('a third card turned after a miss puts the missed pair back at once', async ({ page }) => {
+        const up = await page.evaluate(() => {
+            flipAt(0); flipAt(2);
+            missedAt -= SKIP_AFTER_MS;
+            flipAt(4);
+            return board.deck.map((_, i) => i).filter(isUp);
+        });
+        expect(up).toEqual([4]);
+        await page.waitForTimeout(1100);    // the old miss must not turn the new card back
+        await expect(page.locator('.card-tile.up')).toHaveCount(1);
+    });
+
+    test('a third card is ignored in the first instant after a miss', async ({ page }) => {
+        const up = await page.evaluate(() => {
+            flipAt(0); flipAt(2); flipAt(4);
+            return board.deck.map((_, i) => i).filter(isUp);
+        });
+        expect(up).toEqual([0, 2]);
+    });
+
+    test('turning the same card twice is not a pair', async ({ page }) => {
+        await page.locator('.card-tile').nth(0).dblclick();
+        await expect(page.locator('#moves')).toHaveText('0');
+        await expect(page.locator('.card-tile.up')).toHaveCount(1);
+    });
+
+    test('a found card cannot be turned again', async ({ page }) => {
+        const first = await page.evaluate(() => { flipAt(0); flipAt(1); flipAt(0); return board.first; });
+        expect(first).toBeNull();
+    });
+});
+
+test.describe('slips', () => {
+    // turnOver() is the whole rule, so it is tested without a page to play on.
+    const play = (page, turns) => page.evaluate((list) => {
+        const b = { ...deal(0), deck: ['lion', 'lion', 'bear', 'bear', 'sheep', 'sheep', 'camel', 'camel'] };
+        for (const i of list) turnOver(b, i);
+        return { slips: b.slips, moves: b.moves };
+    }, turns);
+
+    test('missing with two cards never seen before is no slip', async ({ page }) => {
+        expect(await play(page, [0, 2])).toEqual({ slips: 0, moves: 1 });
+    });
+
+    test('missing when the partner had been seen is a slip', async ({ page }) => {
+        // lion, bear; then the other lion with a sheep
+        expect(await play(page, [0, 2, 1, 4])).toEqual({ slips: 1, moves: 2 });
+    });
+
+    test('turning a second card already seen not to match is a slip', async ({ page }) => {
+        expect(await play(page, [0, 2, 4, 2])).toEqual({ slips: 1, moves: 2 });
+    });
+
+    test('starting from a known card whose partner is unseen is no slip', async ({ page }) => {
+        expect(await play(page, [0, 2, 0, 4])).toEqual({ slips: 0, moves: 2 });
+    });
+
+    test('pairs never cost a slip', async ({ page }) => {
+        expect(await play(page, [0, 2, 1, 0, 3, 2])).toEqual({ slips: 0, moves: 3 });
+    });
+
+    test('points are 100 a pair, less 25 a slip, and never under 20 a pair', async ({ page }) => {
+        const p = await page.evaluate(() => [boardPoints(2, 0), boardPoints(2, 3), boardPoints(2, 500)]);
+        expect(p).toEqual([800, 725, 160]);
+    });
+
+    test('a slip shows in the counts', async ({ page }) => {
+        await playBoard(page, 3);
+        await setDeck(page);
+        await page.evaluate(() => { flipAt(0); flipAt(2); settleMiss(); flipAt(1); flipAt(4); });
+        await expect(page.locator('#slips')).toHaveText('1');
+    });
+});
+
+test.describe('clearing a board', () => {
+    test('the last pair brings up the result', async ({ page }) => {
+        await playBoard(page, 3);
+        await clearBoard(page);
+        await expect(page.locator('#overlay')).toBeVisible();
+        await expect(page.locator('#overlay-title')).toHaveText('All aboard!');
+        await expect(page.locator('#overlay-sub')).toContainText('8 pairs in 8 moves');
+        await expect(page.locator('#overlay-verse')).toContainText('Genesis 7:14');
+    });
+
+    test('the finished board is seen before the panel covers it', async ({ page }) => {
+        await playBoard(page, 1);
+        await setDeck(page);
+        const hidden = await page.evaluate(() => {
+            for (let i = 0; i < 8; i++) flipAt(i);
+            return document.getElementById('overlay').hidden;
+        });
+        expect(hidden).toBe(true);
+        await expect(page.locator('#overlay')).toBeVisible();
+    });
+
+    test('the next board opens and Next leads to it', async ({ page }) => {
+        await playBoard(page, 1);
+        await clearBoard(page);
+        await page.locator('#btn-next').click();
+        await expect(page.locator('#level')).toHaveText('2/12');
+        await expect(page.locator('.card-tile')).toHaveCount(12);
+    });
+
+    test('Play again deals the same board afresh', async ({ page }) => {
+        await playBoard(page, 1);
+        await clearBoard(page);
+        await page.locator('#btn-again').click();
+        await expect(page.locator('#level')).toHaveText('1/12');
+        await expect(page.locator('.card-tile.up')).toHaveCount(0);
+        await expect(page.locator('#moves')).toHaveText('0');
+    });
+
+    test('there is no Next after the last board', async ({ page }) => {
+        await playBoard(page, 12);
+        await clearBoard(page);
+        await expect(page.locator('#overlay')).toBeVisible();
+        await expect(page.locator('#btn-next')).toBeHidden();
+    });
+});
+
+test.describe('keyboard', () => {
+    test('a whole board can be played from the title without a mouse', async ({ page }) => {
+        await page.keyboard.press('Enter');     // the first button: begin the voyage
+        await expect(page.locator('#overlay')).toBeHidden();
+        await setDeck(page);
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.card-tile').nth(0)).toHaveClass(/up/);
+        await page.evaluate(() => { document.querySelectorAll('.card-tile')[1].focus(); });
+        await page.keyboard.press('Space');
+        await expect(page.locator('#pairs')).toHaveText('1/4');
+    });
+
+    test('arrows walk the grid as it is drawn, and stop at its edges', async ({ page }) => {
+        await playBoard(page, 6);               // 4 by 5, so rows and columns differ
+        const at = () => page.evaluate(() => {
+            const r = document.activeElement.getBoundingClientRect();
+            return { x: Math.round(r.left), y: Math.round(r.top) };
+        });
+        const start = await at();
+        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('ArrowUp');
+        expect(await at()).toEqual(start);
+        await page.keyboard.press('ArrowRight');
+        const right = await at();
+        expect(right.y).toBe(start.y);
+        expect(right.x).toBeGreaterThan(start.x);
+        await page.keyboard.press('ArrowDown');
+        const down = await at();
+        expect(down.x).toBe(right.x);
+        expect(down.y).toBeGreaterThan(right.y);
+        for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowRight');
+        expect((await at()).y).toBe(down.y);
+    });
+
+    test('holding Enter does not turn a card over and over', async ({ page }) => {
+        await playBoard(page, 3);
+        await setDeck(page);
+        await page.keyboard.down('Enter');
+        await page.evaluate(() => { flipAt(2); settleMiss(); });
+        await page.keyboard.down('Enter');      // a repeat
+        await page.keyboard.up('Enter');
+        await expect(page.locator('.card-tile.up')).toHaveCount(0);
+    });
+
+    test('browser shortcuts are left alone', async ({ page }) => {
+        await playBoard(page, 3);
+        await page.keyboard.press('Control+p');
+        await expect(page.locator('#overlay')).toBeHidden();
+    });
+});
+
+test.describe('pausing', () => {
+    test.beforeEach(async ({ page }) => { await playBoard(page, 3); await setDeck(page); });
+
+    for (const key of ['p', 'Escape']) {
+        test(`${key} pauses and resumes`, async ({ page }) => {
+            await page.keyboard.press(key);
+            await expect(page.locator('#overlay-title')).toHaveText('Paused');
+            await page.keyboard.press(key);
+            await expect(page.locator('#overlay')).toBeHidden();
         });
     }
 
-    test.describe('winning', () => {
-        test('matching all pairs wins the game', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await winWithKnownDeck(page);
-            const r = await page.evaluate(() => ({ state, pairs: matchedPairs }));
-            expect(r.state).toBe('won');
-            expect(r.pairs).toBe(8);
-        });
-
-        test('the pairs HUD reads 8/8 after winning', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await winWithKnownDeck(page);
-            await expect(page.locator('#pairs')).toHaveText('8/8');
-        });
-
-        test('the overlay shows You Win!', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await winWithKnownDeck(page);
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toHaveText('You Win!');
-        });
-
-        test('Play Again button is shown after winning', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await winWithKnownDeck(page);
-            await expect(page.locator('#btn-start')).toHaveText('Play Again');
-        });
-
-        test('restarting resets moves, pairs and state and re-hides the board', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await winWithKnownDeck(page);
-            await page.keyboard.press('Space');
-            const r = await page.evaluate(() => ({
-                moves, pairs: matchedPairs, state,
-                anyUp: cards.some(c => c.faceUp),
-                anyMatched: cards.some(c => c.matched),
-            }));
-            expect(r.moves).toBe(0);
-            expect(r.pairs).toBe(0);
-            expect(r.state).toBe('running');
-            expect(r.anyUp).toBe(false);
-            expect(r.anyMatched).toBe(false);
-        });
+    test('no card turns while paused', async ({ page }) => {
+        await page.locator('#btn-pause').click();
+        await page.evaluate(() => flipAt(0));
+        await expect(page.locator('.card-tile.up')).toHaveCount(0);
     });
 
-    // -----------------------------------------------------------------------
-    // Best score (fewest moves)
-    // -----------------------------------------------------------------------
-    test.describe('best score', () => {
-        test('best score is the move count after the first win', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await winWithKnownDeck(page); // 8 matches → 8 moves
-            await expect(page.locator('#best')).toHaveText('8');
-        });
-
-        test('best persists to localStorage', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await winWithKnownDeck(page);
-            const stored = await page.evaluate(() => localStorage.getItem('memory-match-best'));
-            expect(stored).toBe('8');
-        });
-
-        test('a fewer-move win lowers the best', async ({ page }) => {
-            await page.evaluate(() => localStorage.setItem('memory-match-best', '20'));
-            await page.reload();
-            await page.keyboard.press('Space');
-            await winWithKnownDeck(page); // 8 moves < 20
-            await expect(page.locator('#best')).toHaveText('8');
-        });
-
-        test('a higher-move win does not replace a better best', async ({ page }) => {
-            await page.evaluate(() => localStorage.setItem('memory-match-best', '5'));
-            await page.reload();
-            await page.keyboard.press('Space');
-            await winWithKnownDeck(page); // 8 moves > 5, keep 5
-            await expect(page.locator('#best')).toHaveText('5');
-        });
-
-        test('best is read back from localStorage on reload', async ({ page }) => {
-            await page.evaluate(() => localStorage.setItem('memory-match-best', '12'));
-            await page.reload();
-            await expect(page.locator('#best')).toHaveText('12');
-        });
+    test('the clock stands still while paused', async ({ page }) => {
+        await page.locator('#btn-pause').click();
+        const before = await page.evaluate(() => boardMs);
+        await page.waitForTimeout(500);
+        expect(await page.evaluate(() => boardMs)).toBe(before);
     });
 
-    // -----------------------------------------------------------------------
-    // Input: mouse and keyboard cursor
-    // -----------------------------------------------------------------------
-    test.describe('input', () => {
-        test('clicking a card flips it face up', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const rect = await page.evaluate(() => cardRect(0));
-            await page.locator('#canvas').click({
-                position: { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 },
-            });
-            expect(await page.evaluate(() => cards[0].faceUp)).toBe(true);
-        });
-
-        test('arrow keys move the selection cursor', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => { cursor = 0; });
-            await page.keyboard.press('ArrowRight');
-            expect(await page.evaluate(() => cursor)).toBe(1);
-            await page.keyboard.press('ArrowDown');
-            expect(await page.evaluate(() => cursor)).toBe(5);
-        });
-
-        test('Enter flips the card under the cursor', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => { cursor = 3; });
-            await page.keyboard.press('Enter');
-            expect(await page.evaluate(() => cards[3].faceUp)).toBe(true);
-        });
-
-        test('flipping is ignored before the game starts', async ({ page }) => {
-            const up = await page.evaluate(() => { flipAt(0); return cards[0].faceUp; });
-            expect(up).toBe(false);
-        });
+    test('pausing on a miss does not give longer to look at it', async ({ page }) => {
+        await page.evaluate(() => { flipAt(0); flipAt(2); pause(); });
+        await expect(page.locator('.card-tile.up')).toHaveCount(0);
     });
 
-    // -----------------------------------------------------------------------
-    // Pause / resume
-    // -----------------------------------------------------------------------
-    test.describe('pause and resume', () => {
-        test('P pauses the game', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.keyboard.press('p');
-            expect(await page.evaluate(() => state)).toBe('paused');
+    test('leaving the page pauses the board', async ({ page }) => {
+        await page.evaluate(() => {
+            Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+            document.dispatchEvent(new Event('visibilitychange'));
         });
+        await expect(page.locator('#overlay-title')).toHaveText('Paused');
+    });
 
-        test('the overlay shows Paused when paused', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.keyboard.press('p');
-            await expect(page.locator('#overlay-title')).toHaveText('Paused');
-        });
+    test('Menu leads back to the title', async ({ page }) => {
+        await page.locator('#btn-pause').click();
+        await page.locator('#btn-home').click();
+        await expect(page.locator('#overlay-title')).toHaveText("Noah's Ark Pairs");
+    });
+});
 
-        test('P resumes a paused game', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.keyboard.press('p');
-            await page.keyboard.press('p');
-            expect(await page.evaluate(() => state)).toBe('running');
-        });
+test.describe('screen readers', () => {
+    test('a face-down card says where it is, but not what it is', async ({ page }) => {
+        await playBoard(page, 3);
+        await setDeck(page);
+        await expect(page.locator('.card-tile').first()).toHaveAttribute('aria-label', 'Row 1, column 1, face down');
+        await expect(page.locator('.card-tile').first()).toHaveText('');
+    });
 
-        test('flipping is ignored while paused', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await setKnownDeck(page);
-            await page.keyboard.press('p');
-            const up = await page.evaluate(() => { flipAt(0); return cards[0].faceUp; });
-            expect(up).toBe(false);
-        });
+    test('turned cards and pairs are named and announced', async ({ page }) => {
+        await playBoard(page, 3);
+        await setDeck(page);
+        await page.evaluate(() => flipAt(0));
+        const name = await page.evaluate(() => KINDS[board.deck[0]].name);
+        await expect(page.locator('.card-tile').first()).toHaveAttribute('aria-label', `Row 1, column 1, ${name}`);
+        await expect(page.locator('#announce')).toContainText(name);
+        await page.evaluate(() => flipAt(1));
+        await expect(page.locator('#announce')).toContainText('a pair');
+    });
+
+    test('the board cannot be reached behind a panel', async ({ page }) => {
+        expect(await page.evaluate(() => document.getElementById('play').inert)).toBe(true);
+        await playBoard(page, 3);
+        expect(await page.evaluate(() => document.getElementById('play').inert)).toBe(false);
     });
 });

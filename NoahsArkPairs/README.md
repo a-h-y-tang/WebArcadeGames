@@ -1,51 +1,55 @@
 # Noah's Ark Pairs
 
-*"Pairs of clean and unclean animals, of birds and of all creatures that move
-along the ground, male and female, came to Noah and entered the ark."*
-— Genesis 7:8-9
+> There went in two and two unto Noah into the ark, the male and the female, as
+> God had commanded Noah. (Genesis 7:9)
 
-A card-matching memory game (a.k.a. *Concentration* / *Pairs*) on an HTML5
-canvas. Sixteen gopher-wood cards hide eight pairs of animals — flip two at a
-time to find each pair and lead them into the ark, and clear the whole board in
-as few moves as you can.
+A memory game. Turn two cards at a time, find every pair, and bring them into the
+ark. Twelve boards follow Genesis 6 to 9, from four pairs in fair weather to twenty
+under the rainbow.
 
 ![Noah's Ark Pairs](screenshot.png)
 
 ## How to play
 
-1. Open `index.html` in a browser (no build step or server required).
-2. Press **Space** / **Enter** or click **Start Game**.
-3. Reveal a card, then reveal another:
-   - **Match** → the pair stays face‑up.
-   - **Mismatch** → both cards flip back down after a moment. Remember where they
-     were!
-4. Clear all **8 pairs** to win. Your best (fewest‑moves) run is saved.
+Open `index.html` in a browser. There is nothing to install.
+
+- **Begin the voyage** plays all twelve boards in order for points. It is saved as
+  you go, so you can close the page and carry on later, even in the middle of a board.
+- **Boards** lets you practise any board you have reached. The fewest moves you have
+  taken is kept for each.
+- **High scores** shows the five best voyages, each signed with a name.
+
+Two cards that match stay up. Two that do not are turned back after a moment, or as
+soon as you turn the next card.
+
+## Points
+
+Each pair is worth 100 points. Each **slip** costs 25, though a cleared board never
+earns less than 20 points a pair.
+
+A slip is a miss you could have avoided by remembering: you had already seen the
+partner of your first card, or had already seen the second card. Turning over two
+cards you have never seen is luck, and costs nothing. A voyage without a slip earns
+13,700 points. Between equal scores, the quicker voyage comes first.
 
 ## Controls
 
 | Input | Action |
 |---|---|
-| Mouse click | flip the card under the pointer |
-| ← ↑ → ↓ | move the selection cursor |
-| Enter / Space | flip the selected card |
-| Space / Enter | start / replay (from the overlay) |
-| P | pause / resume |
+| Click or tap | Turn a card |
+| Arrow keys | Move between cards |
+| `Enter` or `Space` | Turn the card |
+| `P` or `Esc` | Pause and resume |
 
-## Scoring
+The game pauses by itself when you leave the page. It fits phones, tablets and
+desktops, upright or on their side.
 
-- **Moves** — each completed two‑card attempt is one move.
-- **Pairs** — how many of the 8 pairs you have found.
-- **Time** — a running clock, shown on the win screen.
-- **Best** — the fewest moves you have ever used to win, saved to `localStorage`
-  (shown as `—` until your first win).
+## Tests
 
-## Under the hood
+From the root of the repository:
 
-See [DESIGN.md](DESIGN.md) for the concept, the rule model (`flipAt` /
-`resolveMismatch`), rendering, and the assumptions made while building it. The
-game is covered by a Playwright suite in [`tests/`](tests/); run it from the repo
-root with:
-
-```powershell
+```
 npx playwright test NoahsArkPairs/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how the code works.

@@ -199,8 +199,8 @@
   },
   {
     "id": "cavern-raider",
-    "name": "Cavern Raider",
-    "description": "Fly a scout ship through a winding cave, bombing fuel tanks and missile bases",
+    "name": "Hezekiah's Tunnel",
+    "description": "Carry a lamp down the tunnel from the Gihon Spring to the Pool of Siloam, lighting the way for oil",
     "category": "Action",
     "dir": "CavernRaider",
     "path": "games/CavernRaider/index.html",
@@ -785,7 +785,7 @@
   {
     "id": "nehemiahs-wall",
     "name": "Nehemiah's Wall",
-    "description": "Rebuild the wall around the city's towers while raiders bombard it - work with one hand, guard with the other",
+    "description": "Rebuild Jerusalem's wall through twelve gates while raiders throw stones at it - work with one hand, guard with the other",
     "category": "Strategy",
     "dir": "NehemiahsWall",
     "path": "games/NehemiahsWall/index.html",
@@ -803,7 +803,7 @@
   {
     "id": "noahs-ark-pairs",
     "name": "Noah's Ark Pairs",
-    "description": "The animals came two by two - find every matching pair and lead them into the ark",
+    "description": "Remember where the animals are hiding and bring them into the ark two by two, over twelve boards from Genesis",
     "category": "Puzzle",
     "dir": "NoahsArkPairs",
     "path": "games/NoahsArkPairs/index.html",
@@ -1108,8 +1108,8 @@
   },
   {
     "id": "skyscraper-spy",
-    "name": "Skyscraper Spy",
-    "description": "Infiltrate a 16 storey building - take the secret documents, ride the lifts, escape",
+    "name": "Down in a Basket",
+    "description": "Carry Paul's scrolls past the night watch, by basket and rope, through twelve cities of Acts",
     "category": "Action",
     "dir": "SkyscraperSpy",
     "path": "games/SkyscraperSpy/index.html",
@@ -1379,7 +1379,7 @@
   {
     "id": "zacchaeus-climb",
     "name": "Zacchaeus Climb",
-    "description": "Help short Zacchaeus bounce up the branches of the sycamore tree to see Jesus pass by",
+    "description": "Help short Zacchaeus bounce up twelve boughs of the sycamore tree, through wind and dry twigs, to see Jesus pass by",
     "category": "Action",
     "dir": "ZacchaeusClimb",
     "path": "games/ZacchaeusClimb/index.html",

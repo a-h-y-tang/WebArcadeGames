@@ -1,32 +1,34 @@
 // ---------------------------------------------------------------------------
-// Nehemiah's Wall — a siege game of walls and catapults on an HTML5 canvas,
-// themed on Nehemiah rebuilding the walls of Jerusalem (Nehemiah 4). The code
-// keeps the genre's internal names: cannons are catapults, the fleet is the
-// raiders' boats and castles are the city's towers.
+// Nehemiah's Wall: the rules. A siege game of walls and catapults, themed on
+// Nehemiah rebuilding the walls of Jerusalem (Nehemiah 3 to 6). The code keeps
+// the genre's internal names: cannons are catapults, ships are the raiders'
+// wagons and castles are the city's towers.
 //
-// Each round runs through three phases. In PLACE you drop cannons inside the
-// walls you hold. In BATTLE a fleet rolls in from the sea and shells your
-// ramparts while you fire back. In REPAIR you are handed wall pieces and have
-// to close every hole again — when the clock runs out, any castle the sea can
-// still walk into is lost. Hold at least one castle and the siege rolls on.
+// Each watch has three phases. In PLACE you set cannons inside the walls you
+// hold. In BATTLE raiders come up the valley and throw stones at the wall while
+// you throw back. In REPAIR you are handed wall pieces and must close the gaps:
+// when the clock runs out, a castle that can still be walked into is lost. Hold
+// at least one for two watches and the gate is finished.
 //
-// Written as a single classic (non-module) script so state and helpers are
-// reachable from the Playwright tests as plain globals, mirroring BurgerTime,
-// Snake and Tetris in this repo. All motion is expressed per-second and
-// advanced through `step(dt)`, so the tests can simulate frames deterministically
-// without depending on requestAnimationFrame wall-clock timing.
+// The scripts are classic ones sharing plain globals, so the Playwright tests
+// can set up a position and call step(dt) without waiting on real time.
+//   gates.js   the twelve maps          scores.js  what the browser remembers
+//   game.js    the rules (this file)    draw.js    the board on the canvas
+//   ui.js      HUD, menus, input, fitting the screen and the main loop
 // ---------------------------------------------------------------------------
 
 // --- Grid ----------------------------------------------------------------
 const COLS = 28;
 const ROWS = 22;
 const CELL = 20;
-const CANVAS_W = COLS * CELL;  // 560
+const CANVAS_W = COLS * CELL;  // 560: the board's own units, whatever its size on screen
 const CANVAS_H = ROWS * CELL;  // 440
 
-// Terrain codes
-const WATER = 0;
+// Terrain codes. Only LAND can be built on; raiders can cross all of them.
+const VALLEY = 0;
 const LAND = 1;
+const POOL = 2;
+const HEAP = 3;
 
 // Structure codes
 const EMPTY = 0;
@@ -34,29 +36,15 @@ const WALL = 1;
 const CASTLE = 2;
 const CANNON = 3;
 
-// --- Map -----------------------------------------------------------------
-// The coastline wanders between these two columns, so the sea is always a few
-// cells wide and the land always starts left of the opening ring.
-const SHORE_MIN = 7;
-const SHORE_MAX = 9;
 const DEFAULT_SEED = 20240914;
-
 const CASTLE_SIZE = 3;
-const CASTLE_SPOTS = [
-    { col: 13, row: 1 },
-    { col: 13, row: 9 },
-    { col: 13, row: 17 },
-];
-
-// The wall you are given at the start of a run: a 9x9 ring around the middle
-// castle, leaving a 7x7 courtyard with room for cannons.
-const RING = { left: 10, right: 18, top: 6, bottom: 14 };
 
 // --- Phases --------------------------------------------------------------
-const PLACE_TIME = 10;
+const WATCHES = 2;             // per gate
+const PLACE_TIME = 15;
 const BATTLE_TIME = 30;
 const REPAIR_BASE = 25;
-const REPAIR_STEP = 2;
+const REPAIR_STEP = 0.45;
 const REPAIR_MIN = 15;
 
 // --- Cannons -------------------------------------------------------------
@@ -66,73 +54,52 @@ const CANNON_COOL = 1.4;       // s between shots
 const SHOT_SPEED = 300;        // px/s
 const BLAST_R = 18;            // px — a blast clears its own cell and its neighbours
 
-// --- Ships ---------------------------------------------------------------
+// --- Raiders ---------------------------------------------------------------
 const SHIP_CELLS = 3;
 const SHIP_W = SHIP_CELLS * CELL; // 60
 const SHIP_H = CELL;
 const SHIP_SPEED = 22;            // px/s
-const SHIP_STOP_GAP = 24;         // px of open water kept between hull and coast
-const SHIP_FIRING_RANGE = 70;     // px short of the anchor where the guns open up
+const SHIP_STOP_GAP = 24;         // px kept between a wagon and the high ground
+const SHIP_FIRING_RANGE = 70;     // px short of the halt where they begin to throw
 const SHIP_FIRST_SPAWN = 1.5;     // s into the battle
 const SHIP_MAX_ALIVE_BASE = 3;
 const SHIP_MAX_ALIVE_CAP = 5;
 const SHELL_SPEED = 220;          // px/s
 const SHELL_SCATTER = 5;          // px of aiming slop, so craters do not stack
 
+// from: the gate (counted from 0) where this kind first comes.
+const RAIDERS = {
+    cart: { points: 200, speed: 1, armour: 0, from: 0 },
+    scout: { points: 250, speed: 1.8, armour: 0, from: 3 },
+    heavy: { points: 400, speed: 0.75, armour: 1, from: 5 },
+};
+
 // --- Scoring -------------------------------------------------------------
-const SHIP_POINTS = 200;
 const CASTLE_BONUS = 150;
-
-// --- Colours -------------------------------------------------------------
-const C_SEA = '#12314c';
-const C_SEA_DEEP = '#0d2436';
-const C_FOAM = '#3f7ea6';
-const C_LAND = '#3f5333';
-const C_LAND_HI = '#455a37';
-const C_WALL = '#9aa5ad';
-const C_WALL_DARK = '#68737c';
-const C_CASTLE = '#c9a227';
-const C_CASTLE_DARK = '#8d6f16';
-const C_CANNON = '#2b2f36';
-const C_SHIP = '#5d4230';
-const C_SHIP_DARK = '#3d2b1f';
-const C_SAIL = '#e6dccb';
-
-// --- DOM -----------------------------------------------------------------
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const roundEl = document.getElementById('round');
-const phaseEl = document.getElementById('phase');
-const timerEl = document.getElementById('timer');
-const cannonsEl = document.getElementById('cannons');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const GATE_BONUS = 500;
 
 // --- State ---------------------------------------------------------------
-// state: 'idle' | 'running' | 'paused' | 'over'
+// state: 'idle' | 'running' | 'paused' | 'gate' (one finished) | 'over' | 'won'
 // phase: 'place' | 'battle' | 'repair'
 let state = 'idle';
 let phase = 'place';
 let phaseTime = PLACE_TIME;
-let round = 1;
+let round = 1;           // watches since the first gate: 1 to 24
 let score = 0;
-let best = 0;
+let best = loadBest();
+let reached = loadReached();
+let runSeed = DEFAULT_SEED;
 let cannonsLeft = 0;
-let shipsSunk = 0;
 let shipTimer = 0;
 let shipsSpawned = 0;
 let currentPiece = null;
 let nextPiece = null;
+let RING = null;         // { left, top, right, bottom } of this gate's first wall
 
-const terrain = [];      // [row][col] -> WATER | LAND
+const terrain = [];      // [row][col] -> VALLEY | LAND | POOL | HEAP
 const structures = [];   // [row][col] -> EMPTY | WALL | CASTLE | CANNON
 const rubble = [];       // [row][col] -> true where stonework was blown away
-const outside = [];      // [row][col] -> true when the sea can walk in
+const outside = [];      // [row][col] -> true when raiders can walk in
 const shore = [];        // [row] -> first land column
 const decor = [];        // static scenery, seeded with the map
 const castles = [];
@@ -144,14 +111,14 @@ const pieceBag = [];
 
 const cursor = { col: 14, row: 11 };
 
-// Test seams: the specs turn ship spawning off so long simulations stay
+// Test seams: the specs turn the raiders off so long simulations stay
 // deterministic, and turn the requestAnimationFrame stepping off so the real
 // clock never races a simulated one.
 let shipSpawnEnabled = true;
 let autoStep = true;
 
 // ---------------------------------------------------------------------------
-// Seeded RNG — the map and the fleet behave the same way on every run.
+// Seeded RNG — a gate has the same map every time, and a test the same battle.
 // ---------------------------------------------------------------------------
 
 let rngState = DEFAULT_SEED;
@@ -181,49 +148,47 @@ function cellCenter(index) { return index * CELL + CELL / 2; }
 
 function inBounds(col, row) { return col >= 0 && row >= 0 && col < COLS && row < ROWS; }
 
-function repairTime(r) {
-    return Math.max(REPAIR_MIN, REPAIR_BASE - REPAIR_STEP * (r - 1));
-}
+const gateIndex = (r) => Math.floor((r - 1) / WATCHES);
+const watchOf = (r) => ((r - 1) % WATCHES) + 1;
 
-function shipsForRound(r) { return Math.min(10, 2 + r); }
-
-function shipSpawnInterval(r) { return Math.max(1.6, 4.2 - 0.3 * (r - 1)); }
-
-// Ships reload slowly, so a gunner who sinks the fleet early keeps their walls.
-function shipFireInterval(r) { return Math.max(2.8, 5.5 - 0.25 * (r - 1)); }
-
-// Later rounds send armoured hulls that shrug off a single ball, so one volley
-// stops being an answer and the guns have to be worked.
-function shipArmour(r) { return 1 + Math.floor((r - 1) / 3); }
-
-function shipsAtOnce(r) { return Math.min(SHIP_MAX_ALIVE_CAP, SHIP_MAX_ALIVE_BASE + Math.floor(r / 3)); }
+// How hard each watch is, for r from 1 to 24.
+const repairTime = (r) => Math.max(REPAIR_MIN, REPAIR_BASE - REPAIR_STEP * (r - 1));
+const shipsForRound = (r) => 3 + Math.floor(r / 3);
+const shipSpawnInterval = (r) => Math.max(1.6, 4.2 - 0.1 * (r - 1));
+const shipFireInterval = (r) => Math.max(2.8, 5.5 - 0.11 * (r - 1));
+const shipArmour = (r) => 1 + Math.floor((r - 1) / 12);
+const shipsAtOnce = (r) => Math.min(SHIP_MAX_ALIVE_CAP, SHIP_MAX_ALIVE_BASE + Math.floor(r / 8));
 
 // ---------------------------------------------------------------------------
-// Map generation
+// The map
 // ---------------------------------------------------------------------------
 
-function buildTerrain() {
+function buildTerrain(gate) {
     shore.length = 0;
-    // A long swell in the coastline plus a little noise: bays the fleet can
-    // sail into, headlands it has to stand off from.
+    // The edge of the high ground wanders: a long swell plus a little noise.
     const offset = rand() * Math.PI * 2;
     for (let r = 0; r < ROWS; r++) {
         const swell = Math.sin(r * 0.55 + offset) * 1.15;
         const noise = (rand() - 0.5) * 1.2;
-        shore.push(clamp(Math.round(8 + swell + noise), SHORE_MIN, SHORE_MAX));
+        shore.push(clamp(Math.round(gate.edge + swell + noise), gate.edge - 1, gate.edge + 1));
     }
-    // Guarantee the coast is never a perfectly straight line.
-    if (new Set(shore).size === 1) shore[0] = SHORE_MIN;
 
     terrain.length = 0;
     for (let r = 0; r < ROWS; r++) {
         const row = [];
-        for (let c = 0; c < COLS; c++) row.push(c < shore[r] ? WATER : LAND);
+        for (let c = 0; c < COLS; c++) row.push(c < shore[r] ? VALLEY : LAND);
         terrain.push(row);
     }
+    const fill = (areas, code) => {
+        for (const [col, row, w, h] of areas || []) {
+            for (let r = row; r < row + h; r++) terrain[r].fill(code, col, col + w);
+        }
+    };
+    fill(gate.pools, POOL);
+    fill(gate.heaps, HEAP);
 }
 
-function buildStructures() {
+function buildStructures(gate) {
     structures.length = 0;
     rubble.length = 0;
     for (let r = 0; r < ROWS; r++) {
@@ -232,25 +197,15 @@ function buildStructures() {
     }
 
     castles.length = 0;
-    for (const spot of CASTLE_SPOTS) {
-        const castle = { col: spot.col, row: spot.row, size: CASTLE_SIZE };
-        castles.push(castle);
-        for (let dr = 0; dr < CASTLE_SIZE; dr++) {
-            for (let dc = 0; dc < CASTLE_SIZE; dc++) {
-                structures[castle.row + dr][castle.col + dc] = CASTLE;
-            }
-        }
+    for (const [col, row] of gate.towers) {
+        castles.push({ col, row, size: CASTLE_SIZE });
+        for (let r = row; r < row + CASTLE_SIZE; r++) structures[r].fill(CASTLE, col, col + CASTLE_SIZE);
     }
 
-    // The opening ring around the middle castle.
-    for (let c = RING.left; c <= RING.right; c++) {
-        structures[RING.top][c] = WALL;
-        structures[RING.bottom][c] = WALL;
-    }
-    for (let r = RING.top; r <= RING.bottom; r++) {
-        structures[r][RING.left] = WALL;
-        structures[r][RING.right] = WALL;
-    }
+    const [left, top, right, bottom] = gate.ring;
+    RING = { left, top, right, bottom };
+    for (let c = left; c <= right; c++) structures[top][c] = structures[bottom][c] = WALL;
+    for (let r = top; r <= bottom; r++) structures[r][left] = structures[r][right] = WALL;
 }
 
 function buildDecor() {
@@ -265,24 +220,23 @@ function buildDecor() {
     }
 }
 
-function resetBoard() {
-    setSeed(DEFAULT_SEED);
-    buildTerrain();
-    buildStructures();
+/** Clears the board and sets out gate `index`, counted from 0. */
+function loadGate(index) {
+    setSeed(DEFAULT_SEED + index * 7919);
+    buildTerrain(GATES[index]);
+    buildStructures(GATES[index]);
     buildDecor();
-    cannons.length = 0;
-    ships.length = 0;
-    shots.length = 0;
-    blasts.length = 0;
-    pieceBag.length = 0;
+    for (const list of [cannons, ships, shots, blasts, pieceBag]) list.length = 0;
     currentPiece = null;
     nextPiece = null;
+    cursor.col = RING.left + 1;
+    cursor.row = RING.top + 1;
     computeOutside();
 }
 
 // ---------------------------------------------------------------------------
-// Enclosure — flood the board from its border; walls are the only barrier.
-// Anything the flood cannot reach is yours.
+// Enclosure — walk in from the border of the board; walls are the only barrier.
+// Anything that cannot be reached is yours.
 // ---------------------------------------------------------------------------
 
 function computeOutside() {
@@ -322,11 +276,13 @@ function isEnclosed(castle) {
 function heldCastles() { return castles.filter(isEnclosed).length; }
 
 // Enclosed, empty land — the ground a cannon may stand on.
+const isTerritory = (c, r) => !outside[r][c] && terrain[r][c] === LAND && structures[r][c] === EMPTY;
+
 function countTerritory() {
     let n = 0;
     for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
-            if (!outside[r][c] && terrain[r][c] === LAND && structures[r][c] === EMPTY) n++;
+            if (isTerritory(c, r)) n++;
         }
     }
     return n;
@@ -386,7 +342,15 @@ function destroyCannonAt(col, row) {
     cannons.splice(index, 1);
 }
 
-// Every loaded cannon in range answers the call — a Rampart volley.
+/** Whether any cannon, loaded or not, could throw as far as this point. */
+function canReach(x, y) {
+    return cannons.some((cannon) => {
+        const from = cannonCenter(cannon);
+        return Math.hypot(x - from.x, y - from.y) <= CANNON_RANGE;
+    });
+}
+
+// Every loaded cannon in range answers the call — a volley.
 function fireAt(x, y) {
     if (state !== 'running' || phase !== 'battle') return 0;
     let fired = 0;
@@ -456,6 +420,7 @@ function pointRectDist(px, py, x, y, w, h) {
 
 function explode(x, y, side) {
     blasts.push({ x, y, t: 0, life: 0.35, side });
+    let breached = false;
 
     if (side === 'player') {
         for (let i = ships.length - 1; i >= 0; i--) {
@@ -465,8 +430,7 @@ function explode(x, y, side) {
             ship.flash = 1;
             if (ship.hp <= 0) {
                 ships.splice(i, 1);
-                shipsSunk++;
-                score += SHIP_POINTS;
+                addPoints(RAIDERS[ship.kind].points);
             }
         }
     }
@@ -482,12 +446,14 @@ function explode(x, y, side) {
             if (structures[r][c] === WALL) {
                 structures[r][c] = EMPTY;
                 rubble[r][c] = true;
+                breached = true;
             } else if (side === 'ship' && structures[r][c] === CANNON) {
                 // Only enemy fire is heavy enough to knock out a gun emplacement.
                 destroyCannonAt(c, r);
             }
         }
     }
+    if (breached) computeOutside(); // the towers show at once whether they are held
 }
 
 function updateBlasts(dt) {
@@ -498,15 +464,25 @@ function updateBlasts(dt) {
 }
 
 // ---------------------------------------------------------------------------
-// Ships
+// Raiders
 // ---------------------------------------------------------------------------
 
-function spawnShip(row) {
+/** Which kind of raider comes next; new kinds join at later gates. */
+function pickKind() {
+    const gate = gateIndex(round);
+    const roll = rand();
+    if (roll < 0.25 && gate >= RAIDERS.scout.from) return 'scout';
+    if (roll > 0.75 && gate >= RAIDERS.heavy.from) return 'heavy';
+    return 'cart';
+}
+
+function spawnShip(row, kind = 'cart') {
     const ship = {
         row,
+        kind,
         x: -SHIP_W,
         fire: shipFireInterval(round),
-        hp: shipArmour(round),
+        hp: shipArmour(round) + RAIDERS[kind].armour,
         engaged: false,
         flash: 0,
         bob: rand() * Math.PI * 2,
@@ -519,7 +495,7 @@ function shipAnchorX(row) {
     return shore[row] * CELL - SHIP_STOP_GAP - SHIP_W;
 }
 
-// Ships shell the nearest stonework they can see, favouring their own latitude.
+// Raiders aim at the stonework nearest their own row.
 function pickShellTarget(ship) {
     const walls = [];
     for (let r = 0; r < ROWS; r++) {
@@ -538,10 +514,10 @@ function updateShips(dt) {
         ship.bob += dt * 2.2;
         if (ship.flash > 0) ship.flash = Math.max(0, ship.flash - dt * 3);
         const anchor = shipAnchorX(ship.row);
-        if (ship.x < anchor) ship.x = Math.min(anchor, ship.x + SHIP_SPEED * dt);
+        if (ship.x < anchor) ship.x = Math.min(anchor, ship.x + SHIP_SPEED * RAIDERS[ship.kind].speed * dt);
 
-        // Guns stay quiet out at sea and open up on the run in, so every ship
-        // that is allowed to close the last stretch of water costs you wall.
+        // They hold their stones until the last stretch, so driving one off on
+        // the way in costs you no wall at all.
         if (ship.x < anchor - SHIP_FIRING_RANGE) continue;
         if (!ship.engaged) {
             ship.engaged = true;
@@ -562,7 +538,7 @@ function updateFleet(dt) {
         shipTimer -= dt;
         if (shipTimer <= 0) {
             shipTimer = shipSpawnInterval(round);
-            spawnShip(randInt(1, ROWS - 2));
+            spawnShip(randInt(1, ROWS - 2), pickKind());
             shipsSpawned++;
         }
     }
@@ -613,7 +589,7 @@ function dealPieces() {
 }
 
 function rotatePiece() {
-    if (!currentPiece) return;
+    if (state !== 'running' || !currentPiece) return;
     currentPiece.cells = normalize(currentPiece.cells.map(([c, r]) => [-r, c]));
 }
 
@@ -634,6 +610,7 @@ function placePiece(col, row) {
     }
     currentPiece = nextPiece;
     nextPiece = drawPieceFromBag();
+    computeOutside();
     return true;
 }
 
@@ -641,14 +618,32 @@ function placePiece(col, row) {
 // Phases
 // ---------------------------------------------------------------------------
 
+/** Adds to the score. The best is saved as it is made, so closing the page keeps it. */
+function addPoints(n) {
+    score += n;
+    recordBest();
+}
+
+function recordBest() {
+    if (score <= best) return;
+    best = score;
+    store.set(BEST_KEY, String(best));
+}
+
+/** Two, one for each tower held, and more to start the later gates with. */
+function catapultGrant(r) {
+    const head = watchOf(r) === 1 ? Math.floor(gateIndex(r) / 4) : 0;
+    return 2 + heldCastles() + head;
+}
+
 function beginPlace() {
     phase = 'place';
     phaseTime = PLACE_TIME;
     computeOutside();
-    cannonsLeft = 2 + heldCastles();
+    cannonsLeft = catapultGrant(round);
     currentPiece = null;
     nextPiece = null;
-    showBanner(`ROUND ${round} — PLACE CANNONS`);
+    showBanner('SET YOUR CATAPULTS');
     updateHud();
 }
 
@@ -661,7 +656,7 @@ function beginBattle() {
     shipTimer = SHIP_FIRST_SPAWN;
     shipsSpawned = 0;
     for (const cannon of cannons) cannon.cool = 0;
-    showBanner('BATTLE STATIONS');
+    showBanner('RAIDERS IN THE VALLEY');
     updateHud();
 }
 
@@ -671,11 +666,11 @@ function beginRepair() {
     ships.length = 0;
     shots.length = 0;
     dealPieces();
-    showBanner('REPAIR THE WALLS');
+    showBanner('REBUILD THE WALL');
     updateHud();
 }
 
-// The moment of truth at the end of a repair phase.
+/** The end of a repair phase: which towers are still walled in? */
 function checkpoint() {
     computeOutside();
     const held = heldCastles();
@@ -683,7 +678,12 @@ function checkpoint() {
         gameOver();
         return;
     }
-    score += CASTLE_BONUS * held;
+    const finished = watchOf(round) === WATCHES;
+    addPoints(CASTLE_BONUS * held + (finished ? GATE_BONUS : 0));
+    if (finished) {
+        finishGate();
+        return;
+    }
     round++;
     beginPlace();
 }
@@ -695,38 +695,71 @@ function endPhase() {
     else checkpoint();
 }
 
-function gameOver() {
-    state = 'over';
-    ships.length = 0;
-    shots.length = 0;
-    if (score > best) {
-        best = score;
-        try {
-            localStorage.setItem('rampart-best', String(best));
-        } catch (err) {
-            /* private mode — the run just isn't recorded */
-        }
-    }
-    updateHud();
-    showOverlay('THE CITY HAS FALLEN', `Score ${score} · Round ${round}`, 'Press Space to rebuild again');
+/** Whether the player may move on now: never into losing the city. */
+function canReady() {
+    if (state !== 'running') return false;
+    return phase === 'place' || (phase === 'repair' && heldCastles() > 0);
 }
 
-function startGame() {
-    resetBoard();
+function ready() {
+    // A second press just after a repair belongs to the repair.
+    if (phase === 'place' && watchOf(round) > 1 && phaseTime > PLACE_TIME - 0.4) return;
+    if (canReady()) endPhase();
+    else if (state === 'running' && phase === 'repair') showBanner('CLOSE A WALL FIRST');
+}
+
+const battleWon = () => shipsSpawned >= shipsForRound(round) && !ships.length && !shots.length;
+
+/** Stops play and clears what was in the air. */
+function stopPlay(next) {
+    state = next;
+    ships.length = 0;
+    shots.length = 0;
+    blasts.length = 0;
+    recordBest();
+    updateHud();
+}
+
+function finishGate() {
+    const gate = gateIndex(round);
+    if (gate + 1 < GATES.length && reached < gate + 2) {
+        reached = gate + 2;
+        store.set(REACHED_KEY, String(reached));
+    }
+    stopPlay(gate + 1 < GATES.length ? 'gate' : 'won');
+    showScreen(state);
+}
+
+function gameOver() {
+    stopPlay('over');
+    showScreen('over');
+}
+
+function openGate(index) {
+    loadGate(index);
+    setSeed(runSeed + index); // the map is always the same; the battles are not
     state = 'running';
-    round = 1;
-    score = 0;
-    shipsSunk = 0;
-    cursor.col = RING.left + 1;
-    cursor.row = RING.top + 1;
+    round = index * WATCHES + 1;
     beginPlace();
     hideOverlay();
+}
+
+/** Starts a run at gate `index`, counted from 0. */
+function startGame(index = 0, seed = DEFAULT_SEED) {
+    keepUnsignedScore();
+    runSeed = seed;
+    score = 0;
+    openGate(index);
+}
+
+function nextGate() {
+    if (state === 'gate') openGate(gateIndex(round) + 1);
 }
 
 function togglePause() {
     if (state === 'running') {
         state = 'paused';
-        showOverlay('PAUSED', '', 'Press P to resume');
+        showScreen('paused');
     } else if (state === 'paused') {
         state = 'running';
         hideOverlay();
@@ -752,493 +785,5 @@ function step(dt) {
     updateBlasts(dt);
     if (phase === 'battle') updateFleet(dt);
 
-    if (phaseTime <= 0) endPhase();
+    if (phaseTime <= 0 || (phase === 'battle' && battleWon())) endPhase();
 }
-
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
-
-function drawSea(now) {
-    ctx.fillStyle = C_SEA;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    // Deeper water further out, plus slow rolling swell lines.
-    const grad = ctx.createLinearGradient(0, 0, SHORE_MAX * CELL, 0);
-    grad.addColorStop(0, C_SEA_DEEP);
-    grad.addColorStop(1, C_SEA);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, SHORE_MAX * CELL, CANVAS_H);
-
-    ctx.strokeStyle = 'rgba(120, 190, 225, 0.16)';
-    ctx.lineWidth = 1;
-    for (let y = 6; y < CANVAS_H; y += 13) {
-        const wobble = Math.sin((y + now * 40) / 26) * 4;
-        ctx.beginPath();
-        ctx.moveTo(2, y + wobble);
-        ctx.lineTo(shore[clamp(Math.floor(y / CELL), 0, ROWS - 1)] * CELL - 4, y + wobble);
-        ctx.stroke();
-    }
-}
-
-function drawLand() {
-    for (let r = 0; r < ROWS; r++) {
-        const x = shore[r] * CELL;
-        ctx.fillStyle = C_LAND;
-        ctx.fillRect(x, r * CELL, CANVAS_W - x, CELL);
-        // A faint checker keeps the grid readable without banding the field.
-        ctx.fillStyle = C_LAND_HI;
-        for (let c = shore[r]; c < COLS; c++) {
-            if ((c + r) % 2) ctx.fillRect(c * CELL, r * CELL, CELL, CELL);
-        }
-        // Wet sand at the water's edge.
-        ctx.fillStyle = 'rgba(214, 196, 142, 0.5)';
-        ctx.fillRect(x, r * CELL, 4, CELL);
-        ctx.fillStyle = C_FOAM;
-        ctx.fillRect(x - 3, r * CELL + 2, 3, CELL - 4);
-    }
-
-    ctx.save();
-    for (const d of decor) {
-        const col = clamp(Math.floor(d.x / CELL), 0, COLS - 1);
-        const row = clamp(Math.floor(d.y / CELL), 0, ROWS - 1);
-        if (terrain[row][col] !== LAND) continue;
-        ctx.fillStyle = d.shade > 0.5 ? 'rgba(150, 178, 120, 0.35)' : 'rgba(40, 56, 32, 0.45)';
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    ctx.restore();
-}
-
-function drawWallCell(c, r) {
-    const x = c * CELL;
-    const y = r * CELL;
-    ctx.fillStyle = C_WALL_DARK;
-    ctx.fillRect(x, y, CELL, CELL);
-    ctx.fillStyle = C_WALL;
-    ctx.fillRect(x + 1, y + 1, CELL - 2, CELL - 3);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
-    ctx.fillRect(x + 1, y + CELL / 2 - 1, CELL - 2, 1.5);
-    ctx.fillRect(x + CELL / 2 - 1, y + 1, 1.5, CELL / 2 - 2);
-    ctx.fillRect(x + CELL / 4, y + CELL / 2, 1.5, CELL / 2 - 2);
-}
-
-function drawCastles() {
-    for (const castle of castles) {
-        const x = castle.col * CELL;
-        const y = castle.row * CELL;
-        const size = castle.size * CELL;
-        const held = isEnclosed(castle);
-
-        ctx.fillStyle = held ? C_CASTLE_DARK : '#6b5a48';
-        ctx.fillRect(x, y, size, size);
-        ctx.fillStyle = held ? C_CASTLE : '#8b7a66';
-        ctx.fillRect(x + 3, y + 3, size - 6, size - 6);
-
-        // Battlements along the top.
-        ctx.fillStyle = held ? C_CASTLE_DARK : '#6b5a48';
-        for (let i = 0; i < castle.size * 2; i++) {
-            if (i % 2) continue;
-            ctx.fillRect(x + i * (CELL / 2), y, CELL / 2, 6);
-        }
-
-        // Keep + banner.
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-        ctx.fillRect(x + size / 2 - 6, y + size / 2 - 6, 12, 14);
-        ctx.fillStyle = held ? '#f2e3a8' : '#5c5147';
-        ctx.fillRect(x + size / 2 - 1, y + 8, 2, size / 2 - 8);
-        ctx.fillStyle = held ? '#e2584a' : '#6e5b52';
-        ctx.beginPath();
-        ctx.moveTo(x + size / 2 + 1, y + 9);
-        ctx.lineTo(x + size / 2 + 11, y + 13);
-        ctx.lineTo(x + size / 2 + 1, y + 17);
-        ctx.closePath();
-        ctx.fill();
-    }
-}
-
-// Debris marks every hole the fleet has punched, so the repair phase reads at
-// a glance: patch the grey scars and the ring closes again.
-function drawRubble() {
-    for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-            if (!rubble[r][c] || structures[r][c] !== EMPTY) continue;
-            const x = c * CELL;
-            const y = r * CELL;
-            ctx.fillStyle = 'rgba(38, 32, 26, 0.45)';
-            ctx.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
-            ctx.fillStyle = 'rgba(150, 156, 160, 0.75)';
-            ctx.fillRect(x + 4, y + 5, 4, 3);
-            ctx.fillRect(x + 11, y + 4, 3, 3);
-            ctx.fillRect(x + 6, y + 12, 3, 3);
-            ctx.fillRect(x + 12, y + 11, 5, 4);
-        }
-    }
-}
-
-function drawStructures() {
-    for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-            if (structures[r][c] === WALL) drawWallCell(c, r);
-        }
-    }
-    drawCastles();
-    for (const cannon of cannons) drawCannon(cannon);
-}
-
-function drawCannon(cannon) {
-    const { x, y } = cannonCenter(cannon);
-    const kick = cannon.recoil * 3;
-    const x0 = cannon.col * CELL;
-    const y0 = cannon.row * CELL;
-
-    // Stone emplacement
-    ctx.fillStyle = '#6d7680';
-    ctx.fillRect(x0 + 1, y0 + 1, CELL * 2 - 2, CELL * 2 - 2);
-    ctx.fillStyle = '#878f98';
-    ctx.fillRect(x0 + 3, y0 + 3, CELL * 2 - 6, CELL * 2 - 6);
-    ctx.fillStyle = 'rgba(40, 46, 52, 0.55)';
-    ctx.fillRect(x0 + 3, y0 + CELL - 1, CELL * 2 - 6, 2);
-    ctx.fillRect(x0 + CELL - 1, y0 + 3, 2, CELL * 2 - 6);
-
-    // Carriage and barrel, swinging to wherever the gunner last aimed
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(cannon.angle);
-    ctx.fillStyle = '#3a2a1e';
-    ctx.fillRect(-9 - kick, -4, 12, 8);
-    ctx.fillStyle = C_CANNON;
-    ctx.fillRect(-4 - kick, -3, 18, 6);
-    ctx.fillStyle = '#585f69';
-    ctx.fillRect(11 - kick, -3.5, 4, 7);
-    ctx.restore();
-
-    ctx.fillStyle = '#20242a';
-    ctx.beginPath();
-    ctx.arc(x, y, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#7d868f';
-    ctx.beginPath();
-    ctx.arc(x, y, 2.4, 0, Math.PI * 2);
-    ctx.fill();
-}
-
-function drawShips() {
-    for (const ship of ships) {
-        const y = ship.row * CELL + Math.sin(ship.bob) * 1.5;
-        const x = ship.x;
-
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-        ctx.beginPath();
-        ctx.ellipse(x + SHIP_W / 2, y + SHIP_H - 1, SHIP_W / 2, 4, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Hull — armoured hulls are darker, and flash white when they take a ball
-        ctx.fillStyle = ship.flash > 0 ? '#f6e7c8' : ship.hp > 1 ? '#42332a' : C_SHIP;
-        ctx.beginPath();
-        ctx.moveTo(x, y + 5);
-        ctx.lineTo(x + SHIP_W, y + 5);
-        ctx.lineTo(x + SHIP_W - 6, y + SHIP_H - 2);
-        ctx.lineTo(x + 5, y + SHIP_H - 2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = C_SHIP_DARK;
-        ctx.fillRect(x + 4, y + 8, SHIP_W - 10, 2);
-
-        // Mast + sail, leaning toward the shore.
-        ctx.fillStyle = '#2f2118';
-        ctx.fillRect(x + SHIP_W / 2 - 1, y - 9, 2, 15);
-        ctx.fillStyle = C_SAIL;
-        ctx.beginPath();
-        ctx.moveTo(x + SHIP_W / 2 + 1, y - 9);
-        ctx.lineTo(x + SHIP_W / 2 + 13, y - 1);
-        ctx.lineTo(x + SHIP_W / 2 + 1, y + 4);
-        ctx.closePath();
-        ctx.fill();
-    }
-}
-
-function drawShots() {
-    for (const shot of shots) {
-        const k = Math.min(1, shot.t / shot.dur);
-        const groundY = shot.y0 + (shot.ty - shot.y0) * k;
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
-        ctx.beginPath();
-        ctx.ellipse(shot.x, groundY, 4, 2, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = shot.side === 'player' ? '#f4f0e6' : '#2a2320';
-        ctx.beginPath();
-        ctx.arc(shot.x, shot.y, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-    }
-}
-
-function drawBlasts() {
-    for (const blast of blasts) {
-        const k = blast.t / blast.life;
-        const radius = BLAST_R * (0.4 + k);
-        ctx.strokeStyle = `rgba(255, ${blast.side === 'player' ? 210 : 150}, 90, ${1 - k})`;
-        ctx.lineWidth = 3 * (1 - k) + 0.5;
-        ctx.beginPath();
-        ctx.arc(blast.x, blast.y, radius, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = `rgba(255, 236, 190, ${0.5 * (1 - k)})`;
-        ctx.beginPath();
-        ctx.arc(blast.x, blast.y, radius * 0.5, 0, Math.PI * 2);
-        ctx.fill();
-    }
-}
-
-function drawTerritoryTint() {
-    ctx.fillStyle = 'rgba(120, 220, 160, 0.10)';
-    for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-            if (!outside[r][c] && terrain[r][c] === LAND && structures[r][c] === EMPTY) {
-                ctx.fillRect(c * CELL, r * CELL, CELL, CELL);
-            }
-        }
-    }
-}
-
-function drawCursor() {
-    if (state !== 'running') return;
-
-    if (phase === 'place') {
-        const ok = canPlaceCannon(cursor.col, cursor.row);
-        ctx.fillStyle = ok ? 'rgba(120, 230, 150, 0.35)' : 'rgba(230, 100, 90, 0.3)';
-        ctx.fillRect(cursor.col * CELL, cursor.row * CELL, CELL * 2, CELL * 2);
-        ctx.strokeStyle = ok ? '#7ce696' : '#e2584a';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(cursor.col * CELL + 0.5, cursor.row * CELL + 0.5, CELL * 2 - 1, CELL * 2 - 1);
-        return;
-    }
-
-    if (phase === 'repair' && currentPiece) {
-        const ok = canPlacePiece(cursor.col, cursor.row);
-        ctx.fillStyle = ok ? 'rgba(200, 220, 235, 0.55)' : 'rgba(230, 100, 90, 0.35)';
-        for (const [dc, dr] of currentPiece.cells) {
-            ctx.fillRect((cursor.col + dc) * CELL + 1, (cursor.row + dr) * CELL + 1, CELL - 2, CELL - 2);
-        }
-        return;
-    }
-
-    // Battle: a gunner's crosshair.
-    const x = cellCenter(cursor.col);
-    const y = cellCenter(cursor.row);
-    ctx.strokeStyle = 'rgba(255, 220, 140, 0.8)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(x, y, 8, 0, Math.PI * 2);
-    ctx.moveTo(x - 13, y);
-    ctx.lineTo(x + 13, y);
-    ctx.moveTo(x, y - 13);
-    ctx.lineTo(x, y + 13);
-    ctx.stroke();
-}
-
-function drawNextPiece() {
-    if (phase !== 'repair' || !nextPiece) return;
-    const boxW = 76;
-    const boxH = 54;
-    const x = CANVAS_W - boxW - 8;
-    const y = 8;
-    ctx.fillStyle = 'rgba(8, 18, 28, 0.78)';
-    ctx.fillRect(x, y, boxW, boxH);
-    ctx.strokeStyle = 'rgba(160, 190, 215, 0.4)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + 0.5, y + 0.5, boxW - 1, boxH - 1);
-    ctx.fillStyle = '#9db6c9';
-    ctx.font = '9px "Segoe UI", sans-serif';
-    ctx.fillText('NEXT', x + 6, y + 12);
-
-    const w = Math.max(...nextPiece.cells.map((c) => c[0])) + 1;
-    const h = Math.max(...nextPiece.cells.map((c) => c[1])) + 1;
-    const size = 9;
-    const ox = x + boxW / 2 - (w * size) / 2;
-    const oy = y + 18 + (30 - h * size) / 2;
-    ctx.fillStyle = C_WALL;
-    for (const [dc, dr] of nextPiece.cells) {
-        ctx.fillRect(ox + dc * size, oy + dr * size, size - 1, size - 1);
-    }
-}
-
-// A short banner announces each phase, so the switch is never a surprise.
-let banner = { text: '', t: 0 };
-
-function showBanner(text) {
-    banner = { text, t: 1.4 };
-}
-
-function drawBanner() {
-    if (banner.t <= 0) return;
-    const fade = Math.min(1, banner.t / 0.6);
-    ctx.save();
-    ctx.globalAlpha = fade;
-    ctx.fillStyle = 'rgba(6, 14, 22, 0.72)';
-    ctx.fillRect(0, CANVAS_H / 2 - 26, CANVAS_W, 52);
-    ctx.fillStyle = '#f0c04a';
-    ctx.font = 'bold 26px "Segoe UI", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(banner.text, CANVAS_W / 2, CANVAS_H / 2);
-    ctx.restore();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-}
-
-let drawClock = 0;
-
-function draw() {
-    drawClock += 1 / 60;
-    ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-    drawSea(drawClock);
-    drawLand();
-    if (state === 'running' && phase === 'place') drawTerritoryTint();
-    drawRubble();
-    drawStructures();
-    drawShips();
-    drawShots();
-    drawBlasts();
-    drawCursor();
-    drawNextPiece();
-    drawBanner();
-    updateHud();
-}
-
-// ---------------------------------------------------------------------------
-// HUD / overlay
-// ---------------------------------------------------------------------------
-
-const PHASE_LABEL = {
-    place: 'Place Catapults',
-    battle: 'Defend!',
-    repair: 'Rebuild Walls',
-};
-
-function updateHud() {
-    scoreEl.textContent = String(score);
-    roundEl.textContent = String(round);
-    phaseEl.textContent = PHASE_LABEL[phase];
-    timerEl.textContent = String(Math.max(0, Math.round(phaseTime)));
-    cannonsEl.textContent = String(cannonsLeft);
-    bestEl.textContent = String(best);
-}
-
-function showOverlay(title, scoreText, sub) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreText;
-    overlaySub.textContent = sub;
-    overlay.classList.add('visible');
-    btnStart.textContent = state === 'paused' ? 'Resume' : 'Start Game';
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-
-function act(px, py) {
-    if (state !== 'running') return;
-    if (phase === 'place') placeCannon(cursor.col, cursor.row);
-    else if (phase === 'battle') fireAt(px, py);
-    else placePiece(cursor.col, cursor.row);
-}
-
-function moveCursor(dc, dr) {
-    cursor.col = clamp(cursor.col + dc, 0, COLS - 1);
-    cursor.row = clamp(cursor.row + dr, 0, ROWS - 1);
-}
-
-window.addEventListener('keydown', (e) => {
-    const key = e.key;
-
-    if (key === 'p' || key === 'P') {
-        togglePause();
-        return;
-    }
-    if (key === 'r' || key === 'R') {
-        rotatePiece();
-        return;
-    }
-    if (key === ' ' || e.code === 'Space' || key === 'Enter') {
-        e.preventDefault();
-        if (state === 'idle' || state === 'over') startGame();
-        else if (state === 'paused') togglePause();
-        else act(cellCenter(cursor.col), cellCenter(cursor.row));
-        return;
-    }
-    if (key === 'ArrowLeft' || key === 'a' || key === 'A') { moveCursor(-1, 0); e.preventDefault(); }
-    else if (key === 'ArrowRight' || key === 'd' || key === 'D') { moveCursor(1, 0); e.preventDefault(); }
-    else if (key === 'ArrowUp' || key === 'w' || key === 'W') { moveCursor(0, -1); e.preventDefault(); }
-    else if (key === 'ArrowDown' || key === 's' || key === 'S') { moveCursor(0, 1); e.preventDefault(); }
-});
-
-// The canvas can be scaled down by CSS on small screens, so map through the
-// element's rendered size rather than assuming one pixel per pixel.
-function canvasPoint(e) {
-    const rect = canvas.getBoundingClientRect();
-    return {
-        x: ((e.clientX - rect.left) / rect.width) * CANVAS_W,
-        y: ((e.clientY - rect.top) / rect.height) * CANVAS_H,
-    };
-}
-
-canvas.addEventListener('mousemove', (e) => {
-    const { x, y } = canvasPoint(e);
-    cursor.col = clamp(Math.floor(x / CELL), 0, COLS - 1);
-    cursor.row = clamp(Math.floor(y / CELL), 0, ROWS - 1);
-});
-
-canvas.addEventListener('mousedown', (e) => {
-    if (e.button !== 0) return;
-    const { x, y } = canvasPoint(e);
-    cursor.col = clamp(Math.floor(x / CELL), 0, COLS - 1);
-    cursor.row = clamp(Math.floor(y / CELL), 0, ROWS - 1);
-    if (state === 'idle' || state === 'over') return;
-    act(x, y);
-});
-
-canvas.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    rotatePiece();
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') togglePause();
-    else startGame();
-});
-
-// ---------------------------------------------------------------------------
-// Main loop
-// ---------------------------------------------------------------------------
-
-let lastTime = 0;
-
-function frame(now) {
-    const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0;
-    lastTime = now;
-    if (autoStep) step(dt);
-    draw();
-    requestAnimationFrame(frame);
-}
-
-// ---------------------------------------------------------------------------
-// Init
-// ---------------------------------------------------------------------------
-
-best = parseInt(localStorage.getItem('rampart-best') || '0', 10) || 0;
-resetBoard();
-state = 'idle';
-phase = 'place';
-phaseTime = PLACE_TIME;
-round = 1;
-score = 0;
-cannonsLeft = 0;
-updateHud();
-showOverlay("NEHEMIAH'S WALL", '', 'Press Space or click Start to play');
-requestAnimationFrame(frame);
