@@ -54,7 +54,9 @@ test.describe('Stone upon Stone on a phone', () => {
         };
         await check('#overlay button:visible');
         await page.locator('#btn-practice').tap();
+        await page.setViewportSize({ width: 320, height: 500 });
         await check('#toolbar button:visible');
+        await T.expectPhoneReady(page);
     });
 
     test('sign a top five score by touch and find it on the menu', async ({ page }) => {

@@ -27,7 +27,7 @@ test.describe('courses', () => {
 
     test('the shortest way of each course is known and playable', async ({ page }) => {
         const pars = await get(page, () => COURSES.map((c) => createSolver(c).distance(startPegs(c))));
-        expect(pars).toEqual([7, 11, 15, 13, 23, 26, 31, 17, 21, 44, 46, 33]);
+        expect(pars).toEqual([7, 13, 15, 13, 19, 26, 31, 17, 21, 45, 57, 33]);
     });
 
     test('some courses add a fourth place, some limit the roads, some start half carried', async ({ page }) => {

@@ -29,11 +29,13 @@ test.describe('Stone upon Stone', () => {
         test('only courses already reached can be chosen', async ({ page }) => {
             await expect(page.locator('#picker')).toBeHidden();
             await seed(page, { [REACHED]: '3' });
-            await expect(page.locator('#pick-name')).toContainText('3');
+            await expect(page.locator('#pick-name')).toContainText('1. ');
+            await expect(page.locator('#btn-prev')).toBeDisabled();
+            await page.locator('#btn-next').click();
+            await page.locator('#btn-next').click();
             await expect(page.locator('#btn-next')).toBeDisabled();
-            await page.locator('#btn-prev').click();
             await startJourney(page);
-            expect(await get(page, () => courseIndex)).toBe(1);
+            expect(await get(page, () => courseIndex)).toBe(2);
         });
 
         test('keys do nothing to the board behind the menu', async ({ page }) => {
@@ -184,6 +186,7 @@ test.describe('Stone upon Stone', () => {
         });
 
         test('all twelve courses can be played through to a perfect 12000', async ({ page }) => {
+            await page.emulateMedia({ reducedMotion: 'reduce' });
             await startJourney(page);
             for (let i = 0; i < 12; i++) {
                 await solveIt(page);

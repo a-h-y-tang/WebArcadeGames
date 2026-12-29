@@ -1,326 +1,301 @@
-// --- Geometry ---
-const W = 600;
-const H = 360;
-const NUM_PEGS = 3;
-const PEG_X = [100, 300, 500];   // centre x of each peg
-const PEG_LABELS = ['A', 'B', 'C'];
-const BASE_Y = H - 40;           // y of the top of the base bar (disks rest here)
-const DISK_H = 26;               // disk height
-const MIN_DISKS = 3;
-const MAX_DISKS = 6;
-const DEFAULT_DISKS = 4;
+// Stone upon Stone: the state of play and everything that changes it. The page
+// (ui.js) and the picture (draw.js) only read it, through refresh() and show().
 
-// Disk colours by size (1..MAX). A pleasant graduated ramp.
-const DISK_COLORS = {
-    1: '#e5484d',
-    2: '#f2820c',
-    3: '#f5c518',
-    4: '#46b955',
-    5: '#3aa0e0',
-    6: '#9b6bd8',
-};
+// 'menu'     nothing is being built
+// 'playing'  stones can be carried
+// 'paused'
+// 'between'  a course of the journey is finished, the next not begun
+// 'finished' the journey is over
+// 'done'     a practice building is finished
+let state = 'menu';
+let mode = 'journey'; // or 'practice'
+let courseIndex = 0;
+let course = COURSES[0];
+let pegs = startPegs(course);
+let solver = null;
+let par = 0;
+let selected = null; // the place whose top stone is lifted
+let moves = 0; // never goes down, so undo cannot buy back a perfect course
+let hints = 0;
+let restarts = 0;
+let total = 0; // points of the courses finished on this journey
+let log = []; // the moves that lead to this building, for undo and the save
+let hinted = null; // the move [from, to] on show
+let restartAsked = false;
+let assisted = false; // practice: Show me or a hint was used
+let solving = false;
+let solveTimer = 0;
 
-// --- DOM ---
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const statusEl = document.getElementById('status');
-const movesEl = document.getElementById('moves');
-const minMovesEl = document.getElementById('min-moves');
-const bestEl = document.getElementById('best');
-const btnSolve = document.getElementById('btn-solve');
-const btnReset = document.getElementById('btn-reset');
+const placeName = (i) => PLACE_NAMES[course.places][i];
+const canMove = (from, to) => isLegal(pegs, from, to, course.road);
+const bestMove = () => solver.next(pegs);
+const isBuilt = () => pegs[course.places - 1].length === course.stones;
 
-// --- State (var so tests can read/assign them as globals) ---
-var pegs, numDisks, moves, minMoves, state, selected, best;
-var solving, solveTimer;
+// --- Starting -------------------------------------------------------------
 
-// -----------------------------------------------------------------------
-// Core model
-// -----------------------------------------------------------------------
-function topDisk(peg) {
-    const stack = pegs[peg];
-    return stack.length ? stack[stack.length - 1] : null;
+function begin(newCourse) {
+    stopSolving();
+    if (newCourse !== course || !solver) solver = createSolver(newCourse);
+    course = newCourse;
+    par = solver.distance(startPegs(course));
+    hints = 0;
+    restarts = 0;
+    assisted = false;
+    clearBoard();
+    state = 'playing';
 }
 
-// Whether the top disk of `from` may legally land on `to` (non-mutating).
-function canMove(from, to) {
-    if (from === to) return false;
-    if (from < 0 || from >= NUM_PEGS || to < 0 || to >= NUM_PEGS) return false;
-    const disk = topDisk(from);
-    if (disk === null) return false;      // nothing to move
-    const target = topDisk(to);
-    if (target === null) return true;     // empty peg accepts anything
-    return disk < target;                 // only onto a larger disk
+/** Puts every stone back where the course began. */
+function clearBoard() {
+    pegs = startPegs(course);
+    log = [];
+    moves = 0;
+    selected = null;
+    hinted = null;
+    restartAsked = false;
+    stopMotion();
 }
 
-function moveDisk(from, to) {
-    if (state !== 'playing') return false;
-    if (!canMove(from, to)) return false;
-    const disk = pegs[from].pop();
-    pegs[to].push(disk);
+function startJourney(index = 0) {
+    total = 0;
+    startCourse(index);
+}
+
+function startCourse(index) {
+    mode = 'journey';
+    courseIndex = index;
+    begin(COURSES[index]);
+    hideOverlay();
+    say(taskText());
+    refresh();
+}
+
+function startPractice(stones) {
+    mode = 'practice';
+    begin({ stones, places: 3, road: 'open' });
+    hideOverlay();
+    say(taskText());
+    refresh();
+}
+
+function taskText() {
+    const task = `Bring every stone to the ${placeName(course.places - 1)}.`;
+    if (course.road === 'next') return `${task} The roads join each place to the next place only.`;
+    if (course.road === 'round') return `${task} The road goes one way round: Quarry, Yard, Temple, Quarry.`;
+    return task;
+}
+
+// --- Carrying -------------------------------------------------------------
+
+/** Carries the top stone of one place to another. Returns whether it was allowed. */
+function moveStone(from, to, start) {
+    if (state !== 'playing' || !canMove(from, to)) return false;
+    animateMove(from, to, start);
+    pegs[to].push(pegs[from].pop());
+    log.push([from, to]);
     moves++;
-    if (isWon()) winGame();
-    updateHUD();
-    draw();
+    afterChange();
+    if (isBuilt()) finishBuilding();
+    else say(taskText());
+    refresh();
     return true;
 }
 
-function isWon() {
-    return pegs[2].length === numDisks;
-}
-
-function winGame() {
-    state = 'won';
-    const key = String(numDisks);
-    if (best[key] === undefined || moves < best[key]) {
-        best[key] = moves;
-        saveBest();
-    }
-}
-
-// -----------------------------------------------------------------------
-// The optimal solver
-// -----------------------------------------------------------------------
-// Canonical recursive solution: move n disks from `from` to `to` via `via`.
-function solutionMoves(n, from, to, via) {
-    if (from === undefined) { from = 0; to = 2; via = 1; }
-    const out = [];
-    function hanoi(k, f, t, v) {
-        if (k === 0) return;
-        hanoi(k - 1, f, v, t);
-        out.push([f, t]);
-        hanoi(k - 1, v, t, f);
-    }
-    hanoi(n, from, to, via);
-    return out;
-}
-
-function solve() {
-    if (solving) return;
-    clearTimeout(solveTimer);
-    reset(numDisks);            // solve from a clean position
-    solving = true;
+/** What every change to the board has in common. */
+function afterChange() {
     selected = null;
-    const seq = solutionMoves(numDisks);
-    let i = 0;
-    function step() {
-        if (i >= seq.length || state !== 'playing') { solving = false; return; }
-        const [f, t] = seq[i++];
-        moveDisk(f, t);
-        if (state === 'playing') solveTimer = setTimeout(step, 420);
-        else solving = false;
+    hinted = null;
+    restartAsked = false;
+    saveJourney();
+}
+
+/** A place was chosen by a click, a tap or a key: lift, set down or put back. */
+function handlePegClick(i) {
+    if (state !== 'playing' || i < 0 || i >= pegs.length) return;
+    stopSolving();
+    restartAsked = false;
+    if (selected === null) {
+        if (pegs[i].length) {
+            selected = i;
+            say(`Lifted from the ${placeName(i)}. Choose where to set it down.`);
+        } else say(`There is no stone in the ${placeName(i)} to lift.`);
+    } else if (selected === i) {
+        putBack();
+    } else if (!moveStone(selected, i)) {
+        say(refusal(selected, i));
+        // With a road, the player most likely meant to lift the smaller stone.
+        if (hasRoad(course.road, course.places, selected, i)) selected = i;
     }
+    refresh();
+}
+
+function putBack() {
+    selected = null;
+    say(taskText());
+    refresh();
+}
+
+function refusal(from, to) {
+    return hasRoad(course.road, course.places, from, to)
+        ? 'A larger stone cannot rest on a smaller one.'
+        : `There is no road from the ${placeName(from)} to the ${placeName(to)} here.`;
+}
+
+function undo() {
+    if (state !== 'playing' || !log.length) return;
+    stopSolving();
+    const [from, to] = log.pop();
+    animateMove(to, from);
+    pegs[from].push(pegs[to].pop());
+    afterChange();
+    say('Put back. The move still counts.');
+    refresh();
+}
+
+function askHint() {
+    if (state !== 'playing') return;
+    stopSolving();
+    selected = null;
+    restartAsked = false;
+    if (!hinted) {
+        hinted = bestMove();
+        hints++;
+        assisted = true;
+        saveJourney();
+    }
+    const [from, to] = hinted;
+    say(`Hint: carry stone ${topOf(pegs[from])} from the ${placeName(from)} to the ${placeName(to)}.`);
+    refresh();
+}
+
+/** In a journey a restart costs points, so it has to be asked for twice. */
+function askRestart() {
+    if (state === 'done') return startPractice(course.stones);
+    if (state !== 'playing' || !moves) return undefined;
+    if (mode === 'practice') return startPractice(course.stones);
+    if (!restartAsked) {
+        restartAsked = true;
+        say(`Begin this course again for ${RESTART_COST} points? Press Restart again.`);
+        return undefined;
+    }
+    restarts++;
+    clearBoard();
+    saveJourney();
+    say(taskText());
+    refresh();
+    return undefined;
+}
+
+// --- Show me --------------------------------------------------------------
+
+/** Practice only: finishes the building from wherever the stones are. */
+function solve() {
+    if (mode !== 'practice') return;
+    if (state === 'done') startPractice(course.stones);
+    if (state !== 'playing') return;
+    stopSolving();
+    solving = true;
+    assisted = true;
+    const pause = Math.max(110, Math.min(420, 15000 / solver.distance(pegs)));
+    const step = () => {
+        moveStone(...bestMove());
+        if (state === 'playing') solveTimer = setTimeout(step, pause);
+        else solving = false;
+    };
     step();
 }
 
-// -----------------------------------------------------------------------
-// Game flow
-// -----------------------------------------------------------------------
-function reset(n) {
+function stopSolving() {
     clearTimeout(solveTimer);
     solving = false;
-    if (typeof n === 'number') numDisks = n;
-    if (!numDisks) numDisks = DEFAULT_DISKS;
-    numDisks = Math.max(MIN_DISKS, Math.min(MAX_DISKS, numDisks));
-    pegs = [[], [], []];
-    for (let s = numDisks; s >= 1; s--) pegs[0].push(s); // largest at the bottom
-    moves = 0;
-    minMoves = Math.pow(2, numDisks) - 1;
-    state = 'playing';
+}
+
+// --- Finishing ------------------------------------------------------------
+
+function finishBuilding() {
+    const perfect = moves === par;
+    if (mode === 'practice') {
+        state = 'done';
+        if (!assisted) saveBest(course.stones, moves);
+        say(`Built in ${moves} moves${perfect ? ', the fewest there are' : `. It can be done in ${par}`}.`);
+        return;
+    }
+    const points = coursePoints({ par, moves, hints, restarts });
+    total += points;
+    state = 'between';
+    say(`Course finished: ${points} points.`);
+    if (courseIndex === COURSES.length - 1) {
+        endJourney();
+        showSoon('finished');
+        return;
+    }
+    if (courseIndex + 2 > loadReached()) store.set(REACHED_KEY, courseIndex + 2);
+    writeSave({ course: courseIndex + 1, total, moves: 0, hints: 0, restarts: 0, log: [] });
+    showSoon('between', { points, perfect });
+}
+
+/** Ends the journey here, keeping the points of the courses already finished. */
+function finishJourney() {
+    endJourney();
+    show('finished');
+}
+
+/** The score stays saved until it is signed, so a closed page does not lose it. */
+function endJourney() {
+    stopSolving();
+    state = 'finished';
+    if (rankOf(total) < 0) store.remove(SAVE_KEY);
+    else writeSave({ course: courseIndex, total, moves: 0, hints: 0, restarts: 0, log: [], finished: true });
+}
+
+function signScore(name) {
+    const rank = addScore(name, total, courseIndex + 1);
+    store.set(NAME_KEY, cleanName(name));
+    store.remove(SAVE_KEY);
+    return rank;
+}
+
+// --- Saving ---------------------------------------------------------------
+
+const writeSave = (save) => store.set(SAVE_KEY, JSON.stringify(save));
+
+function saveJourney() {
+    if (mode === 'journey') writeSave({ course: courseIndex, total, moves, hints, restarts, log });
+}
+
+function continueJourney() {
+    const save = loadSave();
+    if (!save) return show('menu');
+    startCourse(save.course);
+    ({ total, moves, hints, restarts, log, pegs } = save);
+    if (save.finished) return finishJourney();
+    refresh();
+    return undefined;
+}
+
+function saveBest(stones, count) {
+    const best = loadBest();
+    if (best[stones] && best[stones] <= count) return;
+    best[stones] = count;
+    store.set(BEST_KEY, JSON.stringify(best));
+}
+
+// --- Pausing --------------------------------------------------------------
+
+function pause() {
+    if (state !== 'playing' && state !== 'done') return;
+    stopSolving();
     selected = null;
-    updateHUD();
-    updateDiskButtons();
-    draw();
+    resumeTo = state;
+    state = 'paused';
+    show('paused');
 }
 
-function setDiskCount(n) {
-    reset(n);
+let resumeTo = 'playing';
+
+function resume() {
+    if (state !== 'paused') return;
+    state = resumeTo;
+    hideOverlay();
+    refresh();
 }
-
-// -----------------------------------------------------------------------
-// Input
-// -----------------------------------------------------------------------
-function handlePegClick(i) {
-    if (state !== 'playing' || solving) return;
-    if (i < 0 || i >= NUM_PEGS) return;
-
-    if (selected === null) {
-        if (pegs[i].length > 0) selected = i;
-    } else if (selected === i) {
-        selected = null;                       // cancel
-    } else if (moveDisk(selected, i)) {
-        selected = null;                       // successful move
-    } else {
-        // Illegal drop: reselect the clicked peg if it holds a disk.
-        selected = pegs[i].length > 0 ? i : null;
-    }
-    updateStatus();
-    draw();
-}
-
-function pegFromX(x) {
-    // Three equal columns across the canvas width.
-    return Math.max(0, Math.min(NUM_PEGS - 1, Math.floor(x / (W / NUM_PEGS))));
-}
-
-canvas.addEventListener('click', e => {
-    const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    handlePegClick(pegFromX(x));
-});
-
-document.addEventListener('keydown', e => {
-    if (e.key === 'r' || e.key === 'R') reset(numDisks);
-});
-
-btnReset.addEventListener('click', () => reset(numDisks));
-btnSolve.addEventListener('click', solve);
-
-for (let n = MIN_DISKS; n <= MAX_DISKS; n++) {
-    const btn = document.getElementById('btn-disks-' + n);
-    if (btn) btn.addEventListener('click', () => setDiskCount(n));
-}
-
-// -----------------------------------------------------------------------
-// HUD
-// -----------------------------------------------------------------------
-function updateStatus() {
-    if (state === 'won') {
-        const optimal = moves === minMoves ? ' — a perfect, optimal solve!' : '';
-        statusEl.textContent = 'Solved in ' + moves + ' moves' + optimal + ' 🎉';
-    } else if (solving) {
-        statusEl.textContent = 'Solving…';
-    } else if (selected !== null) {
-        statusEl.textContent = 'Holding a disk from peg ' + PEG_LABELS[selected] + ' — pick a peg';
-    } else {
-        statusEl.textContent = 'Move the stack to peg C';
-    }
-}
-
-function updateHUD() {
-    movesEl.textContent = moves;
-    minMovesEl.textContent = minMoves;
-    const b = best[String(numDisks)];
-    bestEl.textContent = b === undefined ? '–' : b;
-    updateStatus();
-}
-
-function updateDiskButtons() {
-    for (let n = MIN_DISKS; n <= MAX_DISKS; n++) {
-        const btn = document.getElementById('btn-disks-' + n);
-        if (btn) btn.classList.toggle('active', n === numDisks);
-    }
-}
-
-function saveBest() {
-    try {
-        localStorage.setItem('tower-of-hanoi-best', JSON.stringify(best));
-    } catch (e) {}
-}
-
-function loadBest() {
-    try {
-        const raw = localStorage.getItem('tower-of-hanoi-best');
-        if (raw) return JSON.parse(raw) || {};
-    } catch (e) {}
-    return {};
-}
-
-// -----------------------------------------------------------------------
-// Rendering
-// -----------------------------------------------------------------------
-function diskWidth(size) {
-    // Largest possible disk spans ~150px; scale down by size.
-    const unit = 150 / MAX_DISKS;
-    return 46 + size * unit;
-}
-
-function drawPeg(i) {
-    const x = PEG_X[i];
-    const poleTop = BASE_Y - (MAX_DISKS + 0.5) * DISK_H;
-    // Pole.
-    ctx.fillStyle = '#5a4632';
-    ctx.fillRect(x - 6, poleTop, 12, BASE_Y - poleTop);
-    // Highlight legal drop targets for the held disk.
-    if (selected !== null && canMove(selected, i)) {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(120, 220, 140, 0.9)';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([7, 6]);
-        const w = 172;
-        ctx.strokeRect(x - w / 2, poleTop - 6, w, BASE_Y - poleTop + 12);
-        ctx.restore();
-    }
-    // Peg label.
-    ctx.fillStyle = '#8b96b6';
-    ctx.font = '600 16px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.fillText(PEG_LABELS[i], x, BASE_Y + 12);
-}
-
-function drawDisk(size, cx, cy, lifted) {
-    const w = diskWidth(size);
-    const x = cx - w / 2;
-    const y = cy - DISK_H / 2;
-    const r = 8;
-    ctx.save();
-    if (lifted) {
-        ctx.shadowColor = 'rgba(0,0,0,0.5)';
-        ctx.shadowBlur = 12;
-        ctx.shadowOffsetY = 3;
-    }
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + DISK_H, r);
-    ctx.arcTo(x + w, y + DISK_H, x, y + DISK_H, r);
-    ctx.arcTo(x, y + DISK_H, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-    ctx.fillStyle = DISK_COLORS[size] || '#9aa4bf';
-    ctx.fill();
-    if (lifted) {
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#ffffff';
-        ctx.stroke();
-    }
-    // Inner sheen.
-    ctx.shadowColor = 'transparent';
-    ctx.fillStyle = 'rgba(255,255,255,0.18)';
-    ctx.fillRect(x + r, y + 3, w - 2 * r, 5);
-    ctx.restore();
-}
-
-function draw() {
-    ctx.clearRect(0, 0, W, H);
-
-    // Base bar.
-    ctx.fillStyle = '#5a4632';
-    ctx.fillRect(30, BASE_Y, W - 60, 12);
-
-    for (let i = 0; i < NUM_PEGS; i++) drawPeg(i);
-
-    // Disks resting on each peg.
-    for (let i = 0; i < NUM_PEGS; i++) {
-        const stack = pegs[i];
-        for (let j = 0; j < stack.length; j++) {
-            const isTopHeld = selected === i && j === stack.length - 1;
-            if (isTopHeld) continue; // drawn lifted below
-            const cy = BASE_Y - DISK_H / 2 - j * DISK_H;
-            drawDisk(stack[j], PEG_X[i], cy);
-        }
-    }
-
-    // The held (selected) disk floats above its peg.
-    if (selected !== null && pegs[selected].length > 0) {
-        const size = topDisk(selected);
-        const cy = BASE_Y - (MAX_DISKS + 1) * DISK_H;
-        drawDisk(size, PEG_X[selected], cy, true);
-    }
-}
-
-// -----------------------------------------------------------------------
-// Init
-// -----------------------------------------------------------------------
-best = loadBest();
-reset(DEFAULT_DISKS);

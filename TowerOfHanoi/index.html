@@ -2,42 +2,80 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tower of Hanoi</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Stone upon Stone</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Tower of Hanoi</h1>
-        <p id="status">Move the stack to peg C</p>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="600" height="360"></canvas>
+    <main id="stage">
+        <header>
+            <div class="hud">
+                <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+                <div class="stat"><span class="label" id="course-label">Course</span><strong id="course">1/12</strong></div>
+                <div class="stat"><span class="label">Moves / fewest</span><strong id="moves">0 / 7</strong></div>
+                <div class="stat"><span class="label">Best</span><strong id="best">–</strong></div>
+            </div>
+            <p id="status" role="status"></p>
+        </header>
+        <div id="board-wrap"><canvas id="canvas" role="img" aria-label="The building"></canvas></div>
+        <div id="toolbar">
+            <div id="choice" role="group" aria-label="Number of stones" hidden></div>
+            <div class="tools">
+                <button id="btn-undo" type="button">Undo</button>
+                <button id="btn-hint" type="button">Hint</button>
+                <button id="btn-restart" type="button">Restart</button>
+                <button id="btn-solve" type="button" hidden>Show me</button>
+                <button id="btn-menu" type="button">Menu</button>
+            </div>
         </div>
-        <div id="scoreboard">
-            <span class="stat">Moves <strong id="moves">0</strong></span>
-            <span class="stat">Optimal <strong id="min-moves">15</strong></span>
-            <span class="stat">Best <strong id="best">–</strong></span>
+        <p id="controls-hint">Click a place to lift its top stone, then another to set it down, or drag it. Keys: <kbd>1</kbd>–<kbd>4</kbd> or <kbd>←</kbd> <kbd>→</kbd> <kbd>Space</kbd>, <kbd>U</kbd> undo, <kbd>H</kbd> hint, <kbd>R</kbd> restart, <kbd>P</kbd> pause</p>
+    </main>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <div class="card">
+            <h1 id="overlay-title">Stone upon Stone</h1>
+            <p id="overlay-sub"></p>
+            <p id="overlay-verse"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Builder" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit" class="primary">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Course</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous course">◀</button>
+                <strong id="pick-name" aria-live="polite"></strong>
+                <button id="btn-next" type="button" aria-label="Next course">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-continue" type="button" class="primary">Continue</button>
+                <button id="btn-start" type="button" class="primary">Start journey</button>
+                <button id="btn-practice" type="button">Practice</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-finish" type="button">Finish now</button>
+                <button id="btn-home" type="button">Menu</button>
+            </div>
+            <p id="overlay-help"></p>
         </div>
-        <div id="controls">
-            <span class="control-group" id="disk-buttons">
-                <span class="label">Disks:</span>
-                <button id="btn-disks-3" class="disk-btn">3</button>
-                <button id="btn-disks-4" class="disk-btn">4</button>
-                <button id="btn-disks-5" class="disk-btn">5</button>
-                <button id="btn-disks-6" class="disk-btn">6</button>
-            </span>
-            <span class="control-group">
-                <button id="btn-solve">Solve</button>
-                <button id="btn-reset">Reset</button>
-            </span>
-        </div>
-        <p id="controls-hint">Click a peg to lift its top disk, then click a peg to drop it &nbsp;·&nbsp; R to reset</p>
     </div>
+
+    <script src="courses.js"></script>
+    <script src="rules.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            hint: 'Tap a peg to lift its top disk, then tap a peg to drop it',
+            fit: false, // the board sizes itself: see fitBoard()
+            hide: '#controls-hint',
+            say: [['Press Restart again', 'Tap Restart again']],
         });
     </script>
 </body>

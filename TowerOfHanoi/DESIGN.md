@@ -1,108 +1,82 @@
-# Tower of Hanoi — Design
+# Stone upon Stone: design
 
-## Game concept
+## Concept
 
-The classic **Tower of Hanoi** puzzle on an HTML5 canvas. A stack of graduated
-disks starts on the left peg; the goal is to rebuild the whole stack on the
-right peg, moving one disk at a time and never placing a larger disk on a
-smaller one. The puzzle is always solvable, and the minimum number of moves for
-*n* disks is exactly **2ⁿ − 1** — the game shows this target and counts your
-moves against it.
+Tower of Hanoi, reworked as the rebuilding of the temple under Zerubbabel. The rule that a larger
+stone never rests on a smaller one is the old game's rule; the theme changes names, text and art.
+The folder and the catalogue id (`tower-of-hanoi`) keep their old names so that links still work.
 
-## Rules
+## Mechanics
 
-- There are **three pegs** (A, B, C) and **n disks** of distinct sizes.
-- Disks begin on peg **A**, largest at the bottom, smallest on top.
-- A move takes the **top** disk of one peg and places it on another peg.
-- A disk may only be placed on an **empty peg** or on top of a **larger** disk.
-- You **win** when every disk sits on peg **C** (the target).
-- The **move counter** and the **optimal count** (2ⁿ − 1) are shown; solving in
-  the optimal number of moves is a perfect game.
+A building is an array of places, each a stack of stone sizes from the bottom up. A move takes the
+top stone along a road to an empty place or onto a larger stone. The last place is the Temple; a
+course ends when every stone is there.
+
+| # | Course | Stones | Places | Roads | Start | Fewest moves |
+|---|---|---|---|---|---|---|
+| 1 | The Decree of Cyrus | 3 | 3 | open | Quarry | 7 |
+| 2 | The Altar First | 4 | 3 | open | scattered | 13 |
+| 3 | Cedar from Lebanon | 4 | 3 | open | Quarry | 15 |
+| 4 | The Foundation Laid | 5 | 4 | open | Quarry | 13 |
+| 5 | A Great Shout | 5 | 3 | open | scattered | 19 |
+| 6 | The Work Hindered | 3 | 3 | next place only | Quarry | 26 |
+| 7 | Build the House | 5 | 3 | open | Quarry | 31 |
+| 8 | Be Strong and Work | 6 | 4 | open | Quarry | 17 |
+| 9 | Stone upon Stone | 3 | 3 | one way round | Quarry | 21 |
+| 10 | Great Stones | 6 | 3 | open | scattered | 45 |
+| 11 | The Day of Small Things | 5 | 4 | next place only | Quarry | 57 |
+| 12 | The Headstone | 8 | 4 | open | Quarry | 33 |
+
+**Points:** `1000 × fewest ÷ moves − 50 × hints − 100 × restarts`, at least 100.
+The move count never goes down, or undo could turn any attempt into a perfect one.
 
 ## Controls
 
-| Action                       | Input                                          |
-|------------------------------|------------------------------------------------|
-| Pick up a peg's top disk     | Click the peg                                  |
-| Drop the held disk on a peg  | Click the destination peg                      |
-| Cancel a selection           | Click the same peg again                       |
-| Choose the number of disks   | The **3 / 4 / 5 / 6** buttons                  |
-| Auto-solve (demo)            | The **Solve** button                           |
-| Restart the current puzzle   | `R`, or the **Reset** button                   |
+See the README. A press lifts the stone at once. If the pointer then moves more than 10 pixels it is
+a drag and letting go sets the stone down; otherwise it was a tap and the stone stays lifted.
 
-When a peg is selected, the pegs you can legally move its disk to are
-highlighted.
+## Code
 
-## Piece / board model
+| File | Holds | Touches the page |
+|---|---|---|
+| `courses.js` | the course list | no |
+| `rules.js` | roads, legal moves, solver, points | no |
+| `scores.js` | scores, reached course, saved journey, practice bests | `localStorage` only |
+| `game.js` | the state and every change to it | through `say`, `refresh`, `show` |
+| `draw.js` | the canvas | canvas |
+| `ui.js` | input, numbers, menu screens | yes |
 
-The board is three arrays, one per peg, holding disk sizes **bottom-to-top**:
+They are plain scripts that share globals, like the other games here, so the page opens straight
+from disk and tests can read the state.
 
-```js
-pegs = [ [4, 3, 2, 1], [], [] ]   // n = 4; peg A full, top disk = size 1
-```
+**Solver.** `createSolver()` numbers every possible building and searches backwards from the
+finished one, breadth first. That gives the fewest moves from *any* building, so one table serves
+the fewest-moves figure, hints and Show me, for every kind of road. The largest course has 65,536
+buildings.
 
-A larger integer is a physically larger disk. The **top** of a peg is the last
-element of its array. This makes the rules trivial to check and lets tests build
-exact positions directly.
+**Saves.** The saved journey holds the list of moves, not the board. Loading replays it by the
+rules, so a damaged or edited save cannot produce an impossible board; it is ignored. A finished
+score stays saved until it is signed.
 
-State globals (all `var`, readable/assignable from tests, mirroring the other
-board games in this repo):
+**Screen.** The board takes the height left by the header and buttons, and the canvas is drawn at
+its real size, so nothing scrolls and text stays sharp. Stones are sized from the board.
 
-| Global        | Meaning                                             |
-|---------------|-----------------------------------------------------|
-| `pegs`        | `[[], [], []]` disk stacks (bottom→top)             |
-| `numDisks`    | current disk count                                  |
-| `moves`       | moves made so far                                   |
-| `minMoves`    | optimal move count, `2**numDisks - 1`               |
-| `state`       | `'playing'` or `'won'`                              |
-| `selected`    | index of the picked-up peg, or `null`               |
-| `best`        | `{ [diskCount]: fewestMoves }`, persisted           |
+## Bugs found in the old game
 
-## Core functions
-
-- `reset(n)` — rebuild the puzzle with `n` disks (all on peg A).
-- `topDisk(peg)` — the size on top of a peg array, or `null` if empty.
-- `canMove(from, to)` — whether the top of `from` may legally land on `to`
-  (non-mutating; used for both rules and highlight).
-- `moveDisk(from, to)` — perform a legal move, bump `moves`, detect a win.
-  Returns `true` if the move was made.
-- `isWon()` — all disks on peg C.
-- `solutionMoves(n)` — the canonical optimal `[from, to]` move list (length
-  `2**n - 1`), used by the auto-solver and proven correct in tests.
-- `handlePegClick(i)` — the click state machine (select / move / reselect).
-- `setDiskCount(n)` — switch disk count and restart.
-- `solve()` — restart and animate the optimal solution.
-
-## The auto-solver
-
-`solutionMoves(n)` is the textbook recursive algorithm: to move `k` disks from
-`from` to `to` using `via`, move `k−1` from `from` to `via`, move the largest
-disk `from → to`, then move `k−1` from `via` to `to`. It is deterministic and
-always optimal. `solve()` restarts the puzzle and plays this list back on a
-timer for a visual demo.
-
-## Testable architecture
-
-All logic lives in free functions on `window` and all state in `var` globals, so
-the Playwright suite drives the puzzle purely through the data model — building
-positions with direct `pegs` assignment, asserting `moveDisk` legality, and
-proving that applying `solutionMoves(n)` from the start reaches a win in exactly
-`2**n - 1` moves. Rendering is a separate `draw()` that reads the same state.
+- Pressing Solve recorded a perfect result as the player's own best.
+- Ctrl+R, the browser's reload, also reset the puzzle.
+- Clicks used screen pixels against a fixed 600 pixel board, so they missed whenever it was scaled.
+- The solver only knew the way from the starting position, so Solve threw the player's work away.
 
 ## Assumptions
 
-Ambiguous points; the simpler interpretation was chosen and is noted here:
-
-- **Start peg is A (left), target peg is C (right).** The middle peg B is the
-  spare. This is the conventional presentation.
-- **Winning requires all disks on peg C specifically**, not "any peg other than
-  the start". This matches the classic statement of the puzzle.
-- **Default disk count is 4** (optimal 15 moves) — a good balance of interesting
-  and quick. The player can switch to 3, 5, or 6.
-- **The Solve button restarts the puzzle** and plays the canonical solution from
-  a clean position, rather than solving from an arbitrary mid-game state. This
-  keeps the solver simple and always optimal.
-- **"Best" is the fewest moves** achieved for a given disk count, saved to
-  `localStorage`; an optimal solve sets it to `2ⁿ − 1`.
-- **Illegal moves are simply rejected** (no penalty, no move counted). Clicking a
-  peg you can't move onto instead reselects that peg if it has a disk.
+- **Undo is free but the move still counts**, and **restart asks twice** in a journey because it
+  costs points. In practice both are free.
+- **A refused move:** if the road is there but the stone below is smaller, that smaller stone is
+  lifted instead, as in the old game. If there is no road, the stone stays in hand.
+- **Equal scores:** the older one stays ahead. 12,000 is the most a journey can earn.
+- **Starting at a later course** gives no points for the ones skipped.
+- **A new journey** replaces the saved one with its first move, not before.
+- **Practice bests** still use the old key `tower-of-hanoi-best`. A stored best below the fewest
+  possible is ignored. A building finished with a hint or Show me is not recorded.
+- **Verses** are from the King James Version, some shortened.

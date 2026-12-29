@@ -1,47 +1,56 @@
-# Tower of Hanoi
+# Stone upon Stone
 
-The classic **Tower of Hanoi** puzzle on an HTML5 canvas. Move the whole stack
-of disks from peg **A** to peg **C**, one disk at a time, never placing a larger
-disk on a smaller one. Solving *n* disks always takes at least **2ⁿ − 1** moves,
-and the game shows that target so you can chase a perfect game.
+The Tower of Hanoi puzzle, set at the rebuilding of the temple in Jerusalem. Carry every stone
+to the Temple, one at a time. A larger stone never rests on a smaller one.
+
+> …before a stone was laid upon a stone in the temple of the LORD. (Haggai 2:15)
 
 ## How to play
 
-Open `index.html` in any browser — no build step or server required.
+Open `index.html` in any browser. There is nothing to build or install.
 
-| Action                       | Input                                          |
-|------------------------------|------------------------------------------------|
-| Lift a peg's top disk        | Click the peg                                  |
-| Drop the held disk on a peg  | Click the destination peg                      |
-| Cancel a selection           | Click the same peg again                       |
-| Choose the number of disks   | The **3 / 4 / 5 / 6** buttons                  |
-| Auto-solve (demo)            | The **Solve** button                           |
-| Restart the current puzzle   | `R`, or the **Reset** button                   |
+| Action | Mouse or touch | Keys |
+|---|---|---|
+| Lift the top stone of a place | Click or tap the place | `1` to `4`, or `←` `→` and `Space` |
+| Set it down | Click or tap another place, or drag it there | the same |
+| Put it back | Click or tap its own place | the same |
+| Undo, hint, restart | The buttons | `U`, `H`, `R` |
+| Pause | **Menu** | `P` or `Esc` |
 
-When you lift a disk, the pegs it can legally move to are outlined in green.
+While a stone is lifted, the places that can take it are outlined in green.
 
-## Rules
+## The journey
 
-- Three pegs (A, B, C) and *n* disks of distinct sizes.
-- Disks start on peg **A**, largest on the bottom, smallest on top.
-- Each move takes the **top** disk of one peg to another peg.
-- A disk may only go onto an **empty peg** or a **larger** disk.
-- You **win** when every disk is stacked on peg **C**.
-- Your move count is shown against the optimal **2ⁿ − 1**; matching it is a
-  perfect solve. The fewest moves you've achieved for each disk count is saved as
-  your **Best** in `localStorage`.
+Twelve courses follow the work from the decree of Cyrus (Ezra 1) to the headstone (Zechariah 4).
 
-## The Solve button
+- Some have a fourth place, the Court.
+- Some start with the stones already scattered.
+- On some, the roads join a place only to the next one, or go one way round. Arrows show them.
 
-Watch the puzzle solve itself: **Solve** restarts the current puzzle and plays
-back the canonical recursive solution — always the optimal number of moves.
+Each course is worth **1000 points** if built in the fewest possible moves, and less in proportion
+for more moves. A hint costs 50 points and a restart 100. Undo is free, but the move it takes back
+still counts. A finished course always earns at least 100.
+
+The journey is saved after every move, so you can leave and **Continue** later. Any course you have
+reached can be chosen as the start of a new journey. **Finish now** ends a journey early and keeps
+its points.
+
+The **top five** scores are kept in this browser with your name, and open from **High scores** on
+the menu.
+
+## Practice
+
+The classic puzzle with 3 to 8 stones and three places. The fewest moves for each number of stones
+are kept. **Show me** finishes the building from wherever the stones are.
 
 ## Files
 
-- `index.html` — page layout and HUD.
-- `style.css` — presentation.
-- `game.js` — all game logic (state, rules, solver, rendering).
-- `DESIGN.md` — design notes, rules detail, and the testable architecture.
-- `tests/tower-of-hanoi.spec.js` — Playwright test suite.
+- `courses.js`: the twelve courses
+- `rules.js`: the rules, the solver and the points
+- `scores.js`: everything kept in the browser
+- `game.js`: the state of play
+- `draw.js`: the canvas
+- `ui.js`: buttons, keys, pointer and menu
+- `tests/`: Playwright tests, run with `npx playwright test TowerOfHanoi`
 
-See `DESIGN.md` for how the code is structured and why it's easy to test.
+`DESIGN.md` explains how it works and why.
