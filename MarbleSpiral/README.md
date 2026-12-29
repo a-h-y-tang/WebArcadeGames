@@ -1,60 +1,61 @@
-# Marble Spiral
+# Threefold Cord
 
-A path-based marble shooter built with plain HTML5 canvas and JavaScript — no
-build step, no dependencies. A train of coloured marbles winds its way along a
-spiral towards the pit in the middle of the board. You sit in the eye of the
-spiral, firing marbles into the train: line up three or more of a colour and
-they pop. Clear every marble before the leading one drops into the pit.
+> A threefold cord is not quickly broken. — Ecclesiastes 4:12
 
-Inspired by *Puzz Loop* and *Zuma*.
+Balls of yarn roll along a winding groove towards the tangle basket. Throw yarn into the
+line: three or more alike that touch are twisted into a cord. There are twelve works to
+finish, from the ten curtains of the tabernacle to the day "all the work" was done
+(Exodus 26 to 39).
 
-![Marble Spiral screenshot](screenshot.png)
+The verses are from the Bible; the rolling yarn and the basket are made up for the game.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Threefold Cord](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any modern browser. Press **Space** (or click **Start
-Game**) to begin.
+- Use **all the yarn** in a work before the first ball drops into the basket. If one
+  does, you lose one of your three lives and the work begins again.
+- A thrown ball joins the line where it lands and **pushes the yarn behind it back**. In
+  front of the first ball, it brings the line a place nearer the basket.
+- **Chains.** A cord leaves a gap, and the yarn behind hurries to close it. If the ends
+  that meet make three alike, they are a cord too, worth double, then triple, and so on.
+- **Gold thread**, from the fourth work: a cord with a gold-ringed ball counts double, and
+  the line rests for three seconds.
+- After two and a half minutes in one work the line begins to quicken.
+- Every colour has its own sign, so the game does not depend on telling colours apart.
 
-| Input | Action |
-|---|---|
-| Mouse move | Aim the shooter |
-| Click | Fire a marble |
-| Space | Fire — or start / continue when the overlay is showing |
-| S / right-click | Swap the loaded marble with the next one |
-| P | Pause / resume |
+## Controls
 
-- A fired marble slots into the train wherever it lands — in front of or behind
-  the marble it touches. Inserting **never** pushes the train forwards, so it is
-  always safe to shoot.
-- Three or more marbles of one colour touching each other pop for
-  `count × 10` points.
-- A pop leaves a gap. When the tail catches up, if the colours across the gap
-  match they pop as well — and each link in that chain doubles, triples, … the
-  points. Setting up combos is how you score.
-- The shooter only ever loads colours that are still on the track, so you never
-  waste a shot on a dead colour.
-
-## Levels
-
-Clear every marble to finish the level and bank a `100 × level` bonus. Each
-level adds more marbles, a faster train and — every other level — another
-colour, up to six.
-
-| Level | Marbles | Colours | Speed |
+| Mouse | Keys | Touch | Action |
 |---|---|---|---|
-| 1 | 30 | 3 | 24 px/s |
-| 3 | 42 | 4 | 34 px/s |
-| 5 | 54 | 5 | 44 px/s |
+| move | `←` `→` or `A` `D` | drag on the board | aim |
+| click | `Space` or `Enter` | lift your finger | throw |
+| right-click, or click the spindle | `S` | Swap, or tap the spindle | swap the two balls |
+| | `P` | ❚❚ | pause |
 
-Your best score is kept in the browser's `localStorage`.
+To throw nothing after all, bring your finger back to the spindle and lift it there. The
+game plays on a phone, upright or sideways, and on any size of window.
 
-## Development
+## Scoring
 
-Tests are Playwright specs living in `tests/`. From the repository root:
+| | Points |
+|---|---|
+| Cord | 10 for each ball, × its place in the chain, × 2 with gold thread |
+| Finishing a work | 100 × its number |
+| Each life left at the very end | 500 |
+
+You gain a life after the fourth and eighth works. Any work you have reached can be
+started from the menu.
+
+The best five scores are kept in the browser with the names you give them. Open them
+with **High scores** on the menu.
+
+## Tests
 
 ```powershell
 npx playwright test MarbleSpiral/tests/
 ```
 
-See [DESIGN.md](DESIGN.md) for how the track, the train and the combo system
-work.
+[DESIGN.md](DESIGN.md) explains how it works.

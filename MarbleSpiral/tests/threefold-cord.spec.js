@@ -178,7 +178,7 @@ test.describe('cords', () => {
     });
 
     test('balls either side of a gap do not touch', async ({ page }) => {
-        await lay(page, 'ba.ab', 800);
+        await lay(page, 'ba..ab', 800);
         await land(page, 1, 'a', 1);
         expect(await letters(page)).toBe('baaab');
         expect(await points(page)).toBe(0);

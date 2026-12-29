@@ -78,16 +78,22 @@ function playWork({ n, seed, every = 0.9, off = 0.03, seconds = 400 }) {
     let t = 0;
     for (let f = 1; t < seconds && state === 'running' && lives === before; f++) {
         if (f % Math.round(every * 60) === 0) {
-            let top = null;
-            for (let a = 0; a < 180; a++) {
-                const angle = (a * Math.PI) / 90;
+            // What can be hit, and the angles that hit it.
+            const seen = new Map();
+            for (let a = 0; a < 360; a++) {
+                const angle = (a * Math.PI) / 180;
                 const { hit } = castRay(angle);
-                if (hit < 0) continue;
+                if (hit >= 0) seen.set(hit, [...(seen.get(hit) || []), angle]);
+            }
+            let top = null;
+            for (const [hit, angles] of seen) {
                 for (const swap of [false, true]) {
                     const k = run(hit, swap ? spindle.next : spindle.now);
-                    // Long runs first, then those nearest the basket.
-                    const worth = k * 10 + (k >= 2 ? line[hit].dist / LEN : 0) - (swap ? 0.1 : 0);
-                    if (!top || worth > top.worth) top = { worth, angle, swap };
+                    // Long runs first, then those nearest the basket. With nothing to match,
+                    // anywhere but the front, where a ball brings the line a place nearer.
+                    const place = k >= 2 ? line[hit].dist / LEN : (error() / off) * 2 - (hit === 0 ? 5 : 0);
+                    const worth = k * 10 + place - (swap ? 0.1 : 0);
+                    if (!top || worth > top.worth) top = { worth, angle: angles[angles.length >> 1], swap };
                 }
             }
             if (top) {

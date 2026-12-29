@@ -59,9 +59,17 @@ test.describe('the twelve works', () => {
             await open(page);
             const runs = [];
             for (const seed of [11, 222, 3333, 4, 55, 666]) runs.push(await page.evaluate(playWork, { n, seed }));
-            expect(runs.filter((r) => r.cleared).length, JSON.stringify(runs)).toBeGreaterThanOrEqual(4);
+            expect(runs.filter((r) => r.cleared).length, JSON.stringify(runs)).toBeGreaterThanOrEqual(5);
         });
     }
+
+    test('the first work can be finished by someone in no hurry', async ({ page }) => {
+        await open(page);
+        for (const seed of [11, 222, 3333, 4]) {
+            const r = await page.evaluate(playWork, { n: 1, seed, every: 1.8, off: 0.05 });
+            expect(r.cleared, JSON.stringify(r)).toBe(true);
+        }
+    });
 
     test('a finished work shows its verse and what comes next, then goes on', async ({ page }) => {
         await open(page);

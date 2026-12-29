@@ -739,8 +739,8 @@
   },
   {
     "id": "marble-spiral",
-    "name": "Marble Spiral",
-    "description": "A train of marbles winds toward the centre - line up three of a colour to pop them and clear the spiral",
+    "name": "Threefold Cord",
+    "description": "Twist balls of yarn three alike into cords before the line reaches the basket, through twelve works of the tabernacle",
     "category": "Puzzle",
     "dir": "MarbleSpiral",
     "path": "games/MarbleSpiral/index.html",
