@@ -1,98 +1,106 @@
-# Pyramid Solitaire — Design
+# Unto the Hills: design
 
 ## Concept
 
-The classic **Pyramid** patience game. Twenty-eight cards are dealt face-up
-in a seven-row pyramid, each card half-covering two cards in the row below.
-Your job is to clear the whole pyramid by removing cards in **pairs that add
-up to 13**. Kings are worth 13 and are removed on their own.
+The patience game Pyramid: take away pairs that make 13 until the pyramid is gone.
+There is no clock and no losing, only a wish to reach the top without going back.
 
-Card values: Ace = 1, 2–10 = face value, Jack = 11, Queen = 12, King = 13.
-So the matching pairs are:
+The game was Pyramid Solitaire: one hill, random deals that often could not be won,
+and a best score. How cards are taken is the same. The theme, the hills, a limit on
+the pack, scoring, undo, hints, saving and high scores are new. The folder and the
+catalogue id keep the old name, so links still work.
 
-```
-A + Q     2 + J     3 + 10     4 + 9     5 + 8     6 + 7     K (alone)
-```
+## Files
 
-A card can be removed only while it is **exposed** — nothing overlaps it
-from below. The bottom row starts fully exposed; removing both cards that
-cover a card exposes it in turn.
+| File | What it holds |
+|---|---|
+| `rules.js` | tables, positions, moves, and the search for a way to the top |
+| `hills.js` | the twelve hills: name, verse, shape, deals |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the journey and its score |
+| `ui.js` | the cards on the page, menus, mouse, touch and keyboard |
 
-The 24 cards not in the pyramid form the **stock**. Click the stock to flip
-its top card to the **waste**; the top of the waste is always available to
-pair with an exposed pyramid card (or with the card beneath it in the waste,
-by selecting the waste top twice in succession is not allowed — see rules).
-When the stock runs out, clicking it recycles the waste back into the stock
-so you can go through it again.
+They are classic scripts loaded in that order, so the tests reach every name. `game.js`
+calls `refresh`, `showScreen` and `showBoard` in `ui.js`.
 
 ## Mechanics
 
-- **Deal.** A shuffled 52-card deck fills the pyramid (28 cards, rows 1–7)
-  top-to-bottom, left-to-right; the remaining 24 become the stock. The
-  shuffle is driven by a small seeded PRNG so real play is varied but any
-  given seed reproduces exactly the same deal — which is what makes the
-  logic testable.
-- **Exposed test.** A pyramid card at row *r*, column *c* is exposed when
-  the two cards that overlap it — (r+1, c) and (r+1, c+1) — have both been
-  removed. Bottom-row cards have no coverers and are exposed from the start.
-- **Selecting & removing.**
-  - Clicking an exposed card **selects** it (click again to deselect).
-  - A **King** (value 13) is removed immediately on click — no partner
-    needed.
-  - Clicking a second exposed card whose value plus the selected card's
-    value is **13** removes both.
-  - The **waste top** counts as an exposed card and can be part of a pair.
-  - Clicking a covered/unavailable card does nothing.
-- **Stock / waste.** Clicking the stock moves its top card to the waste.
-  When the stock is empty, clicking it recycles the waste back (unlimited
-  passes — see Assumptions).
-- **Winning.** Clear all 28 pyramid cards and you win. The stock and waste
-  do not need to be emptied.
-- **Scoring.** +5 for each pyramid card removed, plus a +100 bonus for
-  clearing the pyramid. The best score is persisted to `localStorage`
-  under `pyramid-best`.
+**Positions.** A table is a deal as laid out and never changes. A position is four
+numbers: a bit for each card left on the hill, a bit for each left in the pack, how
+far through the pack we are, and which time through it is. `play` returns a new
+position, or null if the move is against the rules.
 
-## Controls
+**Moves.** The game keeps the list of moves, and the position is always what the rules
+make of that list. Undo, restart and loading a save each replay it.
 
-Mouse / touch driven:
+**Shapes.** Every hill is a pyramid of up to seven rows, some with places left empty:
+a flat top, or the two peaks of Ebal and Gerizim. A card always lies under two others
+unless it is at the foot.
 
-| Input | Action |
+**Deals.** Each hill has six seeds. A throwaway script tried seeds in turn and kept
+those that `findWay` could clear and that a player choosing pairs at random cleared
+about as often as the hill should allow (1,000 games each):
+
+| Hill | Cleared at random | Hill | Cleared at random |
+|---|---|---|---|
+| 1 | 55–100% | 7 | 11–14% |
+| 2 | 48–52% | 8 | 8–9% |
+| 3 | 26–36% | 9 | 5–7% |
+| 4 | 25–26% | 10 | 4–6% |
+| 5 | 25–34% | 11 | 2.5–4% |
+| 6 | 12–17% | 12 | 1–2.5% |
+
+**Hints.** `findWay` searches depth first and remembers the positions it has seen. A
+King is always taken at once, which can never hurt. A hint shows the first move of the
+way it finds. It stops after 60,000 positions, about a quarter of a second on a desktop;
+then it shows any pair that fits and says it is not sure.
+
+**States.** `menu`, `playing`, `cleared` (the card between hills) and `over`, with `won`
+for the last hill. `underway` says whether there is a journey to go on with.
+
+## Screen
+
+The cards are buttons, so the keyboard and screen readers work without extra code. All
+sizes on the board come from `--w`, the largest card width that fits the space the
+grid leaves. The pack and the turned card use the empty corners beside the peak. In a
+short, wide window the figures and tools move beside the hill.
+
+## Saves
+
+| Key | Value |
 |---|---|
-| Click an exposed pyramid card | Select it / remove a King |
-| Click a matching exposed card | Remove the pair (sums to 13) |
-| Click the stock pile | Deal the next card to the waste (or recycle) |
-| Click the waste top | Select it as one half of a pair |
-| `N` key / New Game button | Deal a fresh pyramid |
+| `pyramid-journey` | `{ level, deal, before, slips, moves }` |
+| `pyramid-tops` | the most each hill has paid, which also says which are open |
+| `pyramid-scores` | the top five: `[{ name, score, hill }]` |
+| `pyramid-name` | the last name used |
 
-## Architecture
+If the browser blocks storage they last as long as the page. Saved moves go through the
+rules again, so a damaged save cannot break the board, and a score higher than the
+hills before it could have paid is refused. A top five score nobody signs, or a journey
+dropped for a new one, is kept under the last name used.
 
-Single non-module `game.js` so all state and logic are reachable from the
-Playwright tests as plain globals, matching the repo's existing games. The
-game is **turn-based**, so there is no animation loop to reason about —
-rules are expressed as pure functions over the global card arrays and the
-canvas is redrawn after each action.
+## Bugs fixed
 
-Key globals exposed for tests: `state`, `pyramid` (a 7-row jagged array of
-card objects), `stock`, `waste`, `selected`, `score`, `best`, and the pure
-helpers `cardValue`, `isExposed`, `newGame(seed)`, `clickPyramid(r, c)`,
-`clickStock()`, `clickWaste()`, `remaining()`. A seeded deal via
-`newGame(seed)` gives tests a known, reproducible board.
+- Picking up the turned card and then turning another left the first one picked up.
+  A click on the hill could then take it from under the new card.
+- Most deals gave no sign when there was nothing left to do.
+- `Ctrl`+`N` and `Cmd`+`N` also dealt a new game.
+- The cards were drawn at a fixed size and shrank to about 30 pixels wide on a phone.
+- The game did not start when the browser blocked storage.
+- The game could not be played from the keyboard.
 
 ## Assumptions
 
-- **Unlimited stock recycles.** The traditional game limits you to a fixed
-  number of passes through the stock (often three). Per the task's "pick the
-  simpler interpretation" guidance, recycling is unlimited here — it keeps
-  the state machine simple and the game approachable, at the cost of some
-  difficulty. Noted as a deliberate simplification.
-- **Waste-with-waste pairing is not modelled.** Only the single top waste
-  card is available; you cannot pair two waste cards together. The exposed
-  pyramid cards plus the one waste top are the playable set. This keeps the
-  "exposed set" easy to reason about and to test.
-- **No explicit lose state.** Because recycling is unlimited there is always
-  a legal stock click, so the game never hard-locks; a stuck board is simply
-  one the player abandons via New Game. A "no pair-moves available" check is
-  exposed for a possible hint but is not a game-over trigger.
-- **Seeded, deterministic deals.** The shuffle uses a seeded PRNG rather than
-  `Math.random` for the deal so tests are reproducible; a fresh real game
-  seeds from the clock for variety.
+1. **The pack is limited.** It could be gone through without end, so there was never
+   anything to decide about it. Three times is the usual rule.
+2. **The pack is always 24 cards.** On the smaller hills the rest of the 52 are put
+   away, so the first hills are not the longest. Each deal still has a way up.
+3. **Two turned cards cannot be paired with each other**, as before.
+4. **The old best score is not carried over.** It counted one hill at 5 a card, so it
+   does not compare. It stays in the browser under `pyramid-best`, unread.
+5. **`N` no longer deals a new game.** It would throw away a journey. New journeys
+   start from the menu.
+6. **Starting from a later hill is allowed to reach the high scores.** It means fewer
+   hills to score on, so it is no advantage.
+7. **The cards keep their usual faces.** The theme is in the journey. The verses are
+   from the King James Version, some shortened. The hill in Galilee has no name there.

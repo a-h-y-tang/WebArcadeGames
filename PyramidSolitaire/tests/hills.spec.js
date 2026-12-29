@@ -185,7 +185,7 @@ test.describe('undo, restart and hint', () => {
         await page.evaluate(() => { turnCard(); turnCard(); turnCard(); });
         await page.locator('#btn-restart').click();
         expect(await page.evaluate(() => [moves.length, at.dealt, slips])).toEqual([0, 0, 3]);
-        await page.locator('#btn-restart').click();
+        await page.locator('#btn-restart').click({ force: true }); // it is aria-disabled
         expect(await page.evaluate(() => slips)).toBe(3);
     });
 
@@ -301,7 +301,7 @@ test.describe('the menu', () => {
         await open(page, { 'pyramid-tops': [310, 320] });
         await expect(page.locator('#pick-best')).toHaveText('best climb 310');
         await expect(page.locator('#btn-prev')).toHaveAttribute('aria-disabled', 'true');
-        for (let i = 0; i < 4; i++) await page.locator('#btn-next').click();
+        for (let i = 0; i < 4; i++) await page.locator('#btn-next').click({ force: true });
         await expect(page.locator('#pick-name')).toHaveText('3. Sinai');
         await expect(page.locator('#pick-best')).toHaveText('not yet climbed');
         await page.locator('#btn-start').click();

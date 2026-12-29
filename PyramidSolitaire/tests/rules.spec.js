@@ -131,7 +131,9 @@ test.describe('the rules', () => {
             let found = 0;
             for (let seed = 1; seed <= 300; seed++) {
                 const t = layOut(fullHill(3), 2, seed);
-                t.pack = t.pack.slice(0, 7);
+                const few = (id) => [4, 5, 6, 7, 12][id % 5]; // 5 to 8 and Kings, or few hills have a way
+                t.spots.forEach((spot) => { spot.id = few(spot.id); });
+                t.pack = t.pack.slice(0, 5).map(few);
                 const p = opening(t);
                 const way = findWay(t, p);
                 if (way) found++;

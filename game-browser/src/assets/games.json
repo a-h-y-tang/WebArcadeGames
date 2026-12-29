@@ -946,8 +946,8 @@
   },
   {
     "id": "pyramid-solitaire",
-    "name": "Pyramid Solitaire",
-    "description": "Card solitaire with pyramid layout",
+    "name": "Unto the Hills",
+    "description": "Pyramid solitaire over twelve hills of the Bible: take away pairs that make 13, from the foot to the top",
     "category": "Cards & Dice",
     "dir": "PyramidSolitaire",
     "path": "games/PyramidSolitaire/index.html",

@@ -2,44 +2,79 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pyramid Solitaire</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Unto the Hills</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="play">
         <header class="hud">
-            <h1>PYRAMID <span class="accent">SOLITAIRE</span></h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Left</span><span id="remaining">28</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-                <button id="btn-new">New Game</button>
-            </div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Hill</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Cards</span><strong id="remaining">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
         </header>
-
-        <div class="board-wrap">
-            <canvas id="canvas" width="760" height="600"></canvas>
-            <div id="overlay" class="overlay">
-                <h2 id="overlay-title"></h2>
-                <p id="overlay-sub"></p>
+        <div id="stage">
+            <div id="board" role="group" aria-label="The hill" aria-describedby="controls-hint">
+                <button id="stock" type="button" class="card"></button>
+                <p id="pack-note"><span id="stock-count"></span><span id="stock-turn"></span></p>
+                <button id="waste" type="button" class="card"></button>
             </div>
         </div>
-
-        <div class="help">
-            <p>Remove pairs that add to <strong>13</strong> · Kings go alone</p>
-            <p>Click the <strong>stock</strong> to deal · <kbd>N</kbd> new game</p>
+        <div class="foot">
+            <h2 id="hill-name"></h2>
+            <p id="status" role="status"></p>
+            <div class="tools">
+                <button id="btn-undo" type="button">Undo</button>
+                <button id="btn-restart" type="button">Restart</button>
+                <button id="btn-hint" type="button">Hint</button>
+                <button id="btn-menu" type="button">Menu</button>
+            </div>
+            <p id="controls-hint">Click cards, or move with the arrows and press <kbd>Space</kbd>. <kbd>D</kbd> turn a card <kbd>U</kbd> undo <kbd>R</kbd> restart <kbd>H</kbd> hint <kbd>Esc</kbd> menu</p>
         </div>
     </main>
 
+    <div id="overlay" class="visible" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-score overlay-sub">
+        <div class="panel">
+            <h1 id="overlay-title">Unto the Hills</h1>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <p id="overlay-detail"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Hill</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <button id="btn-start" type="button" class="primary">Start Journey</button>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous hill">◀</button>
+                <p aria-live="polite"><strong id="pick-name"></strong> <span id="pick-best"></span></p>
+                <button id="btn-next" type="button" aria-label="Next hill">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-new" type="button" hidden>New journey here</button>
+                <button id="btn-end" type="button" hidden>End and keep score</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="rules.js"></script>
+    <script src="hills.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            help: '.help',
-            hint: 'Remove pairs that add to 13 · Kings go alone · tap the stock to deal',
-            say: [[/Click/g, 'Tap'], [/click/g, 'tap']],
-        });
+        // The cards are buttons and size themselves, so no touch controls are needed.
+        TouchControls.init({ fit: false, hide: '#controls-hint' });
     </script>
 </body>
 </html>
