@@ -133,13 +133,13 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Paratrooper | [Paratrooper/](Paratrooper/) | Complete |
 | Rally Chase | [RallyChase/](RallyChase/) | Complete |
 | Peg Blast | [PegBlast/](PegBlast/) | Complete |
-| Chess | [Chess/](Chess/) | Complete |
 | Rally-X | [RallyX/](RallyX/) | Complete |
 | Sky Climber | [SkyClimber/](SkyClimber/) | Complete |
 | Robot Arena | [RobotArena/](RobotArena/) | Complete |
 | Scramble | [Scramble/](Scramble/) | Complete |
 | Planet Defender | [PlanetDefender/](PlanetDefender/) | Complete |
 | Canyon Raider | [CanyonRaider/](CanyonRaider/) | Complete |
+| Chess | [Chess/](Chess/) | Complete |
 | Air Traffic Control | [AirTrafficControl/](AirTrafficControl/) | Complete |
 | Ophir Gold | [OphirGold/](OphirGold/) | Complete |
 | Down in a Basket | [SkyscraperSpy/](SkyscraperSpy/) | Complete |
