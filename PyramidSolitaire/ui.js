@@ -75,6 +75,10 @@ function showCards() {
         waste.setAttribute('aria-label', 'No card turned yet');
     }
 
+    // Turning a card leaves the focus on the pack, so a screen reader must be told of it.
+    const turned = top >= 0 && state === 'playing' ? `Turned up: ${waste.getAttribute('aria-label')}` : '';
+    if (byId('live').textContent !== turned) byId('live').textContent = turned;
+
     const more = nextInPack(at) >= 0;
     const ahead = countBits(at.pack & ~((1 << at.dealt) - 1));
     stock.disabled = !turnPack(table, at);

@@ -72,6 +72,7 @@ test.describe('playing with the mouse', () => {
         await expect(page.locator('#waste')).toBeDisabled();
         await page.locator('#stock').click();
         await expect(page.locator('#waste')).toHaveAccessibleName('4 of spades');
+        await expect(page.locator('#live')).toHaveText('Turned up: 4 of spades');
         await expect(page.locator('#stock-count')).toHaveText('1 left');
         await card(page, 1).click();
         await page.locator('#waste').click();

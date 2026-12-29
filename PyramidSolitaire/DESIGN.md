@@ -60,10 +60,11 @@ for the last hill. `underway` says whether there is a journey to go on with.
 
 ## Screen
 
-The cards are buttons, so the keyboard and screen readers work without extra code. All
-sizes on the board come from `--w`, the largest card width that fits the space the
-grid leaves. The pack and the turned card use the empty corners beside the peak. In a
-short, wide window the figures and tools move beside the hill.
+The cards are buttons, so the keyboard and screen readers can use them. `#live` tells a
+screen reader which card was turned up. All sizes on the board come from `--w`, the
+largest card width that fits the space the grid leaves. The pack and the turned card
+use the empty corners beside the peak. In a short, wide window the figures and tools
+move beside the hill.
 
 ## Saves
 
