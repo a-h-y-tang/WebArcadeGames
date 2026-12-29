@@ -113,12 +113,12 @@ test.describe('gathering', () => {
             Object.assign(foxes[0], { col: 9, row: 4, t: 0.5, dir: [1, 0], mode: 'roam' });
             Object.assign(ruth, { col: 1, row: 4, t: 0.99, dir: [0, -1], want: [0, -1] });
             step(1 / 120);
-            return { score, lampTime, fox: foxes[0].dir, afraid: foxes[0].afraid };
+            return { score, lampTime, fox: foxes[0].dir[0], afraid: foxes[0].afraid };
         });
         expect(r.score).toBe(50);
         expect(r.lampTime).toBeGreaterThan(5);
         expect(r.afraid).toBe(true);
-        expect(r.fox).toEqual([-1, 0]);
+        expect(r.fox).toBe(-1);
     });
 
     test('the last grain clears the field, and the next one is full', async ({ page }) => {

@@ -94,3 +94,30 @@ signs, or a game left halfway, is kept under the last name used.
 and `gleaning-fields.touch.spec.js` the phone. Tests turn `autoStep` off and call
 `step()` themselves. `playField` in `helpers.js` plays as a careful person might, and
 must clear every field, so a change that makes one unfair fails.
+
+## Bugs fixed
+
+1. Foxes were exactly as fast as Ruth, so one behind her could never be shaken off.
+2. She was caught, and gathered grain, a tile before the picture showed it.
+3. An arrow key still held when the last life went started a new game at once, so
+   the result was never seen.
+4. Leaving the window did not pause.
+5. Ctrl+P paused the game.
+6. The best score was saved only when a game ended, so closing the page lost it.
+7. The game did not start in a browser that blocks storage.
+8. The board was a fixed 456 × 504: too small on large screens, too tall for phones
+   held sideways, and blurred on sharp ones.
+
+## Assumptions
+
+1. **Twelve fields replace the endless repeat,** since more levels were asked for and
+   the chapter has an end. An old best score still counts as Best.
+2. **The first field is the old maze,** changed only around the den and where a path
+   had a dead end.
+3. **Verses are from the King James Version,** which can be quoted freely. An ellipsis
+   marks one that is cut short.
+4. **The foxes are borrowed** from the Song of Songs; Ruth tells of none. They are
+   chased home, never hurt.
+5. **A game over offers the same field again** with the score back at zero.
+6. **Starting from a later field may reach the high scores.** It leaves fewer fields
+   to score in, so it is little advantage.
