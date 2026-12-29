@@ -89,7 +89,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Flood It | [FloodIt/](FloodIt/) | Complete |
 | Gomoku | [Gomoku/](Gomoku/) | Complete |
 | Peg Solitaire | [PegSolitaire/](PegSolitaire/) | Complete |
-| Frostbite | [Frostbite/](Frostbite/) | Complete |
+| Cedars to Joppa | [Frostbite/](Frostbite/) | In Progress |
 | Calcudoku | [Calcudoku/](Calcudoku/) | Complete |
 | Pinball | [Pinball/](Pinball/) | Complete |
 | The Little Foxes | [FoxAndHounds/](FoxAndHounds/) | Complete |
