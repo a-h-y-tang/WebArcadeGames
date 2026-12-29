@@ -37,6 +37,7 @@ async function finish(page, points) {
 function playField({ n, slow = 150, seconds = 240 }) {
     startGame(n);
     lives = 99;
+    let left = lives; // clearing a field can change it
     let t = 0;
     for (; t < seconds * 1000 && state === 'running'; t += 16) {
         if (t % slow < 16) {
@@ -57,9 +58,10 @@ function playField({ n, slow = 150, seconds = 240 }) {
             keys.fire = true;
         }
         step(16);
+        if (state === 'running') left = lives;
     }
     keys.fire = false;
-    return { cleared: state === 'cleared' || won, hits: 99 - Math.min(99, lives), seconds: Math.round(t / 1000), score };
+    return { cleared: state === 'cleared' || won, hits: 99 - left, seconds: Math.round(t / 1000), score };
 }
 
 module.exports = { GAME_URL, SETTLE, open, start, finish, playField };

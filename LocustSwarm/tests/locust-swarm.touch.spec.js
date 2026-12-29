@@ -43,8 +43,11 @@ test.describe('Locust Swarm on a phone', () => {
         await page.evaluate(() => { autoStep = false; });
         await T.touchDown(page, page.locator('#canvas'), 1);
         const aim = await page.evaluate(() => aimX);
-        await T.touchDown(page, page.locator('#canvas'), 2);
-        await T.touchUp(page, 2);
+        // Sent by hand: Chromium's touch emulation lifts the first finger with the second.
+        await page.evaluate(() => {
+            const at = { pointerId: 99, clientX: 20, clientY: 300, bubbles: true };
+            for (const type of ['pointerdown', 'pointermove', 'pointerup']) canvas.dispatchEvent(new PointerEvent(type, at));
+        });
         expect(await page.evaluate(() => aimX)).toBe(aim);
         await T.touchUp(page, 1);
         expect(await page.evaluate(() => aimX)).toBe(null);

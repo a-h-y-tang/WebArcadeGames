@@ -51,6 +51,21 @@ test.describe('the smoke pot', () => {
         expect(n).toEqual([1, 2]);
     });
 
+    test('tapping fast is no better than holding, and an early tap is remembered', async ({ page }) => {
+        await start(page);
+        const n = await page.evaluate(() => {
+            locusts.forEach((l) => { l.hy = l.y = -400; }); // nothing in the way
+            const tap = () => { holdFire(true); holdFire(false); };
+            for (let i = 0; i < 5; i++) tap();
+            const now = puffs.length;
+            step(PUFF_GAP + 20);
+            const later = puffs.length;
+            step(PUFF_GAP);
+            return [now, later, puffs.length];
+        });
+        expect(n).toEqual([1, 2, 2]);
+    });
+
     test('a puff that misses is gone at the top', async ({ page }) => {
         await start(page);
         expect(await page.evaluate(() => {
@@ -121,12 +136,13 @@ test.describe('the swarm', () => {
 
     test('no puff slips through on a slow phone', async ({ page }) => {
         await start(page);
-        // 50 ms is the longest frame: 35 px for a puff, more than a locust is tall.
+        // 50 ms is the longest frame: 30 px for a puff, more than a locust is tall.
         const missed = await page.evaluate(() => {
             let n = 0;
             for (let gap = 0; gap < 40; gap++) {
                 startGame(1);
                 const l = locusts[0];
+                locusts = [l, locusts[1]]; // nobody below to catch it
                 puffs = [{ x: l.x + l.w / 2, y: l.y + l.h + gap, w: 3, h: 1 }];
                 step(50); step(50);
                 if (l.alive) n++;
@@ -308,6 +324,16 @@ test.describe('the west wind', () => {
         });
         expect(r).toMatchObject({ paid: 100, husks: 0, cloud: null, held: true });
         expect(r.lifted).toBeGreaterThan(40);
+    });
+
+    test('only the first cloud in a field pays, so waiting for more earns nothing', async ({ page }) => {
+        await start(page);
+        expect(await page.evaluate(() => {
+            const paid = () => { const s = score; blowWind(); return score - s; };
+            const got = [paid(), paid()];
+            startGame(2);
+            return [...got, paid()];
+        })).toEqual([100, 0, 100]);
     });
 
     test('the wind never lifts the swarm above where it began', async ({ page }) => {

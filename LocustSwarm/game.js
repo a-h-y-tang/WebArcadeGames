@@ -1,441 +1,439 @@
-// --- Field dimensions ---
+// Locust Swarm: the rules. Everything here is state and arithmetic, in field
+// units and milliseconds; draw.js shows it and ui.js drives it.
+
 const WIDTH = 500;
 const HEIGHT = 500;
 
-// --- Formation ---
-const INVADER_ROWS = 5;
-const INVADER_COLS = 11;
-const INVADER_W = 26;
-const INVADER_H = 18;
-const INVADER_TOTAL = INVADER_ROWS * INVADER_COLS;
-// Points by row, top row first — higher rows are worth more (classic weighting).
-const ROW_SCORES = [30, 20, 20, 10, 10];
-const INVADER_SPEED = 0.03;  // base px per ms for a full formation
-const INVADER_DROP = 16;     // px dropped when the swarm reverses
+const COL_W = 34;
+const ROW_H = 30;
+const LOCUST_W = 26;
+const LOCUST_H = 18;
+const START_X = 67;
+const START_Y = 56;
+const MARCH_SPEED = 0.05;  // a full swarm in the first field
+const DROP = 16;           // down at each edge
 
-// --- Cannon ---
-const PLAYER_W = 40;
-const PLAYER_H = 16;
-const PLAYER_SPEED = 0.35;   // px per ms
+/** What each kind pays, and how many puffs it takes. */
+const KINDS = {
+    a: { points: 10, puffs: 1 },
+    b: { points: 20, puffs: 1 },
+    c: { points: 30, puffs: 1 },
+    H: { points: 50, puffs: 2 },
+    L: { points: 40, puffs: 1 }, // double in the middle of a leap
+};
 
-// --- Projectiles ---
-const PLAYER_BULLET_SPEED = 0.7; // px per ms (travels up)
-const BULLET_W = 3;
-const BULLET_H = 12;
-const MAX_PLAYER_BULLETS = 3;
-const BOMB_SPEED = 0.2;      // px per ms (falls down)
-const BOMB_W = 3;
-const BOMB_H = 10;
-const BOMB_COOLDOWN = 800;   // ms between alien bombs
+const POT_W = 40;
+const POT_H = 16;
+const POT_Y = 460;
+const POT_SPEED = 0.35;
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const livesEl = document.getElementById('lives');
-const levelEl = document.getElementById('level');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const PUFF_SPEED = 0.6;
+const MAX_PUFFS = 3;
+const PUFF_GAP = 340; // between puffs, however they are asked for
 
-// --- State ---
-let player, invaders, playerBullets, bombs, score, best, lives, level, state;
-let invaderDir, bombTimer, bombColIndex, lastTime, animId;
+const LEAP_SPEED = 0.2;
+const LEAP_STEER = 0.09;
+const LEAP_COMMIT_Y = 340; // below this a leaper no longer turns
 
-// -----------------------------------------------------------------------
-// Setup helpers
-// -----------------------------------------------------------------------
-function buildInvaders() {
-    invaders = [];
-    const marginTop = 60;
-    const marginLeft = 45;
-    const cellW = 34;
-    const cellH = 30;
-    for (let row = 0; row < INVADER_ROWS; row++) {
-        for (let col = 0; col < INVADER_COLS; col++) {
-            invaders.push({
-                row,
-                col,
-                x: marginLeft + col * cellW,
-                y: marginTop + row * cellH,
-                w: INVADER_W,
-                h: INVADER_H,
-                alive: true,
-            });
+const CLOUD_EVERY = 18000;
+const CLOUD_SPEED = 0.08;
+const CLOUD_POINTS = 100;
+const WIND_MS = 1200;
+const WIND_LIFT = 0.045;
+
+const START_LIVES = 3;
+const MAX_LIVES = 5;
+const EXTRA_LIFE_EVERY = 4;
+const SAFE_MS = 1500;      // after losing a life
+const FIELD_POINTS = 100;  // times the field's number
+const CROP_POINTS = 5;     // a piece of crop still standing
+const LIFE_POINTS = 500;   // a life left after the last field
+
+const TICK = 10; // the longest single step: a puff moves 6, less than a locust is tall
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+let state = 'idle'; // idle, running, paused, cleared, over
+let won = false;
+let level = 1;
+let score = 0;
+let lives = START_LIVES;
+let best = loadBest();
+let reached = loadReached();
+
+let locusts, crop, pot, puffs, husks, cloud, effects;
+let marchDir, huskTimer, huskCount, leapCount, diveTimer, cloudTimer, wind, safe, fireTimer, asked, cloudPaid;
+
+const keys = { left: false, right: false, fire: false };
+let aimX = null; // where a finger or the mouse wants the pot, or null
+
+const field = () => FIELDS[level - 1];
+const swarm = () => locusts.filter((l) => l.alive);
+const cropLeft = () => crop.filter((c) => c.alive).length;
+
+// ---------------------------------------------------------------------------
+// Setting up
+// ---------------------------------------------------------------------------
+
+// hx and hy are a locust's place in the ranks, x and y where it is: they differ
+// only while it leaps.
+function buildSwarm() {
+    return field().swarm.flatMap((row, r) => [...row].flatMap((kind, col) => {
+        if (kind === '.') return [];
+        const x = START_X + col * COL_W;
+        const y = START_Y + r * ROW_H;
+        return [{ kind, col, puffs: KINDS[kind].puffs, x, y, hx: x, hy: y, w: LOCUST_W, h: LOCUST_H, alive: true, dive: null }];
+    }));
+}
+
+/** Four clumps, each six pieces wide and three deep. */
+function sowCrop() {
+    const pieces = [];
+    for (const left of [50, 163, 277, 390]) {
+        for (let r = 0; r < 3; r++) {
+            for (let c = 0; c < 6; c++) pieces.push({ x: left + c * 10, y: 404 + r * 10, w: 10, h: 10, alive: true });
         }
     }
+    return pieces;
 }
 
-function resetPlayer() {
-    player = {
-        x: WIDTH / 2 - PLAYER_W / 2,
-        y: HEIGHT - 40,
-        w: PLAYER_W,
-        h: PLAYER_H,
-        dir: 0,
-    };
+function loadField(n) {
+    level = n;
+    locusts = buildSwarm();
+    crop = sowCrop();
+    pot = { x: (WIDTH - POT_W) / 2, y: POT_Y, w: POT_W, h: POT_H };
+    puffs = [];
+    husks = [];
+    effects = [];
+    cloud = null;
+    marchDir = 1;
+    huskTimer = field().huskEvery;
+    diveTimer = field().leapEvery;
+    cloudTimer = CLOUD_EVERY / 2;
+    huskCount = leapCount = 0;
+    wind = safe = fireTimer = 0;
+    asked = cloudPaid = false;
 }
 
-function aliveInvaders() {
-    return invaders.filter(i => i.alive);
-}
-
-function movePlayerTo(x) {
-    player.x = Math.max(0, Math.min(WIDTH - player.w, x));
-}
-
-function overlap(a, b) {
-    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-}
-
-function currentInvaderSpeed() {
-    const alive = aliveInvaders().length;
-    const thinned = 1 + ((INVADER_TOTAL - alive) / INVADER_TOTAL) * 1.5;
-    const harder = 1 + (level - 1) * 0.25;
-    return INVADER_SPEED * thinned * harder;
-}
-
-// -----------------------------------------------------------------------
-// Projectiles
-// -----------------------------------------------------------------------
-function firePlayerBullet() {
-    if (state !== 'running') return;
-    if (playerBullets.length >= MAX_PLAYER_BULLETS) return;
-    playerBullets.push({
-        x: player.x + player.w / 2 - BULLET_W / 2,
-        y: player.y - BULLET_H,
-        w: BULLET_W,
-        h: BULLET_H,
-        vy: -PLAYER_BULLET_SPEED,
-    });
-}
-
-function dropBomb() {
-    const alive = aliveInvaders();
-    if (alive.length === 0) return;
-    // Choose a firing column deterministically by rotating through the columns
-    // that still have a living invader — no Math.random, so tests are stable.
-    const cols = [...new Set(alive.map(i => i.col))].sort((a, b) => a - b);
-    const col = cols[bombColIndex % cols.length];
-    bombColIndex++;
-    const inCol = alive.filter(i => i.col === col);
-    let shooter = inCol[0];
-    for (const i of inCol) if (i.y > shooter.y) shooter = i;
-    bombs.push({
-        x: shooter.x + shooter.w / 2 - BOMB_W / 2,
-        y: shooter.y + shooter.h,
-        w: BOMB_W,
-        h: BOMB_H,
-        vy: BOMB_SPEED,
-    });
-}
-
-// -----------------------------------------------------------------------
-// Game lifecycle
-// -----------------------------------------------------------------------
-function startGame() {
-    score = 0;
-    lives = 3;
-    level = 1;
-    buildInvaders();
-    invaderDir = 1;
-    resetPlayer();
-    playerBullets = [];
-    bombs = [];
-    bombTimer = BOMB_COOLDOWN;
-    bombColIndex = 0;
+function run() {
     state = 'running';
-
-    scoreEl.textContent = score;
-    livesEl.textContent = lives;
-    levelEl.textContent = level;
-    overlay.classList.remove('visible');
-
-    lastTime = null;
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
+    updateHud();
+    hideOverlay();
 }
 
-function nextWave() {
-    level++;
-    levelEl.textContent = level;
-    buildInvaders();
-    invaderDir = 1;
-    playerBullets = [];
-    bombs = [];
-    bombTimer = BOMB_COOLDOWN;
+function startGame(n = 1) {
+    score = 0;
+    lives = START_LIVES;
+    won = false;
+    loadField(n);
+    run();
 }
 
-function loseLife() {
-    lives--;
-    livesEl.textContent = Math.max(0, lives);
-    if (lives <= 0) {
-        endGame();
-        return;
-    }
-    bombs = []; // clear the volley so the player gets a breather
+function nextField() {
+    if (state !== 'cleared') return;
+    loadField(level + 1);
+    run();
+}
+
+function pauseGame() {
+    if (state !== 'running') return;
+    state = 'paused';
+    showScreen('paused');
+}
+
+function resumeGame() {
+    if (state === 'paused') run();
+}
+
+function keepBest() {
+    if (score <= best) return;
+    best = score;
+    store.set(BEST_KEY, best);
 }
 
 function endGame() {
     state = 'over';
-    if (score > best) {
-        best = score;
-        bestEl.textContent = best;
-        localStorage.setItem('space-invaders-best', best);
-    }
-    overlayTitle.textContent = 'Game Over';
-    overlayScore.textContent = `${score} pts`;
-    overlaySub.textContent = 'Press Space to play again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
+    keepBest();
+    updateHud();
+    showScreen(won ? 'won' : 'over');
 }
 
-function pauseGame() {
-    state = 'paused';
-    overlayTitle.textContent = 'Paused';
-    overlayScore.textContent = '';
-    overlaySub.textContent = 'Press P to resume';
-    btnStart.textContent = 'Resume';
-    overlay.classList.add('visible');
+function clearField() {
+    score += FIELD_POINTS * level + CROP_POINTS * cropLeft();
+    if (level === FIELDS.length) {
+        won = true;
+        score += LIFE_POINTS * lives;
+        endGame();
+        return;
+    }
+    if (level % EXTRA_LIFE_EVERY === 0) lives = Math.min(MAX_LIVES, lives + 1);
+    if (level + 1 > reached) {
+        reached = level + 1;
+        store.set(REACHED_KEY, reached);
+    }
+    state = 'cleared';
+    keepBest();
+    updateHud();
+    showScreen('cleared');
 }
 
-function resumeGame() {
-    state = 'running';
-    overlay.classList.remove('visible');
-    lastTime = null;
-    animId = requestAnimationFrame(loop);
+function loseLife() {
+    lives--;
+    husks = [];
+    safe = SAFE_MS;
+    if (lives <= 0) endGame();
 }
 
-// -----------------------------------------------------------------------
-// Physics — advance the world by dt milliseconds
-// -----------------------------------------------------------------------
-function marchInvaders(dt) {
-    const alive = aliveInvaders();
-    if (alive.length === 0) return;
+// ---------------------------------------------------------------------------
+// The pot and its smoke
+// ---------------------------------------------------------------------------
 
-    const move = invaderDir * currentInvaderSpeed() * dt;
-    let minX = Infinity;
-    let maxX = -Infinity;
-    for (const i of alive) {
-        if (i.x < minX) minX = i.x;
-        if (i.x + i.w > maxX) maxX = i.x + i.w;
+function movePot(x) {
+    pot.x = clamp(x, 0, WIDTH - pot.w);
+}
+
+function puff() {
+    if (state !== 'running' || puffs.length >= MAX_PUFFS) return false;
+    puffs.push({ x: pot.x + pot.w / 2 - 1.5, y: pot.y - 12, w: 3, h: 12 });
+    return true;
+}
+
+/**
+ * Holds or lets go of the smoke. A tap that comes too soon is remembered until
+ * the pot is ready, so tapping fast is no better than holding, and no worse.
+ */
+function holdFire(on) {
+    if (on && !keys.fire) asked = true;
+    keys.fire = on;
+    puffIfReady();
+}
+
+function puffIfReady() {
+    if (fireTimer > 0 || !(asked || keys.fire) || !puff()) return;
+    fireTimer = PUFF_GAP;
+    asked = false;
+}
+
+function tickPot(dt) {
+    const way = Number(keys.right) - Number(keys.left);
+    if (way) movePot(pot.x + way * POT_SPEED * dt);
+    else if (aimX !== null) {
+        const gap = aimX - pot.w / 2 - pot.x;
+        movePot(pot.x + clamp(gap, -POT_SPEED * dt, POT_SPEED * dt));
     }
+    fireTimer = Math.max(0, fireTimer - dt);
+    puffIfReady();
+}
 
-    if (maxX + move > WIDTH || minX + move < 0) {
-        invaderDir *= -1;
-        for (const i of alive) i.y += INVADER_DROP;
-    } else {
-        for (const i of alive) i.x += move;
+function hitLocust(l) {
+    l.puffs--;
+    if (l.puffs > 0) return;
+    l.alive = false;
+    score += KINDS[l.kind].points * (l.dive ? 2 : 1);
+    effects.push({ kind: l.kind, x: l.x, y: l.y, w: l.w, h: l.h, age: 0 });
+}
+
+function tickPuffs(dt) {
+    puffs = puffs.filter((p) => {
+        p.y -= PUFF_SPEED * dt;
+        if (p.y + p.h <= 0) return false;
+        const l = locusts.find((o) => o.alive && overlap(p, o));
+        if (l) {
+            hitLocust(l);
+            return false;
+        }
+        if (cloud && overlap(p, cloud)) {
+            blowWind();
+            return false;
+        }
+        return true;
+    });
+}
+
+// ---------------------------------------------------------------------------
+// The swarm
+// ---------------------------------------------------------------------------
+
+function marchSpeed() {
+    const gone = 1 - swarm().length / locusts.length;
+    return MARCH_SPEED * field().speed * (1 + 1.5 * gone);
+}
+
+/** Moves everyone's place in the ranks, and everyone who is in their place. */
+function march(dt) {
+    const all = swarm();
+    if (!all.length) return;
+    let dx = marchDir * marchSpeed() * dt;
+    let dy = 0;
+    const xs = all.map((l) => l.hx);
+    if (wind > 0) {
+        dx = 0;
+        dy = -Math.min(WIND_LIFT * dt, Math.max(0, Math.min(...all.map((l) => l.hy)) - START_Y));
+    } else if (Math.min(...xs) + dx < 0 || Math.max(...xs) + LOCUST_W + dx > WIDTH) {
+        marchDir = -marchDir;
+        dx = 0;
+        dy = DROP;
+    }
+    for (const l of all) {
+        l.hx += dx;
+        l.hy += dy;
+        if (!l.dive) {
+            l.x = l.hx;
+            l.y = l.hy;
+        }
     }
 }
 
-function step(dt) {
-    if (state !== 'running') return;
+/** The next leaper in turn leaves the ranks. Turns, not chance, so play is fair and testable. */
+function leap() {
+    const ready = locusts.filter((l) => l.alive && l.kind === 'L' && !l.dive);
+    if (ready.length) ready[leapCount++ % ready.length].dive = 'down';
+}
 
-    // Cannon.
-    movePlayerTo(player.x + player.dir * PLAYER_SPEED * dt);
-
-    // Player bullets travel up; drop those that leave the top.
-    for (const b of playerBullets) b.y += b.vy * dt;
-    playerBullets = playerBullets.filter(b => b.y + b.h > 0);
-
-    // Bombs fall; drop those that leave the bottom.
-    for (const b of bombs) b.y += b.vy * dt;
-    bombs = bombs.filter(b => b.y < HEIGHT);
-
-    // The swarm.
-    marchInvaders(dt);
-
-    // Alien fire on a fixed cooldown.
-    bombTimer -= dt;
-    if (bombTimer <= 0) {
-        if (aliveInvaders().length > 0) dropBomb();
-        bombTimer = BOMB_COOLDOWN;
-    }
-
-    // Player bullet ⇄ invader collisions.
-    for (let bi = playerBullets.length - 1; bi >= 0; bi--) {
-        const b = playerBullets[bi];
-        for (const inv of invaders) {
-            if (inv.alive && overlap(b, inv)) {
-                inv.alive = false;
-                score += ROW_SCORES[inv.row];
-                scoreEl.textContent = score;
-                playerBullets.splice(bi, 1);
-                break;
+function tickLeapers(dt) {
+    for (const l of locusts) {
+        if (!l.alive || !l.dive) continue;
+        if (l.dive === 'down') {
+            l.y += LEAP_SPEED * field().speed * dt;
+            if (l.y < LEAP_COMMIT_Y) {
+                const gap = pot.x + pot.w / 2 - l.x - l.w / 2;
+                l.x += clamp(gap, -LEAP_STEER * dt, LEAP_STEER * dt);
+            }
+            if (l.y > HEIGHT) { // out below; home again from above
+                l.dive = 'home';
+                l.y = -l.h;
+            }
+        } else {
+            l.x = l.hx;
+            l.y += LEAP_SPEED * field().speed * dt;
+            if (l.y >= l.hy) {
+                l.y = l.hy;
+                l.dive = null;
             }
         }
     }
-
-    // Bomb ⇄ cannon collisions.
-    for (let bi = bombs.length - 1; bi >= 0; bi--) {
-        if (overlap(bombs[bi], player)) {
-            bombs.splice(bi, 1);
-            loseLife();
-            break;
-        }
-    }
-    if (state !== 'running') return;
-
-    // Swarm has landed → immediate loss.
-    for (const inv of invaders) {
-        if (inv.alive && inv.y + inv.h >= player.y) {
-            endGame();
-            return;
-        }
-    }
-
-    // Formation cleared → next wave.
-    if (aliveInvaders().length === 0) nextWave();
 }
 
-// -----------------------------------------------------------------------
-// Main loop
-// -----------------------------------------------------------------------
-function loop(timestamp) {
-    if (!lastTime) lastTime = timestamp;
-    const elapsed = Math.min(50, timestamp - lastTime); // clamp big frame gaps
-    lastTime = timestamp;
-
-    if (state === 'running') step(elapsed);
-    draw();
-
-    if (state === 'running') {
-        animId = requestAnimationFrame(loop);
-    }
+/**
+ * Drops a husk from the lowest locust of a column. Columns take turns, except
+ * that every third husk comes from the column nearest the pot, so there is no
+ * safe place to stand.
+ */
+function dropHusk() {
+    const ranks = locusts.filter((l) => l.alive && !l.dive);
+    if (!ranks.length) return;
+    huskCount++;
+    const mid = pot.x + pot.w / 2;
+    const near = (l) => Math.abs(l.x + l.w / 2 - mid);
+    const cols = [...new Set(ranks.map((l) => l.col))].sort((a, b) => a - b);
+    const col = huskCount % 3 === 0
+        ? ranks.reduce((a, b) => (near(b) < near(a) ? b : a)).col
+        : cols[(huskCount * 4) % cols.length];
+    const from = ranks.filter((l) => l.col === col).reduce((a, b) => (b.y > a.y ? b : a));
+    husks.push({ x: from.x + from.w / 2 - 2, y: from.y + from.h, w: 4, h: 10 });
 }
 
-// -----------------------------------------------------------------------
-// Rendering
-// -----------------------------------------------------------------------
-function draw() {
-    // A pale sky over the ripening wheat (Joel 1-2).
-    const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-    sky.addColorStop(0, '#1d2b45');
-    sky.addColorStop(0.8, '#6b6a4a');
-    sky.addColorStop(1, '#c9a646');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    // Locusts (the genre's "invaders"), darker green higher up.
-    for (const inv of invaders) {
-        if (!inv.alive) continue;
-        ctx.fillStyle = inv.row === 0 ? '#a3e635' : inv.row < 3 ? '#65a30d' : '#4d7c0f';
-        drawInvader(inv);
-    }
-
-    // Puffs of smoke (the player's "bullets").
-    ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
-    for (const b of playerBullets) {
-        ctx.beginPath();
-        ctx.arc(b.x + b.w / 2, b.y + b.h / 2, Math.max(b.w, 4), 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // Chewed husks dropped by the swarm (the genre's "bombs").
-    ctx.fillStyle = '#d6b36a';
-    for (const b of bombs) ctx.fillRect(b.x, b.y, b.w, b.h);
-
-    // The farmer's smoke pot.
-    if (player) {
-        const { x, y, w, h } = player;
-        ctx.fillStyle = '#9a5b2e';
-        ctx.beginPath();
-        ctx.ellipse(x + w / 2, y + h * 0.65, w / 2, h * 0.38, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#6b3d1d';
-        ctx.fillRect(x + w / 2 - 5, y + h * 0.15, 10, h * 0.35);
-        ctx.fillStyle = 'rgba(241, 245, 249, 0.5)';
-        ctx.beginPath();
-        ctx.arc(x + w / 2, y + h * 0.05, 5, 0, Math.PI * 2);
-        ctx.fill();
-    }
+function tickHusks(dt) {
+    husks = husks.filter((h) => {
+        h.y += field().huskSpeed * dt;
+        if (h.y >= HEIGHT) return false;
+        const piece = crop.find((c) => c.alive && overlap(h, c));
+        if (piece) piece.alive = false;
+        return !piece;
+    });
 }
 
-// A locust: a long body, folded wings and bent hind legs.
-function drawInvader(inv) {
-    const { x, y, w, h } = inv;
-    ctx.beginPath();
-    ctx.ellipse(x + w / 2, y + h * 0.45, w * 0.42, h * 0.28, 0, 0, Math.PI * 2);
-    ctx.fill();                                               // body
-    ctx.fillRect(x + w * 0.05, y + h * 0.55, w * 0.12, h * 0.4);  // hind leg
-    ctx.fillRect(x + w * 0.83, y + h * 0.55, w * 0.12, h * 0.4);  // hind leg
-    ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
-    ctx.beginPath();
-    ctx.ellipse(x + w / 2, y + h * 0.25, w * 0.32, h * 0.18, 0, 0, Math.PI * 2);
-    ctx.fill();                                               // wings
-    ctx.fillStyle = '#1f2a10';
-    ctx.fillRect(x + w * 0.42, y + h * 0.38, 3, 3);           // eyes
-    ctx.fillRect(x + w * 0.55, y + h * 0.38, 3, 3);
-    ctx.restore();
-}
+// ---------------------------------------------------------------------------
+// The west wind (Exodus 10:19)
+// ---------------------------------------------------------------------------
 
-// -----------------------------------------------------------------------
-// Input
-// -----------------------------------------------------------------------
-const START_KEYS = [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-    'w', 'W', 'a', 'A', 's', 'S', 'd', 'D'];
-
-document.addEventListener('keydown', e => {
-    const k = e.key;
-
-    if (k === 'p' || k === 'P') {
-        if (state === 'running') pauseGame();
-        else if (state === 'paused') resumeGame();
+function tickCloud(dt) {
+    if (cloud) {
+        cloud.x += CLOUD_SPEED * dt;
+        if (cloud.x > WIDTH) cloud = null;
         return;
     }
+    cloudTimer -= dt;
+    if (cloudTimer > 0) return;
+    cloud = { x: -50, y: 24, w: 50, h: 18 };
+    cloudTimer = CLOUD_EVERY;
+}
 
-    if (state !== 'running' && state !== 'paused' && START_KEYS.includes(k)) {
-        startGame();
-        e.preventDefault();
-        return;
+function blowWind() {
+    cloud = null;
+    husks = [];
+    wind = WIND_MS;
+    if (!cloudPaid) score += CLOUD_POINTS; // once a field, or the best score would go to whoever waited
+    cloudPaid = true;
+}
+
+// ---------------------------------------------------------------------------
+// A step
+// ---------------------------------------------------------------------------
+
+function tickTimers(dt) {
+    safe = Math.max(0, safe - dt);
+    wind = Math.max(0, wind - dt);
+    for (const e of effects) e.age += dt;
+    effects = effects.filter((e) => e.age < 700);
+    if (wind > 0) return; // nothing falls or leaps into the wind
+    huskTimer -= dt;
+    if (huskTimer <= 0) {
+        huskTimer += field().huskEvery;
+        dropHusk();
     }
+    if (!field().leapEvery) return;
+    diveTimer -= dt;
+    if (diveTimer <= 0) {
+        diveTimer += field().leapEvery;
+        leap();
+    }
+}
 
+function eatCrop() {
+    for (const l of locusts) {
+        if (!l.alive || l.y + l.h < crop[0].y) continue;
+        for (const c of crop) if (c.alive && overlap(l, c)) c.alive = false;
+    }
+}
+
+/** What reaches the pot: a leaper, a husk, or the whole swarm. */
+function checkPot() {
+    if (!safe) {
+        const leaper = locusts.find((l) => l.alive && l.dive && overlap(l, pot));
+        if (leaper) leaper.alive = false;
+        if (leaper || husks.some((h) => overlap(h, pot))) loseLife();
+    }
     if (state !== 'running') return;
-
-    if (k === 'ArrowLeft' || k === 'a' || k === 'A') {
-        player.dir = -1;
-        e.preventDefault();
-    } else if (k === 'ArrowRight' || k === 'd' || k === 'D') {
-        player.dir = 1;
-        e.preventDefault();
-    } else if (k === ' ') {
-        firePlayerBullet();
-        e.preventDefault();
+    const all = swarm();
+    if (all.some((l) => l.hy + l.h >= pot.y)) {
+        const up = Math.min(...all.map((l) => l.hy)) - START_Y;
+        for (const l of all) {
+            l.hy -= up;
+            if (!l.dive) l.y = l.hy;
+        }
+        loseLife();
     }
-});
+}
 
-document.addEventListener('keyup', e => {
-    const k = e.key;
-    if (k === 'ArrowLeft' || k === 'a' || k === 'A') {
-        if (player.dir < 0) player.dir = 0;
-    } else if (k === 'ArrowRight' || k === 'd' || k === 'D') {
-        if (player.dir > 0) player.dir = 0;
-    }
-});
+function tick(dt) {
+    tickTimers(dt);
+    tickPot(dt);
+    march(dt);
+    tickLeapers(dt);
+    tickCloud(dt);
+    tickPuffs(dt);
+    tickHusks(dt);
+    eatCrop();
+    checkPot();
+    if (state === 'running' && !swarm().length) clearField();
+}
 
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') resumeGame();
-    else startGame();
-});
+/** Moves play on by so many ms, in ticks short enough that nothing passes through anything. */
+function step(ms) {
+    for (let left = ms; left > 0 && state === 'running'; left -= TICK) tick(Math.min(left, TICK));
+    updateHud();
+}
 
-// -----------------------------------------------------------------------
-// Init (idle screen)
-// -----------------------------------------------------------------------
-best = parseInt(localStorage.getItem('space-invaders-best') || '0', 10);
-bestEl.textContent = best;
-score = 0;
-lives = 3;
-level = 1;
-state = 'idle';
-invaderDir = 1;
-bombTimer = BOMB_COOLDOWN;
-bombColIndex = 0;
-buildInvaders();
-resetPlayer();
-playerBullets = [];
-bombs = [];
-draw();
+loadField(1);

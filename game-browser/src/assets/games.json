@@ -668,7 +668,7 @@
   {
     "id": "locust-swarm",
     "name": "Locust Swarm",
-    "description": "A swarm of locusts descends on the harvest - drive them off with puffs of smoke before they land",
+    "description": "Drive the locusts off twelve fields with puffs of smoke, and save what you can of the crop",
     "category": "Action",
     "dir": "LocustSwarm",
     "path": "games/LocustSwarm/index.html",

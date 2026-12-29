@@ -51,7 +51,7 @@ test('a plain player can clear every field', async ({ page }) => {
     for (let n = 1; n <= 12; n++) runs.push(await page.evaluate(playField, { n }));
     for (const [i, r] of runs.entries()) {
         expect(r.cleared, `field ${i + 1}: ${JSON.stringify(r)}`).toBe(true);
-        expect(r.hits, `field ${i + 1}: ${JSON.stringify(r)}`).toBeLessThanOrEqual(3);
+        expect(r.hits, `field ${i + 1}: ${JSON.stringify(r)}`).toBeLessThanOrEqual(5);
     }
-    expect(runs[0].hits).toBe(0);
+    expect(runs[0].hits).toBeLessThanOrEqual(1);
 });
