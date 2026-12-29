@@ -46,6 +46,8 @@ See the table in [README.md](README.md).
 `playing → arrived → playing`, `playing → over` (with `won` set after camp 12).
 Every state can go back to `idle` (the menu).
 
+The pause screen hides the board, so that a maze cannot be studied with the clock stopped.
+
 ## Files
 
 | File | Holds |

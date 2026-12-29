@@ -108,6 +108,7 @@ function showScreen(name) {
     nameForm.hidden = !signing;
     showScores(name === 'scores' || (ended && !signing));
 
+    overlay.classList.toggle('covering', name === 'paused');
     overlay.classList.add('visible');
     overlay.scrollTop = 0;
     if (name !== 'menu') say([title, line].filter(Boolean).join('. '));
@@ -277,7 +278,7 @@ window.addEventListener('pointermove', (e) => {
     const way = Math.abs(dx) > Math.abs(dy)
         ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft')
         : (dy > 0 ? 'ArrowDown' : 'ArrowUp');
-    if (way !== drag.way) run(way);
+    if (way !== drag.way || !running) run(way);
     drag = { id: drag.id, x: e.clientX, y: e.clientY, way };
 });
 for (const type of ['pointerup', 'pointercancel']) {

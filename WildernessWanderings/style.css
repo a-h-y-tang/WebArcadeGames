@@ -103,6 +103,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
     background: rgba(20, 11, 4, 0.66);
 }
 #overlay.visible { display: flex; }
+#overlay.covering { background: var(--bg); } /* no studying the maze with the clock stopped */
 
 .card {
     margin: auto;

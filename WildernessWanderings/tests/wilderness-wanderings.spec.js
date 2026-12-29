@@ -169,6 +169,27 @@ test.describe('walking', () => {
     });
 });
 
+test('one long drag goes on past a fork', async ({ page }) => {
+    await open(page);
+    await start(page);
+    await build(page, [
+        '###########',
+        '#S        #',
+        '##### #####',
+        '#    E    #',
+        '###########',
+    ]);
+    const box = await page.locator('#canvas').boundingBox();
+    await page.mouse.move(box.x + 50, box.y + 50);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 80, box.y + 50);
+    await step(page, 1);
+    expect(await at(page)).toEqual([2, 0]);
+    await page.mouse.move(box.x + 110, box.y + 50);
+    await step(page, 1);
+    expect(await at(page)).toEqual([4, 0]);
+});
+
 test.describe('on the way', () => {
     test.beforeEach(async ({ page }) => { await open(page); await start(page); await build(page, BEND); });
 
@@ -308,6 +329,14 @@ test.describe('pause', () => {
         await page.keyboard.press('p');
         await step(page, 1);
         expect(await read(page, () => timeLeft)).toBeCloseTo(t - 1, 5);
+    });
+
+    test('the maze cannot be studied while the clock is stopped', async ({ page }) => {
+        const covered = () => read(page, () => !/rgba/.test(getComputedStyle(overlay).backgroundColor));
+        await page.keyboard.press('p');
+        expect(await covered()).toBe(true);
+        await page.locator('#btn-home').click();
+        expect(await covered()).toBe(false);
     });
 
     test('leaving the window pauses, and lets go of the keys', async ({ page }) => {
