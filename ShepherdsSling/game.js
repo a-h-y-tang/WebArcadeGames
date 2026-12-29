@@ -149,10 +149,8 @@ function resumeGame() {
 }
 
 function keepBest() {
-    if (score > best) {
-        best = score;
-        store.set(BEST_KEY, best);
-    }
+    best = Math.max(best, loadBest(), score); // another tab may have saved a better one
+    store.set(BEST_KEY, best);
 }
 
 function endGame() {
@@ -169,10 +167,8 @@ function clearFold() {
         endGame();
         return;
     }
-    if (level + 1 > reached) {
-        reached = level + 1;
-        store.set(REACHED_KEY, reached);
-    }
+    reached = Math.max(reached, loadReached(), level + 1);
+    store.set(REACHED_KEY, reached);
     if (level % EXTRA_LIFE_EVERY === 0) lives = Math.min(MAX_LIVES, lives + 1);
     state = 'cleared';
     keepBest();
@@ -329,7 +325,7 @@ function hitRock(r) {
 function reachedBy(stone) {
     const near = (o, w, h) => touching(o, w, h, stone, STONE_W, STONE_H);
     const found = [
-        ...beasts.filter((b) => near(b, b.w, b.h)).map((b) => ({ x: b.x, hit: () => hitBeast(b) })),
+        ...beasts.filter((b) => b.x + b.w / 2 > 0 && near(b, b.w, b.h)).map((b) => ({ x: b.x, hit: () => hitBeast(b) })),
         ...rocks.filter((r) => near(r, ROCK_R * 2, ROCK_R * 2)).map((r) => ({ x: r.x, hit: () => hitRock(r) })),
     ];
     if (boulder && !boulder.falling && near(boulder, BOULDER_W, BOULDER_H)) {

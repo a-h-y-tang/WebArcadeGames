@@ -47,7 +47,7 @@ test.describe("Shepherd's Sling on a phone", () => {
 
     test('the board, the figures and the buttons keep clear of each other, upright or sideways', async ({ page }) => {
         await page.locator('#btn-start').tap();
-        for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 320, height: 500 }, { width: 568, height: 320 }]) {
+        for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 320, height: 500 }, { width: 568, height: 320 }, { width: 480, height: 320 }, { width: 390, height: 360 }, { width: 360, height: 340 }, { width: 390, height: 300 }]) {
             await page.setViewportSize(size);
             await page.waitForTimeout(250);
             await T.expectPhoneReady(page);
@@ -55,7 +55,7 @@ test.describe("Shepherd's Sling on a phone", () => {
             const board = await page.locator('#canvas').boundingBox();
             expect(board.y, where).toBeGreaterThanOrEqual(0);
             expect(board.y + board.height, where).toBeLessThanOrEqual(size.height + 1);
-            expect(board.height, where).toBeGreaterThan(size.height * 0.4);
+            expect(board.height, where).toBeGreaterThan(size.height * 0.3);
             for (const k of BUTTONS) {
                 const b = await T.control(page, k).boundingBox();
                 expect(apart(b, board), `${k} and the board at ${where}`).toBe(true);

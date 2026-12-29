@@ -4,6 +4,7 @@
 const BEST_KEY = 'pooyan-best'; // an earlier name; kept so old bests count
 const REACHED_KEY = 'shepherdssling-reached';
 const SCORES_KEY = 'shepherdssling-scores';
+const PENDING_KEY = 'shepherdssling-pending';
 const NAME_KEY = 'shepherdssling-name';
 
 const TOP = 5;
@@ -76,3 +77,28 @@ function loadReached() {
     const n = Number(store.get(REACHED_KEY));
     return isCount(n) && n >= 1 && n <= FOLDS.length ? n : 1;
 }
+
+let noted = false; // this tab has a score noted; another tab's is left alone
+
+/** Notes the score of a game that may never be come back to. */
+function notePending(points, foldNumber) {
+    noted = true;
+    store.set(PENDING_KEY, JSON.stringify({ score: points, fold: foldNumber }));
+}
+
+function forgetPending() {
+    if (noted) store.set(PENDING_KEY, '');
+    noted = false;
+}
+
+/** A phone can kill a hidden tab without a word: a score noted then is kept now. */
+function bankPending() {
+    let left = null;
+    try { left = JSON.parse(store.get(PENDING_KEY)); } catch (_) { /* empty or damaged */ }
+    if (!left) return;
+    if (isCount(left.score) && isCount(left.fold) && left.fold >= 1 && left.fold <= FOLDS.length) {
+        addScore(store.get(NAME_KEY), left.score, left.fold);
+    }
+    store.set(PENDING_KEY, '');
+}
+bankPending();

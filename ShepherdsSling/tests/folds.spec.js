@@ -104,6 +104,12 @@ test.describe('the twelve folds', () => {
 });
 
 test.describe('high scores', () => {
+    test('the best score is on the high scores card, for screens with no room for it above', async ({ page }) => {
+        await open(page, { 'pooyan-best': '43210' });
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#overlay-score')).toHaveText('Best 43210');
+    });
+
     test('the menu opens them, empty at first', async ({ page }) => {
         await open(page);
         await page.locator('#btn-scores').click();
@@ -205,11 +211,63 @@ test.describe('saves', () => {
         await expect(page.locator('#best')).toHaveText('4820');
     });
 
+    test('what another tab has saved is never lowered', async ({ page }) => {
+        await open(page);
+        const r = await page.evaluate(() => {
+            store.set(REACHED_KEY, 6);
+            store.set(BEST_KEY, 10000);
+            startGame();
+            clearFold();
+            return [store.get(REACHED_KEY), store.get(BEST_KEY), reached, best];
+        });
+        expect(r).toEqual(['6', '10000', 6, 10000]);
+    });
+
+    const hide = (page, hidden) => page.evaluate((h) => {
+        Object.defineProperty(document, 'hidden', { value: h, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+
+    /** What a phone leaves behind when it kills a tab: the saves as they are, and no pagehide. */
+    async function killed(page) {
+        const items = await page.evaluate(() => ({ ...localStorage }));
+        const next = await page.context().browser().newPage();
+        await open(next, items);
+        return next;
+    }
+
+    for (const ended of [false, true]) {
+        test(`a score is kept if a phone kills the hidden tab (${ended ? 'waiting for a name' : 'halfway'})`, async ({ page }) => {
+            await open(page, { 'shepherdssling-name': 'Ruth' });
+            await start(page, 2);
+            await page.evaluate((e) => { score = 5000; if (e) endGame(); }, ended);
+            await hide(page, true);
+            const next = await killed(page);
+            expect(await savedScores(next)).toEqual([{ name: 'Ruth', score: 5000, fold: 2 }]);
+            await next.reload();
+            expect(await savedScores(next)).toHaveLength(1);
+            await next.close();
+        });
+    }
+
+    test('coming back to the tab and finishing saves the score once', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.evaluate(() => { score = 300; });
+        await hide(page, true);
+        await hide(page, false);
+        await finish(page, 700);
+        await page.locator('#name-form button').click();
+        await page.reload();
+        expect((await savedScores(page)).map((s) => s.score)).toEqual([700]);
+    });
+
     test('damaged saves are ignored', async ({ page }) => {
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await open(page, {
             'pooyan-best': 'lots', 'shepherdssling-reached': '99.5',
+            'shepherdssling-pending': '{"score":"many"}',
             'shepherdssling-scores': '[{"name":5,"score":"x"},null,{"name":"Ok","score":10,"fold":2},{"name":"No","score":5,"fold":77}]',
         });
         await expect(page.locator('#best')).toHaveText('10');
@@ -292,6 +350,13 @@ test.describe('keys', () => {
         await page.keyboard.down('Space');
         await advance(page, 2);
         expect(await page.evaluate(() => [state, stones.length])).toEqual(['playing', 0]);
+    });
+
+    test('the arrows ride the basket only in play, and can scroll a tall card', async ({ page }) => {
+        const taken = () => page.evaluate(() => !document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })));
+        expect(await taken()).toBe(false);
+        await start(page);
+        expect(await taken()).toBe(true);
     });
 
     test('Space on a menu button works that button only', async ({ page }) => {

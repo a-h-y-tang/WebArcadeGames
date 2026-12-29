@@ -143,11 +143,12 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 /* A short, wide window. With touch buttons either side of the board, as on a phone
    held sideways, there is room above the left ones for the HUD. */
 @media (max-height: 480px) and (min-aspect-ratio: 4/3) {
+    .tc-touch body { align-items: flex-start; }
     .tc-touch .hud { position: absolute; top: 0; right: 100%; flex-direction: column; margin-right: 14px; padding: 0; gap: 2px; }
     .tc-touch .stat { line-height: 1.1; }
     .tc-touch .stat .label { font-size: 11px; }
     .tc-touch .stat strong { font-size: 15px; }
-    .tc-touch .stat:last-child { display: none; } /* the best score is on the menu */
+    .tc-touch .stat:last-child { display: none; } /* the best score is on the High Scores card */
     #controls-hint { display: none; }
     .card { padding: 12px 16px; gap: 8px; width: min(560px, 100%); }
 }

@@ -92,6 +92,34 @@ test.describe('the basket', () => {
         expect(await page.evaluate(() => basket.y)).toBe(now);
     });
 
+    test('a finger or pen slings too where there are no touch buttons', async ({ page }) => {
+        for (const type of ['touch', 'pen']) {
+            const r = await page.evaluate((pointerType) => {
+                stones.length = 0;
+                const fire = (name) => canvas.dispatchEvent(new PointerEvent(name, { pointerType, pointerId: 7, bubbles: true, clientY: 200, buttons: 1 }));
+                fire('pointerdown');
+                const down = keys.sling;
+                fire('pointerup');
+                return [stones.length, down, keys.sling, aim];
+            }, type);
+            expect(r, type).toEqual([1, true, false, null]);
+        }
+    });
+
+    test('a second finger on the board does not take the lead', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            const box = canvas.getBoundingClientRect();
+            const fire = (name, pointerId, y) => canvas.dispatchEvent(new PointerEvent(name, { pointerType: 'touch', pointerId, bubbles: true, clientY: box.top + (box.height * y) / VIEW_H, buttons: 1 }));
+            fire('pointerdown', 1, 400);
+            fire('pointerdown', 2, 100);
+            fire('pointerup', 2, 100);
+            const led = Math.round(aim);
+            fire('pointerup', 1, 400);
+            return [led, aim];
+        });
+        expect(r).toEqual([400, null]);
+    });
+
     test('a long gap between frames counts as a short one', async ({ page }) => {
         await page.evaluate(() => { keys.up = true; step(10); });
         expect(await page.evaluate(() => basket.y)).toBeGreaterThan(230);
@@ -136,6 +164,16 @@ test.describe('stones', () => {
             return [score, beasts.map((b) => b.x), stones.length];
         });
         expect(r).toEqual([100, [500], 0]);
+    });
+
+    test('a beast still off the board cannot be hit', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            addBeast('wolf', -20, basket.y).speed = 0;
+            stones.push({ x: 8, y: basket.y });
+            for (let i = 0; i < 10; i++) step(1 / 60);
+            return [score, beasts.length];
+        });
+        expect(r).toEqual([0, 1]);
     });
 
     test('one at the wrong height flies by', async ({ page }) => {

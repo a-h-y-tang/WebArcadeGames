@@ -55,7 +55,7 @@ function screenText(name) {
     const here = fold();
     const total = `${score} pts`;
     switch (name) {
-    case 'scores': return ['High Scores', '', loadScores().length ? '' : 'No scores yet. Yours could be the first!', ''];
+    case 'scores': return ['High Scores', best ? `Best ${best}` : '', loadScores().length ? '' : 'No scores yet. Yours could be the first!', ''];
     case 'paused': return ['Paused', `${level}. ${here.name}`, 'Press P to resume', 'Resume'];
     case 'cleared': return ['The flock is safe', total, quote(here), `On to ${FOLDS[level].name}`];
     case 'over': return ['Game Over', total, `${LAST[hurtBy] || 'Your watch ended'} at ${here.name}, fold ${level} of ${FOLDS.length}.`, 'Try Again'];
@@ -141,6 +141,7 @@ function showScores(visible, mine = -1) {
 function signScore(name) {
     signing = false;
     nameForm.hidden = true;
+    forgetPending();
     if (name && name.trim()) store.set(NAME_KEY, cleanName(name));
     return addScore(name, score, level);
 }
@@ -211,13 +212,13 @@ window.addEventListener('pagehide', () => { if (state !== 'idle') goHome(); });
 
 const MOVES = { ArrowUp: 'up', ArrowDown: 'down', w: 'up', s: 'down' };
 const SLINGS = [' ', 'Enter'];
-const held = new Set(); // keys, and 'mouse' for its button. Two can mean the same thing.
+const held = new Set(); // keys, and 'pointer' for a mouse or finger. Two can mean the same thing.
 
 /** Works out what is asked for from what is held. */
 function readHeld() {
     keys.up = [...held].some((k) => MOVES[k] === 'up');
     keys.down = [...held].some((k) => MOVES[k] === 'down');
-    keys.sling = held.has('mouse') || SLINGS.some((k) => held.has(k));
+    keys.sling = held.has('pointer') || SLINGS.some((k) => held.has(k));
 }
 
 function letGo() {
@@ -257,7 +258,7 @@ document.addEventListener('keydown', (e) => {
         if (state === 'paused') resumeGame();
         else pauseGame();
     } else if (MOVES[key]) {
-        e.preventDefault();
+        if (state === 'playing') e.preventDefault(); // on a card they may scroll it
         hold(key);
     } else if (screen === 'menu' && !e.repeat) {
         if (key === 'ArrowLeft') btnPrev.click();
@@ -267,25 +268,37 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('keyup', (e) => release(keyName(e)));
 
-// On the board itself, a mouse leads the basket and its button slings. A finger
-// leads the basket while it is down; the other thumb has the Sling button.
+// On the board itself, a mouse leads the basket and its button slings. A finger leads
+// it while it is down, and slings too unless there is a Sling button for that.
+let leader = null; // the pointerId of the finger leading
+
 function lead(e) {
     const r = canvas.getBoundingClientRect();
     if (state === 'playing') aim = ((e.clientY - r.top) / r.height) * VIEW_H;
 }
 
+const isMouse = (e) => e.pointerType === 'mouse';
+
 canvas.addEventListener('pointerdown', (e) => {
+    if (!isMouse(e)) {
+        if (leader !== null) return;
+        leader = e.pointerId;
+    }
     lead(e);
-    if (e.pointerType !== 'mouse' || e.button !== 0) return;
-    hold('mouse');
+    if (isMouse(e) ? e.button !== 0 : root.classList.contains('tc-touch')) return;
+    hold('pointer');
     sling();
 });
 canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse' || e.buttons) lead(e);
+    if (isMouse(e) || e.pointerId === leader) lead(e);
 });
 const lift = (e) => {
-    if (e.pointerType === 'mouse') release('mouse');
-    else if (e.target === canvas) aim = null;
+    if (!isMouse(e)) {
+        if (e.pointerId !== leader) return;
+        leader = null;
+        aim = null;
+    }
+    release('pointer');
 };
 window.addEventListener('pointerup', lift);
 window.addEventListener('pointercancel', lift);
@@ -295,13 +308,20 @@ function leave() {
     pauseGame();
 }
 window.addEventListener('blur', leave);
-document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) leave();
+    const unsaved = signing || state === 'paused' || state === 'cleared';
+    if (document.hidden && unsaved && score > 0) notePending(score, level);
+    else forgetPending();
+});
 
 // ---------------------------------------------------------------------------
 // Fitting the screen
 // ---------------------------------------------------------------------------
 
-const MIN_BOARD_W = 200;
+const MIN_BOARD_W = 140;
+const BAR_FONT = 16;         // the touch buttons are sized by it
+const ROOMY_H = 440;         // in a shorter window than this they shrink
 const MAX_BOARD_W = 1100;
 
 /**
@@ -313,6 +333,7 @@ function fitBoard() {
     const bar = byId('tc-bar');
     const upright = window.innerWidth <= window.innerHeight;
     const pad = { bottom: 0, left: 0, right: 0 };
+    if (bar) bar.style.fontSize = `${upright ? clamp((BAR_FONT * window.innerHeight) / ROOMY_H, 11, BAR_FONT) : BAR_FONT}px`;
     if (bar && upright) {
         pad.bottom = bar.offsetHeight;
     } else if (bar) {

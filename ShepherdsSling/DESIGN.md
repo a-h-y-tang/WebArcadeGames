@@ -69,14 +69,16 @@ so it can be paused like the rest.
 
 The board is always the same 640 by 480 of the world, so no screen has an advantage.
 `fitBoard()` makes it as large as fits. Upright phones have the touch buttons below
-the board, and sideways ones have them either side. The canvas uses real device
+the board, and sideways ones have them either side. In a short window the buttons shrink. The canvas uses real device
 pixels, up to three per CSS pixel.
 
 ## Input
 
 Keys, mouse and touch buttons all end up in `keys` (`up`, `down`, `sling`) or in
 `aim`, the height a pointer asks for. The basket goes to `aim` at its own pace, so a
-mouse is no quicker than the keys. Pressing a key drops `aim`.
+mouse is no quicker than the keys. Pressing a key drops `aim`. Only the first finger on
+the board leads. Where there are no touch buttons, as on a laptop with a touch screen,
+it slings as well.
 
 ## Saves
 
@@ -86,9 +88,12 @@ mouse is no quicker than the keys. Pressing a key drops `aim`.
 | `shepherdssling-scores` | the top five: `[{ name, score, fold }]` |
 | `shepherdssling-reached` | how many folds are open |
 | `shepherdssling-name` | the last name used |
+| `shepherdssling-pending` | the score of a game whose tab is hidden, in case it is never come back to |
 
 If the browser blocks storage they last as long as the page. A top five score nobody
-signs, or a game left halfway, is kept under the last name used.
+signs, or a game left halfway, is kept under the last name used. A phone can kill a
+hidden tab without telling it, so the score is noted when the tab is hidden, and the
+next visit moves it to the list.
 
 ## Tests
 
@@ -132,3 +137,5 @@ that makes a fold unfair or impossible fails.
    stops are ignored, as is a key held from before.
 8. **The file keeps the old best score under its old key,** so it still counts, though
    it came from the endless game and may be hard to beat.
+9. **A game open in a hidden tab, and a second opened beside it,** can put the first
+   one's halfway score in the list as well as its final one. That is better than losing it.
