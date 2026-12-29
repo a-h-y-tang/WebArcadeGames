@@ -69,22 +69,28 @@ test.describe('Hedge of Thorns on a phone', () => {
         expect(await hedges(page)).toEqual(['h26']);
     });
 
-    test('a hedge can be dragged into place, and letting go does not plant it', async ({ page }) => {
-        await begin(page);
-        const box = await page.locator('#canvas').boundingBox();
-        const [a, b] = await page.evaluate(() => [slotCentre(5, 1), slotCentre(3, 5)]);
-        const cdp = await page.context().newCDPSession(page);
-        const at = (p) => [{ x: box.x + p.x, y: box.y + p.y }];
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(a) });
-        for (const t of [0.3, 0.6, 1]) {
-            await cdp.send('Input.dispatchTouchEvent', {
-                type: 'touchMove', touchPoints: at({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }),
-            });
-        }
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        await expect.poll(() => held(page)).toBe('h35');
-        expect(await hedges(page)).toEqual([]);
-    });
+    for (const [name, r, c] of [['into place', 3, 5], ['over a square you could walk to', 7, 4]]) {
+        test(`a hedge can be dragged ${name}, and letting go does not plant it`, async ({ page }) => {
+            await begin(page);
+            const box = await page.locator('#canvas').boundingBox();
+            const [a, b] = await page.evaluate(([row, col]) => {
+                const end = slotCentre(row, col);
+                // Well inside the square, which may be walked to.
+                return [slotCentre(5, 1), { x: end.x - pitch() * 0.3, y: end.y - pitch() * 0.3 }];
+            }, [r, c]);
+            const cdp = await page.context().newCDPSession(page);
+            const at = (p) => [{ x: box.x + p.x, y: box.y + p.y }];
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(a) });
+            for (const t of [0.3, 0.6, 1]) {
+                await cdp.send('Input.dispatchTouchEvent', {
+                    type: 'touchMove', touchPoints: at({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }),
+                });
+            }
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await expect.poll(() => held(page)).toBe(`h${r}${c}`);
+            expect(await hedges(page)).toEqual([]);
+        });
+    }
 
     test('Undo, Hint and Menu all work by touch', async ({ page }) => {
         await begin(page);

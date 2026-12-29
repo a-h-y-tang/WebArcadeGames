@@ -18,6 +18,17 @@ const hasMouse = () => !document.documentElement.classList.contains('tc-touch');
 let notice = '';       // why something was refused, until the next thing is done
 let roundWay = null;   // the way pressed when there are two ways round the other traveller
 
+/** Forgets what was half done or said about a position or hint that is no longer there. */
+let shown = {};
+function forgetStale() {
+    if (shown.pos !== game.pos) ghost = null;
+    if (shown.pos !== game.pos || shown.hint !== game.hint) {
+        notice = '';
+        roundWay = null;
+    }
+    shown = { pos: game.pos, hint: game.hint };
+}
+
 function tipText() {
     const { pos, past, hint } = game;
     if (game.state !== 'playing') return '';
@@ -47,6 +58,7 @@ function whyNot(hedge) {
 function render() {
     const { pos } = game;
     const playing = game.state === 'playing';
+    forgetStale();
     if (!yourTurn()) ghost = null;
     byId('hedges-you').textContent = pos.left[YOU];
     byId('hedges-them').textContent = pos.left[THEM];
@@ -305,7 +317,7 @@ canvas.addEventListener('pointermove', (e) => {
     if (!yourTurn()) return;
     const at = pointAt(e);
     if (e.pointerType !== 'touch') {
-        const next = at.inside ? null : at;
+        const next = at.walk !== undefined ? { walk: at.walk } : at.inside ? null : { slot: at.slot };
         if (JSON.stringify(next) === JSON.stringify(hover)) return;
         hover = next;
         draw();
@@ -313,7 +325,7 @@ canvas.addEventListener('pointermove', (e) => {
     }
     if (!touch || touch.id !== e.pointerId) return;
     if (Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > 12) touch.dragged = true;
-    if (!touch.dragged || !at.slot || sameSlot(at.slot, ghost)) return;
+    if (!touch.dragged || sameSlot(at.slot, ghost)) return;
     ghost = at.slot;
     refresh();
 });

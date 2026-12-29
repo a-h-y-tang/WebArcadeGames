@@ -42,9 +42,9 @@ function slotCentre(r, c) {
 }
 
 /**
- * What a point on the field means: { walk } on the inner part of a square that
- * may be walked to, or else the nearest { slot }. `inside` is set in the middle
- * of any other square, where a mouse does nothing.
+ * What a point on the field means. `slot` is the nearest place for a hedge,
+ * `inside` is whether it is well within a square, and `walk` is that square if it
+ * may be walked to.
  */
 function whatIsAt(x, y) {
     const { size } = game.pos;
@@ -55,8 +55,8 @@ function whatIsAt(x, y) {
     const square = [near(r, size - 1), near(c, size - 1)];
     const inside = Math.max(Math.abs(r - square[0]), Math.abs(c - square[1])) < 0.36;
     const cell = cellIndex(game.pos, ...square);
-    if (inside && walksFor(game.pos, game.pos.turn).includes(cell)) return { walk: cell };
-    return { slot: { r: near(r - 0.5, size - 2), c: near(c - 0.5, size - 2) }, inside };
+    const walk = inside && walksFor(game.pos, game.pos.turn).includes(cell) ? cell : undefined;
+    return { walk, slot: { r: near(r - 0.5, size - 2), c: near(c - 0.5, size - 2) }, inside };
 }
 
 // ---------------------------------------------------------------------------

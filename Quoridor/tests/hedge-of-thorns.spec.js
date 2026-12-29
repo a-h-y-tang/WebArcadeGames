@@ -287,6 +287,35 @@ test.describe('Hedge of Thorns', () => {
             expect(await hedges(page)).toEqual(['h44']);
         });
 
+        test('what was half done does not outlive the position it was for', async ({ page }) => {
+            const meet = () => page.evaluate(() => {
+                newJourney(CLASSIC_FIELD);
+                game.plant(parseHedge('v77')); // something to undo
+                game.pos.turn = YOU;
+                game.pos.at = [cellIndex(game.pos, 5, 4), cellIndex(game.pos, 4, 4)];
+                addHedge(game.pos, parseHedge('h34'));
+            });
+            await meet();
+            await page.keyboard.press('ArrowUp'); // two ways round: not chosen yet
+            await page.keyboard.press('u');
+            await expect(page.locator('#tip')).not.toContainText('round');
+            await page.keyboard.press('ArrowLeft');
+            expect(await you(page)).toEqual([8, 3]);
+
+            await meet();
+            await page.keyboard.press('Enter');
+            await page.locator('#btn-restart').click();
+            expect(await page.evaluate(() => ghost)).toBeNull();
+        });
+
+        test('a hint is explained even just after a refusal', async ({ page }) => {
+            await page.evaluate(() => { addHedge(game.pos, parseHedge('h44')); });
+            await clickAt(page, await slotPoint(page, 4, 5));
+            await expect(page.locator('#tip')).toContainText('in the way');
+            await page.keyboard.press('h');
+            await expect(page.locator('#tip')).toContainText('strong move');
+        });
+
         test('restart with nothing played costs nothing', async ({ page }) => {
             await page.locator('#btn-restart').click();
             expect(await page.evaluate(() => journey.helps)).toBe(0);

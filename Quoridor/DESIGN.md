@@ -50,7 +50,7 @@ hedges freely lost to weights that saved them, and even to walking straight home
 
 Strengths and starts were set with simulated games (the scripts are not in the
 repository). Starting in the same column favours whoever moves second, who passes
-over the first, so some early fields start the two apart. Against one middling
+over the first, so several fields start the two apart. Against one middling
 player the fields get harder overall, not strictly one by one. No person has
 play-tested them.
 
