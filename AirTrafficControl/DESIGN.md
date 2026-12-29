@@ -1,135 +1,110 @@
-# Air Traffic Control — Design
+# Doves to Their Windows: design
 
 ## Concept
 
-You are the controller for a small, busy patch of airspace. Aircraft drift in
-from the edges of the radar scope and keep flying in a straight line until you
-tell them where to go. You tell them by **drawing a flight path with the
-mouse**: press on an aircraft, drag a line across the scope, release. The
-aircraft turns onto your line and flies it waypoint by waypoint.
+Birds cross a field on their own, and the player draws the way home for each. One
+bird is easy. The game is in timing several lines so that no two birds meet.
 
-Every aircraft has a destination determined by its type:
+The game was Air Traffic Control: one endless screen with a runway, a helipad and
+one saved score. Leading by drawn paths, landing, warnings and turning back at the
+edges are kept. The theme, evenings, lives, rain, menus and high scores are new.
+The folder and the `air-traffic-control-` storage keys keep the old name, so links
+and saved best scores still work.
 
-| Type       | Destination | Speed    | Look                       |
-|------------|-------------|----------|----------------------------|
-| Jet        | Runway      | 62 px/s  | cyan delta-wing triangle   |
-| Helicopter | Helipad     | 40 px/s  | amber body with rotor disc |
+## Files
 
-Guide an aircraft onto its own destination and it lands: +1 point, and it
-leaves the scope. Let any two aircraft touch and you lose the shift.
+| File | What it holds |
+|---|---|
+| `evenings.js` | the four birds and the twelve evenings |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules: `step(dt)` and all state |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | HUD, menus, input, fitting the screen, the frame loop |
 
-The pressure comes from density. Every landing shortens the gap between
-arrivals, so the scope fills up faster and faster while the paths you have
-already drawn keep executing whether you are watching them or not.
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `showScreen`, `hideOverlay` and `updateHud` in `ui.js`.
 
 ## Mechanics
 
-### Airspace
+**Paths.** A path is a list of points. `fly()` spends `speed * dt` along it, passing
+several points in one step if need be, and then goes straight on. `drag()` adds
+points while the pointer moves, so the bird follows at once. `lead()` ends the path
+at a home of the bird's own kind as soon as the line comes within 24 of it, even
+between two points of a quick stroke.
 
-The scope is a 720x480 canvas. Aircraft are kept inside it: an aircraft with no
-path left to fly (or that has flown to the end of its path) continues on its
-last heading and **reflects off the boundary** like a billiard ball, so nothing
-ever disappears off-screen unattended. Everything is expressed per second and
-advanced through `step(dt)`, so the tests can simulate frames deterministically
-without depending on `requestAnimationFrame` timing.
+**A step**, in order: arrivals, birds, rain, homes, frights. Homes come before
+frights, so a bird that reaches its window is safe there.
 
-### Flight paths
+**Frights.** Birds within 52 are marked; within 20 both leave and a life goes. They
+do not count as home, so others come in their place.
 
-A path is a list of waypoints. Each frame an aircraft is given a travel budget
-of `speed * dt` pixels and it walks its path: it heads straight at the first
-waypoint, consumes it when it arrives, and spends whatever budget is left on
-the next one — so a frame can cross several closely-spaced waypoints without
-stalling. When the path runs out the remaining budget is spent flying straight
-ahead (free flight, with boundary reflection).
+**Arrivals.** Each is shown at the edge for 1.5 s, then waits there while another
+bird is within 60. The gap between them shrinks as the evening goes on. No more
+come than the evening still needs, so points per evening are limited and waiting
+about earns nothing.
 
-Drawing collects pointer samples at least 6 px apart, clamped inside the scope.
-Releasing commits the samples as the aircraft's new path, replacing any path it
-was already flying. A press-and-release on an aircraft without dragging (fewer
-than two samples) **clears** its path, leaving it in free flight.
+**Rain.** Clouds drift by a sine of the time played. A path is wiped only on the way
+in, so a bird inside can be led out again.
 
-### Landing
+**States.** `idle`, `playing`, `paused`, `cleared` (the card between evenings) and
+`over`, with `won` after the twelfth.
 
-After movement, any aircraft within `LANDING_RADIUS` (16 px) of the destination
-that matches its type lands: score +1, aircraft removed, arrivals speed up.
-Arriving over the *wrong* destination does nothing at all — a helicopter can
-cross the runway freely.
+## Screen
 
-### Separation
+The field is always 720 by 480 in the rules. In an upright window the picture
+changes x and y over (`at()` in `draw.js`, `toField()` in `ui.js`), so a phone gets
+a board that fills it, and turning the phone in mid-flight changes nothing else.
 
-After movement, every pair of aircraft is measured:
+A press takes the nearest bird within 22 units, or 30 CSS pixels for a finger if
+that is more. The land is painted once for each evening and size, and kept.
 
-- closer than `ALERT_RADIUS` (52 px) — both are flagged `alert` and drawn with a
-  pulsing warning ring, a "TOO CLOSE" warning appears in the HUD;
-- closer than `SEPARATION_RADIUS` (20 px) — they collide, the shift ends, and
-  the crash site is marked on the scope.
+## Saves
 
-### Arrivals
+| Key | Value |
+|---|---|
+| `air-traffic-control-best` | birds landed in the old game; read as 100 points each |
+| `air-traffic-control-scores` | the top five: `[{ name, score, evening }]` |
+| `air-traffic-control-reached` | how many evenings are open |
+| `air-traffic-control-name` | the last name used |
 
-`spawnInterval()` starts at 4.5 s and drops 0.12 s per landing, with a floor of
-1.8 s. A spawn places an aircraft just inside a random edge, heading roughly
-towards the middle of the scope (with jitter), and is skipped if no attempt
-lands clear of existing traffic. At most `MAX_TRAFFIC` (7) aircraft are in the
-air at once, which caps the worst case rather than the average one.
+If the browser blocks storage they last as long as the page. A top five score
+nobody signs, or a game left halfway, is kept under the last name used.
 
-Randomness runs through a small seeded LCG (`setSeed`, `rand`) so a seeded run
-reproduces exactly — used by the tests and handy for debugging.
+## Tests
 
-## Controls
+`rules.spec.js` covers the rules, `evenings.spec.js` the twelve evenings,
+`menus.spec.js` input, scores, saves and window sizes, and `doves.touch.spec.js`
+the phone. Tests turn `autoStep` off and call `step()` themselves.
 
-| Input                     | Action                                   |
-|---------------------------|------------------------------------------|
-| Drag from an aircraft     | Draw its flight path                     |
-| Click an aircraft         | Clear its path (back to free flight)     |
-| `Space`                   | Start, or start a new shift after a crash|
-| `P`                       | Pause / resume                           |
-| Start button              | Same as `Space`                          |
+`playEvening` in `helpers.js` plays a whole evening. As a careful player it must
+finish each one within three lives in at least two of three tries. Sending every
+bird straight home must do for the first evenings but not for the last. Doing
+nothing must fail everywhere.
 
-## Code layout
+## Bugs fixed
 
-Single classic (non-module) script, matching Slime Volley, Kaboom and Tetris in
-this repo, so state and helpers are reachable from Playwright as plain globals.
-
-- `index.html` — HUD, canvas, overlay, controls legend
-- `style.css` — dark radar-scope theme shared with the rest of the arcade
-- `game.js`
-  - constants (geometry, radii, speeds, arrival pacing)
-  - state: `state`, `aircraft`, `score`, `best`, `spawnTimer`, `drawing`,
-    `crashAt`, `flashes`
-  - `spawnAircraft(opts)` / `setPath(craft, points)` / `destinationFor(type)`
-  - `step(dt)` — arrivals, movement, landings, separation
-  - `beginDraw/dragDraw/endDraw` — pointer-independent path drawing, called by
-    the pointer handlers so tests can drive either level
-  - `draw()` — scope, destinations, paths, aircraft, alerts
-- `tests/air-traffic-control.spec.js` — Playwright suite (78 tests), written
-  first
-
-A landing pushes a short-lived ripple onto `flashes`, aged in `step(dt)` like
-everything else, so the visual feedback replays identically in a seeded run
-rather than depending on wall-clock time.
+- A path drawn to the very edge trapped the aircraft there: it turned back before
+  reaching the point, for ever.
+- A path took effect only when the button was let go, so the aircraft flew on and
+  then doubled back to where the press had been.
+- A slightly unsteady click counted as a drag.
+- A second finger pulled the path about.
+- Arrivals appeared with no warning.
+- Leaving the window did not pause.
+- The game did not start when the browser blocked storage.
+- On an upright phone the board was a strip, and aircraft were too small to touch.
 
 ## Assumptions
 
-These were ambiguous in the brief; the simpler reading was taken each time and
-recorded here.
-
-1. **Aircraft steer instantly.** Real traffic turns at a limited rate; here the
-   heading snaps to the bearing of the next waypoint. It keeps the movement
-   model exact and testable, and drawn paths are followed literally.
-2. **Landing is proximity-only.** No approach heading or runway alignment is
-   required — touching the destination at any angle lands the aircraft.
-3. **One destination per type.** A single runway and a single helipad, rather
-   than a configurable airport layout.
-4. **No fuel, no holding patterns, no altitude.** The scope is a flat 2D plane;
-   every aircraft is a conflict risk with every other aircraft.
-5. **Wrong-destination overflights are free.** No penalty and no interaction, so
-   the runway and helipad never become obstacles.
-6. **Unattended aircraft bounce off the boundary** rather than leaving the
-   scope. Leaving would need a "handoff versus lost aircraft" rule; bouncing
-   keeps every arrival the controller's problem.
-7. **Branch naming.** The task asked for a branch named after the game
-   (`air-traffic-control`), while the session's standing instruction pins pushes
-   to `claude/loving-euler-h5yvxi`. Work is developed under the game-named
-   branch and pushed to the designated branch, which satisfies both.
-8. **Game browser integration** is an entry in
-   `game-browser/src/assets/games.json` (category `Strategy`), which is how
-   every other game in the repo is listed.
+1. **Birds take fright and fly off** when they meet. Nobody is hurt.
+2. **Verses are from the King James Version,** which can be quoted freely. An
+   ellipsis marks one that is cut short. The lands and homes are made up.
+3. **Swallows, storks and sparrows join the doves** because Psalms 84 and 104 give
+   each of them a home.
+4. **Old best scores count 100 points a landing,** the worth of one bird now.
+5. **A game over offers the same evening again** with the score back at zero.
+6. **Starting from a later evening is allowed to reach the high scores.** It means
+   fewer evenings to score in, so it is no advantage.
+7. **Birds are led by pointer only,** as before. The menus work by keyboard too.
+8. **Presses in the half second after play stops are ignored,** so a stroke in
+   progress cannot dismiss a card.

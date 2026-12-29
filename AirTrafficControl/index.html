@@ -2,48 +2,69 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Air Traffic Control</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Doves to Their Windows</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="game">
         <header class="hud">
-            <h1>AIR TRAFFIC CONTROL</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Landed</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-                <div class="stat"><span class="label">Traffic</span><span id="traffic">0</span></div>
-            </div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Home</span><strong id="homed">0/8</strong></div>
+            <div class="stat"><span class="label">Evening</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+            <button id="btn-pause" type="button" aria-label="Pause">❚❚</button>
         </header>
-
-        <div class="board-wrap">
-            <canvas id="canvas" width="720" height="480"></canvas>
-            <div id="warning" class="warning">⚠ TOO CLOSE</div>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">AIR TRAFFIC CONTROL</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Drag from an aircraft to route it. Press Space or click Start.</p>
-                <button id="btn-start">Start Shift</button>
-            </div>
+        <div id="board-wrap">
+            <canvas id="canvas" width="720" height="480" role="img" aria-label="Birds seen from above, flying over the land to their homes"></canvas>
         </div>
+        <p id="controls-hint">Drag from a bird to lead it home &nbsp;·&nbsp; click a bird to wipe its path &nbsp;·&nbsp; <kbd>P</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
 
-        <div class="help">
-            <p><strong>Drag</strong> from an aircraft to draw its flight path</p>
-            <p><strong>Click</strong> an aircraft to clear its path</p>
-            <p><span class="key jet"></span> jets land on the <strong>runway</strong></p>
-            <p><span class="key heli"></span> helicopters land on the <strong>helipad</strong></p>
-            <p><kbd>Space</kbd> start &middot; <kbd>P</kbd> pause</p>
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Doves to Their Windows</h1>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub"></p>
+                <p id="overlay-goal"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Evening</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous evening">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next evening">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start Game</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
+            </div>
         </div>
     </main>
 
+    <script src="evenings.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            say: [['Press Space or click Start', 'Tap Start'], ['Press Space to take another shift', 'Tap Start to take another shift'],
-                  ['Press P to resume', 'Tap ❚❚ to resume'], [/^Click$/, 'Tap']],
+            fit: false, // the game sizes its own board: see fitBoard()
+            hide: '#controls-hint',
+            say: [['Press P to resume', 'Tap Resume to go on'], ['Press Space to start', 'Drag from a bird to lead it home. Tap a bird to wipe its path.']],
         });
     </script>
 </body>

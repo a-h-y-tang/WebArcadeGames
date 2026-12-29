@@ -32,7 +32,7 @@ test.describe('flying', () => {
         await add(page, { kind: 'dove', x: 300, y: 240, heading: 0 });
         await advance(page, 1);
         const b = await page.evaluate(() => birds[0]);
-        expect(b.x).toBeCloseTo(362, 3);
+        expect(b.x).toBeCloseTo(350, 3);
         expect(b.y).toBeCloseTo(240, 3);
     });
 
@@ -45,15 +45,15 @@ test.describe('flying', () => {
     test('it follows its path, then keeps its last heading', async ({ page }) => {
         const r = await page.evaluate(() => {
             const b = addBird({ kind: 'dove', x: 300, y: 100, heading: 0 });
-            b.path = [{ x: 300, y: 131 }, { x: 331, y: 131 }];
+            b.path = [{ x: 300, y: 125 }, { x: 325, y: 125 }];
             fly(b, 0.5);
             const first = [b.x, b.y, b.path.length];
             fly(b, 1);
             return { first, x: b.x, y: b.y, left: b.path.length };
         });
-        expect(r.first).toEqual([300, 131, 1]);
-        expect(r).toMatchObject({ y: 131, left: 0 });
-        expect(r.x).toBeCloseTo(362, 3);
+        expect(r.first).toEqual([300, 125, 1]);
+        expect(r).toMatchObject({ y: 125, left: 0 });
+        expect(r.x).toBeCloseTo(350, 3);
     });
 
     test('one step can pass several waypoints', async ({ page }) => {
@@ -63,7 +63,7 @@ test.describe('flying', () => {
             fly(b, 0.5);
             return [b.x, b.path.length];
         });
-        expect(r).toEqual([331, 0]);
+        expect(r).toEqual([325, 0]);
     });
 
     test('it turns back at every edge', async ({ page }) => {
@@ -83,7 +83,7 @@ test.describe('flying', () => {
             const b = addBird({ kind: 'dove', x: 40, y: 60, heading: 0 });
             lead(b, -50, 60);
             lead(b, 200, 60);
-            for (let i = 0; i < 240; i++) fly(b, 1 / 60);
+            for (let i = 0; i < 300; i++) fly(b, 1 / 60);
             return [b.path.length, b.x];
         });
         expect(r[0]).toBe(0);
@@ -118,7 +118,7 @@ test.describe('drawing a path', () => {
             for (let i = 0; i < 60; i++) step(1 / 60);
             return birds[0].y;
         });
-        expect(y).toBeCloseTo(338, 1);
+        expect(y).toBeCloseTo(350, 1);
     });
 
     test('points too close together are left out', async ({ page }) => {
@@ -136,6 +136,15 @@ test.describe('drawing a path', () => {
             return { drawn, after: b.path.length };
         });
         expect(r).toEqual({ drawn: [[200, 400]], after: 0 });
+    });
+
+    test('an unsteady tap, a little off the bird, is still a tap', async ({ page }) => {
+        const n = await page.evaluate(() => {
+            lead(birds[0], 100, 200);
+            grab(115, 400); drag(117, 402); release();
+            return birds[0].path.length;
+        });
+        expect(n).toBe(0);
     });
 
     test('a path that touches the right home ends there', async ({ page }) => {

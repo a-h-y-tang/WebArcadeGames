@@ -28,8 +28,8 @@
   },
   {
     "id": "air-traffic-control",
-    "name": "Air Traffic Control",
-    "description": "Draw flight paths to land jets and helicopters without collisions",
+    "name": "Doves to Their Windows",
+    "description": "Draw each bird its way home at dusk, and let no two of them meet, through twelve evenings",
     "category": "Strategy",
     "dir": "AirTrafficControl",
     "path": "games/AirTrafficControl/index.html",

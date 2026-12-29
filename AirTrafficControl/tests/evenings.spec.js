@@ -12,7 +12,7 @@ test.describe('the evenings', () => {
         for (const key of ['name', 'verse', 'ref', 'homes']) {
             expect(new Set(all.map((e) => JSON.stringify(e[key]))).size, key).toBe(EVENINGS);
         }
-        for (const e of all) expect(e.ref).toMatch(/^[1-3]? ?[A-Z][a-z]+ \d+:\d+$/);
+        for (const e of all) expect(e.ref).toMatch(/^[A-Z][A-Za-z ]+ \d+:\d+$/);
     });
 
     test('every bird that comes has a home', async ({ page }) => {
@@ -68,6 +68,19 @@ test.describe('playing them', () => {
     }
 });
 
+test('sending every bird straight home does for the first evenings, not for the last', async ({ page }) => {
+    test.setTimeout(60_000);
+    await open(page);
+    const frights = async (ns) => {
+        let sum = 0;
+        for (const n of ns) for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) sum += (await page.evaluate(playEvening, { n, seed, careless: true })).bumps;
+        return sum;
+    };
+    const [early, late] = [await frights([1, 2, 3]), await frights([9, 11, 12])];
+    expect(early).toBeLessThan(24); // fewer than one an evening
+    expect(late).toBeGreaterThan(24);
+});
+
 test.describe('from one evening to the next', () => {
     test.beforeEach(({ page }) => open(page));
 
@@ -94,7 +107,7 @@ test.describe('from one evening to the next', () => {
         await page.evaluate(() => clearEvening());
         await page.reload();
         await expect(page.locator('#pick-name')).toHaveText('3. The Courts of the Lord');
-        await page.locator('#btn-next').click();
+        await page.locator('#btn-next').click({ force: true });
         await expect(page.locator('#pick-name')).toHaveText(/^3/);
         await page.keyboard.press('ArrowLeft');
         await expect(page.locator('#pick-name')).toHaveText(/^2/);

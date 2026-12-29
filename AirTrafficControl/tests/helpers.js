@@ -34,9 +34,9 @@ async function finish(page, points) {
 
 /**
  * Plays one evening the way a careful person might: one bird at a time, three
- * times a second at most. Runs in the page: page.evaluate(playEvening, { n, seed }).
+ * times a second at most. A careless one sends every bird straight home. Runs in the page: page.evaluate(playEvening, { n, seed }).
  */
-function playEvening({ n, seed, idle = false, seconds = 400 }) {
+function playEvening({ n, seed, idle = false, careless = false, seconds = 400 }) {
     let s = seed;
     random = () => { s = (s * 48271) % 2147483647; return s / 2147483647; };
     startGame(n);
@@ -83,7 +83,6 @@ function playEvening({ n, seed, idle = false, seconds = 400 }) {
     };
 
     let think = 0;
-    let bumps = 0;
     let t = 0;
     for (; t < seconds && state === 'playing'; t += DT) {
         think -= DT;
@@ -93,15 +92,15 @@ function playEvening({ n, seed, idle = false, seconds = 400 }) {
                 const all = birds.map((b) => track(b, b.path));
                 return birds.find((b, i) => danger(all[i], all.filter((_, j) => j !== i)) > 200);
             };
-            const bird = lost || risky();
+            const bird = lost || (!careless && risky());
             if (bird) {
                 bird.path = [];
-                for (const p of plan(bird)) lead(bird, p.x, p.y);
+                const route = careless ? plan(bird).slice(-1) : plan(bird);
+                for (const p of route) lead(bird, p.x, p.y);
                 think = 0.35;
             }
         }
         step(DT);
-        bumps = 99 - lives;
     }
     return { state, bumps, homed, seconds: Math.round(t), score };
 }
