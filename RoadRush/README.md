@@ -27,7 +27,7 @@ letter in it. A bump costs one of your three lives.
 | Chariots | road 10 | Coming towards you, and fast. |
 
 You get a fresh mount, and a life with it, every three roads: a horse, a mule, a camel,
-and a young dromedary (Esther 8:10).
+and a young dromedary (Esther 8:10). You can have five lives at most.
 
 There is always a way through, and it always takes in every basket. A road is the same
 each time, so you can learn it.

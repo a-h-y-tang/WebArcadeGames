@@ -193,6 +193,25 @@ test('the mouse steers: click a lane, or drag', async ({ page }) => {
     expect(await page.evaluate(() => player.lane)).toBe(2);
 });
 
+test('a press cut off by a pause neither steers later nor blocks the next one', async ({ page }) => {
+    await open(page);
+    await startEmpty(page);
+    const send = (type, id, lane) => page.evaluate(([t, pointerId, l]) => {
+        const b = canvas.getBoundingClientRect();
+        canvas.dispatchEvent(new PointerEvent(t, { pointerId, button: 0, bubbles: true, clientX: b.left + (b.width * (40 + 80 * (l + 0.5))) / 400, clientY: b.top + 50 }));
+    }, [type, id, lane]);
+    await page.evaluate(() => { canvas.setPointerCapture = () => {}; }); // made-up pointers cannot be captured
+    await send('pointerdown', 7, 3);
+    await page.evaluate(() => { pauseGame(); resumeGame(); });
+    await send('pointerup', 7, 3);
+    expect(await page.evaluate(() => player.lane)).toBe(1);
+    await send('pointerdown', 7, 3); // its release never comes
+    await page.evaluate(() => { pauseGame(); resumeGame(); });
+    await send('pointerdown', 8, 2);
+    await send('pointerup', 8, 2);
+    expect(await page.evaluate(() => player.lane)).toBe(2);
+});
+
 test('the game fits windows of every shape without scrolling', async ({ page }) => {
     await open(page);
     for (const [width, height] of [[1280, 720], [1920, 1080], [500, 900], [900, 420], [360, 640]]) {

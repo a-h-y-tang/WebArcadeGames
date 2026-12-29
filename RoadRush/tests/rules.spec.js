@@ -150,6 +150,20 @@ test('a fresh mount brings a life more, up to five', async ({ page }) => {
     expect(got).toEqual([3, 4, 5, 2]);
 });
 
+test('the card speaks of a life more only when one was given', async ({ page }) => {
+    for (const [had, says] of [[2, true], [5, false]]) {
+        await page.evaluate((n) => {
+            startGame(3);
+            lives = n;
+            road = { ...road, things: [], length: 10 };
+            while (state === 'running') step(10);
+        }, had);
+        const note = page.locator('#overlay-goal');
+        await expect(note).toContainText('a mule');
+        expect((await note.textContent()).includes('a life more')).toBe(says);
+    }
+});
+
 test('the last road ends the ride, and lives left are worth 500 each', async ({ page }) => {
     const end = await page.evaluate(() => {
         startGame(12);

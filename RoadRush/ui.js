@@ -76,7 +76,7 @@ const NEXT_NEW = {
 function clearedNote() {
     const all = delivered === road.letters.length;
     const letters = all ? `Every letter delivered: ${EVERY_LETTER} more.` : `${delivered} of ${road.letters.length} letters delivered.`;
-    const fresh = NEXT_NEW[level + 1] ? ` ${NEXT_NEW[level + 1]} You have a life more.` : '';
+    const fresh = NEXT_NEW[level + 1] ? ` ${NEXT_NEW[level + 1]}${gained ? ' You have a life more.' : ''}` : '';
     return `${ROAD_POINTS * level} for the road. ${letters}${fresh}`;
 }
 
@@ -120,6 +120,7 @@ function showScreen(name) {
 }
 
 function hideOverlay() {
+    pointer = null; // a press from before the card is over, even if its release was lost
     overlay.classList.remove('visible');
     if (document.activeElement) document.activeElement.blur(); // keys go to the game
 }

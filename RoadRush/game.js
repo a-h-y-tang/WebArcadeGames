@@ -30,6 +30,7 @@ let lives = START_LIVES;
 let safe = 0;       // ms left of being forgiven
 let streak = 0;     // letters delivered in a row
 let delivered = 0;  // on this road
+let gained = false; // whether the last road cleared brought a life
 let carried = 0;    // in this game, on the roads before
 let reached = loadReached();
 let best = loadBest();
@@ -91,7 +92,8 @@ function clearRoad() {
         endGame();
         return;
     }
-    if (level % MOUNT_EVERY === 0) lives = Math.min(MOST_LIVES, lives + 1);
+    gained = level % MOUNT_EVERY === 0 && lives < MOST_LIVES;
+    if (gained) lives++;
     state = 'cleared';
     if (level + 1 > reached) {
         reached = level + 1;

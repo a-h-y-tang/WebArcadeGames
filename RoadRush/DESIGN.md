@@ -92,6 +92,7 @@ It is left where it is and not shown.
 - Traffic was chosen by chance with no check that there was time to reach the gap.
 - Steering keys restarted a lost game at once, so the result could go unread. Presses
   in the first half second after play stops are ignored.
+- A press whose release never came would have blocked steering by touch; a pause clears it.
 - A bump at the very edge of a sprite counted. The judged box is now a little smaller.
 
 ## Assumptions
