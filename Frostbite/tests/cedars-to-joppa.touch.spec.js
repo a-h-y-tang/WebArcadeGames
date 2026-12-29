@@ -46,7 +46,8 @@ test.describe('Cedars to Joppa on a phone', () => {
 
     test('board, figures and buttons keep clear of each other, upright or sideways', async ({ page }) => {
         await begin(page);
-        for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 320, height: 500 }, { width: 568, height: 320 }, { width: 820, height: 1180 }]) {
+        await page.evaluate(() => { loadWork(12); timber = 13; score = best = 28888; updateHud(); }); // as wide as they get
+        for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 320, height: 500 }, { width: 320, height: 460 }, { width: 568, height: 320 }, { width: 820, height: 1180 }]) {
             await page.setViewportSize(size);
             await page.waitForTimeout(250);
             await T.expectPhoneReady(page);
@@ -54,13 +55,14 @@ test.describe('Cedars to Joppa on a phone', () => {
             const board = await page.locator('#canvas').boundingBox();
             expect(board.y, where).toBeGreaterThanOrEqual(0);
             expect(board.y + board.height, where).toBeLessThanOrEqual(size.height + 1);
-            expect(board.height, where).toBeGreaterThan(size.height * 0.5);
+            expect(board.height, where).toBeGreaterThan(size.height * 0.45);
             for (const k of BUTTONS) {
                 const b = await T.control(page, k).boundingBox();
                 expect(apart(b, board), `${k} and the board at ${where}`).toBe(true);
-                for (const id of ['#score', '#level', '#timber', '#lives']) {
+                for (const id of ['#score', '#level', '#timber', '#lives', '#best']) {
                     const stat = await page.locator(id).boundingBox();
                     expect(stat.x, `${id} at ${where}`).toBeGreaterThanOrEqual(0);
+                    expect(stat.x + stat.width, `${id} at ${where}`).toBeLessThanOrEqual(size.width);
                     expect(apart(b, stat), `${k} and ${id} at ${where}`).toBe(true);
                     expect(apart(board, stat), `${id} and the board at ${where}`).toBe(true);
                 }

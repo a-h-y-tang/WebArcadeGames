@@ -60,6 +60,15 @@ test('finishing a work opens the next, and it can be started from the menu', asy
     expect(await page.evaluate(() => level)).toBe(2);
 });
 
+test('a work opened in another tab is not shut again', async ({ page }) => {
+    await open(page);
+    await startCalm(page);
+    await page.evaluate(() => localStorage.setItem('frostbite-reached', '6'));
+    await clear(page);
+    expect(await saved(page, 'frostbite-reached')).toBe('6');
+    expect(await page.evaluate(() => reached)).toBe(6);
+});
+
 test('the score is kept from work to work, and starts again after a loss', async ({ page }) => {
     await open(page);
     await startCalm(page);

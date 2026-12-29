@@ -144,10 +144,8 @@ function finishWork() {
     gained = level % STAGE === 0 && lives < MOST_LIVES;
     if (gained) lives++;
     state = 'cleared';
-    if (level + 1 > reached) {
-        reached = level + 1;
-        store.set(REACHED_KEY, reached);
-    }
+    reached = Math.max(reached, loadReached(), level + 1); // another tab may be further on
+    store.set(REACHED_KEY, reached);
     updateHud();
     showScreen('cleared');
 }
