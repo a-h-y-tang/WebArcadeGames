@@ -45,7 +45,7 @@ const seedSize = () => Math.max(3.2, Math.min(9, Math.min(cells[0].w, cells[0].h
 
 function box({ x, y, w, h }, r) {
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
+    ctx.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2))); // a tiny window can leave no room
 }
 
 function drawGrain(x, y, turn, tint) {

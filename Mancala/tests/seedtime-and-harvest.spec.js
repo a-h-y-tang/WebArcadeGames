@@ -387,6 +387,20 @@ test.describe('screen', () => {
         });
     }
 
+    test('a window too short for the board, as when a keyboard opens, does not stop the game', async ({ page }) => {
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        await open(page);
+        await start(page, 1, FOURS);
+        for (const size of [{ width: 640, height: 110 }, { width: 200, height: 60 }, { width: 640, height: 360 }]) {
+            await page.setViewportSize(size);
+            await page.waitForTimeout(100);
+        }
+        expect(errors).toEqual([]);
+        await page.keyboard.press('1');
+        await expect.poll(() => page.evaluate(() => stale), 'it is still being drawn').toBe(false);
+    });
+
     test('with reduced motion a sowing is done at once', async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await open(page);
