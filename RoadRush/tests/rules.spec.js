@@ -159,5 +159,5 @@ test('the last road ends the ride, and lives left are worth 500 each', async ({ 
         return { state, won, bonus: score };
     });
     expect(end).toEqual({ state: 'over', won: true, bonus: 1200 + 1000 });
-    await expect(page.locator('#overlay-title')).toContainText('127');
+    await expect(page.locator('#overlay-goal')).toContainText('127');
 });

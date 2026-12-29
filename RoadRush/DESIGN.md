@@ -53,6 +53,24 @@ for 1.6 s. The rider blinks, or is faint where the player has asked for less mot
 **States.** `idle`, `running`, `paused`, `cleared` (the card between roads) and
 `over`, with `won` for the last road.
 
+**Scoring.** A letter is worth 50, and 10 more for each before it in the run, up to
+100. Missing one or stumbling ends the run. A road pays 100 times its number, and 250
+if every letter was delivered; each life left at the very end pays 500. Every 20 units
+ridden is a point, as in the first game.
+
+**Steering by touch.** A swipe counts as soon as it has gone 24 px, not when the
+finger lifts. A press that never moves is a tap, and rides to the lane under it.
+
+## Levels
+
+New things come with a new mount: flocks on road 4, camel trains on 7, chariots on 10.
+Speed only rises and the time between rows only falls.
+
+They were set with a simple computer player that sees only what is on the screen, acts
+200 to 500 ms late and misses a third of its presses. At 200 ms it stumbled once
+or twice on each of the first nine roads, and three to five times on each of the rest. **No
+person's play was measured.**
+
 ## Saved in the browser
 
 | Key | What |
@@ -62,3 +80,30 @@ for 1.6 s. The rider blinks, or is faint where the player has asked for less mot
 | `roadrush-name` | the last name signed |
 
 If storage is refused, the page keeps them in memory until it is closed.
+
+The first game's `roadrush-best` counted distance, so it cannot join a list of points.
+It is left where it is and not shown.
+
+## Bugs fixed
+
+- The board was a fixed 400 by 600, too tall for a phone held sideways.
+- The rider jumped from lane to lane in no time.
+- Leaving the window left the traffic coming. It now pauses.
+- Traffic was chosen by chance with no check that there was time to reach the gap.
+- Steering keys restarted a lost game at once, so the result could go unread. Presses
+  in the first half second after play stops are ignored.
+- A bump at the very edge of a sprite counted. The judged box is now a little smaller.
+
+## Assumptions
+
+- The folder and the catalogue id stay `RoadRush` and `road-rush`, so links go on
+  working.
+- The route is made up. The Bible names only its ends, "from India unto Ethiopia", and
+  the places along it are from other passages. The game starts from Shushan, where the
+  decree was given, so India is not on the way.
+- The baskets are made up too: they let a letter be delivered without riding at anyone.
+- Lost, a road is tried again with a score of 0. A game may start at any road reached,
+  so the score list shows the road.
+- A top five score that nobody signs is kept under the last name used, or "Friend".
+- A held key moves one lane, not several.
+- No sound, like the other games here.

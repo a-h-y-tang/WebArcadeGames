@@ -133,6 +133,16 @@ test('a score nobody signs is kept, whether play goes on or the page closes', as
     expect(JSON.parse(await saved(page, 'roadrush-scores')).map((s) => s.score)).toEqual([90, 50]);
 });
 
+test('leaving a paused game keeps its score, and the best is up to date at once', async ({ page }) => {
+    await open(page);
+    await startEmpty(page);
+    await page.evaluate(() => { score = 640; pauseGame(); });
+    await page.locator('#btn-home').click();
+    await expect(page.locator('#best')).toHaveText('640');
+    await page.locator('#btn-scores').click();
+    await expect(page.locator('#scores tbody tr')).toHaveText(['1Friend6401']);
+});
+
 test('damaged saves are ignored', async ({ page }) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

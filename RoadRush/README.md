@@ -1,45 +1,66 @@
-# Road Rush
+# Riders in Haste
 
-A top-down endless highway dodger built with HTML5 Canvas. Weave your car
-through oncoming traffic and drive as far as you can — the road only gets faster.
+> So the posts that rode upon mules and camels went out, being hastened and pressed
+> on by the king's commandment.
+> — Esther 8:14
 
-## How to Play
+Queen Esther's people are to be saved, and the king's letters must reach every
+province in time. Ride with them down twelve roads, from Shushan to Ethiopia, each with
+a verse from the King James Version. There are 127 letters, one for each province of
+Esther 8:9.
 
-Open `index.html` in any modern browser — no build step, no dependencies.
+Open `index.html` in any browser. There is no build step and no server.
 
-| Input | Action |
+![Riders in Haste](screenshot.png)
+
+## How to play
+
+Change lanes to keep clear of what is on the road, and pass over each basket to leave a
+letter in it. A bump costs one of your three lives.
+
+| On the road | From | What to know |
+|---|---|---|
+| Stones | road 1 | They stand still. |
+| Ox-carts | road 1 | Going your way, so they take longer to pass. |
+| Flocks | road 4 | They wander into the next lane as you come near. |
+| Camel trains | road 7 | Long: wait until the last camel is behind you. |
+| Chariots | road 10 | Coming towards you, and fast. |
+
+You get a fresh mount, and a life with it, every three roads: a horse, a mule, a camel,
+and a young dromedary (Esther 8:10).
+
+There is always a way through, and it always takes in every basket. A road is the same
+each time, so you can learn it.
+
+## Controls
+
+| Key | Touch or mouse | Action |
+|---|---|---|
+| `←` `→` or `A` `D` | ◀ ▶, a swipe, or a tap on a lane | change lanes |
+| `Space` | Start | start, go on |
+| `P` | ❚❚ | pause |
+
+It plays on a phone, upright or sideways, and on any size of window.
+
+## Scoring
+
+| | Points |
 |---|---|
-| ← / → or A / D | Change lanes |
-| Space, arrows, or A / D | Start or restart |
-| P | Pause / resume |
+| A letter delivered | 50, and 10 more for each in a row, up to 100 |
+| A road ridden | 100 times its number |
+| Every letter on a road | 250 |
+| Every 20 units of road | 1 |
+| Each life left at the journey's end | 500 |
 
-**Objective:** Your car sits at the bottom of a four-lane road while traffic
-streams toward you. Hop between lanes to slip through the gaps. A single
-collision ends the run.
+Any road you have reached can be started from the menu.
 
-**Scoring:** Your score is the distance travelled. The road speed ramps up the
-farther you go, so traffic comes at you faster and faster.
+The best five scores are kept in the browser with the names you give them. Open them
+with **High scores** on the menu.
 
-**Game over:** Hit any car and the run is over.
-
-Your best distance is saved in `localStorage` and persists between sessions.
-
-## Files
-
-| File | Purpose |
-|---|---|
-| `index.html` | Page markup: canvas, HUD, and the start/pause/game-over overlay |
-| `style.css` | Dark neon theme and layout |
-| `game.js` | Game logic: lane movement, traffic, scoring, collision, rendering |
-| `DESIGN.md` | How the game and its code work |
-| `tests/` | Playwright test suite |
-
-## Running the tests
-
-From the repository root:
+## Tests
 
 ```powershell
 npx playwright test RoadRush/tests/
 ```
 
-See the root `README.md` for full setup instructions.
+[DESIGN.md](DESIGN.md) explains how it works.

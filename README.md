@@ -44,7 +44,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Artillery Duel | [ArtilleryDuel/](ArtilleryDuel/) | Complete |
 | Noah's Ark Pairs | [NoahsArkPairs/](NoahsArkPairs/) | Complete |
 | Stacker | [Stacker/](Stacker/) | Complete |
-| Riders in Haste | [RoadRush/](RoadRush/) | In Progress |
+| Riders in Haste | [RoadRush/](RoadRush/) | Complete |
 | Place of Sapphires | [BoulderDash/](BoulderDash/) | Complete |
 | Light Cycles | [LightCycles/](LightCycles/) | Complete |
 | Zacchaeus Climb | [ZacchaeusClimb/](ZacchaeusClimb/) | Complete |

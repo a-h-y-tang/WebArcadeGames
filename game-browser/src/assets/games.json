@@ -1009,8 +1009,8 @@
   },
   {
     "id": "road-rush",
-    "name": "Road Rush",
-    "description": "Fast-paced racing action game",
+    "name": "Riders in Haste",
+    "description": "Ride with the king’s letters of Esther 8, dodging carts, flocks and chariots on twelve roads",
     "category": "Action",
     "dir": "RoadRush",
     "path": "games/RoadRush/index.html",
