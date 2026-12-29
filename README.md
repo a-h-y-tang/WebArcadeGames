@@ -139,7 +139,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Scramble | [Scramble/](Scramble/) | Complete |
 | Planet Defender | [PlanetDefender/](PlanetDefender/) | Complete |
 | Canyon Raider | [CanyonRaider/](CanyonRaider/) | Complete |
-| Air Traffic Control | [AirTrafficControl/](AirTrafficControl/) | Complete |
+| Doves to Their Windows | [AirTrafficControl/](AirTrafficControl/) | In Progress |
 | Ophir Gold | [OphirGold/](OphirGold/) | Complete |
 | Down in a Basket | [SkyscraperSpy/](SkyscraperSpy/) | Complete |
 | Time Pilot | [TimePilot/](TimePilot/) | Complete |
