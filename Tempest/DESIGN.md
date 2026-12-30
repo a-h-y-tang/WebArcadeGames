@@ -64,7 +64,9 @@ It costs one strength, sends every creature back down and gives 1.5 s of safety.
 
 Points are in the [README](README.md). The list holds five scores, best first; between
 equals the older stays ahead. A score that makes it asks for a name. If the game is
-left, or the page closed, before one is given, it is kept under the last name used.
+left, or the page closed, before one is given, it is kept under the last name used. A
+phone may close a hidden page without telling it, so the score is put by when the page
+is hidden and claimed the next time the game opens.
 
 ## Controls
 
@@ -107,6 +109,7 @@ random numbers come from a seeded generator, so a game can be repeated exactly.
 | `springup-reached` | How many wells are open |
 | `springup-scores` | The top five |
 | `springup-name` | The last name signed |
+| `springup-unsigned` | The score of a game hidden in the background, until it is shown again |
 
 If the browser refuses storage, all of this is kept in memory until the page closes.
 
@@ -136,6 +139,8 @@ If the browser refuses storage, all of this is kept in memory until the page clo
 - After losing, the same well can be tried again with a score of 0.
 - Closing the page ends the game. Its score and the wells it opened are kept, but it
   cannot be taken up again halfway.
+- With the game open in two tabs, opening the second claims the score put by in the
+  first, which may then be listed twice. That is rarer than a phone closing a page.
 - The Bible gives no shape for any well. The shapes are made up.
 - Verses follow the King James Version, some shortened.
 - Difficulty was set with a bot that looks up every 0.4 s and moves nine lanes a second.

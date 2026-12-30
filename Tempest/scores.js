@@ -4,6 +4,7 @@
 const REACHED_KEY = 'springup-reached';
 const SCORES_KEY = 'springup-scores';
 const NAME_KEY = 'springup-name';
+const UNSIGNED_KEY = 'springup-unsigned';
 
 const TOP = 5;
 const NAME_LENGTH = 12;
@@ -76,3 +77,20 @@ function loadReached() {
 }
 
 function saveReached(n) { store.set(REACHED_KEY, n); }
+
+// A browser may close a page in the background without a word. The score of a game
+// is therefore put by when the page is hidden, and taken back when it is shown.
+
+function putBy(points, wellNumber) { store.set(UNSIGNED_KEY, JSON.stringify({ score: points, well: wellNumber })); }
+
+function takeBack() { store.set(UNSIGNED_KEY, ''); }
+
+/** Moves a score left by a page that never came back into the list. */
+function claimPutBy() {
+    let left = null;
+    try { left = JSON.parse(store.get(UNSIGNED_KEY)); } catch (_) { /* none, or damaged */ }
+    takeBack();
+    if (left && isCount(left.score) && isCount(left.well) && left.well >= 1 && left.well <= WELLS.length) {
+        addScore(store.get(NAME_KEY), left.score, left.well);
+    }
+}

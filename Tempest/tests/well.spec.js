@@ -285,3 +285,77 @@ test('every well, every creature and the rising water can be drawn', async ({ pa
     });
     expect(await state(page)).toBe('won');
 });
+
+test.describe('found in review', () => {
+    const hide = (page, hidden) => page.evaluate((h) => {
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+        document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    const scores = (page) => page.evaluate(() => loadScores().map((s) => [s.name, s.score, s.well]));
+    /** Opens the page again as after a browser that was killed: no pagehide was sent. */
+    const reopen = async (page) => {
+        await page.evaluate(() => window.addEventListener('pagehide', (e) => e.stopImmediatePropagation(), { capture: true }));
+        await page.evaluate(() => { state = 'idle'; }); // pagehide then has nothing to keep
+        await page.reload();
+    };
+
+    test('wells opened in another tab stay open', async ({ page }) => {
+        await begin(page);
+        await save(page, 'springup-reached', '8');
+        await page.evaluate(() => { clearWell(); step(16); });
+        expect(await page.evaluate(() => [reached, loadReached()])).toEqual([8, 8]);
+    });
+
+    test('a game in the background keeps its score if the browser is closed', async ({ page }) => {
+        await save(page, 'springup-name', 'Leah');
+        await begin(page, 2);
+        await page.evaluate(() => { score = 340; });
+        await hide(page, true);
+        await reopen(page);
+        expect(await scores(page)).toEqual([['Leah', 340, 3]]);
+        await page.reload();
+        expect(await scores(page)).toHaveLength(1);
+    });
+
+    test('and counts once if the player comes back and goes on', async ({ page }) => {
+        await begin(page);
+        await page.evaluate(() => { score = 340; });
+        await hide(page, true);
+        await hide(page, false);
+        await page.evaluate(() => { resumeGame(); score = 500; endGame(); });
+        await settle(page);
+        await hide(page, true); // while the name is asked for
+        await hide(page, false);
+        await page.keyboard.type('Dinah');
+        await page.keyboard.press('Enter');
+        await page.reload();
+        expect(await scores(page)).toEqual([['Dinah', 500, 1]]);
+    });
+
+    test('a damaged kept score is ignored', async ({ page }) => {
+        for (const bad of ['{', 'null', '{"score":-1,"well":1}', '{"score":50,"well":40}', '{"score":"9","well":1}']) {
+            await save(page, 'springup-unsigned', bad);
+            await page.reload();
+            expect(await scores(page)).toEqual([]);
+        }
+    });
+
+    test('any arrow key starts the game, and a tap of it does not move the keeper', async ({ page }) => {
+        for (const key of ['ArrowUp', 'ArrowDown', 'ArrowRight']) {
+            await page.reload();
+            await page.evaluate(() => { autoStep = false; });
+            await page.keyboard.down(key);
+            const got = await page.evaluate(() => { for (let i = 0; i < 6; i++) step(16); return [state, keeper.lane]; });
+            await page.keyboard.up(key);
+            expect(got, key).toEqual(['running', 0]);
+        }
+    });
+
+    test('a click shorter than a frame still moves the keeper a lane and pours', async ({ page }) => {
+        await begin(page);
+        const box = await page.locator('#canvas').boundingBox();
+        const at = await page.evaluate(() => { const p = pointAt(4, 1); return [p.x / WIDTH, p.y / HEIGHT]; });
+        await page.mouse.click(box.x + box.width * at[0], box.y + box.height * at[1]);
+        expect(await page.evaluate(() => [keeper.lane, splashes.length, holds.size])).toEqual([1, 1, 0]);
+    });
+});

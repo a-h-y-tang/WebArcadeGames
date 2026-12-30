@@ -122,6 +122,7 @@ function showScores(visible, mine = -1) {
 }
 
 function signScore(name) {
+    takeBack();
     signing = false;
     nameForm.hidden = true;
     if (name && name.trim()) store.set(NAME_KEY, cleanName(name));
@@ -133,9 +134,11 @@ function keepUnsignedScore() {
     if (signing) signScore(nameInput.value.trim() || store.get(NAME_KEY));
 }
 
+const underWay = () => ['running', 'paused', 'cleared'].includes(state);
+
 function goHome() {
     keepUnsignedScore();
-    if (['running', 'paused', 'cleared'].includes(state)) { // a game left before its end
+    if (underWay()) { // a game left before its end
         keepBest();
         signScore(store.get(NAME_KEY));
     }
@@ -193,6 +196,8 @@ window.addEventListener('pagehide', () => { if (state !== 'idle') goHome(); });
 // ---------------------------------------------------------------------------
 
 const STEER_KEYS = ['ArrowLeft', 'ArrowRight', 'a', 'd'];
+// Only on the menu: at the end of a game these are often still held.
+const MENU_KEYS = [...STEER_KEYS, 'ArrowUp', 'ArrowDown'];
 const keyName = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
 
 document.addEventListener('keydown', (e) => {
@@ -216,6 +221,12 @@ document.addEventListener('keydown', (e) => {
         else pauseGame();
     } else if ((key === 'z' || key === 'Shift') && !e.repeat) {
         springUp();
+    } else if (screen === 'menu' && state === 'idle' && !picker.contains(e.target) && MENU_KEYS.includes(key)) {
+        e.preventDefault();
+        if (e.repeat) return;
+        proceed();
+        if (STEER_KEYS.includes(key)) keys[key] = true;
+        moveWait = FIRST_REPEAT; // the press that starts the game is not yet a move
     } else if (STEER_KEYS.includes(key)) {
         e.preventDefault();
         if (picker.contains(e.target)) {
@@ -224,8 +235,6 @@ document.addEventListener('keydown', (e) => {
         }
         if (!e.repeat) nudge(key === 'ArrowLeft' || key === 'a' ? -1 : 1);
         keys[key] = true;
-        // Only from the menu: at the end of a game the key is often still held.
-        if (screen === 'menu' && state === 'idle' && !e.repeat) proceed();
     }
 });
 
@@ -243,6 +252,10 @@ canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || state !== 'running') return;
     canvas.setPointerCapture(e.pointerId);
     hold(e);
+    // At once, so that a click shorter than a frame counts.
+    const dir = steering();
+    if (dir) nudge(dir, MOVE_REPEAT);
+    pour();
 });
 canvas.addEventListener('pointermove', (e) => { if (holds.has(e.pointerId)) hold(e); });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
@@ -255,7 +268,11 @@ function leave() {
     pauseGame();
 }
 window.addEventListener('blur', leave);
-document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { takeBack(); return; }
+    leave();
+    if (signing || underWay()) putBy(score, well + 1);
+});
 
 // ---------------------------------------------------------------------------
 // Fitting the screen
@@ -323,6 +340,8 @@ function frame(now) {
 }
 
 seedRng(Date.now());
+claimPutBy();
+best = loadBest();
 showScreen('menu');
 maybeFit();
 requestAnimationFrame(frame);

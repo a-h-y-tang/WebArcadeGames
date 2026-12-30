@@ -152,12 +152,12 @@ function letGo() {
     holds.clear();
 }
 
-/** Moves one lane at once. The key has to stay down a moment before it repeats. */
-function nudge(dir) {
+/** Moves one lane at once. A key has to stay down a moment before it repeats. */
+function nudge(dir, wait = FIRST_REPEAT) {
     if (state !== 'running') return;
     const lane = laneBeside(keeper.lane, dir);
     if (lane !== null) keeper.lane = lane;
-    moveWait = FIRST_REPEAT;
+    moveWait = wait;
 }
 
 // ---------------------------------------------------------------------------
@@ -233,10 +233,9 @@ function wellDone() {
     if (rested) lives++;
     const last = well === WELLS.length - 1;
     if (last) score += lives * LIFE_POINTS;
-    if (!last && reached < well + 2) {
-        reached = well + 2;
-        saveReached(reached);
-    }
+    // Read again: another tab may have opened more wells since.
+    reached = Math.max(loadReached(), reached, last ? 1 : well + 2);
+    saveReached(reached);
     finish(last ? 'won' : 'cleared');
 }
 
@@ -364,10 +363,7 @@ function tick(dt) {
     moveWait = Math.max(0, moveWait - dt);
 
     const dir = steering();
-    if (dir && moveWait === 0) {
-        nudge(dir);
-        moveWait = MOVE_REPEAT;
-    }
+    if (dir && moveWait === 0) nudge(dir, MOVE_REPEAT);
     if (keys[' '] || holds.size) pour();
 
     splashes = splashes.filter((s) => {
