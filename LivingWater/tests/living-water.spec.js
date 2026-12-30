@@ -225,6 +225,18 @@ test.describe('the end of a game', () => {
         await expect(page.locator('#name-input')).toBeHidden(); // 350 again is sixth
     });
 
+    test('keys meant for the board are not typed into the name box', async ({ page }) => {
+        await open(page);
+        await begin(page, 0, line(4));
+        await page.evaluate(() => { game.pots = 1; release(); advance(60_000); });
+        for (let i = 0; i < 40 && await page.locator('#overlay').isHidden(); i++) await page.clock.runFor(50);
+        await page.keyboard.type('dfs');
+        await expect(page.locator('#name-input')).toHaveValue('');
+        await page.clock.runFor(1000);
+        await page.keyboard.type('Dan');
+        await expect(page.locator('#name-input')).toHaveValue('Dan');
+    });
+
     test('a name cannot put markup in the page', async ({ page }) => {
         await open(page);
         await lose(page);

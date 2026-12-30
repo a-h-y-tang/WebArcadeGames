@@ -97,9 +97,7 @@ function drawPalm(ctx, u) {
 
 /** The rock with its spring. The water stands ready in it, and runs out once let go. */
 function drawRock(ctx, u, dir, progress) {
-    ctx.save();
     drawStone(ctx, u);
-    ctx.restore();
     ctx.lineCap = 'butt';
     traceWay(ctx, u, null, dir);
     stroke(ctx, TROUGH, u * 0.24);
@@ -165,7 +163,6 @@ function drawBoard(canvas, cursor) {
         if (PLACES[game.place].map[row][col] === 'p') {
             // Beside the pipe, once there is one; faint once it has had its water.
             ctx.globalAlpha = game.palms.has(key) || !pipe ? 1 : 0.55;
-            if (pipe) ctx.translate(u * 0.02, u * 0.02);
             drawPalm(ctx, pipe ? u * 0.42 : u);
             ctx.globalAlpha = 1;
         }

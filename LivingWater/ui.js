@@ -326,11 +326,11 @@ const MOVES = {
 
 document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (settling && e.key !== 'Tab') return e.preventDefault(); // meant for the board, not for the card
     const key = e.key.toLowerCase();
     const go = key === 'enter' || key === ' ';
-    if (go && (e.repeat || settling)) return e.preventDefault(); // a held key counts once
+    if (go && e.repeat) return e.preventDefault(); // a held key counts once
     if (key === 'escape') {
-        if (settling) return;
         if (screen === 'menu' && inHand()) carryOn();
         else if (screen !== 'menu') goHome();
         return;
