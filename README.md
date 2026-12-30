@@ -33,9 +33,9 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Lunar Lander | [LunarLander/](LunarLander/) | Complete |
 | Shield of Faith | [ShieldOfFaith/](ShieldOfFaith/) | Complete |
 | Pong | [Pong/](Pong/) | Complete |
-| Run the Race | [RunTheRace/](RunTheRace/) | Complete |
 | Minesweeper | [Minesweeper/](Minesweeper/) | Complete |
 | Jordan Crossing | [JordanCrossing/](JordanCrossing/) | Complete |
+| Run the Race | [RunTheRace/](RunTheRace/) | Complete |
 | Asteroids | [Asteroids/](Asteroids/) | Complete |
 | Air Hockey | [AirHockey/](AirHockey/) | Complete |
 | Battleship | [Battleship/](Battleship/) | Complete |
