@@ -41,6 +41,9 @@ const goodTrios = () => triosIn(game.table).filter((slots) => game.pin === null 
 
 const fitsOrder = ({ feature, same }, ids) => (new Set(ids.map((id) => digit(id, feature))).size === 1) === same;
 
+/** Whether three slots are the kind of trio asked for, if one is. */
+const isAsked = (slots) => Boolean(game.order) && fitsOrder(game.order, slots.map((slot) => game.table[slot]));
+
 /** The kind of trio that is hardest to find on the table, of those that are there. */
 function chooseOrder() {
     const trios = goodTrios().map((slots) => slots.map((slot) => game.table[slot]));
@@ -68,6 +71,7 @@ function askNext() {
 function openWork(level, before = 0, threads = FIRST_THREADS, run = 0) {
     const work = WORKS[level - 1];
     game = { level, before, earned: 0, threads, run, cloth: [], table: dealTable(work, Array(work.size).fill(null), []) };
+    won = false;
     paid = null;
     message = '';
     flash = null;
@@ -122,7 +126,6 @@ function restoreJourney() {
 
 function startJourney(level = 1) {
     openWork(level);
-    won = false;
     underway = true;
     resumeJourney();
 }
@@ -196,7 +199,7 @@ function loseThread(slots, why) {
 }
 
 function weave(slots, ids) {
-    const asked = game.order && fitsOrder(game.order, ids);
+    const asked = isAsked(slots);
     const quick = quickPay();
     game.run = game.hints ? 0 : game.run + 1;
     const run = game.run ? runPay(game.run) : 0;
@@ -218,14 +221,14 @@ function giveHint() {
     if (state !== 'playing' || game.hints === 3) return;
     if (!game.hints) {
         const worth = (slots) => 2 * picked.filter((slot) => slots.includes(slot)).length
-            + (game.order && fitsOrder(game.order, slots.map((slot) => game.table[slot])) ? 1 : 0);
+            + (isAsked(slots) ? 1 : 0);
         const best = goodTrios().sort((a, b) => worth(b) - worth(a))[0];
         // Pieces already picked need no pointing out, so they are lit last.
         game.target = [...best].sort((a, b) => picked.includes(a) - picked.includes(b));
     }
     game.hints++;
     flash = null;
-    message = `This trio now pays ${PAY.trio - game.hints * PAY.hint}.`;
+    message = `This trio now pays ${PAY.trio - game.hints * PAY.hint + (isAsked(game.target) ? PAY.order : 0)}.`;
     saveJourney();
     refresh();
 }

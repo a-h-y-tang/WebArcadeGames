@@ -71,12 +71,14 @@ function addScore(name, points, work) {
     return place;
 }
 
-/** Renames the score at a place, unless another tab has since put a different one there. */
-function renameScore(place, points, name) {
+/** Renames a score, wherever another tab may have moved it. Returns its place, or -1 if it is gone. */
+function renameScore(points, oldName, name) {
     const list = loadScores();
-    if (!list[place] || list[place].score !== points) return;
+    const place = list.findIndex((s) => s.score === points && s.name === cleanName(oldName));
+    if (place < 0) return -1;
     list[place].name = cleanName(name);
     save(SCORES_KEY, list);
+    return place;
 }
 
 /** The most each work has paid, or 0 if it has not been finished. */

@@ -266,12 +266,12 @@ function showLetters() {
     byId('btn-letters').setAttribute('aria-pressed', on);
 }
 
-/** Puts a name to the score just made, if there is one to put. */
+/** Puts the name in the box to the score just made. Nothing in the box leaves the score as it is. */
 function signScore() {
     const name = nameInput.value.trim();
     if (!signing || !name) return;
+    myPlace = renameScore(score(), store.get(NAME_KEY), name);
     store.set(NAME_KEY, cleanName(name));
-    renameScore(myPlace, score(), name);
 }
 
 function goHome() {
@@ -286,6 +286,7 @@ function goHome() {
 
 function newJourney(level) {
     signScore();
+    if (state === 'over') restoreJourney(); // another tab may have begun one
     if (underway) addScore(store.get(NAME_KEY), score(), game.level); // the journey left behind
     startJourney(level);
 }
@@ -315,6 +316,7 @@ for (const [id, run] of Object.entries(CLICKS)) byId(id).addEventListener('click
 nameForm.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!signing) return;
+    nameInput.value = cleanName(nameInput.value); // to save an empty box is to choose the usual name
     signScore();
     signing = false;
     nameForm.hidden = true;

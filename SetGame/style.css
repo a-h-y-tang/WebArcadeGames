@@ -75,6 +75,7 @@ svg path { stroke-width: 3; stroke-linejoin: round; }
 .piece:hover { filter: none; background: #fff; box-shadow: 0 2px 7px rgba(60, 40, 20, 0.4); }
 .piece[aria-pressed="true"] { background: #ffe9a6; box-shadow: 0 0 0 3px var(--ink); }
 .piece.hinted { outline: 4px dashed var(--gold); outline-offset: -5px; }
+button.piece.hinted:focus-visible { outline: 4px solid #0b57a4; outline-offset: 2px; }
 .piece.marked { border: 3px solid var(--gold); }
 .piece.marked::after { content: "★"; position: absolute; right: 5px; top: 1px; font-size: 17px; line-height: 1.2; color: #9a6500; }
 .piece.fresh { animation: laid 0.35s ease-out; }
