@@ -37,13 +37,19 @@ test.describe('the menu', () => {
         await expect(page.locator('#level-select button:disabled')).toHaveCount(9);
         await expect(harbours.nth(0)).toHaveClass(/done/);          // at its aim
         await expect(harbours.nth(1)).not.toHaveClass(/done/);
-        await expect(harbours.nth(1)).toContainText('9 of 5');
+        await expect(harbours.nth(1)).toContainText('best 9');
         await harbours.nth(2).click();
         await expect(page.locator('#board-name')).toHaveText('The Deep Water');
     });
 });
 
 test.describe('sailing', () => {
+    test('a harbour opens by saying what to do', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await expect(page.locator('#status')).toHaveText('Bring the white sail out by the gate.');
+    });
+
     test('drag a ship: it follows the mouse, stops at other ships and lands on a square', async ({ page }) => {
         await open(page);
         await practise(page, 0);
@@ -107,11 +113,13 @@ test.describe('sailing', () => {
         const way = await wayOut(page, 0);
         await page.keyboard.press('Enter');     // Begin the journey
         await expect(ship(page, 'X')).toBeFocused();
+        await expect(page.locator('.ship').first()).toHaveAttribute('data-id', 'X');
         for (const [id, by] of way) {
-            for (let i = 0; i < 12 && await page.evaluate(() => picked) !== id; i++) await page.keyboard.press('Tab');
-            if (await page.evaluate(() => picked) !== id) {
-                await ship(page, id).focus();
-            }
+            // Tab goes round the ships from the lead ship on; Shift and Tab goes back.
+            const order = await page.locator('.ship').evaluateAll((all) => all.map((e) => e.dataset.id));
+            const steps = order.indexOf(id) - order.indexOf(await page.evaluate(() => picked));
+            for (let i = 0; i < Math.abs(steps); i++) await page.keyboard.press(steps > 0 ? 'Tab' : 'Shift+Tab');
+            await expect(ship(page, id)).toBeFocused();
             const across = await page.evaluate((i) => board.ships.find((s) => s.id === i).across, id);
             const key = across ? (by > 0 ? 'ArrowRight' : 'ArrowLeft') : (by > 0 ? 'ArrowDown' : 'ArrowUp');
             for (let i = 0; i < Math.abs(by); i++) await page.keyboard.press(key);
@@ -466,6 +474,14 @@ test.describe('any browser, any window', () => {
                 }).length;
             });
             expect(overlap).toBe(0);
+            // The gate is the gap in the wall at the end of the third row.
+            const [gate, end, board] = await Promise.all(['#gate', '.square[data-at="2,5"]', '#board'].map((q) => page.locator(q).boundingBox()));
+            expect(gate.y).toBeCloseTo(end.y, 0);
+            expect(gate.height).toBeCloseTo(end.height, 0);
+            expect(Math.abs(gate.x - (end.x + end.width))).toBeLessThan(2);
+            expect(gate.x + gate.width).toBeCloseTo(board.x + board.width, 0);
+            // Words on the buttons keep to one line.
+            for (const button of await page.locator('.tools button').all()) expect((await button.boundingBox()).height).toBeLessThan(47);
         });
     }
 

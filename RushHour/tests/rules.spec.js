@@ -219,7 +219,7 @@ test.describe('saving', () => {
     });
 
     test('a journey comes back with its moves', async ({ page }) => {
-        const same = await page.evaluate(() => {
+        const { saved, read, run } = await page.evaluate(() => {
             const run = newRun();
             Object.assign(run, { level: 2, points: 100, ms: 5000, board: newBoard(2) });
             const [one, two] = shortestWay(run.board.ships);
@@ -227,9 +227,10 @@ test.describe('saving', () => {
             slide(run.board, two.id, two.by);
             Object.assign(run.board, { hints: 1, paid: true });
             const saved = saveRun(run);
-            return saved && JSON.stringify(loadRun()) === JSON.stringify(run);
+            return { saved, read: loadRun(), run };
         });
-        expect(same).toBe(true);
+        expect(saved).toBe(true);
+        expect(read).toEqual(run);
     });
 
     test('a journey with an impossible move, or too many points, is not believed', async ({ page }) => {

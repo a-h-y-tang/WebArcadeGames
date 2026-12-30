@@ -1,102 +1,113 @@
-# Rush Hour — Design
+# Little Ships: design
 
 ## Concept
 
-Rush Hour is a sliding-block logic puzzle. A 6×6 grid is packed with cars
-(length 2) and trucks (length 3). Every vehicle can only slide **along its own
-orientation** — horizontal vehicles left/right, vertical vehicles up/down — and
-no two vehicles may overlap. One special red car (the **target**, id `X`) sits
-on the exit row. The goal is to clear a path and slide the red car off the
-right edge of the board through the exit, in as few moves as possible.
+This was Rush Hour, with four short puzzles, one saved number and a red car. That
+name belongs to a puzzle maker, so the game has a new name and setting. The rules
+are unchanged: a six by six board, pieces of two or three squares that slide along
+their own length, and one to bring out on the right.
 
-## Board model
+The setting is the evening of Mark 4:35-36, when the disciples put out from the
+shore and "there were also with him other little ships". Each harbour is named
+after, and shows, a verse from the Gospels about ships on the sea of Galilee.
 
-- The grid is **6×6**. Rows are indexed `0..5` top-to-bottom, columns `0..5`
-  left-to-right.
-- The **exit** is on the right edge of row `2` (the third row). The target car
-  always lies horizontally on that row.
-- A **vehicle** is `{ id, r, c, len, orient }`, where `(r, c)` is its
-  top-left cell:
-  - `orient: 'H'` occupies `(r, c), (r, c+1), … (r, c+len-1)`.
-  - `orient: 'V'` occupies `(r, c), (r+1, c), … (r+len-1, c)`.
-- `len` is `2` (car) or `3` (truck).
+## Files
 
-Levels are authored as human-readable 6×6 text grids — one letter per vehicle,
-`.` for empty — and parsed into vehicle objects by `parseLevel`. `X` is the red
-target car. This keeps the level data legible and makes it trivial to verify by
-eye, while the rules operate on the parsed objects.
+| File | What it holds |
+|---|---|
+| `rules.js` | The twelve harbours, how ships move, and points. No page access. |
+| `solver.js` | The search behind the hints. No page access. |
+| `scores.js` | Everything in localStorage, checked as it is read. |
+| `game.js` | State, screens, input and drawing. |
+| `index.html`, `style.css` | The page, the ship pictures (SVG), and the layout. |
 
-Example (level 1):
+## Rules and harbours
 
-```
-...A..
-...A..
-XX.A..
-......
-......
-......
-```
+A ship is `{ id, r, c, len, across }`. A board is
+`{ level, ships, moves, dropped, hints, paid }`, and `slide`, `takeBack` and
+`startOver` are the only things that change it.
 
-## Mechanics
+`slide` joins a slide to the last move if the same ship made it, and drops the move
+if the ship ends where it began. Without this, a ship sent four squares with the
+arrow keys would cost four moves and the aim could not be met by keyboard.
 
-- **A move** slides one vehicle any number of free cells along its axis. Sliding
-  the same vehicle again is a separate move. `moveVehicle(id, delta)` applies a
-  signed slide (`delta` cells; sign = direction) only if every cell swept is on
-  the board and unoccupied — otherwise it is rejected and does not count.
-- The rules are pure functions over the vehicle list — `buildGrid`, `canMove`,
-  `moveVehicle`, `isWon` — kept entirely separate from rendering, so the
-  Playwright suite can construct an exact position and assert the outcome with
-  no timing dependence.
-- **Winning** a level: the target car `X` reaches the right wall on the exit
-  row (its right cell is column 5). It then slides out through the exit.
-- Every bundled level is **guaranteed solvable** — a breadth-first solver in the
-  test suite proves each one is solvable and not already solved.
+`dropped` keeps the moves given up by a start over, so a slip on the R key can be
+taken back.
 
-## Controls
+The harbours are original. They were made by a search over random boards that kept,
+for each, the position furthest from the gate. The tests work out every aim again
+with a separate search.
 
-- **Click / tap** a vehicle to select it (it highlights).
-- With a vehicle selected, **click an empty cell** in line with it to slide it
-  as far as it can legally go toward that cell.
-- **Arrow keys** slide the selected vehicle one cell:
-  - Horizontal vehicle: `←` / `→`.
-  - Vertical vehicle: `↑` / `↓`.
-- `R` — restart the current level.
-- `N` — skip to the next level.
-- Any key or the **Start / Next** button begins play from the title or solved
-  screen.
+There is no way to get stuck, since every move can be made backwards.
 
-## HUD
+## The solver
 
-- **MOVES** — moves made on the current level.
-- **LEVEL** — current level number (1-based).
-- **BEST** — fewest moves in any single solved level, saved to `localStorage`
-  under `rushhour-best`.
+`shortestWay(ships)` is a breadth-first search. Each ship has one number that
+changes, its place on its line, so a position packs into one number in base six.
+Thirteen ships fit well inside a safe integer. The largest harbours have about
+20,000 positions, and on a desktop each harbour's first hint took under 20 ms, so
+it runs in one go when a hint is asked for.
 
-## Rendering
+## State
 
-An 480×480 canvas divided into a 6×6 grid of 80px cells. Vehicles are drawn as
-rounded rectangles spanning their length; the target car is red, other vehicles
-are assorted muted colours keyed by id. The selected vehicle gets a bright
-outline. A notch on the right edge of the exit row marks the way out. A
-translucent overlay shows the title before play and the solved message
-afterward.
+`state` is `title`, `playing`, `paused` or `cleared`. `run` is the journey, or
+`null` in practice. `boardChanged` is called after every move or take-back and
+drops whatever was true only of the old position: the hint and any ship being held.
+
+Two tabs can hold the same journey. Each save has the journey's `id` and a count,
+and `saveRun` refuses if the stored ones are not those this tab last saw. The tab
+left behind goes to the menu and says why.
+
+## Input and drawing
+
+- Ships are buttons, so touch, mouse, keyboard and screen readers share one path.
+  Getting focus picks a ship.
+- A ship is placed by `--r` and `--c`. A drag sets the same two values to
+  fractions, kept within the room the ship has, and letting go rounds them.
+- The board is as large as its space allows (container units). On a phone on its
+  side, everything else moves beside it.
+
+## Saving
+
+| Key | Value |
+|---|---|
+| `rushhour-scores` | The top five: `{ name, score, ms }`, best first |
+| `rushhour-name` | The last name entered |
+| `rushhour-run` | The journey: harbours cleared, points, time, and the moves made |
+| `rushhour-progress` | The highest harbour open |
+| `rushhour-bests` | The fewest moves made in each harbour |
+
+A saved harbour is its list of moves, made again by the rules when loaded, so an
+edited or broken save cannot make an impossible position. If the browser blocks
+storage, everything is kept in memory until the page is closed.
+
+## Bugs found and fixed
+
+- The game did not start if the browser blocked storage.
+- A saved best that was not a number showed as `NaN`.
+- Arrow keys cost a move for each square, and no ship could be picked by keyboard.
+- Any key, even Tab, left a cleared board before the result could be read.
+- The best was one number for all levels, so only the easiest level could set it.
+
+## Tests
+
+- `rules.spec.js`: rules, harbours, points, solver and saving.
+- `little-ships.spec.js`: play by mouse and keyboard, the whole journey, two tabs,
+  and six window sizes from 320×568 to 1920×1080.
+- `little-ships.touch.spec.js`: play by touch on an emulated iPhone 13.
+
+The old suite was rewritten because the state and the harbours changed. What it
+checked of the rules is still checked.
 
 ## Assumptions
 
-These resolve ambiguities in the brief; the simpler interpretation was taken in
-each case and recorded here.
-
-1. **A move = one vehicle slide of any distance.** This is the classic Rush Hour
-   move definition. Arrow-key nudges move one cell (and so count as one move
-   each); a click-to-slide moves as far as legal in a single move.
-2. **Fixed, hand-authored levels** rather than procedural generation. Authoring
-   guarantees interesting, solvable puzzles; a BFS solvability test guards every
-   bundled level. Levels are ordered easy→hard and wrap around at the end.
-3. **Win = target reaches the right wall** on the exit row (rather than
-   animating fully off the board). Simpler and unambiguous.
-4. **"Best" tracks fewest moves across any level**, consistent with the other
-   puzzle games in this repo (e.g. Lights Out). It is not per-level.
-5. **`N` skips to the next level; `R` restarts the current one.** "New board"
-   has no meaning for fixed puzzles, so `N` is repurposed as "next".
-6. **Timer/animation-free logic.** Move counting and win detection are
-   synchronous and deterministic, keeping tests free of timing dependence.
+- The folder, page address and storage keys keep the old name, so links still work.
+- The four old puzzles needed very few moves, so they gave way to the twelve new
+  ones. The old single best (`rushhour-best`) did not say which puzzle it was for,
+  so it is left alone and not shown.
+- The old N key skipped a level. It is gone, because harbours now open in turn.
+- Only a journey can enter the top five, since practice can be repeated.
+- Practising a harbour before playing it on the journey is allowed, hints and all.
+- Taking back is free: working out the way by trying is how this puzzle is played.
+- Quotations are from the King James Version, as elsewhere in the collection. Some
+  begin or end part-way through the verse.

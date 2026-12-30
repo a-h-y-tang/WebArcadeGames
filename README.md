@@ -67,7 +67,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Story Mosaic | [FifteenPuzzle/](FifteenPuzzle/) | Complete |
 | Bible Words | [BibleWords/](BibleWords/) | Complete |
 | Klondike Solitaire | [Solitaire/](Solitaire/) | Complete |
-| Little Ships | [RushHour/](RushHour/) | In Progress |
+| Little Ships | [RushHour/](RushHour/) | Complete |
 | Harvest Heaps | [SameGame/](SameGame/) | Complete |
 | Yahtzee | [Yahtzee/](Yahtzee/) | Complete |
 | Living Water | [LivingWater/](LivingWater/) | Complete |
