@@ -765,9 +765,9 @@
     "thumbnail": "games/Mastermind/screenshot.png"
   },
   {
-    "id": "minesweeper",
-    "name": "Minesweeper",
-    "description": "Logic puzzle - clear the board without hitting mines",
+    "id": "wheat-and-tares",
+    "name": "Wheat and Tares",
+    "description": "A minesweeper puzzle on the parable of the wheat and the tares - gather the wheat and mark the tares by counting, on twelve fields that never need a guess, with a top five to sign",
     "category": "Puzzle",
     "dir": "Minesweeper",
     "path": "games/Minesweeper/index.html",

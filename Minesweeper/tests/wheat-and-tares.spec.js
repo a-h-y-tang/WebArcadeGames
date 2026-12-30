@@ -43,7 +43,7 @@ test.describe('Wheat and Tares', () => {
             await expect(page.locator('#picker')).toBeVisible();
             await page.locator('#btn-next').click();
             await page.locator('#btn-next').click();
-            await page.locator('#btn-next').click(); // no further than was reached
+            await page.locator('#btn-next').click({ force: true }); // no further than was reached
             await page.locator('#btn-start').click();
             await expect(page.locator('#field')).toHaveText('3/12');
         });
@@ -149,6 +149,17 @@ test.describe('Wheat and Tares', () => {
             expect(await page.evaluate(() => game.plot.mark.some(Boolean))).toBe(false);
         });
 
+        test('a key still held from the last square does not answer the result', async ({ page }) => {
+            await page.evaluate(() => { newJourney(1); act(24); });
+            await page.keyboard.down('Enter');
+            await rootUp(page);
+            await expect(overlay(page)).toBeVisible();
+            await page.keyboard.down('Enter');
+            await page.keyboard.down('Enter');
+            await page.keyboard.up('Enter');
+            await expect(overlay(page)).toBeVisible();
+        });
+
         test('Enter on a focused button presses only the button', async ({ page }) => {
             await sownField(page, [[0, 0]]);
             await page.locator('#btn-mark').focus();
@@ -159,11 +170,12 @@ test.describe('Wheat and Tares', () => {
 
     test.describe('hints', () => {
         test('point at a safe square and cost points', async ({ page }) => {
-            await sownField(page, [[0, 0], [4, 4]]);
+            await page.keyboard.press('Enter');
             await page.keyboard.press('h');
             await expect(page.locator('#tip')).toContainText('first square');
             expect((await journeyOf(page)).hints).toBe(0); // nothing to go on yet, so free
-            await clickSquare(page, 8, 8);
+            await sownField(page, [[0, 0], [2, 0], [8, 8]]);
+            await clickSquare(page, 4, 4); // leaves 1,0, between two tares
             await page.keyboard.press('h');
             const { hint, tare } = await page.evaluate(() => ({ hint: game.hint, tare: game.plot.tare }));
             expect(tare[hint.square]).toBe(false);
@@ -188,6 +200,7 @@ test.describe('Wheat and Tares', () => {
             await page.keyboard.press('Enter');
             await clearField(page);
             await expect(title(page)).toHaveText('Gerar');
+            await expect(page.locator('#left')).toHaveText('0'); // the tares are bound for the player
             const j = await journeyOf(page);
             expect(j.field).toBe(2);
             expect(j.score).toBeGreaterThan(100);
@@ -245,9 +258,15 @@ test.describe('Wheat and Tares', () => {
     });
 
     test.describe('the clock', () => {
-        test('starts with the first square, and stops for the menu and at the end', async ({ page }) => {
-            await page.clock.install();
+        /** From here time passes only when it is run: left ticking, it can slip back after a jump. */
+        async function stopTime(page) {
+            await page.clock.install({ time: 0 });
             await page.reload();
+            await page.clock.pauseAt(60000);
+        }
+
+        test('starts with the first square, and stops for the menu and at the end', async ({ page }) => {
+            await stopTime(page);
             await page.evaluate(() => { pace.won = 0; });
             await sownField(page, [[0, 0], [8, 8]]);
             await page.clock.runFor(5000);
@@ -266,8 +285,7 @@ test.describe('Wheat and Tares', () => {
         });
 
         test('stops while the page is out of sight', async ({ page }) => {
-            await page.clock.install();
-            await page.reload();
+            await stopTime(page);
             await sownField(page, [[0, 0], [8, 8]]);
             await page.evaluate(() => act(10));
             const hide = (hidden) => page.evaluate((h) => {

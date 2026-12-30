@@ -38,6 +38,19 @@ test.describe('Wheat and Tares on a phone', () => {
         for (const cell of cells) expect(cell).toBeGreaterThanOrEqual(30);
     });
 
+    test('turning the phone on its side and back leaves everything in view', async ({ page }) => {
+        await page.evaluate(() => newJourney(12));
+        const upright = page.viewportSize();
+        const sideways = { width: 750, height: 342 };
+        for (const size of [sideways, upright, sideways, upright]) {
+            await page.setViewportSize(size);
+            await expect.poll(() => page.evaluate(() => {
+                const box = document.getElementById('wrap').getBoundingClientRect();
+                return [window.innerWidth, box.top >= 0, box.left >= 0, box.right <= window.innerWidth, box.bottom <= window.innerHeight];
+            })).toEqual([size.width, true, true, true, true]);
+        }
+    });
+
     test('a tap gathers', async ({ page }) => {
         await sownField(page, [[0, 0], [8, 8]]);
         await tapSquare(page, 1, 1);

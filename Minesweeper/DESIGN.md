@@ -1,132 +1,99 @@
-# Minesweeper — Design Document
+# Wheat and Tares: design
 
-## Game concept
+## Concept
 
-The 1990s desktop classic. A 9 × 9 grid hides 10 mines. Every safe cell, once
-revealed, shows how many of its eight neighbours are mines; cells with a count
-of zero cascade open to reveal a whole region at once. Flag the cells you
-believe are mined, reveal everything else, and don't click a mine. Clearing the
-whole field wins; the fastest clear is remembered.
+Minesweeper, with the rules unchanged, told as the parable in Matthew 13:24-30. The
+servants offer to pull up the tares, and the householder answers, "Nay; lest while ye
+gather up the tares, ye root up also the wheat with them." So tares are marked and
+left, and rooting one up loses the field.
 
-## Architecture
+The folder is still `Minesweeper/`, so links to it keep working.
 
-A single, dependency-free HTML page: `index.html`, `style.css`, `game.js`. All
-state lives in top-level `let` bindings in `game.js` (`board`, `state`,
-`minesPlaced`, `flagCount`, `startTime`) and the core operations are plain
-top-level functions (`reveal`, `toggleFlag`, `placeMines`, `computeAdjacency`,
-`checkWin`). This mirrors the other games in the repo and lets the Playwright
-suite build deterministic boards and assert on results directly.
+## Files
 
-## Board model
+| File | Holds |
+|---|---|
+| `rules.js` | the field, sowing, gathering and deduction; nothing about the screen |
+| `fields.js` | the twelve fields, their verses, and points |
+| `scores.js` | everything saved |
+| `game.js` | the journey, the clock, winning and losing |
+| `draw.js` | the canvas |
+| `ui.js` | the words around the field, menus, input and fitting the screen |
 
-`board[row][col]` is a grid of cell records:
+They are plain scripts sharing one scope, so the game opens from disk without a build,
+and the tests can set up a position directly.
 
-```js
-{ mine: false, revealed: false, flagged: false, adjacent: 0 }
-```
+## Mechanics
 
-The board is **9 × 9** with a **40 px** cell, giving a 360 × 360 canvas. Grid
-coordinates are integers; only the draw step converts to pixels.
-
-## State machine
-
-`state` gates every action:
-
-```
-idle ──► running ──► won
-               └───► lost
-won / lost ──► running   (Play Again)
-```
-
-- **idle** — start overlay; the covered board renders behind it.
-- **running** — clicks reveal and flag cells.
-- **won / lost** — end overlay; the board is frozen and (on a loss) all mines
-  are exposed.
-
-## First-click safety
-
-Mines are **not placed when the game starts** — only on the first reveal, via
-`placeMines(safeC, safeR)`. The clicked cell *and its eight neighbours* are
-excluded from mine placement, so the opening move can never lose and almost
-always opens a region. `minesPlaced` guards against re-scattering on later
-clicks.
-
-## Revealing & flood fill
-
-`reveal(c, r)`:
-
-1. On the first call, place mines around the safe cell and start the timer.
-2. A flagged or already-revealed cell is ignored.
-3. Revealing a mine ends the game.
-4. Revealing a cell whose `adjacent` count is **0** triggers `floodReveal` — an
-   **iterative** stack-based flood that opens neighbours and keeps expanding
-   through any further zero cells (numbered cells are revealed but stop the
-   cascade). Iterative rather than recursive so a large open region can't blow
-   the call stack.
-
-## Adjacency
-
-`computeAdjacency()` runs once after mines are placed: each non-mine cell counts
-the mines among its (up to eight) neighbours. Neighbour iteration is shared by
-adjacency counting, flood fill and mine-exclusion via a single `neighbors(c, r)`
-generator that already clamps to the board.
-
-## Flagging
-
-Right-click toggles a flag on a covered cell. `flagCount` tracks flags so the
-HUD can show **mines remaining = total − flags**. Flagged cells are protected
-from reveal.
-
-## Winning
-
-`checkWin()` wins the moment **every non-mine cell is revealed** (rather than
-comparing against the mine constant), which is both correct for real play and
-robust to the deterministic boards the tests inject. On a win all mines are
-auto-flagged and the elapsed time (in whole seconds) is compared against the
-stored best.
-
-## Timer & persistence
-
-A light `requestAnimationFrame` loop updates the on-screen timer; the elapsed
-value is computed from `startTime` (`Date.now()` at first reveal). The best
-(lowest) completion time in seconds is stored in `localStorage` under
-`minesweeper-best` and shown as `m:ss`, or `—` when none exists.
-
-## Input
-
-Mouse events are handled on `mousedown` (button 0 reveals, button 2 flags) with
-`contextmenu` suppressed, so a right-click flags without opening the browser
-menu. Any key from a non-running state (idle / won / lost) starts a fresh game.
+- **Sowing** waits for the first square, which is kept clear with those around it.
+  `sow()` places tares at random until `needsNoGuess()` can clear the field from there.
+  That takes a few milliseconds even on the last field.
+- **Deduction** (`deduce()`) compares numbers one and two at a time, then counts the tares
+  left. The same reasoning checks new fields and gives hints, so a hint can always be
+  found, whichever squares have been gathered. It ignores the player's marks, which may
+  be wrong.
+- **Fields** grow from 7 by 7 with 6 tares to 10 by 14 with 30. The fourth, 9 by 9 with
+  10, is the board of the first version.
+- **A journey** has three tries. A lost field is sown again; the third loss ends it.
+- **The clock** starts with the first square. It stops, and the field is hidden, while
+  the menu is open. It also stops while the page is out of sight.
 
 ## Controls
 
-| Input | Action |
+Listed in [README.md](README.md). A press counts when it is let go on the square where it
+began, so it can be taken back by sliding off. A finger held for 0.4 seconds does what a
+tap would not: it marks, or gathers while **Mark** is on.
+
+## Screen
+
+`fitField()` tries the words below the field and beside it, and the field upright and on
+its side, and keeps whichever gives the largest squares. The canvas uses real device
+pixels, up to three per CSS pixel.
+
+## Saves
+
+| Key | Value |
 |---|---|
-| Left-click | Reveal a cell |
-| Right-click | Flag / unflag a cell |
-| Any key | Start / restart from the overlay |
+| `wheatandtares-scores` | the top five: name, score, field |
+| `wheatandtares-name` | the last name signed |
+| `wheatandtares-reached` | the last field that may be started from |
+| `wheatandtares-journey` | the journey, with the field after each move |
+| `wheatandtares-best-N` | the best time for field N, in seconds |
+| `minesweeper-best` | the best time for field 4, kept from the first version |
+
+A journey that has ended stays saved until its score is signed. If the browser blocks
+storage, everything lasts as long as the page.
+
+## Tests
+
+`rules.spec.js` covers the rules, `wheat-and-tares.spec.js` the game on a desktop, and
+`wheat-and-tares.touch.spec.js` the phone. The cases from the first version's suite were
+rewritten for the new names.
+
+## Bugs fixed
+
+- **The first square could be a tare.** Clicking a marked square before any other sowed
+  the field around it but opened nothing, so the next click was not protected.
+- **The clock ran on** after a win or a loss.
+- **Any key at all**, even Shift, started a new game over the result.
+- **The result covered the field at once**, so there was no seeing what went wrong. Wrong
+  marks and the tare rooted up looked like the rest.
+- **The game did not start** when the browser blocked storage.
+- **It could not be played from the keyboard.**
+- **The board had a fixed size**, blurry on phones.
+- **Turning a phone back upright** left the field too wide for the screen. (Found while
+  building this version.)
 
 ## Assumptions
 
-Ambiguities were resolved toward the simpler interpretation and recorded here
-per the project's guidance:
-
-- **File name.** The repo convention (and root `README.md`) calls for a
-  lowercase `design.md` per game, so this file uses that name; it still serves
-  as the requested design document, Assumptions section included.
-- **Difficulty.** A single fixed **9 × 9 / 10-mine** "beginner" board is
-  shipped — no difficulty selector — to keep scope and the canvas size simple.
-- **First-click rule.** The first click clears a 3 × 3 safe zone (cell +
-  neighbours), the more forgiving of the common variants.
-- **No chording.** Middle-click / double-click "chord" reveal is omitted;
-  reveal and flag cover the core loop.
-- **Best = time.** "Best" tracks fastest clear time (lower is better), the
-  natural Minesweeper score, rather than a points total like the action games.
-- **Canvas rendering.** The grid is drawn on a `<canvas>` (with click-to-cell
-  coordinate mapping) rather than as DOM elements, to stay consistent with the
-  other canvas games in this repo.
-- **Test environment browser.** `playwright.config.js` was rewritten to point at
-  a pre-installed Chromium (`/opt/pw-browsers/chromium`) when present, falling
-  back to Playwright's managed browser otherwise. The version on `main` had
-  duplicated `const` declarations that threw a `SyntaxError` and prevented the
-  whole suite from loading; this fixes that.
+- **The name was changed** although Minesweeper is a generic one. The repository asks for
+  a Christian theme wherever one fits, and a theme changes names and art, not rules.
+- **The branch is named after the game's new name.**
+- **Gathering round a number** was left out of the first version. It is usual in the game
+  and saves many taps on a phone, so it is added.
+- **The top five is for journeys**, by points. Best times are kept for each field.
+- **Starting from a later field may reach the top five.** It leaves fewer fields to score
+  in, so it is no advantage.
+- **Verses are from the King James Version**, some shortened.
+- **No person has play-tested** how hard the fields are. They were set by size and by the
+  share of squares that are tares.
