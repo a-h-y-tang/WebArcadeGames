@@ -172,6 +172,7 @@ const isEnd = () => result.kind === 'ended' || result.kind === 'finished';
 function showScreen(name) {
     clearTimeout(resultTimer);
     stopClock();
+    dropPress(); // or letting go would gather a square behind the menu
     screen = name;
     const [title, verse, text, action] = screenText(name);
     byId('overlay-title').textContent = title;

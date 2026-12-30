@@ -98,6 +98,15 @@ test.describe('Wheat and Tares', () => {
             expect(await page.evaluate(() => game.plot.open.some(Boolean))).toBe(false);
         });
 
+        test('a square let go after the menu has opened is not gathered', async ({ page }) => {
+            const { x, y } = await squareAt(page, 1, 1);
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            await page.keyboard.press('m');
+            await page.mouse.up();
+            expect(await page.evaluate(() => game.plot.open.some(Boolean))).toBe(false);
+        });
+
         test('the Mark button turns clicks into marks until it is pressed again', async ({ page }) => {
             const button = page.locator('#btn-mark');
             await button.click();
