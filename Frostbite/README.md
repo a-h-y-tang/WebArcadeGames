@@ -1,41 +1,64 @@
-# Frostbite
+# Cedars to Joppa
 
-A canvas homage to the Activision classic. You're Frostbite Bailey, hopping
-across four rows of drifting ice floes to harvest ice blocks and build an igloo
-— before the cold gets you.
+> My servants shall bring them down from Lebanon unto the sea: and I will convey them
+> by sea in floats unto the place that thou shalt appoint me.
+> — 1 Kings 5:9
+
+Hiram king of Tyre has sent cedar and fir for the house of the LORD, tied in floats and
+brought down the coast to Joppa (2 Chronicles 2:16). Hop across the drifting floats,
+gather the timber and bring it ashore before night. There are twelve works, one for each
+part of the house, each with a verse from the King James Version.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Cedars to Joppa](screenshot.png)
 
 ## How to play
 
-- **← / →** (or **A / D**) slide Bailey along his current row.
-- **↑ / ↓** (or **W / S**) hop him up or down a row.
-- Hop onto a row of **white** floes to harvest an ice block — the row turns
-  **blue** and your igloo grows (score +10). A blue row gives nothing; once all
-  four rows are blue they refresh back to white.
-- **Miss a floe** — hop onto open water — and you fall in and lose a life.
-- The **temperature** bar (top-left) steadily drops. If it empties, Bailey
-  freezes and loses a life.
-- Fill the igloo (**15 blocks**), then hop up onto the **top shore** to step
-  inside and advance to the next, colder, faster level — banking your leftover
-  warmth as bonus points.
-- You start with **3 lives**. Lose them all and it's game over.
-- **P** pauses and resumes.
+- Hop onto a fresh row of floats to take **one timber**. The row is then taken. When all
+  four rows are taken, all four are fresh again.
+- With the full load, hop to the **far shore**. The house grows as you work.
+- Hop into the water, drift off the side, or let **night** fall, and you lose one of your
+  three lives. You keep your timber.
+- Walk to a **basket of wheat** as it rides by for extra points.
 
-Your best score is saved in the browser via `localStorage`.
+| New | From | What to know |
+|---|---|---|
+| Swells | work 5 | Foam at the end of your row means one is coming. Hop to another row. |
+| The tide | work 9 | It turns now and then, and every float drifts the other way. |
 
-## Running
+A life comes with each of these. You can have five lives at most.
 
-Open `index.html` directly in any modern browser — no build step or server
-needed.
+## Controls
+
+| Key | Touch or mouse | Action |
+|---|---|---|
+| `↑` `↓` or `W` `S` | ▲ ▼, a swipe, or a tap above or below you | hop |
+| `←` `→` or `A` `D` | ◀ ▶, or drag to the side and hold | walk |
+| `Space` | Start | start, go on |
+| `P` | ❚❚ | pause |
+
+It plays on a phone, upright or sideways, and on any size of window.
+
+## Scoring
+
+| | Points |
+|---|---|
+| A timber | 10 times the work's number |
+| A basket of wheat | 50 |
+| A work finished | 100 times its number |
+| Each second of daylight left | 2 times the work's number |
+| Each life left when the house is finished | 500 |
+
+Any work you have reached can be started from the menu.
+
+The best five scores are kept in the browser with the names you give them. Open them
+with **High scores** on the menu.
 
 ## Tests
 
-Playwright tests live in `tests/frostbite.spec.js`. From the repo root:
-
-```bash
+```powershell
 npx playwright test Frostbite/tests/
 ```
 
-## Design
-
-See [design.md](design.md) for the layout, mechanics, physics model, and the
-assumptions made while building it.
+[DESIGN.md](DESIGN.md) explains how it works.

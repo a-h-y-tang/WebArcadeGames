@@ -2,50 +2,77 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Marble Loop</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Prepare the Way</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="game">
         <header class="hud">
-            <h1>MARBLE LOOP</h1>
+            <h1>Prepare the Way</h1>
             <div class="stats">
                 <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Level</span><span id="level">1</span></div>
-                <div class="stat"><span class="label">Left</span><span id="remaining">0</span></div>
+                <div class="stat"><span class="label">Road</span><span id="level">1/12</span></div>
+                <div class="stat"><span class="label">Stones</span><span id="remaining">0</span></div>
+                <div class="stat"><span class="label">Lives</span><span id="lives">3</span></div>
                 <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
             </div>
         </header>
 
-        <div class="board-wrap">
-            <canvas id="canvas" width="640" height="480"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">MARBLE LOOP</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Game</button>
-            </div>
+        <div id="board-wrap">
+            <canvas id="canvas" width="640" height="480" role="img" aria-label="A winding road with coloured stones rolling toward a city gate"></canvas>
         </div>
 
-        <div class="help">
-            <p>mouse to aim</p>
-            <p>click or <kbd>Space</kbd> to fire</p>
-            <p><kbd>←</kbd> <kbd>→</kbd> rotate</p>
-            <p><kbd>S</kbd> swap</p>
-            <p><kbd>P</kbd> pause</p>
+        <p id="tip"></p>
+        <p class="help">Mouse or <kbd>←</kbd> <kbd>→</kbd> aim &nbsp; Click or <kbd>Space</kbd> throw &nbsp; <kbd>S</kbd> swap &nbsp; <kbd>P</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
+
+        <div id="overlay" class="overlay visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h2 id="overlay-title"></h2>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Traveller" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Road</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous road">◀</button>
+                    <div aria-live="polite"><strong id="pick-name"></strong><span id="pick-note"></span></div>
+                    <button id="btn-next" type="button" aria-label="Next road">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p class="verse">&ldquo;Prepare the way for the people. Build up, build up the highway! Remove the stones.&rdquo; Isaiah 62:10</p>
+            </div>
         </div>
     </main>
 
+    <script src="roads.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            help: '.help',
-            drag: { target: '#canvas', releaseClick: true },
-            buttons: [{ label: 'Swap', key: 's' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Touch and drag to aim, lift to fire · Swap · ❚❚ pause',
-            say: [['Press Space or click Start to play', 'Tap Start to play'], [/click or Space to fire/g, 'drag and lift to fire'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            fit: false, // the game sizes its own board: see fitBoard()
+            buttons: [
+                { label: '❚❚', key: 'p', aria: 'Pause', small: true },
+                { label: 'Swap', key: 's' },
+            ],
+            hide: ['.help'],
+            say: [['Press Space or click Start to play', 'Tap Start to play']],
         });
     </script>
 </body>

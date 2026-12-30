@@ -1,180 +1,133 @@
-# Cavern Raider — Design
+# Hezekiah's Tunnel: Design
 
 ## Concept
 
-Cavern Raider is a side-scrolling cave flight. You pilot a scout ship rightwards
-through an endless winding cave that never stops moving past you. The rock
-closes in from above and below and touching it wrecks the ship. Missile bases
-stand on the cave floor and launch at you as you come into range, and your fuel
-burns down the whole time — the only way to top it up is to blow up the fuel
-tanks stashed along the floor, which means you have to shoot the very thing
-keeping you alive.
+A side-scrolling cave flight. A dove carries a lamp through the tunnel of 2 Kings
+20:20, from the Gihon Spring to the Pool of Siloam. The rock never stops coming,
+and the oil never stops burning. The only way to get more is to light the lamps
+standing along the floor, which means flying low, where the bats are.
 
-That last tension is the heart of the game: pressing on is free, but you cannot
-press on forever. Every fuel tank you skip is roughly ten seconds of flight you
-will not get back, and the cave keeps getting tighter the deeper you go.
-
-Inspired by Konami's 1981 *Scramble*.
+The game began as Cavern Raider, an endless flight in a scout ship with missiles
+and fuel tanks. The rules are the same ones; the theme, the twelve stretches, the
+ending, the loose stones and the dark are new.
 
 ## Mechanics
 
-### The cave
+### The tunnel
 
-- The cave is an ever-growing strip of `COL_W`-wide (12 px) **columns**, each
-  holding a **mid-line** and a **gap height**. The ceiling is `centre - gap/2`
-  and the floor is `centre + gap/2`.
-- Both values change by a bounded amount per column: the mid-line wanders by up
-  to `CENTRE_DRIFT` (2.2 px) and the gap by up to `GAP_DRIFT` (4.5 px). On top of
-  the wander, the mid-line carries two sine waves — a long snaking sweep
-  (`WAVE_LONG`) and a shorter ripple (`WAVE_SHORT`). Because every term has a
-  bounded slope, the cave can pinch and snake but never *jump*, which is what
-  keeps it flyable at any speed.
-- A ragged lip of rock up to `RUBBLE` (7 px) bites into the gap from each side.
-  It is **baked into the ceiling and floor values**, not drawn on top of them, so
-  the jagged edge you see is exactly the edge that wrecks you. The gap is
-  widened by the worst-case lip before it is clamped, so the clear channel is
-  never tighter than `MIN_GAP` (130 px) however the rubble falls.
-- The first `SAFE_COLS` (24) columns are held open to `SAFE_GAP` (200 px) so the
-  run always starts in easy air, then ease naturally back down.
-- **Depth squeezes the cave**: the widest gap allowed shrinks by `GAP_SQUEEZE`
-  (22 px) per depth level. Depth is derived from the column index, never from
-  the clock, so a column's shape never depends on *when* it happened to be built.
-- Columns are generated lazily, memoised, and driven by a seeded PRNG
-  (mulberry32). Each column's values come from a hash of `(seed, column,
-  channel)`, so a given seed always yields exactly the same cave in exactly the
-  same order. `setSeed(n)` pins the seed — the tests use it to get a
-  reproducible cave; a real run reseeds randomly on every launch.
+- A strip of 12-unit **columns**, each with a ceiling and a floor. The mid-line and
+  the gap wander by a bounded amount per column, with two sine waves on top, so the
+  tunnel snakes and pinches but never jumps.
+- Everything comes from a hash of (seed, column, channel). The journey uses a fixed
+  `TUNNEL_SEED`, so it can be learned and tested; Without End picks a new seed.
+- `edgeAt()` interpolates between columns, exactly as the rock is drawn.
+  `hitsCave()` checks both ends of the hull and every column between, which finds
+  any contact because the edge only bends at columns.
 
-### The ship
+### The twelve stretches
 
-- The ship flies in *screen* space (`ship.x`), pinned between `SHIP_MIN_X` and
-  `SHIP_MAX_X`, while the cave flows past at `scrollSpeed()`. Its world position
-  is `world.scrollX + ship.x`. Everything else — shots, bombs, missiles, tanks —
-  lives in world space.
-- Steering is direct velocity, not acceleration: hold a direction and the ship
-  moves, release and it stops dead. Momentum on top of a closing cave read as
-  unfair in play.
-- The ship is wrecked by rock at any of **three probe points** across its hull
-  (nose, middle, tail), so clipping a wall nose-first counts even while the tail
-  is still in clear air.
+`STAGES` has a row per stretch: speed, widest gap, how hard it winds, the chance of
+bats, lamps and stones, how dark it is, and how fast oil burns. `stageValue()`
+blends gap, winding and darkness over the first 20 columns, so nothing jerks.
 
-### Weapons
+- Each is `LEVEL_DIST` = 2,400 units = 100 cubits, 9 to 18 seconds of flight. A
+  whole journey is about two and a half minutes.
+- Each opens with a chamber at least 200 units high, with nothing standing in it.
+  That makes any stretch a fair place to start.
+- Luck alone could leave a stretch without oil, so every eleventh spawn place is a
+  lamp whatever the roll. Each stretch holds about twice the oil it burns.
+- Without End uses the same rows, then stays on the last, gaining 8 units/s per
+  stretch up to 300.
 
-- **Laser** (`Space`) fires a flat, fast shot forward, on an
-  `BULLET_COOLDOWN` (0.18 s) cooldown. It is swallowed by rock and it dies at
-  the right edge of the screen.
-- **Bomb** (`X`) is lobbed forward with the ship's own speed and then falls under
-  `BOMB_GRAVITY`, on a slower 0.45 s cooldown. It is the only way to reach a
-  target tucked under a low roof that the laser cannot get level with.
+### Hazards and tools
 
-### Targets and hazards
+| In the code | In the game | Behaviour |
+|---|---|---|
+| `ship` | the dove | 30x14 box; direct velocity, no momentum |
+| `bullet` | the beam | flat and fast, every 0.18 s while held |
+| `bomb` | a spark | falls in an arc, every 0.45 s while held |
+| `fuel` | a floor lamp | +26 oil, 30 points; stays lit behind you |
+| `rocket` | a bat | rises within 300 units, 50 points |
+| `stone` | a loose stone | shakes 0.3 s within 240 units, then falls; 40 points |
 
-- **Fuel tanks** are worth `FUEL_POINTS` (30) and `FUEL_BONUS` (26) units of
-  fuel, capped at a full tank.
-- **Missile bases** are worth `ROCKET_POINTS` (50). One wakes up when the ship
-  comes within `ROCKET_TRIGGER` (300 px) and is not already well past it, then
-  climbs with a slight lean toward wherever you were when it fired, accelerating
-  as it goes. It dies against the roof.
-- Both are planted from a roll keyed off the column index, one roll every
-  `SPAWN_EVERY` (4) columns, so the same seed always plants the same targets in
-  the same places. Targets behind the screen are culled.
+Losing a lamp stops the scroll for 1.2 s. The next one starts mid-channel with full
+oil, and nothing but the rock can put it out for `GRACE` = 1.5 s.
 
-### The run
+### The dark
 
-- You start with `START_LIVES` (3) ships and a full 100-unit tank that burns at
-  `FUEL_BURN` (2.6/s) — about 38 seconds of flight.
-- Touching rock, being hit by a missile, flying into a target, or running the
-  tank dry all wreck the ship and cost a life. While the wreckage burns
-  (`RESPAWN_DELAY`, 1.2 s) the cave holds still; the next ship then appears
-  centred in the channel with a fresh tank, and any missile already in the air is
-  cleared so it is not an unfair welcome.
-- Losing the last ship ends the run. The best score is kept in `localStorage`
-  under `cavern-raider-best`.
-- **Score** is distance flown (one point per `DIST_PER_POINT`, 20 px) plus
-  everything destroyed. **Depth** climbs every `LEVEL_DIST` (2400 px) and both
-  speeds the cave up (`LEVEL_SPEED`) and narrows it (`GAP_SQUEEZE`), so a run
-  ends when the cave finally out-paces you rather than at a fixed finish line.
-- Speed **plateaus** at `MAX_SCROLL` (320 px/s, reached around depth 12). Left
-  uncapped it reached 700+ px/s — past anything a human can fly, which turns the
-  late game into a coin flip rather than a challenge. Past the cap the pressure
-  comes from the still-narrowing channel instead.
+`drawDark()` fills a quarter-size canvas with shadow, cuts holes for each light and
+stretches it over the board. The low resolution is what softens the edges. The
+dove's hole reaches further the more oil there is. Unlit lamps glow faintly, so
+there is always something to aim for.
 
 ## Controls
 
-| Key | Action |
-|---|---|
-| ← / → / ↑ / ↓ (or A / D / W / S) | Fly |
-| Space | Fire the laser (starts / restarts the run when idle or over) |
-| X or B | Drop a bomb |
-| P | Pause / resume |
+See the table in [README.md](README.md). Dragging is relative: the dove moves by
+1.4 times what the finger does, no faster than the keys allow, so a thumb need not
+cover it. Pressing a direction takes over from a drag.
+
+## Fitting any screen
+
+The world is always 720x440 units. `fitBoard()` measures the window, takes away the
+text and the touch buttons, sizes the board to the largest rectangle left and gives
+the canvas one pixel per device pixel. Upright the buttons go below the board;
+sideways, beside it. `maybeFit()` compares a cheap key each frame, because the touch
+bar and a phone's address bar change the room without a `resize` event.
 
 ## Code structure
 
-Single classic (non-module) script, matching Slime Volley, Kaboom and Tetris in
-this repo, so state and logic are reachable from the Playwright tests as plain
-globals.
-
 | File | Contents |
 |---|---|
-| `index.html` | Canvas, HUD (score, best, ships, depth, fuel gauge), overlay, help |
-| `style.css` | Dark cave palette, HUD, fuel gauge, overlay |
-| `game.js` | Cave generation, simulation, input, rendering |
-| `tests/cavern-raider.spec.js` | 62 Playwright tests |
+| `index.html` | Canvas, HUD, overlay with the stretch picker, touch set-up |
+| `style.css` | Layout and palette |
+| `game.js` | Tunnel, simulation, input, drawing |
+| `tests/cavern-raider.spec.js` | The basic flight rules |
+| `tests/hezekiahs-tunnel.spec.js` | Stretches, stones, bug fixes, sizing, a pilot that finishes every stretch |
+| `tests/cavern-raider.touch.spec.js` | The game on an emulated iPhone, by touch only |
 
-All motion is expressed per-second and advanced through `step(dt)`, which runs
-fixed 1/240 s sub-steps. That keeps a fast laser from tunnelling through a wall,
-makes the physics independent of frame rate, and — importantly — lets the tests
-simulate any number of frames deterministically without waiting on
-`requestAnimationFrame`. The real-time loop calls exactly the same `step()`.
+One classic script, so tests reach the state as globals. `step(dt)` runs fixed
+1/240 s sub-steps, and the real loop calls the same function.
+
+## Bugs found and fixed
+
+1. **The rock you saw was not the rock you hit.** It was drawn sloping from column
+   to column but tested as flat steps, several units out on a slope.
+2. **Rock between the three probe points was missed.** A spike could pass through
+   the hull.
+3. **A held direction went dead after a crash.** Respawning cleared it, and a touch
+   button sends no repeat, so on a phone the pad did nothing until pressed again.
+4. **Holding Laser on a phone fired once**, for the same reason.
+5. **Shift or Caps Lock could leave a letter key stuck**, as `w` went down and `W`
+   came up.
+6. **Ctrl+S, Ctrl+D and Ctrl+P were taken by the game.**
+7. **A held or mashed fire key skipped the game over screen.** It now stays at least
+   0.6 s and ignores key repeat.
+8. **A fresh ship could be hit at once** by a missile that was already close.
+9. **Hiding the tab or clicking away did not pause.**
+10. **The best score was lost** if the page was closed mid-run.
+11. **The board was a fixed 720x440**, shrunk and blurred on a phone.
+12. **The tunnel jumped at each depth**, by up to 11 units a side, as the widest gap
+    dropped all at once.
 
 ## Testing
 
-Written test-first: the spec was committed against an empty folder and the
-implementation was written to turn it green. The suite covers cave generation
-(determinism, bounded gaps, the safe launch stretch), ship control and clamping,
-both weapons and their cooldowns, target destruction and refuelling, missile
-launch triggering, fuel burn and starvation, all four ways to crash, respawn,
-scoring, depth progression, best-score persistence, pause/restart and rendering.
+The tests were written first and run against the old game, where 37 of 120 failed.
+Tests for the picker caption and for Without End's wording came later, also first.
 
-Two tests deserve a note. The HUD tests sample the DOM **inside** the same
-`page.evaluate` that drives the simulation, because the game's real animation
-loop keeps running between an `evaluate` and a later DOM read and would move the
-value out from under the assertion. And a `CENTRE()` helper is injected into the
-page to park the ship in the middle of the channel each simulated frame, so a
-test that is not about crashing never crashes by accident while the cave scrolls
-underneath it.
-
-```powershell
-npx playwright test CavernRaider/tests/
-```
+The last group flies every stretch with a pilot that looks 0.6 s ahead, and expects
+it to lose no more than one lamp. This shows that each can be finished, not how hard
+it feels: difficulty was tuned with simulated pilots, not people.
 
 ## Assumptions
 
-Decisions taken without asking, per the brief's "pick the simpler
-interpretation" instruction:
-
-- **Branch.** The task asked for a branch named after the game
-  (`cavern-raider`), but this session's standing instructions pin all work to
-  the designated branch `claude/compassionate-ramanujan-xfco4f` and forbid
-  pushing elsewhere without permission. The designated branch wins; the game
-  lives in `CavernRaider/` either way.
-- **Endless, not levelled.** *Scramble* had a fixed six-section course ending in
-  a base to bomb. An endless cave that tightens and speeds up with depth is
-  simpler, has no "you win" edge case, and gives the score chase somewhere to
-  go. Depth is the difficulty dial, not a stage list.
-- **No forced-scroll death.** The ship is clamped to the screen rather than
-  being shoved into the right edge by the scroll. Being killed by the frame edge
-  reads as a bug to a modern player.
-- **Direct velocity control** rather than thrust/inertia, as above.
-- **Fuel tanks are shot, not flown through.** Matching *Scramble*; collecting
-  them by touch would remove the reason to carry bombs.
-- **A crash costs a life but not your progress.** The cave freezes and resumes
-  where it stopped rather than restarting from a checkpoint, which keeps a run
-  short and readable and avoids replaying cave you already flew.
-- **Fixed 720×440 canvas**, like every other game in this repo — no responsive
-  scaling.
-- **Sound is out of scope**, consistent with the rest of the repo.
-- **The game-browser e2e suite hardcodes a game count** (105) that was already
-  stale against `games.json` (108) before this change, and is not run by the
-  repo's root `npm test`. Adding Cavern Raider takes the catalogue to 109; those
-  hardcoded counts were left alone as out of scope for this game.
+- **Theme.** `CLAUDE.md` asks for a Christian theme where one fits, and a game about
+  flying down a tunnel has an obvious one. Missiles became bats that are only
+  shooed, and a crash puts out a lamp rather than hurting the dove.
+- **Folder, catalogue id, test file names and `cavern-raider-*` save keys are
+  unchanged**, so links and saved best scores still work.
+- **Best scores carry over** although the scoring changed: old endless runs count.
+- **The furthest stretch is offered on return**, and after a loss the one you fell
+  in. Starting further in scores only what is flown, so a full journey pays most.
+- **Endless play is kept** as Without End, open from the start.
+- **Named after the inscription, not a map.** The bends are not the real ones.
+- **No sound**, like the rest of the repository.

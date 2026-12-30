@@ -1,35 +1,47 @@
-# Bubble Shooter
+# Clusters of Eshcol
 
-A classic **Bubble Shooter** (*Puzzle Bobble*) arcade game on an HTML5 canvas.
-Aim the launcher, fire coloured bubbles into the honeycomb above, and match
-three or more of the same colour to pop them. Bubbles left dangling with no path
-to the ceiling fall away. Clear the whole board to win.
+> "And they came unto the brook of Eshcol, and cut down from thence a branch with one cluster of
+> grapes, and they bare it between two upon a staff." — Numbers 13:23
+
+Twelve men went to see the land and brought home its fruit. Toss fruit up from the basket to the
+vine: where three alike touch they come down, and so does everything that hung from them. Pick the
+branch bare and go on to the next place, twelve in all, from Kadesh to the brook of Eshcol.
+
+(First published here as *Bubble Shooter*.)
 
 ## How to play
 
-- **Aim** by moving the mouse over the board, or nudge with the `←` / `→` arrow keys.
-- **Fire** with `Space`, `Enter`, or a mouse click.
-- Land **3+ same-coloured** bubbles together to pop the group.
-- Popping bubbles that were holding others up drops those **floating** bubbles too —
-  set up chains for big scores (drops are worth double).
-- **Win** by clearing every bubble. **Lose** if a bubble settles below the red
-  death line near the launcher.
+| | Keyboard and mouse | Phone or tablet |
+|---|---|---|
+| Aim | Move the mouse, or `←` `→` (tap for a fine turn, hold to sweep) | Drag on the board |
+| Toss | Click, or `Space` | Lift your finger |
+| Change your mind | | Drag back down to the basket |
+| Swap for the next fruit | `↓`, or click the basket | Tap the basket |
+| Pause | `P` | The pause button |
 
-Scoring: **10 points** per popped bubble, **20 points** per dropped bubble. Your
-best score is saved in the browser via `localStorage`.
+- The dotted line shows the whole path, walls and all, and where the fruit will rest.
+- **Sags in** counts tosses that pick nothing. At zero the branch comes down a row.
+- Fruit past the dashed line costs a try. You have three, and one more after every fourth place.
+- Dry leaves match nothing. Pick the fruit they hang from.
+
+| Points | |
+|---|---|
+| Fruit picked | 10 |
+| Fruit that falls | 20 |
+| Vine picked bare | 100 |
+| Each toss under par | 20 |
+
+The best five scores are kept in your browser with a name, and open from **High scores** on the
+menu. Any place you have reached can be started from there too.
 
 ## Running
 
-Open `index.html` directly in any modern browser — no build step or server needed.
+Open `index.html` in a browser. There is nothing to build.
 
 ## Tests
 
-Playwright specs live in `tests/`. From the repo root:
-
-```powershell
+```
 npx playwright test BubbleShooter/tests/
 ```
 
-The tests drive the game's exposed logic (hex-grid geometry, cluster matching,
-floating-bubble gravity, scoring, win/lose) deterministically. See
-[`DESIGN.md`](DESIGN.md) for how the code is structured.
+See [DESIGN.md](DESIGN.md) for how it works.

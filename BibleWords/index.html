@@ -2,37 +2,89 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Bible Words</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Bible Words</h1>
-        <div id="hud">
-            <span>Streak: <strong id="streak">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
+    <main id="game" inert>
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Word</span><strong id="word">1/3</strong></div>
+            <div class="stat"><span class="label">Lamps</span><strong id="lamps" role="img"><i></i><i></i><i></i></strong></div>
+            <div class="stat"><span class="label">Streak</span><strong id="streak">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+            <button id="btn-menu" type="button" aria-label="Menu">☰</button>
+        </header>
+        <div id="board">
+            <p id="scroll-name"></p>
+            <div id="grid"></div>
+            <p id="message"></p>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="400" height="600"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Bible Words</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space to start</p>
-                <button id="btn-start">Start Game</button>
+        <div id="desk">
+            <div id="guessing">
+                <div id="hint">
+                    <button id="btn-hint" type="button">Show the verse <span>(half points)</span></button>
+                    <p id="hint-verse" hidden></p>
+                </div>
+                <div id="keyboard"></div>
+                <p id="controls-hint"><kbd>Enter</kbd> guess &nbsp; <kbd>?</kbd> verse &nbsp; <kbd>Esc</kbd> menu</p>
+            </div>
+            <section id="told" aria-label="The word" hidden>
+                <h2 id="told-word"></h2>
+                <blockquote id="told-verse"></blockquote>
+                <p id="told-points"></p>
+                <button id="btn-next" type="button" class="primary">Next word</button>
+            </section>
+        </div>
+    </main>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <div class="card">
+            <h1 id="overlay-title">Bible Words</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <ul id="signs">
+                <li><span class="tile correct">A</span> in place</li>
+                <li><span class="tile present">B</span> elsewhere</li>
+                <li><span class="tile absent">C</span> not in it</li>
+            </ul>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Scroll</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-back" type="button" aria-label="Previous scroll">◀</button>
+                <strong id="pick-name" aria-live="polite"></strong>
+                <button id="btn-forward" type="button" aria-label="Next scroll">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-continue" type="button" hidden>Continue</button>
+                <button id="btn-start" type="button">Start game</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
         </div>
-        <p id="controls-hint">Type a 5-letter word &nbsp;·&nbsp; Enter to guess &nbsp;·&nbsp; 6 tries</p>
-        <p class="verse">&ldquo;I have hidden your word in my heart.&rdquo; &mdash; Psalm 119:11</p>
     </div>
+
+    <script src="words.js"></script>
+    <script src="scrolls.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            tap: { target: '#overlay', key: ' ', ignore: 'button' },
-            hint: 'Tap the letters below the grid · ↵ to guess · 6 tries',
-            say: [[/Press Space to start/g, 'Tap to start'], [/Press Space/g, 'Tap']],
-        });
+        // The game has its own keys and sizes itself: see style.css.
+        TouchControls.init({ fit: false, hide: '#controls-hint' });
     </script>
 </body>
 </html>

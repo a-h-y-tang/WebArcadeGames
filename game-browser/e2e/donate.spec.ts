@@ -17,6 +17,31 @@ async function openDialogFromBanner(page: Page) {
   await expect(dialog(page)).toBeVisible();
 }
 
+// Where donors' money goes. This is a deliberate second copy of donate.config.ts:
+// a changed link would send gifts to someone else's Stripe account, so changing
+// one must fail here until this list is updated too. Before you do that, check
+// that the new link is listed in the WholesomeFun Stripe Dashboard.
+const APPROVED_LINKS = {
+  once: {
+    3: 'https://donate.stripe.com/aFa14g8HI0b57Ja61p0kE00',
+    5: 'https://donate.stripe.com/00w4gs7DE9LF5B275t0kE01',
+    10: 'https://donate.stripe.com/9B6aEQ4rs2jde7y1L90kE02',
+    25: 'https://donate.stripe.com/7sYaEQ6zA0b5gfG75t0kE03',
+  },
+  monthly: {
+    3: 'https://buy.stripe.com/9B6aEQ3nof5Z8NegG30kE04',
+    5: 'https://buy.stripe.com/14A3co4rs0b53sU9dB0kE05',
+    10: 'https://buy.stripe.com/5kQ5kwaPQ2jd9RidtR0kE06',
+    25: 'https://buy.stripe.com/3cIaEQ4rsf5Z9RiahF0kE07',
+  },
+  custom: 'https://donate.stripe.com/dRmeV63nof5Z0gIgG30kE09',
+  portal: 'https://billing.stripe.com/p/login/aFa14g8HI0b57Ja61p0kE00',
+};
+
+test('donation links are exactly the approved ones', () => {
+  expect(DONATION_LINKS).toEqual(APPROVED_LINKS);
+});
+
 test('donation links are live Stripe links, all distinct', () => {
   const all = [
     ...Object.values(DONATION_LINKS.once),

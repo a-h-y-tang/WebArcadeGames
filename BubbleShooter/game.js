@@ -1,501 +1,397 @@
+// Clusters of Eshcol: the state of play and its rules. Nothing here touches the
+// page except by calling updateHud() and showScreen(), which live in ui.js.
+
 // ---------------------------------------------------------------------------
-// Bubble Shooter
-// A honeycomb of coloured bubbles hangs from the ceiling. Aim the launcher,
-// fire matching colours, pop groups of 3+, and drop whatever is left dangling.
-// Core state and logic are exposed as top-level globals so the Playwright suite
-// can drive the game deterministically (see DESIGN.md → Testability).
+// Settings. Lengths are in board units: the board is always W by H of them,
+// whatever size it is drawn.
 // ---------------------------------------------------------------------------
 
-// --- Geometry / configuration ---
-const R = 20;                       // bubble radius
-const D = 2 * R;                    // bubble diameter
-const COLS = 10;                    // bubbles per even row
-const ROW_H = R * Math.sqrt(3);     // vertical spacing for tight hex packing
-const ROWS = 14;                    // total logical rows
-const INITIAL_ROWS = 5;             // rows pre-filled at the start
-const MARGIN_TOP = R;               // y of the first row's centres
-
-const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#eab308', '#a855f7'];
-
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const W = canvas.width;             // 400 = COLS * D
-const H = canvas.height;            // 520
+const R = 20;                   // radius of a fruit
+const D = 2 * R;
+const COLS = 10;                // fruits in an even row; odd rows hold one fewer
+const ROW_H = R * Math.sqrt(3); // rows nest into each other
+const ROWS = 14;
+const W = COLS * D;
+const H = 520;
 
 const SHOOTER_X = W / 2;
 const SHOOTER_Y = H - 40;
-const DEATH_Y = SHOOTER_Y - 60;     // a bubble whose centre is below this loses
+const DEATH_Y = SHOOTER_Y - 60; // a fruit whose centre is below this line costs a try
 
-// Aim limits (radians). Up is -PI/2; clamped so shots never point downward.
-const AIM_STEP = 0.08;
-const MIN_ANGLE = -Math.PI + 0.22;  // near-horizontal left
-const MAX_ANGLE = -0.22;            // near-horizontal right
+const MIN_ANGLE = -Math.PI + 0.22; // straight up is -PI / 2
+const MAX_ANGLE = -0.22;
+const NUDGE = 0.02;             // one press of an arrow
+const SWEEP = 1.3;              // an arrow held, radians a second
+const SWEEP_AFTER = 0.18;       // seconds
 
-const SPEED = 8;                    // pixels per physics step
-const SUBSTEPS = 2;                 // physics steps per animation frame
+const STEP = 1 / 120;           // seconds in one step of a fruit in flight
+const SPEED = 8;                // units a step
+const TOUCH = D * 0.9;          // a little less than D, so gaps can be threaded
 
-// --- DOM ---
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const KINDS = ['pomegranate', 'olive', 'honey', 'grapes', 'fig', 'barley'];
+const LEAF = 'leaf';
 
-// --- State ---
-let grid;                // grid[r][c] = colour string | null
-let shooter;            // { x, y, angle, color, nextColor }
-let movingBubble;       // { x, y, vx, vy, color } | null
-let score;
-let best;
-let state;              // 'idle' | 'ready' | 'firing' | 'won' | 'lost'
-let shotsFired;
-let animId;
+const PICK_POINTS = 10;
+const FALL_POINTS = 20;
+const CLEAR_POINTS = 100;
+const TOSS_POINTS = 20;         // for each toss under par
+
+const START_LIVES = 3;
+const MAX_LIVES = 5;
+const EXTRA_LIFE_EVERY = 4;     // places
+
+let random = Math.random;       // the tests put their own here
 
 // ---------------------------------------------------------------------------
-// Grid geometry helpers
+// State
 // ---------------------------------------------------------------------------
-function colsInRow(r) {
-    return r % 2 === 0 ? COLS : COLS - 1;
-}
+
+let state = 'idle'; // idle | ready | firing | paused | spilled | cleared | lost | won
+let place = 1;      // counted from 1
+let grid = [];      // grid[row][column]: a kind of fruit, LEAF or null
+let sag = 0;        // rows the branch has come down
+let misses = 0;     // tosses that picked nothing since it last sagged
+let tosses = 0;
+let score = 0;
+let scoreAtStart = 0; // when this place was begun
+let tossBonus = 0;    // what the last place cleared paid for its tosses
+let lives = START_LIVES;
+let shooter = { angle: -Math.PI / 2, color: KINDS[0], nextColor: KINDS[0] };
+let movingBubble = null; // { x, y, vx, vy, color }
+let falling = [];        // fruit on its way down, for draw.js: { x, y, vx, vy, color, age }
+let turning = 0;         // -1, 0 or 1 while an arrow key is held
+let turnTime = 0;
+let flightTime = 0;
+
+let reached = loadReached();
+let best = loadBest();
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const here = () => PLACES[place - 1];
+
+// ---------------------------------------------------------------------------
+// The lattice
+// ---------------------------------------------------------------------------
+
+const colsInRow = (r) => (r % 2 ? COLS - 1 : COLS);
+const branchY = () => R + sag * ROW_H; // the centres of row 0
 
 function gridToPixel(r, c) {
-    const even = r % 2 === 0;
-    const x = even ? c * D + R : c * D + R + R; // odd rows shifted right by R
-    const y = MARGIN_TOP + r * ROW_H;
-    return { x, y };
+    return { x: c * D + (r % 2 ? D : R), y: branchY() + r * ROW_H };
 }
 
 function pixelToGrid(x, y) {
-    let r = Math.round((y - MARGIN_TOP) / ROW_H);
-    if (r < 0) r = 0;
-    if (r > ROWS - 1) r = ROWS - 1;
-    const even = r % 2 === 0;
-    const offset = even ? R : 2 * R;
-    let c = Math.round((x - offset) / D);
-    const maxC = colsInRow(r) - 1;
-    if (c < 0) c = 0;
-    if (c > maxC) c = maxC;
+    const r = clamp(Math.round((y - branchY()) / ROW_H), 0, ROWS - 1);
+    const c = clamp(Math.round((x - (r % 2 ? D : R)) / D), 0, colsInRow(r) - 1);
     return { r, c };
 }
 
 function neighbors(r, c) {
-    const even = r % 2 === 0;
-    const deltas = even
-        ? [[0, -1], [0, 1], [-1, -1], [-1, 0], [1, -1], [1, 0]]
-        : [[0, -1], [0, 1], [-1, 0], [-1, 1], [1, 0], [1, 1]];
-    const out = [];
-    for (const [dr, dc] of deltas) {
-        const nr = r + dr;
-        const nc = c + dc;
-        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < colsInRow(nr)) out.push([nr, nc]);
-    }
-    return out;
+    const side = r % 2 ? 1 : -1; // odd rows sit half a fruit to the right
+    return [[r, c - 1], [r, c + 1], [r - 1, c], [r - 1, c + side], [r + 1, c], [r + 1, c + side]]
+        .filter(([a, b]) => a >= 0 && a < ROWS && b >= 0 && b < colsInRow(a));
 }
 
-// ---------------------------------------------------------------------------
-// Board queries
-// ---------------------------------------------------------------------------
-// Flood-fill the connected same-colour group containing (r, c). Assumes
-// grid[r][c] already holds `color`.
-function getCluster(r, c, color) {
-    const key = (a, b) => a + ',' + b;
-    const seen = new Set([key(r, c)]);
-    const out = [[r, c]];
-    const stack = [[r, c]];
-    while (stack.length) {
-        const [cr, cc] = stack.pop();
-        for (const [nr, nc] of neighbors(cr, cc)) {
-            if (seen.has(key(nr, nc))) continue;
-            if (grid[nr][nc] === color) {
-                seen.add(key(nr, nc));
-                out.push([nr, nc]);
-                stack.push([nr, nc]);
-            }
+/** Every filled cell, as [row, column, kind]. */
+function filledCells() {
+    return grid.flatMap((row, r) => row.map((kind, c) => [r, c, kind])).filter(([, , kind]) => kind !== null);
+}
+
+/** Every cell that can be walked to from these, stepping only where ok(kind). */
+function reach(from, ok) {
+    const seen = new Set(from.map(([r, c]) => r * COLS + c));
+    const found = [...from];
+    for (const [r, c] of found) { // grows as it goes
+        for (const [a, b] of neighbors(r, c)) {
+            const id = a * COLS + b;
+            if (seen.has(id) || !ok(grid[a][b])) continue;
+            seen.add(id);
+            found.push([a, b]);
         }
     }
-    return out;
+    return found;
 }
 
-// Every bubble no longer reachable from the ceiling (row 0).
+/** The fruit of one kind joined to (r, c), which must already hold it. */
+const getCluster = (r, c, kind) => reach([[r, c]], (k) => k === kind);
+
+/** Everything no longer joined to the branch. */
 function getFloating() {
-    const key = (a, b) => a + ',' + b;
-    const seen = new Set();
-    const stack = [];
-    for (let c = 0; c < colsInRow(0); c++) {
-        if (grid[0][c] !== null) {
-            seen.add(key(0, c));
-            stack.push([0, c]);
-        }
-    }
-    while (stack.length) {
-        const [cr, cc] = stack.pop();
-        for (const [nr, nc] of neighbors(cr, cc)) {
-            if (grid[nr][nc] !== null && !seen.has(key(nr, nc))) {
-                seen.add(key(nr, nc));
-                stack.push([nr, nc]);
-            }
-        }
-    }
-    const floating = [];
-    for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < colsInRow(r); c++) {
-            if (grid[r][c] !== null && !seen.has(key(r, c))) floating.push([r, c]);
-        }
-    }
-    return floating;
+    const top = grid[0].map((_, c) => [0, c]).filter(([, c]) => grid[0][c] !== null);
+    const held = new Set(reach(top, (k) => k !== null).map(([r, c]) => r * COLS + c));
+    return filledCells().filter(([r, c]) => !held.has(r * COLS + c)).map(([r, c]) => [r, c]);
 }
 
-function isBoardEmpty() {
-    return grid.every(row => row.every(cell => cell === null));
+const isPastLine = () => filledCells().some(([r, c]) => gridToPixel(r, c).y > DEATH_Y);
+
+// ---------------------------------------------------------------------------
+// Fruit in hand
+// ---------------------------------------------------------------------------
+
+/** A kind still on the vine, so that every fruit tossed can be of use. */
+function pickFruit() {
+    const kinds = kindsLeft();
+    return kinds.length ? kinds[Math.floor(random() * kinds.length)] : KINDS[0];
 }
 
-function bubbleBelowDeathLine() {
-    for (let r = 0; r < ROWS; r++) {
+const kindsLeft = () => [...new Set(filledCells().map(([, , kind]) => kind))].filter((k) => k !== LEAF);
+
+/** The last of a kind may have come down since it was drawn from the basket. */
+function changeUselessFruit() {
+    const kinds = kindsLeft();
+    if (!kinds.includes(shooter.color)) shooter.color = pickFruit();
+    if (!kinds.includes(shooter.nextColor)) shooter.nextColor = pickFruit();
+}
+
+function swapFruit() {
+    if (state !== 'ready' && state !== 'firing') return;
+    [shooter.color, shooter.nextColor] = [shooter.nextColor, shooter.color];
+}
+
+function aim(angle) {
+    shooter.angle = clamp(angle, MIN_ANGLE, MAX_ANGLE);
+}
+
+// ---------------------------------------------------------------------------
+// Tossing
+// ---------------------------------------------------------------------------
+
+const newBall = (angle) => ({
+    x: SHOOTER_X, y: SHOOTER_Y, vx: Math.cos(angle) * SPEED, vy: Math.sin(angle) * SPEED,
+});
+
+/** Moves a ball one step. True once it touches the branch or something hanging. */
+function advance(ball) {
+    ball.x += ball.vx;
+    ball.y += ball.vy;
+    if (ball.x < R || ball.x > W - R) {
+        ball.x = clamp(ball.x, R, W - R);
+        ball.vx = -ball.vx;
+    }
+    if (ball.y <= branchY()) return true;
+    const near = pixelToGrid(ball.x, ball.y).r;
+    for (let r = Math.max(0, near - 2); r <= Math.min(ROWS - 1, near + 2); r++) {
         for (let c = 0; c < colsInRow(r); c++) {
-            if (grid[r][c] !== null && gridToPixel(r, c).y > DEATH_Y) return true;
+            if (grid[r][c] === null) continue;
+            const p = gridToPixel(r, c);
+            if ((p.x - ball.x) ** 2 + (p.y - ball.y) ** 2 < TOUCH ** 2) return true;
         }
     }
     return false;
 }
 
-// Nearest empty grid cell to a pixel position (the base cell or one of its
-// hex neighbours) — where a shot snaps when it lands.
-function nearestEmptyCell(x, y) {
-    const base = pixelToGrid(x, y);
-    const candidates = [[base.r, base.c], ...neighbors(base.r, base.c)];
-    let best = null;
-    let bestD = Infinity;
-    for (const [r, c] of candidates) {
-        if (grid[r][c] !== null) continue;
-        const p = gridToPixel(r, c);
-        const d = (p.x - x) ** 2 + (p.y - y) ** 2;
-        if (d < bestD) {
-            bestD = d;
-            best = [r, c];
-        }
-    }
-    if (!best) best = [base.r, base.c];
-    return { r: best[0], c: best[1] };
-}
-
-// ---------------------------------------------------------------------------
-// Colours
-// ---------------------------------------------------------------------------
-function coloursOnBoard() {
-    const set = new Set();
+/** The nearest empty cell that something holds up, or null on a full board. */
+function landingCell(x, y) {
+    let found = null;
+    let least = Infinity;
     for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < colsInRow(r); c++) {
-            if (grid[r][c] !== null) set.add(grid[r][c]);
+            const p = gridToPixel(r, c);
+            const far = (p.x - x) ** 2 + (p.y - y) ** 2;
+            if (far >= least || grid[r][c] !== null) continue;
+            if (r > 0 && !neighbors(r, c).some(([a, b]) => grid[a][b] !== null)) continue;
+            least = far;
+            found = { r, c };
         }
     }
-    return [...set];
+    return found;
 }
 
-function randomColour() {
-    return COLORS[Math.floor(Math.random() * COLORS.length)];
-}
-
-// Prefer colours still present so the board stays solvable.
-function randomPlayableColour() {
-    const present = coloursOnBoard();
-    if (present.length === 0) return randomColour();
-    return present[Math.floor(Math.random() * present.length)];
-}
-
-// ---------------------------------------------------------------------------
-// Core action: land a bubble at a cell and resolve pops + gravity
-// ---------------------------------------------------------------------------
-function landBubble(r, c, color) {
-    grid[r][c] = color;
-    let popped = 0;
-    let dropped = 0;
-
-    const cluster = getCluster(r, c, color);
-    if (cluster.length >= 3) {
-        for (const [cr, cc] of cluster) grid[cr][cc] = null;
-        popped = cluster.length;
-
-        const floating = getFloating();
-        for (const [fr, fc] of floating) grid[fr][fc] = null;
-        dropped = floating.length;
+/** Where a fruit tossed at this angle would go: its path, and the cell it takes. */
+function traceShot(angle) {
+    const ball = newBall(angle);
+    const points = [{ x: ball.x, y: ball.y }];
+    // It always rises, so it always lands; the count is only a backstop.
+    for (let i = 0; i < 5000; i++) {
+        const landed = advance(ball);
+        points.push({ x: ball.x, y: ball.y });
+        if (landed) break;
     }
-
-    score += popped * 10 + dropped * 20;
-    updateScore();
-
-    if (isBoardEmpty()) {
-        win();
-    } else if (bubbleBelowDeathLine()) {
-        lose();
-    }
-
-    return { popped, dropped };
+    return { points, cell: landingCell(ball.x, ball.y) };
 }
 
-// ---------------------------------------------------------------------------
-// Firing
-// ---------------------------------------------------------------------------
 function fire() {
     if (state !== 'ready') return;
-    movingBubble = {
-        x: shooter.x,
-        y: shooter.y,
-        vx: Math.cos(shooter.angle) * SPEED,
-        vy: Math.sin(shooter.angle) * SPEED,
-        color: shooter.color,
-    };
+    movingBubble = { ...newBall(shooter.angle), color: shooter.color };
+    shooter.color = shooter.nextColor;
+    shooter.nextColor = pickFruit();
+    flightTime = 0;
     state = 'firing';
 }
 
 function stepMovingBubble() {
-    const b = movingBubble;
-    if (!b) return;
+    if (!movingBubble || !advance(movingBubble)) return;
+    const { x, y, color } = movingBubble;
+    const cell = landingCell(x, y);
+    movingBubble = null;
+    state = 'ready';
+    tosses++;
+    if (cell) landBubble(cell.r, cell.c, color);
+}
 
-    b.x += b.vx;
-    b.y += b.vy;
+// ---------------------------------------------------------------------------
+// Picking
+// ---------------------------------------------------------------------------
 
-    // Bounce off the side walls.
-    if (b.x < R) { b.x = R; b.vx = -b.vx; }
-    if (b.x > W - R) { b.x = W - R; b.vx = -b.vx; }
+/** Takes fruit off the vine and lets it fall. */
+function takeDown(cells) {
+    for (const [r, c] of cells) {
+        falling.push({ ...gridToPixel(r, c), vx: (random() - 0.5) * 120, vy: -60 - random() * 120, color: grid[r][c], age: 0 });
+        grid[r][c] = null;
+    }
+    return cells.length;
+}
 
-    // Land on the ceiling.
-    if (b.y <= R) {
-        landMoving();
+/** A fruit comes to rest: picks what matches, drops what hung from it, and settles what follows. */
+function landBubble(r, c, kind) {
+    grid[r][c] = kind;
+    const group = getCluster(r, c, kind);
+    const popped = group.length >= 3 ? takeDown(group) : 0;
+    const dropped = popped ? takeDown(getFloating()) : 0;
+    score += popped * PICK_POINTS + dropped * FALL_POINTS;
+
+    if (!popped && ++misses >= here().sagEvery) {
+        misses = 0;
+        sag++;
+    }
+    if (!filledCells().length) {
+        clearPlace();
+    } else {
+        changeUselessFruit();
+        if (isPastLine()) loseTry();
+    }
+    updateHud();
+    return { popped, dropped };
+}
+
+// ---------------------------------------------------------------------------
+// Places and tries
+// ---------------------------------------------------------------------------
+
+/** Hangs the vine of place n (from 1), dealing its letters to the fruits afresh. */
+function loadPlace(n) {
+    place = n;
+    const deal = [...KINDS];
+    for (let i = deal.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [deal[i], deal[j]] = [deal[j], deal[i]];
+    }
+    const kindOf = (ch) => (ch === '#' ? LEAF : deal['abcdef'.indexOf(ch)] || null);
+    grid = Array.from({ length: ROWS }, (_, r) => {
+        const row = here().vine[r] || '';
+        return Array.from({ length: colsInRow(r) }, (__, c) => kindOf(row[c]));
+    });
+    sag = 0;
+    misses = 0;
+    tosses = 0;
+    scoreAtStart = score;
+    movingBubble = null;
+    falling = [];
+    shooter = { angle: -Math.PI / 2, color: pickFruit(), nextColor: pickFruit() };
+}
+
+function play(n) {
+    loadPlace(n);
+    state = 'ready';
+    hideOverlay();
+    updateHud();
+}
+
+function startGame(n = 1) {
+    score = 0;
+    lives = START_LIVES;
+    play(n);
+}
+
+function nextPlace() {
+    if (state === 'cleared') play(place + 1);
+}
+
+/** The same place again after a lost try, with the score it was entered with. */
+function retryPlace() {
+    if (state !== 'spilled') return;
+    score = scoreAtStart;
+    play(place);
+}
+
+function clearPlace() {
+    tossBonus = Math.max(0, here().par - tosses) * TOSS_POINTS;
+    score += CLEAR_POINTS + tossBonus;
+    keepBest();
+    if (place === PLACES.length) {
+        endGame(true);
         return;
     }
+    if (place % EXTRA_LIFE_EVERY === 0) lives = Math.min(MAX_LIVES, lives + 1);
+    reached = Math.max(reached, place + 1);
+    store.set(REACHED_KEY, reached);
+    state = 'cleared';
+    showScreen('cleared');
+}
 
-    // Land on contact with an existing bubble.
-    const hitR2 = (D * 0.9) ** 2;
-    for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < colsInRow(r); c++) {
-            if (grid[r][c] === null) continue;
-            const p = gridToPixel(r, c);
-            const d2 = (p.x - b.x) ** 2 + (p.y - b.y) ** 2;
-            if (d2 < hitR2) {
-                landMoving();
-                return;
-            }
-        }
+function loseTry() {
+    lives--;
+    if (lives <= 0) {
+        endGame();
+        return;
     }
+    state = 'spilled';
+    showScreen('spilled');
 }
 
-function landMoving() {
-    const b = movingBubble;
-    const { r, c } = nearestEmptyCell(b.x, b.y);
+function endGame(finished = false) {
+    state = finished ? 'won' : 'lost';
     movingBubble = null;
-    shotsFired++;
-
-    landBubble(r, c, b.color);
-
-    // Only return to aiming if the game hasn't ended.
-    if (state === 'firing') state = 'ready';
-
-    // Advance the launcher's colour queue.
-    shooter.color = shooter.nextColor;
-    shooter.nextColor = randomPlayableColour();
+    keepBest();
+    showScreen(state);
+    updateHud();
 }
 
-// ---------------------------------------------------------------------------
-// Game lifecycle
-// ---------------------------------------------------------------------------
-function setupBoard() {
-    grid = [];
-    for (let r = 0; r < ROWS; r++) {
-        const row = [];
-        for (let c = 0; c < colsInRow(r); c++) {
-            row.push(r < INITIAL_ROWS ? randomColour() : null);
-        }
-        grid.push(row);
-    }
-    shooter = {
-        x: SHOOTER_X,
-        y: SHOOTER_Y,
-        angle: -Math.PI / 2,
-        color: randomPlayableColour(),
-        nextColor: randomPlayableColour(),
-    };
-    movingBubble = null;
+function keepBest() {
+    if (score <= best) return;
+    best = score;
+    store.set(BEST_KEY, best);
 }
 
-function newGame() {
-    setupBoard();
-    score = 0;
-    shotsFired = 0;
-    updateScore();
+function pauseGame() {
+    if (state !== 'ready' && state !== 'firing') return;
+    state = 'paused';
+    showScreen('paused');
 }
 
-function beginPlay() {
-    if (state === 'won' || state === 'lost') newGame();
-    state = 'ready';
+function resumeGame() {
+    if (state !== 'paused') return;
+    state = movingBubble ? 'firing' : 'ready';
     hideOverlay();
 }
 
-function win() {
-    state = 'won';
-    saveBest();
-    showOverlay('You Win!', `${score} pts`, 'Press Space or click to play again', 'Play Again');
-}
+// ---------------------------------------------------------------------------
+// Time
+// ---------------------------------------------------------------------------
 
-function lose() {
-    state = 'lost';
-    saveBest();
-    showOverlay('Game Over', `${score} pts`, 'Press Space or click to play again', 'Play Again');
-}
+const GRAVITY = 900;
 
-function saveBest() {
-    if (score > best) {
-        best = score;
-        bestEl.textContent = best;
-        localStorage.setItem('bubble-shooter-best', best);
+function step(dt) {
+    if (state === 'paused') return;
+    for (const f of falling) {
+        f.age += dt;
+        f.vy += GRAVITY * dt;
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+    }
+    falling = falling.filter((f) => f.y < H + D);
+
+    if (state !== 'ready' && state !== 'firing') return;
+    if (turning) {
+        turnTime += dt;
+        if (turnTime > SWEEP_AFTER) aim(shooter.angle + turning * SWEEP * dt);
+    }
+    if (state !== 'firing') return;
+    flightTime += dt;
+    while (state === 'firing' && flightTime >= STEP) {
+        flightTime -= STEP;
+        stepMovingBubble();
     }
 }
 
-function updateScore() {
-    scoreEl.textContent = score;
-}
-
-function showOverlay(title, scoreText, sub, btn) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreText;
-    overlaySub.textContent = sub;
-    btnStart.textContent = btn;
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
-function drawBubble(x, y, color, radius = R - 1) {
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
-    // Glossy highlight.
-    ctx.beginPath();
-    ctx.arc(x - radius * 0.3, y - radius * 0.3, radius * 0.35, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-    ctx.fill();
-}
-
-function draw() {
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, W, H);
-
-    // Death line.
-    ctx.strokeStyle = 'rgba(239, 68, 68, 0.35)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([8, 6]);
-    ctx.beginPath();
-    ctx.moveTo(0, DEATH_Y);
-    ctx.lineTo(W, DEATH_Y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Settled bubbles.
-    for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < colsInRow(r); c++) {
-            if (grid[r][c] === null) continue;
-            const p = gridToPixel(r, c);
-            drawBubble(p.x, p.y, grid[r][c]);
-        }
-    }
-
-    // Aim guide (while aiming).
-    if (state === 'ready') {
-        const len = 90;
-        ctx.strokeStyle = 'rgba(230, 237, 243, 0.35)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([4, 6]);
-        ctx.beginPath();
-        ctx.moveTo(shooter.x, shooter.y);
-        ctx.lineTo(
-            shooter.x + Math.cos(shooter.angle) * len,
-            shooter.y + Math.sin(shooter.angle) * len
-        );
-        ctx.stroke();
-        ctx.setLineDash([]);
-    }
-
-    // Launcher: current bubble + next preview.
-    if (shooter) {
-        drawBubble(shooter.x, shooter.y, shooter.color);
-        ctx.font = '11px sans-serif';
-        ctx.fillStyle = '#6e7681';
-        ctx.textAlign = 'left';
-        ctx.fillText('NEXT', shooter.x + 34, shooter.y - 6);
-        drawBubble(shooter.x + 54, shooter.y + 4, shooter.nextColor, R * 0.6);
-    }
-
-    // Bubble in flight.
-    if (movingBubble) {
-        drawBubble(movingBubble.x, movingBubble.y, movingBubble.color);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Main loop
-// ---------------------------------------------------------------------------
-function loop() {
-    if (state === 'firing') {
-        for (let i = 0; i < SUBSTEPS && state === 'firing'; i++) stepMovingBubble();
-    }
-    draw();
-    animId = requestAnimationFrame(loop);
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-function aimAt(px, py) {
-    if (state !== 'ready') return;
-    let a = Math.atan2(py - shooter.y, px - shooter.x);
-    if (a > 0) a = px < shooter.x ? MIN_ANGLE : MAX_ANGLE; // ignore downward
-    a = Math.max(MIN_ANGLE, Math.min(MAX_ANGLE, a));
-    shooter.angle = a;
-}
-
-canvas.addEventListener('mousemove', e => {
-    const rect = canvas.getBoundingClientRect();
-    aimAt(e.clientX - rect.left, e.clientY - rect.top);
-});
-
-canvas.addEventListener('click', () => {
-    if (state === 'ready') fire();
-    else if (state === 'idle' || state === 'won' || state === 'lost') beginPlay();
-});
-
-btnStart.addEventListener('click', beginPlay);
-
-document.addEventListener('keydown', e => {
-    if (e.key === ' ' || e.code === 'Space' || e.key === 'Enter') {
-        e.preventDefault();
-        if (state === 'ready') fire();
-        else beginPlay();
-        return;
-    }
-    if (state === 'ready') {
-        if (e.key === 'ArrowLeft') {
-            shooter.angle = Math.max(MIN_ANGLE, shooter.angle - AIM_STEP);
-            e.preventDefault();
-        } else if (e.key === 'ArrowRight') {
-            shooter.angle = Math.min(MAX_ANGLE, shooter.angle + AIM_STEP);
-            e.preventDefault();
-        }
-    }
-});
-
-// ---------------------------------------------------------------------------
-// Init
-// ---------------------------------------------------------------------------
-best = parseInt(localStorage.getItem('bubble-shooter-best') || '0', 10);
-bestEl.textContent = best;
-newGame();
-state = 'idle';
-showOverlay('Bubble Shooter', '', 'Match 3+ colours to pop them. Clear the board to win!', 'Start Game');
-loop();
+loadPlace(reached);
