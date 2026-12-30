@@ -650,7 +650,7 @@
   {
     "id": "light-up",
     "name": "Light Up",
-    "description": "Place lights to illuminate a grid in this logic puzzle",
+    "description": "Set oil lamps to light every square of twelve rooms, from Goshen to the holy city, in this logic puzzle",
     "category": "Puzzle",
     "dir": "LightUp",
     "path": "games/LightUp/index.html",

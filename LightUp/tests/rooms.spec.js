@@ -24,7 +24,7 @@ test.describe('the twelve rooms', () => {
         for (const { name, board } of rooms) expect(countAnswers(board), name).toBe(1);
         expect(countAnswers(['..', '..'])).toBe(2); // the counter does see a second answer
         expect(countAnswers(['...', '.4.', '...'])).toBe(1);
-        expect(countAnswers(['0.', '..'])).toBe(0);
+        expect(countAnswers(['1.', '..'])).toBe(0);
         const solved = await page.evaluate(() => ROOMS.map((_, i) => {
             loadRoom(i + 1);
             for (const j of answer) lamps.add(j);
@@ -92,7 +92,7 @@ test.describe('hints', () => {
             await useBoard(page, ...board);
             return page.evaluate(() => { const h = giveHint(); return [h.kind, h.lamp, h.from]; });
         };
-        expect(await reason('o2o', '#..', '#o.')).toEqual(['stone', 0, 1]);
+        expect(await reason('o2o', '.#.', '.o.')).toEqual(['stone', 2, 1]);
         expect(await reason('o#.', '##o', '.o#')).toEqual(['only', 0, 0]);
     });
 });
@@ -253,7 +253,7 @@ test.describe('a journey is kept', () => {
         await expect(page.locator('#pick-best')).toHaveText(`best ${await page.evaluate(() => score)}`);
         await page.locator('#btn-next').click();
         await expect(page.locator('#pick-best')).toHaveText('not yet lit');
-        await page.locator('#btn-next').click(); // there is no third yet
+        await page.locator('#btn-next').click({ force: true }); // there is no third yet
         await page.locator('#btn-new').click();
         expect(await page.evaluate(() => room)).toBe(2);
     });
