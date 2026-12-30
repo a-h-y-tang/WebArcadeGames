@@ -1,138 +1,191 @@
-* {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
+:root {
+    --ink: #f4f3e6;
+    --dim: #b3c2ab;
+    --gold: #ffd45e;
+    --panel: #24402c;
+    --edge: #4c6e50;
+    --w: 500px; /* width of the target; set by fitBoard() */
 }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { margin: 0; height: 100%; }
 
 body {
-    background: #0d1117;
-    color: #e6edf3;
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-    min-height: 100vh;
     display: flex;
-    justify-content: center;
     align-items: center;
-    padding: 16px;
+    justify-content: center;
+    background: #14251a;
+    color: var(--ink);
+    font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
-#container {
+h1, h2 { font-family: Georgia, "Times New Roman", serif; }
+
+.play {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: var(--w);
+}
+
+.stats { display: flex; justify-content: space-between; }
+.stat { display: flex; flex-direction: column; align-items: center; flex: 1 0 auto; }
+.stat .label { font-size: 12px; line-height: 16px; color: var(--dim); }
+.stat span:last-child {
+    font-size: 20px;
+    line-height: 24px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+#remaining { color: var(--gold); }
+
+.subhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.subhead h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; }
+#wind { font-size: 14px; line-height: 20px; color: var(--gold); text-align: right; }
+
+#canvas {
+    display: block;
+    width: var(--w);
+    height: var(--w);
+    border-radius: 12px;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+#message {
+    margin: 0;
+    min-height: 38px;
+    font-size: 14px;
+    line-height: 19px;
     text-align: center;
 }
 
-h1 {
-    font-size: 1.9rem;
-    letter-spacing: 1px;
-    margin-bottom: 10px;
-    color: #4ade80;
-    text-shadow: 0 0 12px #4ade8044;
+button {
+    min-height: 44px;
+    padding: 0 18px;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    cursor: pointer;
+    touch-action: manipulation;
 }
+button:not(:disabled):hover { background: #305539; }
+button:disabled { opacity: 0.4; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 3px solid #9ad7ff; outline-offset: 2px; }
+button.primary { color: #2b1d0e; background: var(--gold); border-color: var(--gold); }
+button.primary:not(:disabled):hover { background: #ffe08c; }
 
-h1 .sub {
-    color: #e6edf3;
-    font-weight: 400;
-    opacity: 0.7;
-    font-size: 1.2rem;
-}
+.tools { display: grid; grid-template-columns: 3fr 1fr; gap: 8px; }
+.tools button { padding: 0; }
 
-#hud {
+.help {
     display: flex;
-    gap: 20px;
+    flex-wrap: wrap;
     justify-content: center;
-    margin-bottom: 12px;
-    font-size: 1rem;
+    gap: 4px 14px;
+    font-size: 13px;
+    color: var(--dim);
+}
+kbd {
+    padding: 0 5px;
+    font: inherit;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 4px;
 }
 
-#hud strong {
-    color: #4ade80;
+/* A phone on its side: the target on the left and the rest in a column beside
+   it. fitBoard() switches this on. */
+.play.side {
+    display: grid;
+    width: auto;
+    grid-template-columns: var(--w) 240px;
+    grid-template-rows: auto auto 1fr auto;
+    gap: 10px 14px;
 }
+.play.side #canvas { grid-column: 1; grid-row: 1 / 5; }
+.play.side .stats { grid-column: 2; grid-row: 1; }
+.play.side .subhead { grid-column: 2; grid-row: 2; flex-direction: column; gap: 0; }
+.play.side #wind { text-align: left; min-height: 20px; }
+.play.side #message { grid-column: 2; grid-row: 3; text-align: left; }
+.play.side .tools { grid-column: 2; grid-row: 4; }
+.play.side #btn-shoot { min-height: 72px; }
+.play.side .help { display: none; }
 
-#canvas-wrapper {
-    position: relative;
-    width: 500px;
-    max-width: 100%;
-    margin: 0 auto;
-}
-
-canvas {
-    display: block;
-    background: #0a0e14;
-    border: 2px solid #1f2937;
-    border-radius: 12px;
-    width: 100%;
-    height: auto;
-    cursor: crosshair;
-}
-
-#overlay {
-    position: absolute;
+/* --- Panels --------------------------------------------------------------- */
+.overlay {
+    position: fixed;
     inset: 0;
+    z-index: 1;
+    display: flex;
+    padding: 8px;
+    overflow: auto;
+    background: rgba(10, 20, 13, 0.66);
+}
+.card {
     display: flex;
     flex-direction: column;
-    justify-content: center;
     align-items: center;
-    gap: 12px;
-    background: rgba(5, 8, 14, 0.82);
-    border-radius: 12px;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.18s ease;
+    gap: 14px;
+    width: 100%;
+    max-width: 480px;
+    margin: auto;
+    padding: 24px 20px;
+    text-align: center;
+    background: #1a3122;
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+}
+.card > * { margin: 0; }
+.card > :empty { display: none; }
+#overlay-title { font-size: 30px; line-height: 1.15; color: var(--gold); }
+#overlay-sub { font-size: 17px; line-height: 1.4; }
+#overlay-points { font-size: 18px; font-weight: 700; }
+#overlay-verse { font-family: Georgia, "Times New Roman", serif; font-size: 16px; line-height: 1.45; color: var(--dim); }
+#overlay-verse cite { display: block; font-style: normal; font-size: 14px; }
+
+.buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; }
+.buttons .primary { flex: 1 0 100%; min-height: 48px; font-size: 18px; }
+
+#name-form { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; width: 100%; max-width: 320px; text-align: left; }
+#name-form label { grid-column: 1 / 3; font-size: 14px; color: var(--dim); }
+#name-input {
+    min-width: 0;
+    height: 44px;
+    padding: 0 12px;
+    font: inherit;
+    font-size: 18px; /* under 16px, an iPhone zooms the page in */
+    color: var(--ink);
+    background: #0f1c14;
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    -webkit-user-select: text; /* the touch layer turns selection off for the page */
+    user-select: text;
 }
 
-#overlay.visible {
-    opacity: 1;
-    pointer-events: auto;
-}
+#scores { width: 100%; max-width: 380px; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
+#scores th { font-size: 13px; font-weight: 400; color: var(--dim); }
+#scores th, #scores td { padding: 5px 8px; text-align: right; }
+#scores th:nth-child(2), #scores td:nth-child(2) { text-align: left; width: 60%; }
+#scores tbody tr { border-top: 1px solid #2f4d37; }
+#scores tr.mine { color: var(--gold); font-weight: 700; }
 
-#overlay-title {
-    font-size: 2rem;
-    color: #4ade80;
-}
+.fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+.fields button { min-height: 62px; padding: 4px; font-size: 17px; line-height: 1.15; }
+.fields small { display: block; font-size: 12px; font-weight: 400; }
 
-#overlay-score {
-    font-size: 1.15rem;
-    color: #e6edf3;
-}
-
-#overlay-sub {
-    font-size: 0.95rem;
-    color: #9aa4b2;
-}
-
-#btn-start {
-    margin-top: 6px;
-    padding: 10px 22px;
-    font-size: 1rem;
-    font-weight: 600;
-    color: #0d1117;
-    background: #4ade80;
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: transform 0.08s ease, background 0.15s ease;
-}
-
-#btn-start:hover {
-    background: #6ee79a;
-}
-
-#btn-start:active {
-    transform: scale(0.96);
-}
-
-#turn-hint {
-    margin-top: 12px;
-    font-size: 0.95rem;
-    color: #c9d1d9;
-    min-height: 1.2em;
-}
-
-#turn-hint #turn-darts {
-    color: #4ade80;
-    font-weight: 600;
-}
-
-#controls-hint {
-    margin-top: 6px;
-    font-size: 0.85rem;
-    color: #6b7280;
+@media (max-height: 520px) {
+    .card { gap: 8px; max-width: 640px; padding: 10px 14px; }
+    .fields { grid-template-columns: repeat(6, 1fr); }
+    #overlay-title { font-size: 24px; }
+    #overlay-sub { font-size: 15px; }
+    #overlay-verse { font-size: 14px; }
+    #scores th, #scores td { padding: 2px 8px; }
 }
