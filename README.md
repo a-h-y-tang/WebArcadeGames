@@ -57,7 +57,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Untangle | [Untangle/](Untangle/) | Complete |
 | Tempest | [Tempest/](Tempest/) | Complete |
 | Moon Patrol | [MoonPatrol/](MoonPatrol/) | Complete |
-| Set | [SetGame/](SetGame/) | Complete |
+| Blue, Purple and Scarlet | [SetGame/](SetGame/) | In Progress |
 | Gopher Wood | [GopherWood/](GopherWood/) | Complete |
 | Ark Builder | [ArkBuilder/](ArkBuilder/) | Complete |
 | Hex | [Hex/](Hex/) | Complete |
