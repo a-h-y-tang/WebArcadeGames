@@ -13,7 +13,7 @@ const picker = byId('picker');
 const nameForm = byId('name-form');
 const nameInput = byId('name-input');
 
-/** Writes only what has changed: this runs every step. */
+/** Writes only what has changed. */
 function setText(id, text) {
     const el = byId(id);
     if (el.textContent !== String(text)) el.textContent = text;
