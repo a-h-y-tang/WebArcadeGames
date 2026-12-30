@@ -1,3 +1,5 @@
+// The rules: the chain, the launcher, bursts, and winning and losing. The twelve
+// roads, the menus and the high scores are in roads.spec.js.
 const { test, expect } = require('@playwright/test');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -10,23 +12,23 @@ const MARBLE_D = 26;
 // Advance the simulation deterministically: `frames` fixed 16ms steps.
 const STEP = (frames) => `for (let i = 0; i < ${frames}; i++) step(0.016);`;
 
-test.describe('Marble Loop', () => {
+test.describe('Prepare the Way', () => {
     test.beforeEach(async ({ page }) => {
         await page.goto(GAME_URL);
+        await page.evaluate(() => { autoStep = false; });
     });
 
     // -----------------------------------------------------------------------
     // Initial / idle state
     // -----------------------------------------------------------------------
     test.describe('initial state', () => {
-        test('page title is Marble Loop', async ({ page }) => {
-            await expect(page).toHaveTitle('Marble Loop');
+        test('page title is Prepare the Way', async ({ page }) => {
+            await expect(page).toHaveTitle('Prepare the Way');
         });
 
-        test('canvas is 640x480', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '640');
-            await expect(canvas).toHaveAttribute('height', '480');
+        test('the board is four by three', async ({ page }) => {
+            const box = await page.locator('#canvas').boundingBox();
+            expect(box.width / box.height).toBeCloseTo(4 / 3, 1);
         });
 
         test('start overlay is visible and prompts the player', async ({ page }) => {
@@ -36,7 +38,7 @@ test.describe('Marble Loop', () => {
 
         test('score, level and best are shown in the HUD', async ({ page }) => {
             await expect(page.locator('#score')).toHaveText('0');
-            await expect(page.locator('#level')).toHaveText('1');
+            await expect(page.locator('#level')).toHaveText('1/12');
             await expect(page.locator('#best')).toHaveText('0');
         });
 
@@ -77,8 +79,8 @@ test.describe('Marble Loop', () => {
             const inside = await page.evaluate(() => {
                 for (let d = 0; d <= pathLength; d += 5) {
                     const p = pointAt(d);
-                    if (p.x < MARBLE_R || p.x > CANVAS_W - MARBLE_R) return false;
-                    if (p.y < MARBLE_R || p.y > CANVAS_H - MARBLE_R) return false;
+                    if (p.x < MARBLE_R || p.x > BOARD_W - MARBLE_R) return false;
+                    if (p.y < MARBLE_R || p.y > BOARD_H - MARBLE_R) return false;
                 }
                 return true;
             });
@@ -99,7 +101,7 @@ test.describe('Marble Loop', () => {
                 let min = Infinity;
                 for (let d = 0; d <= pathLength; d += 4) {
                     const p = pointAt(d);
-                    min = Math.min(min, Math.hypot(p.x - LAUNCH_X, p.y - LAUNCH_Y));
+                    min = Math.min(min, Math.hypot(p.x - launcher.x, p.y - launcher.y));
                 }
                 return min;
             });
@@ -196,7 +198,7 @@ test.describe('Marble Loop', () => {
             expect(minGap).toBeGreaterThan(MARBLE_D - 0.01);
         });
 
-        test('marbles never slide backwards', async ({ page }) => {
+        test('marbles never slide backwards on their own', async ({ page }) => {
             const monotonic = await page.evaluate(`(() => {
                 startGame();
                 setChain([0, 1, 2, 3, 0, 1], 300);
@@ -250,14 +252,14 @@ test.describe('Marble Loop', () => {
         test('aimAt points the launcher at a target', async ({ page }) => {
             const angle = await page.evaluate(() => {
                 startGame();
-                aimAt(LAUNCH_X + 100, LAUNCH_Y);
+                aimAt(launcher.x + 100, launcher.y);
                 return launcher.angle;
             });
             expect(Math.abs(angle)).toBeLessThan(1e-6);
         });
 
         test('arrow keys rotate the launcher', async ({ page }) => {
-            await page.evaluate(() => { startGame(); aimAt(LAUNCH_X + 100, LAUNCH_Y); });
+            await page.evaluate(() => { startGame(); aimAt(launcher.x + 100, launcher.y); });
             await page.keyboard.down('ArrowRight');
             const after = await page.evaluate(`(() => { ${STEP(30)} return launcher.angle; })()`);
             await page.keyboard.up('ArrowRight');
@@ -265,7 +267,7 @@ test.describe('Marble Loop', () => {
         });
 
         test('moving the mouse over the canvas aims the launcher', async ({ page }) => {
-            await page.evaluate(() => { startGame(); aimAt(LAUNCH_X + 100, LAUNCH_Y); });
+            await page.evaluate(() => { startGame(); aimAt(launcher.x + 100, launcher.y); });
             const box = await page.locator('#canvas').boundingBox();
             await page.mouse.move(box.x + box.width / 2, box.y + box.height - 5);
             const angle = await page.evaluate(() => launcher.angle);
@@ -290,7 +292,7 @@ test.describe('Marble Loop', () => {
             const r = await page.evaluate(() => {
                 startGame();
                 const current = launcher.current, next = launcher.next;
-                aimAt(LAUNCH_X, LAUNCH_Y + 100);
+                aimAt(launcher.x, launcher.y + 100);
                 shoot();
                 return { fired: projectiles[0].color, current, next, nowCurrent: launcher.current };
             });
@@ -301,7 +303,7 @@ test.describe('Marble Loop', () => {
         test('a fired marble travels along the aim direction', async ({ page }) => {
             const r = await page.evaluate(`(() => {
                 startGame();
-                aimAt(LAUNCH_X, LAUNCH_Y + 100);
+                aimAt(launcher.x, launcher.y + 100);
                 shoot();
                 const y0 = projectiles[0].y;
                 ${STEP(5)}
@@ -315,7 +317,7 @@ test.describe('Marble Loop', () => {
                 startGame();
                 setSpawnQueue(0);
                 setChain([0, 1], 100);
-                aimAt(LAUNCH_X, LAUNCH_Y + 100);
+                aimAt(launcher.x, launcher.y + 100);
                 shoot();
                 ${STEP(120)}
                 return projectiles.length;
@@ -527,6 +529,7 @@ test.describe('Marble Loop', () => {
             const s = await page.evaluate(`(() => {
                 startGame();
                 setSpawnQueue(0);
+                lives = 1;
                 setChain([0, 1, 2], pathLength - 4);
                 ${STEP(60)}
                 return state;
@@ -538,11 +541,12 @@ test.describe('Marble Loop', () => {
             await page.evaluate(`(() => {
                 startGame();
                 setSpawnQueue(0);
+                lives = 1;
                 setChain([0, 1, 2], pathLength - 4);
                 ${STEP(60)}
             })()`);
             await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText(/over/i);
+            await expect(page.locator('#overlay-title')).toContainText(/blocked/i);
             await expect(page.locator('#overlay-score')).toContainText(/score/i);
         });
 
@@ -552,6 +556,7 @@ test.describe('Marble Loop', () => {
                 setSpawnQueue(0);
                 setChain([1, 2, 2, 2, 3, 1], 800);
                 step(0.016);
+                lives = 1;
                 setChain([0, 1, 2], pathLength - 4);
                 ${STEP(60)}
                 return window.localStorage.getItem('marbleloop-best');
@@ -563,9 +568,11 @@ test.describe('Marble Loop', () => {
             await page.evaluate(`(() => {
                 startGame();
                 setSpawnQueue(0);
+                lives = 1;
                 setChain([0, 1, 2], pathLength - 4);
                 ${STEP(60)}
             })()`);
+            await page.waitForTimeout(700);
             await page.keyboard.press('Space');
             // The animation frame may already have fed a marble onto the track, so
             // assert on the level's full complement rather than on an empty track.
@@ -579,6 +586,7 @@ test.describe('Marble Loop', () => {
             const same = await page.evaluate(`(() => {
                 startGame();
                 setSpawnQueue(0);
+                lives = 1;
                 setChain([0, 1, 2], pathLength - 4);
                 ${STEP(60)}
                 const snapshot = chain.map((m) => m.dist);
@@ -609,11 +617,11 @@ test.describe('Marble Loop', () => {
                 ${STEP(120)}
             })()`);
             await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText(/level/i);
+            await expect(page.locator('#overlay-title')).toContainText(/clear/i);
             expect(await page.evaluate(() => score)).toBeGreaterThan(0);
         });
 
-        test('Space starts the next level with a fresh track', async ({ page }) => {
+        test('Space starts the next road with a fresh track', async ({ page }) => {
             await page.evaluate(`(() => {
                 startGame();
                 setSpawnQueue(0);
@@ -621,6 +629,7 @@ test.describe('Marble Loop', () => {
                 ${STEP(120)}
             })()`);
             const scoreBefore = await page.evaluate(() => score);
+            await page.waitForTimeout(700);
             await page.keyboard.press('Space');
             const s = await page.evaluate(() => ({ state, level, score, queue: spawnQueue }));
             expect(s.state).toBe('running');
@@ -710,8 +719,9 @@ test.describe('Marble Loop', () => {
                 setChain([1, 1, 2, 2, 2, 1], 800);
                 ${STEP(120)}
             })()`);
+            await page.waitForTimeout(700);
             await page.keyboard.press('Space');
-            await expect(page.locator('#level')).toHaveText('2');
+            await expect(page.locator('#level')).toHaveText('2/12');
         });
 
         test('the best readout updates when the score beats it', async ({ page }) => {
@@ -720,6 +730,7 @@ test.describe('Marble Loop', () => {
                 setSpawnQueue(0);
                 setChain([1, 2, 2, 2, 3, 1], 800);
                 step(0.016);
+                lives = 1;
                 setChain([0, 1, 2], pathLength - 4);
                 ${STEP(60)}
             })()`);
@@ -736,7 +747,7 @@ test.describe('Marble Loop', () => {
             const painted = await page.evaluate(() => {
                 startGame();
                 draw();
-                const data = ctx.getImageData(0, 0, CANVAS_W, CANVAS_H).data;
+                const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
                 for (let i = 0; i < data.length; i += 4) {
                     if (data[i] || data[i + 1] || data[i + 2]) return true;
                 }
