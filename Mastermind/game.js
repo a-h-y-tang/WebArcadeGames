@@ -98,8 +98,8 @@ function takeStone() {
     const { row, at } = game;
     const filled = row.flatMap((s, i) => (s === null ? [] : [i]));
     if (!filled.length) return;
-    const from = at !== null && filled.filter((i) => i <= at).pop();
-    game.at = typeof from === 'number' ? from : filled.pop();
+    const before = at === null ? [] : filled.filter((i) => i <= at);
+    game.at = (before.length ? before : filled).pop();
     row[game.at] = null;
     saveGame();
 }

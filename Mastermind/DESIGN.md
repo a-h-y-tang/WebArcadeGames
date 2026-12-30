@@ -14,7 +14,7 @@ Each finished question shows the verse it is named after.
 - The signs never say which stone they are for.
 - A row that is not full, or that was already asked, is refused and costs nothing.
 - **Points:** `100 × question number + 50 × guesses left`, halved by a hint. After the twelfth
-  question, 500 for each chance left. A full game brings at most 13,650.
+  question, 500 for each chance left. A full game brings at most 14,200.
 - **Chances:** three. A miss costs one, and the question comes again with another row.
 - **Hint:** opens a place that the last guess had wrong, or any place before the first guess.
 
@@ -72,7 +72,7 @@ does not skip the verse.
 
 A save that does not make sense is ignored. If storage is blocked, the game remembers things until
 the page is closed. A finished game stays saved until its score has been dealt with, so closing the
-page at the name box loses nothing.
+page early loses nothing: the next visit opens at the name box.
 
 ### Tests
 

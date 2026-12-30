@@ -364,8 +364,12 @@ function pick(step) {
     renderPicker();
 }
 
-/** To the menu, from anywhere. */
+/** To the menu, from anywhere; by way of the result if the game is finished. */
 function goHome() {
+    if (game.phase === 'told' && isLast()) {
+        next();
+        return showResult();
+    }
     settleScore();
     showMenu();
 }
@@ -424,7 +428,7 @@ $('#btn-take').addEventListener('click', () => press('Backspace'));
 $('#btn-hint').addEventListener('click', () => press('h'));
 $('#btn-ask').addEventListener('click', () => press('Enter'));
 $('#btn-next').addEventListener('click', goOn);
-$('#btn-menu').addEventListener('click', showMenu);
+$('#btn-menu').addEventListener('click', goHome);
 $('#btn-continue').addEventListener('click', play);
 $('#btn-start').addEventListener('click', pressStart);
 $('#btn-scores').addEventListener('click', showScores);
@@ -435,4 +439,4 @@ $('#name-form').addEventListener('submit', saveName);
 
 restoreGame();
 render();
-showMenu();
+goHome();

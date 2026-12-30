@@ -225,15 +225,28 @@ test.describe('coming back', () => {
         await open(page);
         await begin(page, [0, 1, 2, 3, 4], 11);
         await guess(page, [0, 1, 2, 3, 4]);
-        await page.reload();
-        await page.locator('#btn-continue').click();
-        await goOn(page);
-        await expect(page.locator('#name-form')).toBeVisible();
-        await page.reload();
-        await page.locator('#btn-continue').click();
-        await goOn(page);
-        await expect(page.locator('#overlay-score')).toHaveText('3150 points');
+        for (let i = 0; i < 2; i++) {
+            await page.reload();
+            await expect(page.locator('#name-form')).toBeVisible();
+            await expect(page.locator('#overlay-score')).toHaveText('3150 points');
+        }
     });
+
+    for (const [name, leave] of Object.entries({
+        'the menu button': (page) => page.locator('#btn-menu').click(),
+        Esc: (page) => page.keyboard.press('Escape'),
+    })) {
+        test(`${name} after the last question leads to the score, which is not lost`, async ({ page }) => {
+            await open(page);
+            await begin(page, [0, 1, 2, 3, 4], 11);
+            await guess(page, [0, 1, 2, 3, 4]);
+            await leave(page);
+            await expect(page.locator('#name-form')).toBeVisible();
+            await page.locator('#btn-home').click();
+            await expect(page.locator('#btn-continue')).toBeHidden();
+            expect(await page.evaluate(() => loadScores()[0].score)).toBe(3150);
+        });
+    }
 
     test('a new game over one in hand is asked for twice', async ({ page }) => {
         await open(page);
