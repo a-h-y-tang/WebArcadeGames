@@ -32,7 +32,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Tron Light Cycles | [Tron/](Tron/) | Complete |
 | Lunar Lander | [LunarLander/](LunarLander/) | Complete |
 | Shield of Faith | [ShieldOfFaith/](ShieldOfFaith/) | Complete |
-| Pong | [Pong/](Pong/) | Complete |
+| Streets of the City | [Pong/](Pong/) | In Progress |
 | Minesweeper | [Minesweeper/](Minesweeper/) | Complete |
 | Jordan Crossing | [JordanCrossing/](JordanCrossing/) | Complete |
 | Asteroids | [Asteroids/](Asteroids/) | Complete |
