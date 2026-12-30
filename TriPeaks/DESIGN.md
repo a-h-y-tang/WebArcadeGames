@@ -1,93 +1,111 @@
-# TriPeaks Solitaire — Design
+# Tents of Abraham: design
 
 ## Concept
 
-TriPeaks is a fast, single-deck solitaire built around **three overlapping
-pyramids** of cards. You clear the tableau by playing cards that are one rank
-**above or below** the top of the waste pile (ranks wrap, so Ace joins both
-King and Two). When you're stuck, you flip a fresh card from the stock. Clear
-all 28 tableau cards to win.
+The patience game TriPeaks: take cards one above or one below the last, until every
+tent is down. There is no clock and no losing. The interest is in long runs, which pay
+more with every card, and in not having to turn the pack.
 
-It's a distinct genre from the repo's existing card games — Klondike and
-FreeCell are *build-the-foundations* games, while TriPeaks is a *rank-ladder
-sequencing* game with no suits, no foundations, and a streak-based score.
+The game was TriPeaks Solitaire: one layout, random deals, and a best score. How cards
+are taken is the same. The theme, the camps, scoring, undo, hints, saving and high
+scores are new. The folder and the catalogue id keep the old name, so links still work.
 
-## The board
+## Files
 
-28 cards are dealt face-up into four rows forming three peaks:
+| File | What it holds |
+|---|---|
+| `rules.js` | tables, positions, moves, what they pay, and the search for a way through |
+| `camps.js` | the twelve camps: name, verse, shape, pack, deals |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the journey and its score |
+| `ui.js` | the cards on the page, menus, mouse, touch and keyboard |
 
-```
-Row 0:      ▲        ▲        ▲          3 cards  (the peaks)
-Row 1:    ▲  ▲     ▲  ▲     ▲  ▲         6 cards
-Row 2:   ▲ ▲ ▲    ▲ ▲ ▲    ▲ ▲ ▲        9 cards
-Row 3:  ▲ ▲ ▲ ▲ ▲ ▲ ▲ ▲ ▲ ▲             10 cards (all exposed)
-```
-
-The remaining 24 cards form the **stock**; one is flipped to start the
-**waste** pile, leaving 23 in the stock.
-
-### Coverage
-
-A card is **exposed** (playable) only when every card that overlaps it from
-the row below has been removed. The bottom row starts fully exposed. Cards are
-numbered 0–27 in reading order; the fixed `COVERED_BY` table records, for each
-card, which lower cards block it:
-
-- Within each peak (rows 0→1→2): the two children directly beneath.
-- Row 2 → Row 3: card `k` in row 2 is covered by bottom cards `k` and `k+1`.
-
-`isExposed(id)` returns true when all of a card's `COVERED_BY` slots are empty.
+They are classic scripts loaded in that order, so the tests reach every name. `game.js`
+calls `refresh`, `showScreen` and `showBoard` in `ui.js`.
 
 ## Mechanics
 
-- **Playing a card.** An exposed tableau card whose rank is adjacent (±1, with
-  A–K wrap) to the current waste card is moved onto the waste and becomes the
-  new top. This can chain: each play may expose new cards to play next.
-- **Drawing.** Clicking the stock flips its top card to the waste with no rank
-  restriction. Drawing **resets the streak**.
-- **Winning.** Remove all 28 tableau cards.
-- **Getting stuck.** When no exposed tableau card is playable and the stock is
-  empty, the game is lost.
+**Positions.** A table is a deal as laid out and never changes. A position is a bit for
+each card left, how many cards of the pack are turned, the card to match, the run, and
+the points so far. `play` returns a new position, or null if the move is against the
+rules.
 
-## Scoring
+**Moves.** The game keeps the list of moves, and the position is always what the rules
+make of that list. Undo, restart and loading a save each replay it. What help has cost
+is kept apart from the moves, so going back does not give it back.
 
-- Playing tableau cards without drawing builds a **streak**. The *n*-th card in
-  a run scores *n* points (1, 2, 3, …), rewarding long chains. Drawing from the
-  stock resets the streak to zero.
-- Clearing an entire game awards a **+20 win bonus**.
-- The best score is persisted in `localStorage` under `tripeaks-best`.
+**Shapes.** A camp is a few rows of text with a `#` for each card. A column is half a
+card wide, so a card lies under the ones a column to either side in the next row. A
+card with none above it is a peak, and its tent comes down when it is taken.
 
-## Controls
+**Deals.** Each camp has six seeds. A throwaway script tried seeds in turn and kept
+those that `findWay` could clear within 15,000 positions, and that a player choosing at
+random, who turned the pack only when nothing fitted, cleared about as often as the
+camp should allow (1,000 games each):
 
-- **Click** an exposed, playable tableau card to play it.
-- **Click the stock** pile (bottom-left) to flip a new card to the waste.
-- **N** — new game.
-- **Space** / **Start** button — deal a new game from the title screen.
+| Camp | Cleared at random | Camp | Cleared at random |
+|---|---|---|---|
+| 1 | 100% | 7 | 22–29% |
+| 2 | 75–88% | 8 | 16–21% |
+| 3 | 62–74% | 9 | 12–14% |
+| 4 | 51–62% | 10 | 8–11% |
+| 5 | 41–50% | 11 | 4–7% |
+| 6 | 34–37% | 12 | 2–4% |
 
-## Architecture
+**Hints.** `findWay` searches depth first and remembers the positions it has seen. The
+run and the points do not matter to it, so a hint shows a way through, not the way that
+pays most. It stops after 60,000 positions; then the hint shows a card that fits, or
+the pack, and says it is not sure.
 
-Mirrors the repo's other card games (Klondike, FreeCell): a **pure rules
-engine** of small functions over plain card objects, all exposed on `window`
-so the Playwright suite can install exact boards with `loadState()` and drive
-moves without touching pixels. Rendering and mouse handling sit on top and hold
-no rules of their own.
+**States.** `menu`, `playing`, `cleared` (the card between camps) and `over`, with `won`
+for the last camp. `underway` says whether there is a journey to go on with.
 
-- `Card: { rank: 1..13, suit: 'S'|'H'|'D'|'C' }` — suit is cosmetic only.
-- `tableau` is a fixed array of 28 slots; a removed card becomes `null`.
-- `stock` and `waste` are arrays; the waste **top** is the last element.
-- Real deals shuffle with `Math.random`; tests call `loadState()` or
-  `newGame(seed)` with a seeded PRNG for reproducibility.
+## Screen
+
+The cards are buttons, so the keyboard and screen readers can use them. `#live` tells a
+screen reader which card was turned up. All sizes on the board come from `--w`, the
+largest card width that fits the space the grid leaves. If height is left over, `--step`
+moves the rows apart to show more of the covered cards. In a short, wide window the
+figures and tools move beside the tents.
+
+## Saves
+
+| Key | Value |
+|---|---|
+| `tripeaks-journey` | `{ level, deal, before, cost, moves }` |
+| `tripeaks-tops` | the most each camp has paid, which also says which are open |
+| `tripeaks-scores` | the top five: `[{ name, score, camp }]` |
+| `tripeaks-name` | the last name used |
+
+If the browser blocks storage they last as long as the page. Saved moves go through the
+rules again, so a damaged save cannot break the board, and a score higher than the
+camps before it could have paid is refused. A top five score nobody signs, or a journey
+dropped for a new one, is kept under the last name used.
+
+## Bugs fixed
+
+- About four deals in ten could be lost however well they were played by most people,
+  and some had no way through at all. Every deal now has one.
+- `Ctrl`+`N` and `Cmd`+`N` also dealt a new game.
+- The best score was saved only when a game was won.
+- `Space` on the focused Deal button dealt twice.
+- Covered cards showed so little on a phone that their ranks were hard to read.
+- The game did not start when the browser blocked storage.
+- The game could not be played from the keyboard.
 
 ## Assumptions
 
-- **Suits are decorative.** TriPeaks is played on rank alone; suits are drawn
-  for visual variety but never affect a move. Documented per the "pick the
-  simpler interpretation" guidance.
-- **Ace wraps both ways.** Ace (rank 1) is adjacent to both King (13) and Two
-  (2) — the standard TriPeaks "around the corner" rule.
-- **A single redeal is not offered.** Once the stock is empty it stays empty;
-  there is no reshuffle. This is the common casual-play ruleset and keeps the
-  lose condition unambiguous.
-- **Getting stuck is a loss, not a soft pause.** If no move exists and the
-  stock is empty, the game ends as lost rather than waiting.
-- The waste pile starts with exactly one card flipped from the stock.
+1. **Being stuck does not end the journey.** Undo and restart are there, and they cost
+   points. **End and keep score** ends it when the player chooses.
+2. **Covered cards stay face up**, as before, so a run can be planned.
+3. **The cards not dealt are put away.** A camp uses its tents, one card to match and
+   its pack; what is left of the 52 is not needed.
+4. **The old best score is not carried over.** It counted one game on another scale.
+   It stays in the browser under `tripeaks-best`, unread.
+5. **`N` no longer deals a new game.** It would throw away a journey. New journeys
+   start from the menu.
+6. **Starting from a later camp is allowed to reach the high scores.** It means fewer
+   camps to score on.
+7. **The cards keep their usual faces.** The theme is in the journey. The verses are
+   from the King James Version, some shortened. "The First Altar", "The Tent Door" and
+   "The South" are names for places the text describes.
