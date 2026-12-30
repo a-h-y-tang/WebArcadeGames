@@ -55,6 +55,21 @@ test.describe('menu', () => {
         expect(await page.evaluate(() => [state, hour])).toEqual(['running', 1]);
     });
 
+    test('strength is said to return only when some does', async ({ page }) => {
+        for (const [strength, says] of [[2, true], [3, false]]) {
+            await begin(page);
+            await page.evaluate((n) => { lives = n; clearSky(); step(16); }, strength);
+            await expect(page.locator('#overlay-help')).toContainText('5 of 5 pieces kept: +250.');
+            expect((await page.locator('#overlay-help').textContent()).includes('strength returns')).toBe(says);
+        }
+    });
+
+    test('a spoiled piece is told to screen readers', async ({ page }) => {
+        await begin(page);
+        await page.evaluate(() => { spoil(0); });
+        await expect(page.locator('#live')).toHaveText('A piece is spoiled. 4 left.');
+    });
+
     test('the end tells of the covenant', async ({ page }) => {
         await begin(page, 11);
         await page.evaluate(() => { clearSky(); step(16); });

@@ -34,6 +34,7 @@ let flight;                 // 1 or 2: which flock of the hour is here
 let clock;                  // ms into this hour
 let nextSwoop, nextTwig;    // ms to the next of each, counted once the flock has gathered
 let throwWait, grace;
+let rested;                 // the hour just done gave a strength back
 
 // Random numbers that can be repeated, for the tests (mulberry32).
 let rngState = 1;
@@ -183,7 +184,8 @@ function keepBest() {
 function hourDone() {
     const kept = pieces.filter(Boolean).length;
     score += kept * PIECE_POINTS;
-    if (kept === PIECES) lives = Math.min(LIVES, lives + 1);
+    rested = kept === PIECES && lives < LIVES;
+    if (rested) lives++;
     const last = hour === HOURS.length - 1;
     if (last) score += lives * LIFE_POINTS;
     if (!last && reached < hour + 2) {
@@ -266,7 +268,9 @@ function spoil(x) {
     pieces.forEach((kept, i) => {
         if (kept && (near < 0 || Math.abs(pieceX(i) - x) < Math.abs(pieceX(near) - x))) near = i;
     });
-    if (near >= 0) pieces[near] = false;
+    if (near < 0) return;
+    pieces[near] = false;
+    announce(`A piece is spoiled. ${pieces.filter(Boolean).length} left.`);
 }
 
 function driveOff(b) {

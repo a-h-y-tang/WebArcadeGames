@@ -42,7 +42,7 @@ const quote = ({ verse, ref }) => `“${verse}” ${ref}`;
 /** What the hour just done gave, besides its birds. */
 function hourLine() {
     const kept = pieces.filter(Boolean).length;
-    const strength = kept === PIECES ? ' A little strength returns.' : '';
+    const strength = rested ? ' A little strength returns.' : '';
     return `${kept} of ${PIECES} pieces kept: +${kept * PIECE_POINTS}.${strength}`;
 }
 
