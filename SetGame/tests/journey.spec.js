@@ -149,7 +149,7 @@ test.describe('playing a work', () => {
                 const trio = goodTrios()[0];
                 const { pin, order } = game;
                 if (w.twist === 'pin' && !trio.includes(pin)) seen.push('bad pin');
-                if (w.twist === 'order' && !fitsOrder(order, trio.map((s) => game.table[s]))) seen.push('bad order');
+                if (w.twist === 'order' && !goodTrios().some((t) => fitsOrder(order, t.map((s) => game.table[s])))) seen.push('bad order');
                 if (!w.twist && (pin !== null || order)) seen.push('extra');
                 trio.forEach(pickPiece);
             }
@@ -258,6 +258,7 @@ test.describe('the journey', () => {
         expect(await get(page, 'level')).toBe(2);
         expect(errors).toEqual([]);
     });
+
     test('another tab taking the journey on sends this one to the menu', async ({ page, context }) => {
         await open(page);
         await start(page);
@@ -266,7 +267,7 @@ test.describe('the journey', () => {
         await other.click('#btn-start');
         await weaveUntil(other, 2);
         await expect(page.locator('#overlay')).toBeVisible();
-        expect(await get(page, 'cloth')).toHaveLength(2);
+        await expect.poll(async () => (await get(page, 'cloth')).length).toBe(2);
     });
 });
 
@@ -374,6 +375,19 @@ test.describe('keys, screens and help', () => {
         await expect(page.locator('#examples')).toBeHidden();
     });
 
+    test('three shapes on a piece stand apart', async ({ page }) => {
+        await open(page);
+        await lay(page, { table: [54, 57, 60, 3, 4, 5, 9, 13, 26, 40, 53, 79] });
+        for (const slot of [0, 1, 2]) {
+            const gaps = await piece(page, slot).evaluate((button) => {
+                const boxes = [...button.querySelectorAll('path')].map((path) => path.getBoundingClientRect());
+                const line = 3 * boxes[0].width / 36; // half a line on either side, which the boxes leave out
+                return [boxes[1].left - boxes[0].right - line, boxes[2].left - boxes[1].right - line];
+            });
+            expect(Math.min(...gaps)).toBeGreaterThan(0);
+        }
+    });
+
     test('colour letters can be turned on, and stay on', async ({ page }) => {
         await open(page);
         await expect(page.locator('body')).not.toHaveClass(/letters/);
@@ -397,7 +411,7 @@ test.describe('keys, screens and help', () => {
                     const hits = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
                     return {
                         scroll: [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight],
-                        inside: boxes.every((b) => b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight),
+                        inside: boxes.every((b) => b.left >= 5 && b.top >= 5 && b.right <= innerWidth - 5 && b.bottom <= innerHeight),
                         small: Math.min(...boxes.map((b) => Math.min(b.width, b.height))),
                         overlaps: boxes.some((b, i) => boxes.some((c, j) => j > i && hits(b, c)) || others.some((o) => hits(b, o))),
                         tools: [...document.querySelectorAll('.tools button')].every((b) => b.getBoundingClientRect().bottom <= innerHeight),

@@ -1054,8 +1054,8 @@
   },
   {
     "id": "set-game",
-    "name": "Set Game",
-    "description": "Card game - find sets of three cards with matching attributes",
+    "name": "Blue, Purple and Scarlet",
+    "description": "Find three pieces all alike or all different, over twelve works of the tabernacle",
     "category": "Cards & Dice",
     "dir": "SetGame",
     "path": "games/SetGame/index.html",

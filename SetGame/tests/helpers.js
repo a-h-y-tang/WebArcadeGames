@@ -14,19 +14,25 @@ async function open(page, saved = {}) {
     await page.reload();
 }
 
-const start = (page, n = 1) => page.evaluate((level) => startJourney(level), n);
+/** Starts a journey at a work, with those before it finished. */
+const start = (page, n = 1) => page.evaluate((level) => {
+    for (let i = 1; i < level; i++) addTop(i, 1);
+    startJourney(level);
+}, n);
 
 // A piece is four digits in base 3: number, colour, shape, stitch.
 // 0, 1, 2 go together, and so do 3, 4, 5 and 0, 40, 80. 0, 1, 3 do not.
 const TABLE = [0, 1, 2, 3, 4, 5, 9, 13, 26, 40, 53, 79];
 
 /** Starts the fourth work, the first with all four features, on a known table. */
-const lay = (page, more = {}) => page.evaluate(([table, extra]) => {
-    startJourney(4);
-    Object.assign(game, { table, order: null, pin: null }, extra);
-    saveJourney();
-    refresh();
-}, [TABLE, more]);
+const lay = async (page, more = {}) => {
+    await start(page, 4);
+    await page.evaluate(([table, extra]) => {
+        Object.assign(game, { table, order: null, pin: null }, extra);
+        saveJourney();
+        refresh();
+    }, [TABLE, more]);
+};
 
 const piece = (page, slot) => page.locator('#board .piece').nth(slot);
 

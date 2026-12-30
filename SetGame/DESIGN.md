@@ -109,7 +109,7 @@ back an old copy of the page, the game goes to the menu and reads it again.
 - Hints were free, so holding `H` played the game.
 - `H` was taken from the browser even with `Ctrl` or `Cmd` held.
 - Pieces could not be picked from the keyboard or by a screen reader.
-- A click anywhere on the board after the game started a new one.
+- A click anywhere on the board after the game had ended started a new one.
 
 ## Assumptions
 
