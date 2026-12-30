@@ -45,7 +45,7 @@ test.describe('Four Anchors', () => {
             await page.evaluate(() => localStorage.setItem('four-anchors-reached', '4'));
             await page.reload();
             await expect(page.locator('#pick-name')).toContainText('4. ');
-            await page.click('#btn-next'); // no further than was reached
+            await page.click('#btn-next', { force: true }); // no further than was reached
             await expect(page.locator('#pick-name')).toContainText('4. ');
             await page.click('#btn-prev');
             await page.click('#btn-start');
@@ -172,7 +172,7 @@ test.describe('Four Anchors', () => {
             await expect(page.locator('#overlay-text')).toContainText('Red wins');
             await expect(page.locator('#overlay-verse')).toContainText('Acts 27:');
             // 100 + 20 for place one + 2 for each of the 35 free places
-            expect(await page.evaluate(() => journey.score)).toBe(190);
+            expect(await page.evaluate(() => voyage.score)).toBe(190);
             await page.click('#btn-start');
             await expect(page.locator('#place')).toHaveText('2/12');
             await expect(page.locator('#score')).toHaveText('190');
@@ -196,16 +196,16 @@ test.describe('Four Anchors', () => {
         });
 
         test('the third loss ends the voyage', async ({ page }) => {
-            await page.evaluate(() => { journey.tries = 1; journey.score = 250; });
+            await page.evaluate(() => { voyage.tries = 1; voyage.score = 250; });
             await finishWith(page, 'yellow');
             await expect(page.locator('#overlay-title')).toHaveText('The voyage ends');
             await expect(page.locator('#name-form')).toBeVisible();
         });
 
         test('winning at the last place finishes the voyage', async ({ page }) => {
-            await page.evaluate(() => newJourney(12));
+            await page.evaluate(() => newVoyage(12));
             await finishWith(page, 'red');
-            await expect(page.locator('#overlay-title')).toHaveText('All safe to land');
+            await expect(page.locator('#overlay-title')).toHaveText('All Safe to Land');
             await expect(page.locator('#btn-start')).toHaveText('New voyage');
         });
 
@@ -222,9 +222,9 @@ test.describe('Four Anchors', () => {
 
     test.describe('high scores', () => {
         const endWith = (page, score) => page.evaluate((s) => {
-            newJourney(1);
-            journey.score = s;
-            endJourney();
+            newVoyage(1);
+            voyage.score = s;
+            endVoyage();
         }, score);
 
         test('a top five score is signed, listed and remembered', async ({ page }) => {

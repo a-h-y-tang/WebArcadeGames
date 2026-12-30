@@ -1,45 +1,35 @@
-# Connect Four
+# Four Anchors
 
-The classic "drop and connect" game on a 7×6 grid, rendered on an HTML5 canvas.
-You play **Red** against a computer-controlled **Yellow**. Line up four of your
-discs in a row — horizontally, vertically, or diagonally — before your opponent
-does.
+Take turns dropping anchors into the sea, and be first to get four in a line: across, up
+or slanting. You follow Paul's voyage to Rome through twelve places in Acts 27, against a
+computer that plays better as you go, or play a friend on the same screen.
+
+> Then fearing lest we should have fallen upon rocks, they cast four anchors out of the
+> stern, and wished for the day. (Acts 27:29)
+
+Open `index.html` in any browser. There is nothing to build or install.
 
 ## How to play
 
-Open `index.html` in any browser — no build step or server required.
+- You are **Red**. An anchor sinks to the lowest free place in its column.
+- Four in a line wins. If the sea fills first, it is a draw.
+- Rocks lie on the sea bed at some places. They belong to nobody, and anchors rest on them.
+- Yellow casts first at some places.
 
-| Action              | Input                                     |
-|---------------------|-------------------------------------------|
-| Drop a disc         | Click a column                            |
-| Drop into column 1–7| Number keys `1`–`7`                       |
-| New game            | `R`, or the **New Game** button           |
+| Action | Mouse or touch | Keys |
+|---|---|---|
+| Cast | Click or tap a column. Slide before letting go to change column, or off the board to cancel | `1`–`7`, or `←` `→` then `Enter`, `Space` or `↓` |
+| Undo, hint, restart | Buttons | `U`, `H`, `R` |
+| Menu, back | Menu button | `M`, `Esc` |
 
-A translucent "ghost" disc shows where your piece will land in the column under
-your mouse. Red always moves first; Yellow (the computer) replies automatically.
+## The voyage and the score
 
-## Rules
+- A win scores 100, plus 20 for each place reached so far, plus 2 for each place left free
+  on the board. Each hint, undo or restart costs 30, but a win is never worth less than 50.
+- A loss takes one of your three tries. A draw costs nothing and is played again.
+- The voyage is saved after every move. You can start a new one from any place you have reached.
+- The best five scores are kept in this browser, with your name. See **High scores** on the menu.
+- Two player games do not count towards any of this.
 
-- Discs fall to the lowest empty slot in the chosen column.
-- The first player to connect four in a row (any direction) wins — the winning
-  four are highlighted.
-- If the board fills with no four-in-a-row, it's a draw.
-- A running match score (Red / Yellow / Draws) is kept below the board and saved
-  to `localStorage`.
-
-## The opponent
-
-Yellow uses a deterministic one-ply strategy: it takes an immediate win if it has
-one, otherwise blocks your immediate win, otherwise plays toward the centre (the
-strongest area of the board). It never misses a win-or-block on the very next
-move, so you have to think a turn ahead.
-
-## Files
-
-- `index.html` — page layout, HUD and scoreboard.
-- `style.css` — presentation.
-- `game.js` — all game logic (state, rules, AI, rendering).
-- `DESIGN.md` — design notes and the testable architecture.
-- `tests/connect-four.spec.js` — Playwright test suite.
-
-See `DESIGN.md` for how the code is structured and why it's easy to test.
+The code is explained in [DESIGN.md](DESIGN.md). Run the tests from the repository root
+with `npx playwright test ConnectFour/`.

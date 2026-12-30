@@ -25,7 +25,7 @@ test.describe('Four Anchors on a phone', () => {
         await page.locator('#btn-start').tap();
         await T.drag(page, page.locator('#canvas'), [0.5 / 7, 0.5], [6.5 / 7, 0.5]);
         expect(await page.evaluate(() => [game.pos.cells[35], game.pos.cells[41]])).toEqual([0, 1]);
-        expect(await page.evaluate(() => pointed)).toBe(null);
+        expect(await page.evaluate(() => pointed)).toBe(-1);
     });
 
     test('upright and sideways, the board and its buttons fit with no scrolling', async ({ page }) => {
@@ -41,7 +41,7 @@ test.describe('Four Anchors on a phone', () => {
     });
 
     test('a name can be signed by touch', async ({ page }) => {
-        await page.evaluate(() => { newJourney(2); journey.score = 300; showMenu(); });
+        await page.evaluate(() => { newVoyage(2); voyage.score = 300; showMenu(); });
         await page.locator('#btn-end').tap();
         await expect(page.locator('#name-input')).not.toBeFocused(); // or the keyboard would cover the result
         await page.locator('#name-input').tap();
