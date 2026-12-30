@@ -1,6 +1,6 @@
 // Ultimate Tic-Tac-Toe: the game being played, and the journey it belongs to.
 // The rules are in rules.js. What this file needs from the page it calls from
-// draw.js and ui.js: render(), animate(), say(), showScreen() and hideOverlay().
+// draw.js and ui.js: render(), animate(), say(), tipText(), showScreen() and hideOverlay().
 
 const POINTS = { win: 100, round: 20, board: 15, help: -30, least: 50 };
 
@@ -34,6 +34,7 @@ const game = {
         say(`${sideName(side)} in ${cellName(b, c)}.`);
         if (this.pos.boards[b] === side) say(`${sideName(side)} wins the ${PLACES[b]} board.`);
         nextTurn();
+        if (yourTurn()) say(tipText());
         return true;
     },
 

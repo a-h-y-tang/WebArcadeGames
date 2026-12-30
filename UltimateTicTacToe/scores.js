@@ -95,7 +95,8 @@ function reach(round) {
 
 /** The position in a save, or null if it is not one that can be played on. */
 function savedPosition({ round, cells, active, turn }) {
-    if (typeof cells !== 'string' || !/^[012]{81}$/.test(cells) || (turn !== X && turn !== O)) return null;
+    if (typeof cells !== 'string' || !/^[012]{81}$/.test(cells)) return null;
+    if ((turn !== X && turn !== O) || !Number.isInteger(active)) return null;
     const marks = Array.from({ length: 9 }, (_, b) => cells.slice(b * 9, b * 9 + 9));
     const pos = makePosition({ marks, closed: ROUNDS[round - 1].closed, active, turn });
     return outcome(pos) === EMPTY && (active === ANY || pos.boards[active] === EMPTY) ? pos : null;

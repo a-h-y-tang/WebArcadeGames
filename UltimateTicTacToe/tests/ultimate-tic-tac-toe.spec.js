@@ -225,12 +225,24 @@ test.describe('Ultimate Tic-Tac-Toe', () => {
             const base = { round: 1, tries: 3, score: 0, helps: 0, active: -1, turn: 1 };
             const saves = ['{', '[]', 'null', { ...base, round: 99 }, { ...base, tries: -1 }, { ...base, cells: 'xx' },
                 { ...base, cells: '1'.repeat(81) }, { ...base, cells: '0'.repeat(81), active: 9 },
-                { ...base, cells: '111'.padEnd(81, '0'), active: 0 }, { ...base, cells: '0'.repeat(81), turn: 3 }];
+                { ...base, cells: '111'.padEnd(81, '0'), active: 0 }, { ...base, cells: '0'.repeat(81), turn: 3 },
+                { ...base, cells: '0'.repeat(81), active: '0' }];
             for (const bad of saves) {
                 await page.evaluate((v) => localStorage.setItem('uttt-journey', v), typeof bad === 'string' ? bad : JSON.stringify(bad));
                 await page.reload();
                 await expect(page.locator('#btn-start'), JSON.stringify(bad)).toHaveText('Begin');
             }
+        });
+
+        test('the menu after a journey shows a fresh start, at the round chosen', async ({ page }) => {
+            await page.evaluate(() => { reach(3); newJourney(3); journey.tries = 1; journey.score = 200; });
+            await finishWith(page, 'o');
+            await expect(title(page)).toHaveText('The journey ends');
+            await page.locator('#btn-home').click();
+            await expect(page.locator('#score')).toHaveText('0');
+            await expect(page.locator('#tries')).toHaveText('3');
+            await page.locator('#btn-prev').click();
+            await expect(page.locator('#round')).toHaveText('2/12');
         });
 
         test('rounds already reached can be chosen; others cannot', async ({ page }) => {
@@ -498,6 +510,14 @@ test.describe('Ultimate Tic-Tac-Toe', () => {
         test('moves are read out', async ({ page }) => {
             await page.evaluate(() => { newJourney(1); pace.reply = 60_000; choose(4, 2); });
             await expect(page.locator('#live')).toContainText('X in the middle board, top right');
+        });
+
+        test('after O\'s move, where you must play is read out too', async ({ page }) => {
+            await page.evaluate(() => {
+                newJourney(1);
+                game.setUp({ marks: { 8: '122000000' }, active: 8, turn: O });
+            });
+            await expect(page.locator('#live')).toContainText(/O in the bottom right board, .*Your turn: play in/);
         });
 
         test('How to play explains where a move sends the other side', async ({ page }) => {

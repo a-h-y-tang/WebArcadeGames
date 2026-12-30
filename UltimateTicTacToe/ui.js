@@ -150,6 +150,7 @@ function showPick() {
 function changePick(by) {
     pick = Math.max(1, Math.min(loadReached(), pick + by));
     showPick();
+    render();
 }
 
 function showScores(visible, mine = -1) {
@@ -178,6 +179,7 @@ function showMenu() {
         return;
     }
     if (screen === 'result' && result && result.round) pick = Math.min(result.round, loadReached());
+    if (game.state !== 'playing') result = null; // it has been seen
     showScreen('menu');
 }
 
