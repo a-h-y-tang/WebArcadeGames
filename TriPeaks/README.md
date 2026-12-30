@@ -1,48 +1,62 @@
-# TriPeaks Solitaire
+# Tents of Abraham
 
-A fast, single-deck solitaire built around **three overlapping pyramids**.
-Clear the tableau by playing cards one rank **above or below** the top of the
-waste pile — ranks wrap, so an Ace plays on both a King and a Two. Empty the
-stock when you get stuck, and clear all 28 cards to win.
+> By faith he sojourned in the land of promise, as in a strange country, dwelling in
+> tabernacles with Isaac and Jacob.
+> — Hebrews 11:9
 
-![TriPeaks screenshot](screenshot.png)
+TriPeaks solitaire over twelve camps of Abraham's journey, from Ur to Moriah. Take down
+the tents card by card and move on. Every deal has a way through.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Tents of Abraham](screenshot.png)
 
 ## How to play
 
-- The top of the **waste** pile is your reference card.
-- Click any **exposed** tableau card whose rank is one above or one below it to
-  play it onto the waste. Only cards with nothing overlapping them are exposed.
-- Playing a card may uncover new ones — chain plays together to build a
-  **streak**: the *n*-th card in a run scores *n* points.
-- Stuck? Click the **stock** to flip a fresh card to the waste. This resets
-  your streak.
-- Clear all three peaks to win (**+20 bonus**). If no move remains and the
-  stock is empty, the game is lost.
-- Your best score is saved between sessions.
+- Take any open card **one above or one below** the card to match, beside the pack. It
+  becomes the new card to match. An **Ace** goes with a **King** as well as a **2**.
+- A card is open when no card lies on top of it. Covered cards are grey, and cards
+  that fit are yellow.
+- When nothing fits, **turn the pack**. Each camp's pack goes through once.
+- A tent comes down when its top card is taken. Take every card to strike the camp.
+- If nothing fits and the pack is finished, **Undo** or **Restart**. You cannot lose.
 
-## Controls
+| Key | Button | Action |
+|---|---|---|
+| Arrows, then `Space` or `Enter` | the cards | move between the cards; take one |
+| `D` | the pack | turn a card |
+| `U` or `Ctrl`+`Z` | Undo | take back a move |
+| `R` | Restart | lay the same cards out again |
+| `H` | Hint | show the next move of a way through, or say there is none left |
+| `Esc` or `M` | Menu | leave the camp; the journey is kept |
 
-| Input | Action |
+It plays on a phone, upright or sideways, and on any size of window.
+
+## Scoring
+
+| | Points |
 |---|---|
-| **Click** an exposed card | Play it (if one rank above/below the waste) |
-| **Click** the stock | Flip a new card to the waste |
-| **N** | New game |
-| **Space** / **Deal** button | Deal from the title / end screen |
+| Cards taken in a run | 10, then 20, then 30, and so on; turning the pack ends the run |
+| Each tent taken down | 50 |
+| Striking the camp | 100 |
+| Each card of the pack not turned | 20 |
+| Each undo or hint | −10 |
+| Restart | −50, or −10 a move if that is less |
 
-## Running
+A camp never pays less than nothing, and a camp struck always pays its 100. There is
+no clock.
 
-Open `index.html` directly in any modern browser — no build step or server
-required.
+The journey is saved after every move, so you can close the page and go on later.
+**End and keep score** on the menu finishes it early. Any camp you have reached can be
+the start of a new journey, and each camp has six deals.
 
-## Development
+The best five scores are kept in the browser with the names you give them. Open them
+with **High scores** on the menu.
 
-Tests are written with [Playwright](https://playwright.dev). From the repo
-root:
+## Tests
 
-```bash
-npm install
-npx playwright test TriPeaks/tests/tripeaks.spec.js
+```powershell
+npx playwright test TriPeaks/tests/
 ```
 
-See [DESIGN.md](DESIGN.md) for the coverage model, the rules engine, and the
-assumptions made.
+[DESIGN.md](DESIGN.md) explains how it works.

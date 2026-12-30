@@ -109,7 +109,7 @@ test.describe('the rules', () => {
             let wrong = 0;
             let found = 0;
             for (let seed = 1; seed <= 400; seed++) {
-                const t = layOut(['..#..', '.#.#.', '#.#.#'], 6, seed);
+                const t = layOut(['..#..', '.#.#.', '#.#.#'], 12, seed);
                 const way = findWay(t, opening(t));
                 if (way) found++;
                 if (Boolean(way) !== every(t, opening(t))) wrong++;

@@ -84,11 +84,8 @@ dropped for a new one, is kept under the last name used.
 
 ## Bugs fixed
 
-- About four deals in ten could be lost however well they were played by most people,
-  and some had no way through at all. Every deal now has one.
-- `Ctrl`+`N` and `Cmd`+`N` also dealt a new game.
+- `N` dealt a new game even with `Ctrl`, `Cmd` or `Alt` held.
 - The best score was saved only when a game was won.
-- `Space` on the focused Deal button dealt twice.
 - Covered cards showed so little on a phone that their ranks were hard to read.
 - The game did not start when the browser blocked storage.
 - The game could not be played from the keyboard.

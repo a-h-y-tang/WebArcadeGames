@@ -182,6 +182,18 @@ test.describe('undo, restart and hint', () => {
         await expect(page.locator('.card.hinted')).toHaveCount(0);
     });
 
+    test('a hint that cannot see the way shows a card that fits, or else the pack, and says so', async ({ page }) => {
+        await page.evaluate(() => { findWay = () => undefined; });
+        await lay(page, [4, 9, 6], 7, [5]);
+        await page.locator('#btn-hint').click();
+        await expect(card(page, 2)).toHaveClass(/hinted/);
+        await expect(page.locator('#status')).toContainText('hard to see');
+        await lay(page, [4, 9, 3], 7, [5]);
+        await page.locator('#btn-hint').click();
+        await expect(page.locator('#stock')).toHaveClass(/hinted/);
+        await expect(page.locator('#status')).toContainText('Turn the pack.');
+    });
+
     test('Ctrl+R and Ctrl+D are left to the browser', async ({ page }) => {
         await start(page);
         expect(await page.evaluate(() => ['r', 'd'].map((key) => {
@@ -280,7 +292,7 @@ test.describe('menus and scores', () => {
         await expect(page.locator('#pick-name')).toHaveText('1. Ur of the Chaldees');
         await page.locator('#btn-next').click();
         await page.locator('#btn-next').click();
-        await page.locator('#btn-next').click();
+        await page.locator('#btn-next').click({ force: true }); // it is aria-disabled
         await expect(page.locator('#pick-name')).toHaveText('3. Sichem');
         await page.locator('#btn-start').click();
         await expect(page.locator('#level')).toHaveText('3/12');

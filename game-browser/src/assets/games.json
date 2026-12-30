@@ -1261,8 +1261,8 @@
   },
   {
     "id": "tri-peaks",
-    "name": "Tri-Peaks",
-    "description": "Card solitaire with three-pyramid layout",
+    "name": "Tents of Abraham",
+    "description": "TriPeaks solitaire over twelve camps, from Ur to Moriah",
     "category": "Cards & Dice",
     "dir": "TriPeaks",
     "path": "games/TriPeaks/index.html",
