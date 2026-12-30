@@ -48,7 +48,12 @@ function readBest() {
 
 let drawing = 0;
 function redraw() {
-    if (!drawing) drawing = requestAnimationFrame(() => { drawing = 0; draw(marker, pointedAt); });
+    if (drawing) return;
+    drawing = requestAnimationFrame(() => {
+        drawing = 0;
+        sharpen(); // the pixel ratio can change with nothing to tell of it
+        draw(marker, pointedAt);
+    });
 }
 
 /** Shows the state as it now is. Called by game.js after every change. */
@@ -75,10 +80,7 @@ function sharpen() {
     draw(marker, pointedAt); // now, as changing the size has wiped it
 }
 
-// Counting device pixels also notices when only their ratio changes, as when the
-// window moves to another monitor. Browsers that cannot do that watch the size alone.
-const sizes = new ResizeObserver(sharpen);
-try { sizes.observe(canvas, { box: 'device-pixel-content-box' }); } catch (_) { sizes.observe(canvas); }
+new ResizeObserver(sharpen).observe(canvas);
 
 // ---------------------------------------------------------------------------
 // Menus

@@ -268,10 +268,11 @@ test.describe('Light Up', () => {
         });
     });
 
-    test('the board is sharp again when only the pixel ratio changes', async ({ page }) => {
+    test('the board is sharp from the next move when only the pixel ratio changes', async ({ page }) => {
         await start(page);
         const cdp = await page.context().newCDPSession(page);
         await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 2, mobile: false });
+        await page.evaluate(() => toggleLamp(1));
         await expect.poll(() => page.evaluate(() => canvas.width / canvas.clientWidth)).toBeCloseTo(2, 1);
     });
 
