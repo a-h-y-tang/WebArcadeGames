@@ -17,7 +17,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Fruit of the Spirit | [FruitOfTheSpirit/](FruitOfTheSpirit/) | Complete |
 | Noah's Dove | [NoahsDove/](NoahsDove/) | Complete |
 | 2048 | [2048/](2048/) | Complete |
-| Temple Stones | [TempleStones/](TempleStones/) | Complete |
+| Temple Stones | [TempleStones/](TempleStones/) | In Progress |
 | Walls of Jericho | [WallsOfJericho/](WallsOfJericho/) | Complete |
 | Connect Four | [ConnectFour/](ConnectFour/) | Complete |
 | Praise Echo | [PraiseEcho/](PraiseEcho/) | Complete |
