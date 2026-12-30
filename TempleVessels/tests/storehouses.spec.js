@@ -142,6 +142,16 @@ test.describe('a new start', () => {
         expect(c).toBe(3);
         await page.keyboard.up('ArrowRight');
     });
+
+    test('nor do two, when one of them is let go', async ({ page }) => {
+        await page.evaluate((lines) => { startGame(); loadLevelLines(lines); }, LEDGE);
+        await page.keyboard.down('ArrowRight');
+        await page.keyboard.down('ArrowUp');
+        await page.evaluate(() => killPlayer('guard'));
+        await page.keyboard.up('ArrowUp');
+        expect(await page.evaluate(() => { for (let i = 0; i < 40; i++) step(0.016); return [player.c, waiting]; })).toEqual([3, true]);
+        await page.keyboard.up('ArrowRight');
+    });
 });
 
 test.describe('guards', () => {
@@ -235,7 +245,7 @@ test.describe('clearing a storehouse', () => {
     test('shows its verse, opens the next and is remembered', async ({ page }) => {
         await clear(page, 1);
         await expect(page.locator('#overlay-title')).toContainText('The Outer Store');
-        await expect(page.locator('#overlay-sub')).toContainText('Ezra 1:7');
+        await expect(page.locator('#overlay-sub')).toContainText('Ezra\u00a01:7');
         await expect(page.locator('#btn-start')).toHaveText('On to The Rope Walk');
         expect(await page.evaluate(() => localStorage.getItem('temple-vessels-reached'))).toBe('2');
     });

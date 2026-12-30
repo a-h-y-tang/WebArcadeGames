@@ -1226,7 +1226,7 @@
   {
     "id": "temple-vessels",
     "name": "Temple Vessels",
-    "description": "Recover the golden temple vessels from Babylon's storehouses and carry them home - dig traps to slow the guards",
+    "description": "Recover the golden temple vessels from twelve storehouses of Babylon and carry them home - dig holes to stop the guards",
     "category": "Action",
     "dir": "TempleVessels",
     "path": "games/TempleVessels/index.html",
