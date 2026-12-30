@@ -9,7 +9,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Lost Sheep | [LostSheep/](LostSheep/) | Complete |
 | Nonogram | [Nonogram/](Nonogram/) | Complete |
 | Pang | [Pang/](Pang/) | Complete |
-| Hard Questions | [Mastermind/](Mastermind/) | In Progress |
+| Hard Questions | [Mastermind/](Mastermind/) | Complete |
 | Mini Golf | [MiniGolf/](MiniGolf/) | Complete |
 | Stained Glass Hop | [StainedGlassHop/](StainedGlassHop/) | Complete |
 | Reversi (Othello) | [Reversi/](Reversi/) | Complete |
