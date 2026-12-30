@@ -91,8 +91,8 @@
   },
   {
     "id": "battleship",
-    "name": "Battleship",
-    "description": "Naval strategy game - find and sink opponent's ships",
+    "name": "A Draught of Fishes",
+    "description": "Lay your shoals, then cast into your partners’ half of Galilee to find theirs first, on twelve waters",
     "category": "Strategy",
     "dir": "Battleship",
     "path": "games/Battleship/index.html",

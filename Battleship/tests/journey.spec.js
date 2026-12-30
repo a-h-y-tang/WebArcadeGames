@@ -235,6 +235,26 @@ test('a game can be played with the keys alone', async ({ page }) => {
     expect(await page.evaluate(() => theirs.cast[0][1])).toBe(true);
 });
 
+test('pausing from the focused Menu button leaves Space for Resume', async ({ page }) => {
+    await open(page);
+    await startLaid(page);
+    await page.locator('#btn-pause').focus();
+    await page.keyboard.press('Space');
+    expect(await page.evaluate(() => state)).toBe('paused');
+    await page.keyboard.press('Space');
+    expect(await page.evaluate(() => state)).toBe('casting');
+});
+
+test('the square aimed at with the keys is said for a screen reader', async ({ page }) => {
+    await open(page);
+    await startLaid(page);
+    await page.evaluate(() => { castAt(theirs, 0, 0); cursor = { r: 0, c: 1 }; });
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('#live')).toHaveText('A1, a fish');
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('#live')).toHaveText('A2');
+});
+
 test('what happened is said in words', async ({ page }) => {
     await open(page);
     await startLaid(page);

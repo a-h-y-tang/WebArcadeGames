@@ -50,6 +50,44 @@ it casts beside a fish it has found, or, with none, anywhere.
 card), `paused`, `cleared` and `lost` (the cards between waters) and `over`, with `won` for
 the last water.
 
+## Levels
+
+| Waters | Squares | New |
+|---|---|---|
+| 1 to 4 | 8 by 8, growing to 10 by 10 | |
+| 5 to 8 | 9 by 9 and 10 by 10 | rocks, and a life |
+| 9 to 12 | 10 by 10 | two nets a turn, and a life; rocks again on 11 and 12 |
+
+Within each four the other crew's eye gets sharper, from 0 on water 1 to 0.6 on water 12.
+
+The `eye` figures were set by letting the other crew's own rule play both sides, 300 times
+a water. Out of 100 tries at each water, the player's side won about:
+
+| Player's eye | Water 1 | Water 6 | Water 12 |
+|---|---|---|---|
+| 0 | 51 | 32 | 21 |
+| 0.3 | 68 | 51 | 31 |
+| 0.6 | 72 | 66 | 52 |
+| 1 | 79 | 77 | 74 |
+
+**No person's play was measured.**
+
+## Score
+
+A water won pays its number times: 100, and 10 for each fish of yours not found, and 2 for
+each open square of theirs you had no need to cast at. Lives left at the end pay 500 each.
+
+## Fitting the screen
+
+`fitBoards()` picks one of three layouts, whichever gives the board in use the most room:
+
+- **wide**: both boards the same size, side by side.
+- **tall**: the board in use large, the other small below it beside the words.
+- **side**, for a phone held sideways: the board in use on the left, all else on the right.
+
+While you lay your shoals, yours is the board in use. A press shows the square it is on,
+can slide to another, and counts where it is let go, so a finger can be put right.
+
 ## Saved in the browser
 
 | Key | What |
@@ -71,8 +109,7 @@ list. It is left where it is and not shown.
 - A misplaced ship could not be moved, and the battle began with the last one laid.
 - The computer's shot landed at the same instant as the player's, so it was easy to miss.
 - The result covered the board at once, so the last shot was never seen.
-- A press on the page's button and Space could both be used only for starting: there was no
-  way to play with the keys.
+- The keys could only start a game and turn a ship. There was no way to lay or fire with them.
 - Refused storage stopped the game from loading.
 
 ## Assumptions
