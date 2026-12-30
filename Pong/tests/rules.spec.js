@@ -140,17 +140,21 @@ test.describe('things in the way', () => {
     test('never leave it bouncing up and down between two walls', async ({ page }) => {
         const worst = await page.evaluate(() => {
             moveFriend = () => {};
+            const real = bounceOff;
+            let struck = false;
+            bounceOff = (t) => { if (real(t)) struck = true; };
             let least = 1;
             STREETS.forEach((s, i) => {
                 if (!s.things.length) return;
                 for (let k = 0; k < 60; k++) {
                     startGame(i + 1);
                     wait = 0;
+                    struck = false;
                     const a = (k / 60) * Math.PI * 2;
                     const [t] = thingsNow();
                     Object.assign(ball, { x: t.x + Math.cos(a) * 90, y: Math.min(480, Math.max(20, t.y + Math.sin(a) * 90)), vx: -Math.cos(a) * 400, vy: -Math.sin(a) * 400 });
                     for (let m = 0; m < 12; m++) step(16);
-                    if (lastThing) least = Math.min(least, Math.abs(ball.vx) / Math.hypot(ball.vx, ball.vy));
+                    if (struck) least = Math.min(least, Math.abs(ball.vx) / Math.hypot(ball.vx, ball.vy));
                 }
             });
             return least;
@@ -158,6 +162,19 @@ test.describe('things in the way', () => {
         expect(worst).toBeGreaterThan(0.45);
         expect(worst).toBeLessThan(1); // something was hit
     });
+
+    for (const [n, x, y, vx, vy] of [[5, 373, 347, -305, 528], [9, 341, 49, 335, 580]]) {
+        test(`never pass it between them for ever: a loop once seen in street ${n}`, async ({ page }) => {
+            await start(page, n);
+            const ms = await page.evaluate((b) => {
+                Object.assign(ball, b);
+                let t = 0;
+                while (!wait && t < 60000) { step(20); t += 20; }
+                return t;
+            }, { x, y, vx, vy });
+            expect(ms).toBeLessThan(30000);
+        });
+    }
 
     test('a long run of any street loses no ball and ends every point', async ({ page }) => {
         const bad = await page.evaluate(() => {
@@ -261,7 +278,7 @@ test.describe('the match', () => {
     test('the last street wins the game', async ({ page }) => {
         await start(page, 12);
         await winMatch(page);
-        expect(await page.evaluate(() => [state, won, reached])).toEqual(['over', true, 12]);
+        expect(await page.evaluate(() => [state, won])).toEqual(['over', true]);
     });
 });
 

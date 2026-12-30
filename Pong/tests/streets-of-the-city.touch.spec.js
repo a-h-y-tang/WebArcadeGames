@@ -50,6 +50,20 @@ test.describe('Streets of the City on a phone', () => {
         expect(await batY(page)).toBeGreaterThan(before + 20);
     });
 
+    test('a finger the browser never said was lifted does not stop the next one', async ({ page }) => {
+        await page.evaluate(() => { autoStep = false; });
+        await page.locator('#btn-start').tap();
+        const moved = await page.evaluate(() => {
+            const send = (type, pointerId, clientY) => canvas.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId, clientY, bubbles: true }));
+            send('pointerdown', 71, 300);
+            const y = you.y;
+            send('pointerdown', 72, 300);
+            send('pointermove', 72, 320);
+            return you.y - y;
+        });
+        expect(moved).toBeGreaterThan(20);
+    });
+
     test('the street, the figures and the buttons keep clear of each other, upright or sideways', async ({ page }) => {
         await page.locator('#btn-start').tap();
         for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 320, height: 500 }, { width: 568, height: 320 }]) {

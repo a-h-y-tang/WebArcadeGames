@@ -52,13 +52,12 @@ test('what stands in a street is the same for both sides, clear of the bats, the
 });
 
 for (let n = 1; n <= 12; n++) {
-    test(`street ${n} can be won by an ordinary player, and lost`, async ({ page }) => {
+    test(`street ${n} can be won by an ordinary player, in good time`, async ({ page }) => {
         await open(page);
         const games = [];
         for (let seed = 1; seed <= 20; seed++) games.push(await page.evaluate(playMatch, { n, seed }));
         const wins = games.filter((g) => g.won).length;
         const longest = Math.max(...games.map((g) => g.seconds));
-        console.log(`street ${n}: won ${wins}/20, mean ${Math.round(games.reduce((a, g) => a + g.seconds, 0) / 20)} s, longest ${Math.round(longest)} s, mean score ${Math.round(games.reduce((a, g) => a + g.score, 0) / 20)}`);
         expect(wins).toBeGreaterThanOrEqual(4);
         expect(longest).toBeLessThan(600);
     });

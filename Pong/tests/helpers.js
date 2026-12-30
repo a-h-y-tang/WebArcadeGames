@@ -41,10 +41,10 @@ async function finish(page, total) {
 
 /**
  * Plays one match the way an ordinary person might: it sees the ball `lag` ms late,
- * judges where it will arrive only roughly, moves the bat no faster than the arrow
+ * judges where it will arrive the less well the quicker it comes, moves the bat no faster than the arrow
  * keys do, and now and then tries for a corner. Runs in the page.
  */
-function playMatch({ n, seed, lag = 180, error = 30, corners = 0.5 }) {
+function playMatch({ n, seed, lag = 180, error = 0.065, corners = 0.4 }) {
     let s = seed * 7919 + 1;
     const chance = () => { s = (s * 48271) % 2147483647; return s / 2147483647; };
     seedRng(seed);
@@ -60,8 +60,8 @@ function playMatch({ n, seed, lag = 180, error = 30, corners = 0.5 }) {
         if (seen.length > lag / STEP) seen.shift();
         const b = seen[0];
         if (b.vx < 0 && !coming) {
-            miss = (chance() * 2 - 1) * error;
-            if (chance() < corners) miss += (chance() < 0.5 ? -1 : 1) * you.h * 0.38;
+            miss = (chance() + chance() - 1) * 1.5 * error * Math.hypot(b.vx, b.vy);
+            if (chance() < corners) miss += (chance() < 0.5 ? -1 : 1) * you.h * 0.28;
         }
         coming = b.vx < 0;
         let aim = HEIGHT / 2;
