@@ -1,47 +1,63 @@
-# Artillery Duel
+# Uzziah's Engines
 
-A turn-based artillery duel in the spirit of *Scorched Earth* and QBasic
-*Gorillas*. Your tank holds the left of the battlefield; a CPU tank holds the
-right. Pick a barrel **angle** and a firing **power**, then lob a shell across
-the field. Gravity bends every shot into a parabola and a per-round **wind**
-pushes it sideways — read both and drop a shell right on the enemy tank.
+> And he made in Jerusalem engines, invented by cunning men, to be on the towers and upon
+> the bulwarks, to shoot arrows and great stones withal.
+> — 2 Chronicles 26:15
 
-![Artillery Duel](screenshot.png)
+King Uzziah's builders have made two engines that throw great stones, and the crews hold a
+friendly trial. Take turns: knock down the other crew's three painted marks before they
+knock down yours. There are twelve trials, each at a place from 2 Chronicles 26 with its
+verse from the King James Version.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Uzziah's Engines](screenshot.png)
 
 ## How to play
 
-- **↑ / ↓** — raise / lower the barrel angle.
-- **← / →** — decrease / increase firing power.
-- **Space** — fire. On the title or game-over screen, Space (or any arrow) starts a new duel.
-- **P** — pause / resume.
+- Set the **angle** and the **power**, then shoot. You are the blue crew, on the left.
+- The path of your last stone stays on the board. Use it to better the next one.
+- The flags and the **Wind** figure show the wind. → helps your stone along, ← holds it back.
+- Miss or hit, the other crew shoots next. Lose all three marks and the game is over.
 
-Each turn only one shell is ever in the air. Land a hit on the CPU to **win the
-round** — your score and the round counter climb and the wind is re-rolled. Miss
-and the CPU takes its shot; if it lands one on you, the duel is over. Your best
-score is saved between sessions.
+| New | From | What to know |
+|---|---|---|
+| Wind | trial 2 | It holds for the whole trial. |
+| Walls | trial 5 | Shoot high to clear them. |
+| Changing wind | trial 9 | It changes each time your turn comes round. |
 
-## Reading the shot
+## Controls
 
-The readout above the field shows your current **Angle**, **Power** and the
-round's **Wind** (an arrow and a strength from 0–9, or `calm`). The wind blows
-the shell the whole way across, so a strong tailwind means less power; a
-headwind means more. At the default 45° a little more or less power walks the
-impact point toward or away from the target.
+| Key | Touch or mouse | Action |
+|---|---|---|
+| `↑` `↓` or `W` `S` | ▲ ▼ | angle |
+| `←` `→` or `A` `D` | ◀ ▶ | power |
+| | drag back on the board, like a sling | angle and power together |
+| `Space` | Shoot, or a mouse click on the board | shoot |
+| `P` | ❚❚ | pause |
 
-## Tips
+It plays on a phone, upright or sideways, and on any size of window.
 
-- Start near **45°** and adjust power first — it changes range the most.
-- Watch where your last shell landed and nudge power a step or two toward the
-  enemy; the flat ground makes the correction predictable.
-- Account for the wind arrow before firing into a strong breeze.
+## Scoring
 
-## Running the tests
+Everything is multiplied by the trial's number.
 
-From the repo root:
+| | Points |
+|---|---|
+| A mark knocked down | 50 |
+| A trial won | 100 |
+| Each of your marks still standing then | 50 |
+| Each stone fewer than ten | 10 |
+
+Any trial you have reached can be started from the menu.
+
+The best five scores are kept in the browser with the names you give them. Open them
+with **High scores** on the menu.
+
+## Tests
 
 ```powershell
 npx playwright test ArtilleryDuel/tests/
 ```
 
-See [DESIGN.md](DESIGN.md) for how the code is structured, the ballistics model,
-and the CPU aiming heuristic.
+[DESIGN.md](DESIGN.md) explains how it works.

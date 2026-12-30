@@ -66,14 +66,21 @@ test.describe('The twelve trials', () => {
         const rates = await page.evaluate(() => {
             let seed = 7; // the same shots every run
             Math.random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+            const slow = solve;
+            const known = new Map(); // the true aim is the same each time: work it out once
+            solve = (owner, m) => {
+                const key = [level, wind, m.x].join();
+                if (!known.has(key)) known.set(key, slow(owner, m));
+                return known.get(key);
+            };
             return TRIALS.map((t, i) => {
                 let hits = 0;
-                for (let n = 0; n < 300; n++) {
-                    if (n % 30 === 0) startGame(i + 1);
+                for (let n = 0; n < 1500; n++) {
+                    if (n % 10 === 0) startGame(i + 1);
                     const a = rivalAim();
                     if (fly('rival', a.angle, a.power).hit) hits++;
                 }
-                return hits / 300;
+                return hits / 1500;
             });
         });
         const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;

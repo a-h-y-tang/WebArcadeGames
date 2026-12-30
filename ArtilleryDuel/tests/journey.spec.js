@@ -56,6 +56,25 @@ test.describe('Playing by keyboard and mouse', () => {
         expect(await get(page, () => stone.owner)).toBe('you');
     });
 
+    test('a click begun on the rival’s turn does not shoot when yours comes', async ({ page }) => {
+        await open(page);
+        await startCalm(page);
+        await get(page, () => { turn = 'rival'; think = Infinity; });
+        await page.locator('#canvas').hover();
+        await page.mouse.down();
+        await get(page, () => { turn = 'you'; });
+        await page.mouse.up();
+        expect(await get(page, () => stone)).toBe(null);
+    });
+
+    test('the board says whose turn it is and what the wind does', async ({ page }) => {
+        await open(page);
+        await startCalm(page, 9);
+        expect(await get(page, () => [0, -4, 5].map((w) => { wind = w; return banner(); })))
+            .toEqual(['Your shot', 'Your shot · wind ← 4', 'Your shot · wind → 5']);
+        expect(await get(page, () => { turn = 'rival'; return banner(); })).toBe('The rival is taking aim');
+    });
+
     test('leaving the window pauses', async ({ page }) => {
         await open(page);
         await startCalm(page);
@@ -83,7 +102,7 @@ test.describe('Playing by keyboard and mouse', () => {
         await page.keyboard.press('ArrowLeft');
         await expect(page.locator('#pick-name')).toContainText('3.');
         await page.locator('#btn-next').click();
-        await page.locator('#btn-next').click(); // no further than reached
+        await page.locator('#btn-next').click({ force: true }); // no further than reached
         await page.locator('#btn-start').click();
         expect(await get(page, () => level)).toBe(4);
     });
@@ -201,7 +220,7 @@ test.describe('Fitting the window', () => {
                 expect(b.x + b.width).toBeLessThanOrEqual(width);
                 expect(b.y + b.height).toBeLessThanOrEqual(height);
             }
-            expect((await page.locator('#canvas').boundingBox()).height).toBeGreaterThan(height * 0.55);
+            expect((await page.locator('#canvas').boundingBox()).height).toBeGreaterThan(Math.min(height * 0.55, 550)); // 640 wide at most
         });
     }
 });

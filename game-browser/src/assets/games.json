@@ -55,8 +55,8 @@
   },
   {
     "id": "artillery-duel",
-    "name": "Artillery Duel",
-    "description": "Strategic turn-based artillery combat game",
+    "name": "Uzziah's Engines",
+    "description": "Set the angle and power, mind the wind, and knock down the other crew’s marks over twelve trials of 2 Chronicles 26",
     "category": "Strategy",
     "dir": "ArtilleryDuel",
     "path": "games/ArtilleryDuel/index.html",

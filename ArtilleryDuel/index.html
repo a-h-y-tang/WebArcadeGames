@@ -2,47 +2,73 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Artillery Duel</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Uzziah's Engines</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Artillery Duel</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
-            <span>Round: <strong id="round">1</strong></span>
-        </div>
-        <div id="readout">
-            <span>Angle: <strong id="angle-out">45°</strong></span>
-            <span>Power: <strong id="power-out">55</strong></span>
-            <span>Wind: <strong id="wind-out">—</strong></span>
-            <span id="turn-out">Your shot</span>
-        </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="500" height="500"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Artillery Duel</p>
+    <main id="game">
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Trial</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Angle</span><strong id="angle">45°</strong></div>
+            <div class="stat"><span class="label">Power</span><strong id="power">45</strong></div>
+            <div class="stat"><span class="label">Wind</span><strong id="wind">calm</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+        </header>
+        <canvas id="canvas" width="500" height="440" role="img" aria-label="Two stone-throwing engines facing each other, each with three round painted marks beside it"></canvas>
+        <p id="controls-hint"><kbd>↑</kbd> <kbd>↓</kbd> angle &nbsp; <kbd>←</kbd> <kbd>→</kbd> power &nbsp; <kbd>Space</kbd> shoot &nbsp; <kbd>P</kbd> pause &nbsp; or drag back to aim, then click</p>
+        <p id="live" class="sr-only" role="status"></p>
+
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Uzziah's Engines</h1>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or an arrow key to start</p>
-                <button id="btn-start">Start Game</button>
+                <p id="overlay-sub"></p>
+                <p id="overlay-goal"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="24" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Trial</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous trial">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next trial">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
             </div>
         </div>
-        <p id="controls-hint">↑ ↓ angle &nbsp;·&nbsp; ← → power &nbsp;·&nbsp; Space fire &nbsp;·&nbsp; P pause</p>
-    </div>
+    </main>
+
+    <script src="trials.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false, // the game sizes its own board: see fitBoard()
             pad: 'dpad',
-            padRepeat: 90,
+            padRepeat: 60,
             buttons: [
-                { label: 'Fire', key: ' ' },
+                { label: 'Shoot', key: ' ' },
                 { label: '❚❚', key: 'p', aria: 'Pause', small: true },
             ],
-            hint: '▲▼ angle · ◀▶ power · Fire · ❚❚ pause',
-            say: [['Press Space or an arrow key to start', 'Tap Fire or Start'], [/Press Space/g, 'Tap Fire'], [/Press P/g, 'Tap ❚❚']],
+            hide: '#controls-hint',
+            say: [['Press P to resume', 'Tap Resume to go on'], ['Press Space to start', 'Aim with the arrows, or drag back on the board']],
         });
     </script>
 </body>
