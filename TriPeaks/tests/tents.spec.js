@@ -194,6 +194,29 @@ test.describe('undo, restart and hint', () => {
         await expect(page.locator('#status')).toContainText('Turn the pack.');
     });
 
+    test('a hint names its card, and is paid for once however it is asked for again', async ({ page }) => {
+        await start(page, 3);
+        await page.evaluate(() => { while (findWay(table, at)[0] === TURN) turnCard(); });
+        await page.locator('#btn-hint').click();
+        await expect(page.locator('#status')).toHaveText(await page.evaluate(() => `Take the ${cardName(table.spots[advice.move].id)}.`));
+        await page.evaluate(() => { refused = 0; advice = null; giveHint(); goHome(); resumeJourney(); });
+        await page.reload();
+        await page.locator('#btn-start').click();
+        await page.locator('#btn-hint').click();
+        expect(await page.evaluate(() => cost)).toBe(10);
+        await page.evaluate(() => { makeMove(advice.move); giveHint(); });
+        expect(await page.evaluate(() => cost)).toBe(20);
+    });
+
+    test('holding Ctrl+Z takes back one move', async ({ page }) => {
+        await start(page);
+        await page.evaluate(() => { turnCard(); turnCard(); turnCard(); });
+        await page.keyboard.down('Control');
+        for (let i = 0; i < 3; i++) await page.keyboard.down('z');
+        await page.keyboard.up('Control');
+        expect(await page.evaluate(() => [moves.length, cost])).toEqual([2, 10]);
+    });
+
     test('Ctrl+R and Ctrl+D are left to the browser', async ({ page }) => {
         await start(page);
         expect(await page.evaluate(() => ['r', 'd'].map((key) => {
@@ -266,6 +289,31 @@ test.describe('menus and scores', () => {
         await page.evaluate(() => { nextCamp(); endJourney(); });
         await page.reload();
         expect(await page.evaluate(() => loadScores().map((s) => s.name))).toEqual(['Friend']);
+    });
+
+    test('a top five score is kept at once, and signing it only changes the name', async ({ page }) => {
+        await start(page);
+        await clear(page);
+        await page.evaluate(() => { nextCamp(); endJourney(); });
+        const names = () => page.evaluate(() => loadScores().map((s) => s.name));
+        expect(await names()).toEqual(['Friend']);
+        await page.locator('#name-input').fill('Isaac');
+        await page.locator('#name-form button').click();
+        expect(await names()).toEqual(['Isaac']);
+    });
+
+    test('a journey ended in another tab is not brought back by this one', async ({ page, context }) => {
+        for (const between of [true, false]) { // between camps, and in the middle of one
+            await start(page);
+            await clear(page, between ? 0 : 2);
+            const other = await context.newPage();
+            await open(other);
+            await other.locator('#btn-end').click();
+            await expect(page.locator('#overlay-title')).toHaveText('Tents of Abraham');
+            await expect(page.locator('#btn-start')).toHaveText('Start Journey');
+            expect(await page.evaluate(() => [state, underway, load(JOURNEY_KEY)])).toEqual(['menu', false, null]);
+            await other.close();
+        }
     });
 
     test('a new journey keeps the score of the one it replaces', async ({ page }) => {

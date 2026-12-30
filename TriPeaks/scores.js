@@ -70,6 +70,14 @@ function addScore(name, points, camp) {
     return place;
 }
 
+/** Renames the score at a place, unless another tab has since put a different one there. */
+function renameScore(place, points, name) {
+    const list = loadScores();
+    if (!list[place] || list[place].score !== points) return;
+    list[place].name = cleanName(name);
+    save(SCORES_KEY, list);
+}
+
 /** The most each camp has paid, or 0 if it has not been struck. */
 function loadTops() {
     const saved = load(TOPS_KEY);

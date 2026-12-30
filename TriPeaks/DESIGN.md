@@ -72,15 +72,19 @@ figures and tools move beside the tents.
 
 | Key | Value |
 |---|---|
-| `tripeaks-journey` | `{ level, deal, before, cost, moves }` |
+| `tripeaks-journey` | `{ level, deal, before, cost, hinted, moves }` |
 | `tripeaks-tops` | the most each camp has paid, which also says which are open |
 | `tripeaks-scores` | the top five: `[{ name, score, camp }]` |
 | `tripeaks-name` | the last name used |
 
 If the browser blocks storage they last as long as the page. Saved moves go through the
 rules again, so a damaged save cannot break the board, and a score higher than the
-camps before it could have paid is refused. A top five score nobody signs, or a journey
-dropped for a new one, is kept under the last name used.
+camps before it could have paid is refused. A top five score is kept the moment a journey
+ends, under the last name used, and signing it changes the name. A journey dropped for
+a new one is kept the same way.
+
+The saved journey is the one to trust. If another tab changes it, or the browser brings
+back an old copy of the page, the game goes to the menu and reads it again.
 
 ## Bugs fixed
 

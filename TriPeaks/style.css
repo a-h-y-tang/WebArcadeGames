@@ -12,7 +12,7 @@
 
 body {
     margin: 0;
-    background: linear-gradient(var(--bg), #4a3c66 60%, #8d5a5c) fixed;
+    background: linear-gradient(var(--bg), #4a3c66 60%, #6b4450) fixed;
     color: var(--ink);
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }

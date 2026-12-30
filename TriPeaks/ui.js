@@ -20,6 +20,7 @@ let screen = 'menu';
 let pick = 1;          // the camp chosen on the menu
 let best = 0;          // the best saved score, read when a screen opens or closes
 let signing = false;   // a top five score is waiting for a name
+let myPlace = -1;      // where that score is in the list
 let laid = null;       // the table whose cards are on the page
 let tentCards = [];    // their buttons, by place
 let tents = [];        // { cloth, spot } for each peak, with the place of the peak
@@ -216,7 +217,9 @@ function showScreen(name) {
     byId('picker').hidden = !menu || loadReached() < 2;
     if (menu) showPick();
 
-    signing = name === 'over' && placeOf(score()) >= 0;
+    // Kept at once under the last name used, so that closing the page cannot lose it.
+    myPlace = name === 'over' ? addScore(store.get(NAME_KEY), score(), level) : -1;
+    signing = myPlace >= 0;
     nameForm.hidden = !signing;
     showScores(name === 'scores' || (name === 'over' && !signing));
 
@@ -230,6 +233,7 @@ function showScreen(name) {
 }
 
 function showBoard() {
+    signing = false;
     readBest(); // a journey left behind may have just been added
     overlay.classList.remove('visible');
     main.inert = false;
@@ -259,20 +263,16 @@ function showScores(visible, mine = -1) {
     }));
 }
 
-function signScore(name) {
-    signing = false;
-    nameForm.hidden = true;
-    if (name && name.trim()) store.set(NAME_KEY, cleanName(name));
-    return addScore(name, score(), level);
-}
-
-/** A top five score nobody signed is kept under the last name used. */
-function keepUnsignedScore() {
-    if (signing) signScore(nameInput.value.trim() || store.get(NAME_KEY));
+/** Puts a name to the score just made, if there is one to put. */
+function signScore() {
+    const name = nameInput.value.trim();
+    if (!signing || !name) return;
+    store.set(NAME_KEY, cleanName(name));
+    renameScore(myPlace, score(), name);
 }
 
 function goHome() {
-    keepUnsignedScore();
+    signScore();
     if (state !== 'playing') restoreJourney(); // the next camp, or none
     state = 'menu';
     showScreen('menu');
@@ -280,7 +280,7 @@ function goHome() {
 }
 
 function newJourney(n) {
-    keepUnsignedScore();
+    signScore();
     if (underway) addScore(store.get(NAME_KEY), score(), level); // the journey left behind
     startJourney(n);
 }
@@ -303,11 +303,23 @@ btnNext.addEventListener('click', () => { pick++; showPick(); });
 nameForm.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!signing) return;
-    showScores(true, signScore(nameInput.value));
+    signScore();
+    signing = false;
+    nameForm.hidden = true;
+    showScores(true, myPlace);
     btnStart.focus();
 });
 
-window.addEventListener('pagehide', keepUnsignedScore);
+window.addEventListener('pagehide', signScore);
+
+/** The saved journey may have gone on, or ended, somewhere else. Whatever is saved is the one to trust. */
+function followSave() {
+    if (state === 'over' || screen === 'scores') return; // going to the menu from there reads it again
+    state = 'menu';
+    goHome();
+}
+window.addEventListener('storage', (e) => { if (e.key === JOURNEY_KEY || e.key === null) followSave(); });
+window.addEventListener('pageshow', (e) => { if (e.persisted) followSave(); });
 
 // ---------------------------------------------------------------------------
 // Buttons and keys on the board
@@ -335,7 +347,7 @@ document.addEventListener('keydown', (e) => {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (e.ctrlKey || e.metaKey || e.altKey) {
         if (key !== 'z' || e.altKey || e.shiftKey) return;
-        act(undo);
+        if (!e.repeat) act(undo);
     } else if (KEYS[key]) {
         if (!e.repeat) act(KEYS[key]);
     } else if (STEPS[key]) moveFocus(STEPS[key]);

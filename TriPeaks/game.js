@@ -17,6 +17,7 @@ let before = 0;        // the score when this camp was begun
 let cost = 0;          // what undos, hints and restarts have cost here
 let paid = null;       // what the camp just struck paid, once it is
 let advice = null;     // the hint in view: { move, text }
+let hinted = false;    // a hint for this position has been paid for
 let refused = null;    // a card just tried that does not fit
 
 const cardsLeft = () => table.spots.filter((_, i) => at.left & (1 << i)).length;
@@ -47,12 +48,13 @@ function openCamp(n, dealNumber, points = 0) {
     at = opening(table);
     moves = [];
     cost = 0;
+    hinted = false;
     paid = null;
     advice = null;
     refused = null;
 }
 
-const saveJourney = () => save(JOURNEY_KEY, underway ? { level, deal, before, cost, moves } : null);
+const saveJourney = () => save(JOURNEY_KEY, underway ? { level, deal, before, cost, hinted, moves } : null);
 
 /** Whether a save is one this game could have made, leaving its moves to the rules. */
 function isSound(saved) {
@@ -77,6 +79,7 @@ function restoreJourney() {
         at = next;
         moves.push(move);
     }
+    hinted = saved.hinted === true && moves.length === saved.moves.length;
 }
 
 function startJourney(n = 1) {
@@ -111,7 +114,8 @@ function strikeCamp() {
 
 function nextCamp() {
     restoreJourney();
-    resumeJourney();
+    if (underway) resumeJourney();
+    else goHome();
 }
 
 function endJourney() {
@@ -129,6 +133,7 @@ function makeMove(move) {
     const next = state === 'playing' ? play(table, at, move) : null;
     if (!next) return false;
     at = next;
+    hinted = false;
     advice = null;
     refused = null;
     moves.push(move);
@@ -154,6 +159,7 @@ function goBackTo(count, price) {
     cost += price;
     moves.length = count;
     at = moves.reduce((position, move) => play(table, position, move), opening(table));
+    hinted = false;
     advice = null;
     refused = null;
     saveJourney();
@@ -169,10 +175,11 @@ function giveHint() {
     const [move] = way === null ? [null] : way || [...takes(table, at), TURN];
     let text = 'There is no way through from here. Undo, and go another way.';
     if (move !== null) {
-        text = move === TURN ? 'Turn the pack.' : 'Take this one.';
+        text = move === TURN ? 'Turn the pack.' : `Take the ${cardName(table.spots[move].id)}.`;
         if (!way) text += ' Whether it leads all the way through is hard to see from here.';
     }
-    cost += PAY.hint;
+    if (!hinted) cost += PAY.hint;
+    hinted = true;
     refused = null;
     advice = { move, text };
     saveJourney();
