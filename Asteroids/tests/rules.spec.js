@@ -74,6 +74,19 @@ test.describe('the boat', () => {
         expect(part).toBeCloseTo(-0.5, 5);
         expect(done).toBeCloseTo(-Math.PI / 2, 5);
     });
+
+    test('turns straight at a finger far across the water, not the way round the edge', async ({ page }) => {
+        expect(await page.evaluate(() => {
+            boat.x = 50;
+            aim = { x: 450, y: 250 };
+            step(1000);
+            return boat.angle;
+        })).toBeCloseTo(Math.PI / 2, 5);
+    });
+
+    test('does not turn for a finger on the boat itself', async ({ page }) => {
+        expect(await page.evaluate(() => { aim = { x: 250, y: 250 }; step(500); return boat.angle; })).toBe(0);
+    });
 });
 
 test.describe('salt', () => {
@@ -245,6 +258,19 @@ test.describe('the cruse of salt', () => {
             return [...taken, wide, salt.length];
         });
         expect(got).toEqual([null, 50, 3, 1]);
+    });
+
+    test('when it wears off, the next throw does not have to wait', async ({ page }) => {
+        expect(await page.evaluate(() => {
+            spread = 700;
+            holdFire(true);
+            step(700);
+            const wide = salt.length;
+            step(200);
+            const more = salt.some((s) => s.life > SALT_LIFE - 200);
+            holdFire(false);
+            return [wide > 5, more];
+        })).toEqual([true, true]);
     });
 });
 

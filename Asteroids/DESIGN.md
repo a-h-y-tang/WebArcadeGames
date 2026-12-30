@@ -36,7 +36,7 @@ the most, less than a small floe is wide, so it cannot pass through.
 **Order in a tick.** Boat, throw, ice, salt, cruse, then the water is cleared or a bump
 costs a life. Salt comes before the bump, so a last throw that lands in time counts.
 
-**Salt.** One throw every 180 ms and five on the water. A tap that comes too soon is
+**Salt.** One throw every 180 ms and five on the water, a wide throw counting as one. A tap that comes too soon is
 remembered until the next throw is ready.
 
 **Chance.** Each water has its own seeded generator, so it starts the same way every

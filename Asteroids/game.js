@@ -139,7 +139,8 @@ function loadWater(n) {
 
 function throwSalt() {
     const wide = spread > 0;
-    if (fireTimer > 0 || salt.length >= MAX_THROWS * (wide ? 3 : 1)) return;
+    // Throws are counted by their middle handful, however wide they were.
+    if (fireTimer > 0 || salt.filter((s) => !s.side).length >= MAX_THROWS) return;
     for (const off of wide ? [0, -SPREAD_ANGLE, SPREAD_ANGLE] : [0]) {
         const dx = Math.sin(boat.angle + off);
         const dy = -Math.cos(boat.angle + off);
@@ -149,6 +150,7 @@ function throwSalt() {
             vx: dx * SALT_SPEED + boat.vx,
             vy: dy * SALT_SPEED + boat.vy,
             life: SALT_LIFE,
+            side: off !== 0,
         });
     }
     fireTimer = THROW_GAP;
@@ -187,8 +189,9 @@ function moveBoat(dt) {
     let turn = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     if (turn) {
         turn *= TURN_SPEED * dt;
-    } else if (aim) {
-        const want = Math.atan2(across(boat.x, aim.x), -across(boat.y, aim.y));
+    } else if (aim && Math.hypot(aim.x - boat.x, aim.y - boat.y) > BOAT_R) {
+        // Straight at it as the player sees it, never the way round an edge.
+        const want = Math.atan2(aim.x - boat.x, boat.y - aim.y);
         const by = Math.atan2(Math.sin(want - boat.angle), Math.cos(want - boat.angle));
         turn = clamp(by, -TURN_SPEED * dt, TURN_SPEED * dt);
     }
