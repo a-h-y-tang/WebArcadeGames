@@ -59,13 +59,15 @@ function resumeGame() {
     showBoard();
 }
 
+const isMove = (move) => Array.isArray(move) && move.length === 3 && move.every(Number.isInteger);
+
 /** Plays saved turns from the deal, as far as they can be played. */
 function replay(number, turns) {
     let position = dealCards(number);
     const sound = [];
     for (const turn of Array.isArray(turns) ? turns : []) {
         let next = position;
-        for (const move of Array.isArray(turn) ? turn : []) next = next && Array.isArray(move) ? play(next, move) : null;
+        for (const move of Array.isArray(turn) ? turn : []) next = next && isMove(move) ? play(next, move) : null;
         if (!next || next === position) break;
         position = next;
         sound.push(turn);

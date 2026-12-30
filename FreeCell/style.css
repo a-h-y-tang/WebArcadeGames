@@ -79,8 +79,10 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 #board {
     --w: min(100px, 100cqw / 8, 100cqh / 5.4);
     --card: calc(1.36 * var(--w));
+    --spread: calc(0.42 * var(--w));
     --table: calc(var(--card) + 0.16 * var(--w)); /* where the columns begin */
     position: relative;
+    isolation: isolate; /* or the cards would lie over the menu */
     width: calc(8 * var(--w));
     height: 100cqh;
     touch-action: none;
@@ -89,7 +91,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 }
 
 .card, .slot {
-    --fan: min(0.42 * var(--w), (100cqh - var(--table) - var(--card)) / var(--gaps, 1));
+    --fan: min(var(--spread), (100cqh - var(--table) - var(--card)) / var(--gaps, 1));
     position: absolute;
     left: calc((var(--x) + 0.03) * var(--w));
     top: calc(var(--table) + var(--k, 0) * var(--fan));
@@ -123,7 +125,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .hinted { box-shadow: 0 0 0 calc(0.06 * var(--w)) #35d0ff; }
 .card:focus-visible, .slot:focus-visible { outline: 3px solid #fff; outline-offset: 0; box-shadow: 0 0 0 6px #0a1a12; }
 /* The corner is all that shows of a covered card, so it shrinks with what is showing. */
-.corner { position: absolute; left: 7%; top: calc(0.04 * var(--w)); white-space: nowrap; font-size: min(1em, 1.05 * var(--fan)); }
+.corner { position: absolute; left: 7%; top: calc(0.04 * var(--w)); white-space: nowrap; font-size: min(1em, 0.88 * var(--fan)); }
 .up .corner { font-size: 1em; }
 .corner i { font-style: normal; font-size: 0.9em; margin-left: 0.05em; }
 .middle { position: absolute; inset: 44% 0 0; font-size: 1.7em; text-align: center; }
@@ -193,6 +195,11 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+}
+
+/* A tall window has room to show more of each card. */
+@media (max-aspect-ratio: 3/4) {
+    #board { --spread: calc(0.6 * var(--w)); }
 }
 
 /* A short, wide window, such as a phone held sideways: the cards on the left and

@@ -45,6 +45,7 @@ function statusText() {
     if (advice) return advice.text;
     if (refused) return refused;
     if (selection) return `The ${cardName(lifted(at, selection.from, selection.count)[0])}: choose where it goes.`;
+    if (!game) return '';
     if (isStuck(at)) return 'No card can move. Undo, or restart the deal.';
     return `${52 - cardsHome(at)} cards to bring home.`;
 }
@@ -163,7 +164,7 @@ function hintedButtons() {
 function refresh() {
     endDrag();
     const best = loadBest();
-    byId('deal').textContent = game && game.deal ? `${game.deal}/${DEALS.length}` : 'Random';
+    byId('deal').textContent = !game ? '—' : game.deal ? `${game.deal}/${DEALS.length}` : 'Random';
     byId('moves').textContent = game ? game.moves : 0;
     byId('best').textContent = best || '—';
     byId('deal-name').textContent = game ? `${dealInfo(game.deal).name} (game ${game.number})` : '';

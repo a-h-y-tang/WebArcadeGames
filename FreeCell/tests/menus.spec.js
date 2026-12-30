@@ -18,6 +18,18 @@ test.describe('the menu', () => {
         await expect(page.locator('#deal-name')).toHaveText('Small Things (game 1150)');
     });
 
+    test('nothing on the board shows through the menu', async ({ page }) => {
+        await open(page);
+        const covered = () => page.evaluate(() => {
+            const box = document.querySelector('.panel').getBoundingClientRect();
+            const points = [0.05, 0.3, 0.5, 0.7, 0.95].flatMap((a) => [0.05, 0.3, 0.5, 0.7, 0.95].map((b) => [box.left + a * box.width, box.top + b * box.height]));
+            return points.every(([x, y]) => document.elementFromPoint(x, y).closest('#overlay'));
+        });
+        // The board is inert behind the menu, and so unseen by elementFromPoint, unless that is lifted.
+        await page.evaluate(() => { main.inert = false; });
+        expect(await covered()).toBe(true);
+    });
+
     test('any deal won, and the next, can be picked', async ({ page }) => {
         await open(page, { 'freecell-wins': [90, 100] });
         await expect(page.locator('#pick-name')).toHaveText('3. A Season');
@@ -184,6 +196,15 @@ test.describe('saving', () => {
         await expect(page.locator('#moves')).toHaveText('1');
         expect((await board(page)).cols[0].split(' ')).toHaveLength(6);
     });
+
+    for (const move of [[0.5, 8, 1], [0, 0.5, 1], [0, 8, 1.5], [0, -1, 1], ['0', 8, 1], [0, 8], null]) {
+        test(`a saved move of ${JSON.stringify(move)} does no harm`, async ({ page }) => {
+            await open(page, { 'freecell-game': { deal: 1, number: 1150, turns: [[move]], moves: 1 } });
+            await page.locator('#btn-start').click();
+            expect((await board(page)).cols.join(' ').split(' ')).toHaveLength(52);
+            expect(await page.evaluate(() => game.turns)).toEqual([]);
+        });
+    }
 
     test('plays on when the browser blocks storage', async ({ page }) => {
         await page.addInitScript(() => {
