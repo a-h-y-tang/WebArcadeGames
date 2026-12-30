@@ -17,7 +17,6 @@ const MESSAGES = {      // each fits on one line of a narrow phone
     noRoom: 'No room that way.',
     across: 'This ship goes left and right only.',
     upright: 'This ship goes up and down only.',
-    hint: 'Sail this ship to the glowing square.',
 };
 
 const LAST_VERSE = { ref: 'Mark 4:39', verse: 'And he arose, and rebuked the wind, and said unto the sea, Peace, be still. And the wind ceased, and there was a great calm.' };
@@ -95,11 +94,20 @@ function boardChanged() {
     render();
 }
 
+/** What to say about the ship picked, if any. */
 function prompt() {
     if (picked === null) return MESSAGES.pick;
-    if (hint) return MESSAGES.hint;
-    return roomFor(board.ships, shipOf(picked)).some(Boolean) ? MESSAGES.sail : MESSAGES.shut;
+    const { across } = shipOf(picked);
+    if (hint) {
+        const way = across ? ['left', 'right'] : ['up', 'down'];
+        return `Sail this ship ${plural(Math.abs(hint.by), 'square')} ${way[hint.by < 0 ? 0 : 1]}.`;
+    }
+    const room = roomFor(board.ships, shipOf(picked));
+    if (!room.some(Boolean)) return MESSAGES.shut;
+    return board.moves.at(-1)?.id === picked ? roomText(across, room) : MESSAGES.sail;
 }
+
+const roomText = (across, [back, on]) => `Room: ${across ? `${back} left, ${on} right` : `${back} up, ${on} down`}.`;
 
 function pick(id) {
     if (state !== 'playing' || id === picked) return;
@@ -152,7 +160,7 @@ function askHint() {
     if (state !== 'playing') return;
     letGo();
     if (!hint) {
-        [hint] = shortestWay(board.ships);      // there is always a way: any move can be undone
+        hint = bestMove(board);
         if (!board.paid) board.hints++;
         board.paid = true;
         if (run && !keepRun()) return;
@@ -478,10 +486,10 @@ function focusShip(id) {
     hulls.get(id).focus({ preventScroll: true });
 }
 
-function describe({ id, r, c, len, across }, [back, on]) {
+function describe({ id, r, c, len, across }, room) {
     const name = id === LEAD ? "The disciples' ship" : `Ship ${id}`;
     const place = across ? `row ${r + 1}, columns ${c + 1} to ${c + len}` : `column ${c + 1}, rows ${r + 1} to ${r + len}`;
-    return `${name}, ${place}. Room: ${across ? `${back} left, ${on} right` : `${back} up, ${on} down`}.`;
+    return `${name}, ${place}. ${roomText(across, room)}`;
 }
 
 function place(ship, by = 0) {

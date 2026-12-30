@@ -128,6 +128,18 @@ test.describe('sailing', () => {
         await expect(page.locator('#overlay-sub')).toContainText('3 moves');    // squares are not moves
     });
 
+    test('after each move the message says what room is left', async ({ page }) => {
+        await open(page);
+        await practise(page, 0);
+        await setRows(page, ROOMY);
+        await ship(page, 'A').focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator('#status')).toHaveText('Room: 2 left, 2 right.');
+        await ship(page, 'B').focus();
+        await page.keyboard.press('ArrowDown');
+        await expect(page.locator('#status')).toHaveText('Room: 3 up, 1 down.');
+    });
+
     test('an arrow a ship cannot follow is explained', async ({ page }) => {
         await open(page);
         await practise(page, 0);
@@ -216,6 +228,17 @@ test.describe('taking back, starting over and hints', () => {
         await expect(page.locator('.hinted')).toHaveCount(0);
         await page.locator('#btn-hint').click();
         await expect(page.locator('#hints')).toHaveText('2');
+    });
+
+    test('a hint says in words which way and how far', async ({ page }) => {
+        await open(page);
+        await practise(page, 0);
+        await setRows(page, ROOMY.map((row) => row.replace(/A/g, '.')));
+        await page.keyboard.press('h');
+        await expect(page.locator('#status')).toHaveText(/^Sail this ship (2 squares up|1 square down|2 squares down)\.$/);
+        await setRows(page, ['......', '......', 'XX....', '......', '......', '......']);
+        await page.keyboard.press('h');
+        await expect(page.locator('#status')).toHaveText('Sail this ship 4 squares right.');
     });
 
     test('picking another ship puts the hint away', async ({ page }) => {

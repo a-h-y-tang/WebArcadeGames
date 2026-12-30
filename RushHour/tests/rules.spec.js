@@ -166,6 +166,30 @@ test.describe('the solver', () => {
     });
 });
 
+test.describe('the next move to hint at', () => {
+    test('from any first nudge, following it still meets the aim, or takes the nudge back', async ({ page }) => {
+        const totals = await page.evaluate(() => {
+            const out = [];
+            for (const level of [0, 1, 2, 3, 4]) {
+                for (const { id } of newBoard(level).ships) {
+                    for (const by of [-1, 1]) {
+                        const board = newBoard(level);
+                        if (!slide(board, id, by)) continue;
+                        for (let i = 0; i < 60 && !isOut(board.ships); i++) {
+                            const next = bestMove(board);
+                            slide(board, next.id, next.by);
+                        }
+                        out.push([`${level + 1} ${id} ${by}`, isOut(board.ships), board.moves.length - HARBOURS[level].aim]);
+                    }
+                }
+            }
+            return out;
+        });
+        expect(totals.length).toBeGreaterThan(20);
+        for (const [what, out, extra] of totals) expect([what, out, extra]).toEqual([what, true, 0]);
+    });
+});
+
 test.describe('points', () => {
     test('20 for each move of the aim, less for extra moves and hints, never under half', async ({ page }) => {
         const points = await page.evaluate(() => {

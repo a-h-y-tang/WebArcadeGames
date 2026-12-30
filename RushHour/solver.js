@@ -50,3 +50,28 @@ function shortestWay(ships) {
         return way;
     }
 }
+
+/**
+ * The move to hint at, as { id, by }. Sliding the ship that has just moved a bit
+ * further, or back, costs nothing, so each place it could stop is looked at too.
+ */
+function bestMove(board) {
+    const { ships, moves } = board;
+    const way = shortestWay(ships);
+    let best = way[0];      // there is always a way: any move can be made backwards
+    let fewest = way.length;
+    const last = moves.at(-1);
+    if (!last) return best;
+    const [back, on] = roomFor(ships, ships.find(({ id }) => id === last.id));
+    for (let by = -back; by <= on; by++) {
+        if (by === 0) continue;
+        const moved = ships.map((ship) => ({ ...ship }));
+        shift(moved, last.id, by);
+        const more = shortestWay(moved).length - (by === -last.by ? 1 : 0);     // back where it began: one move fewer
+        if (more < fewest) {
+            fewest = more;
+            best = { id: last.id, by };
+        }
+    }
+    return best;
+}

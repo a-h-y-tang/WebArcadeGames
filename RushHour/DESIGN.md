@@ -48,6 +48,10 @@ Thirteen ships fit well inside a safe integer. The largest harbours have about
 20,000 positions, and on a desktop each harbour's first hint took under 20 ms, so
 it runs in one go when a hint is asked for.
 
+`bestMove(board)` picks the move to hint at. Because more slides of the same ship
+are one move, it also tries each place the ship that moved last could stop. That
+is at most five searches; the slowest hint took about 90 ms.
+
 ## State
 
 `state` is `title`, `playing`, `paused` or `cleared`. `run` is the journey, or
@@ -88,6 +92,8 @@ storage, everything is kept in memory until the page is closed.
 - Arrow keys cost a move for each square, and no ship could be picked by keyboard.
 - Any key, even Tab, left a cleared board before the result could be read.
 - The best was one number for all levels, so only the easiest level could set it.
+- Found in review: a hint asked for part-way through a slide could cost a move over
+  the aim, and hints and moves were not put into words for a screen reader.
 
 ## Tests
 
