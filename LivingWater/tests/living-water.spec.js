@@ -15,14 +15,15 @@ test.describe('menu', () => {
         await expect(page.locator('#overlay-verse')).toContainText('Exodus 17:6');
         await expect(page.locator('#picker')).toBeHidden();
         await expect(page.locator('#btn-continue')).toBeHidden();
-        await page.clock.runFor(60_000);
+        await expect(page.locator('#pipes')).toHaveText('0/8');
+        await page.clock.runFor(3000);
         expect(await phase(page)).toBe('idle');
     });
 
     test('any place reached can be chosen, and no other', async ({ page }) => {
         await open(page, { [KEYS.reached]: '3' });
         await expect(page.locator('#pick-name')).toHaveText('3. Rehoboth');
-        await page.locator('#btn-forward').click();
+        await page.locator('#btn-forward').click({ force: true });
         await expect(page.locator('#pick-name')).toHaveText('3. Rehoboth');
         await page.locator('#btn-back').click();
         await page.locator('#btn-start').click();

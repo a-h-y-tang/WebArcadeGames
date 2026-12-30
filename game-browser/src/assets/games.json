@@ -668,7 +668,7 @@
   {
     "id": "living-water",
     "name": "Living Water",
-    "description": "Water gushes from the rock - lay pipe fast to carry it as far as you can before it spills",
+    "description": "Lay pipes as they come to lead the water from the rock through twelve places from Eden to the River of Life",
     "category": "Puzzle",
     "dir": "LivingWater",
     "path": "games/LivingWater/index.html",
