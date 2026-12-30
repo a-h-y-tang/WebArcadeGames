@@ -585,6 +585,15 @@
     "thumbnail": "games/JoyfulNoise/screenshot.png"
   },
   {
+    "id": "keeper-of-the-garden",
+    "name": "Keeper of the Garden",
+    "description": "Tend the garden of Eden - water the caterpillar away segment by segment before it reaches your patch",
+    "category": "Action",
+    "dir": "KeeperOfTheGarden",
+    "path": "games/KeeperOfTheGarden/index.html",
+    "thumbnail": "games/KeeperOfTheGarden/screenshot.png"
+  },
+  {
     "id": "kakuro",
     "name": "Kakuro",
     "description": "Number logic puzzle combining crosswords and sudoku",
@@ -916,15 +925,6 @@
     "dir": "PlanetDefender",
     "path": "games/PlanetDefender/index.html",
     "thumbnail": "games/PlanetDefender/screenshot.png"
-  },
-  {
-    "id": "keeper-of-the-garden",
-    "name": "Keeper of the Garden",
-    "description": "Tend the garden of Eden - water the caterpillar away segment by segment before it reaches your patch",
-    "category": "Action",
-    "dir": "KeeperOfTheGarden",
-    "path": "games/KeeperOfTheGarden/index.html",
-    "thumbnail": "games/KeeperOfTheGarden/screenshot.png"
   },
   {
     "id": "pong",
