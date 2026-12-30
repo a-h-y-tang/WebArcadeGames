@@ -406,8 +406,8 @@
   },
   {
     "id": "frostbite",
-    "name": "Frostbite",
-    "description": "Guide your character across ice floes",
+    "name": "Cedars to Joppa",
+    "description": "Hop across Hiram’s drifting timber floats and bring the cedar ashore for twelve works of 1 Kings 6",
     "category": "Action",
     "dir": "Frostbite",
     "path": "games/Frostbite/index.html",
