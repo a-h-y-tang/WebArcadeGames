@@ -1,56 +1,66 @@
 # Locust Swarm
 
-*"I will repay you for the years the locusts have eaten."* — Joel 2:25
+> And I will restore to you the years that the locust hath eaten.
+> — Joel 2:25
 
-A swarm of locusts descends on the harvest. The swarm marches side to side and
-creeps down toward the wheat; you carry a farmer's smoke pot along the bottom
-and puff smoke upward to drive the locusts off before they land — and they drop
-chewed husks back on you.
+Locusts have come up on the land. Carry the smoke pot along the bottom of the
+field and puff smoke to drive them off before they land. Twelve fields, from the
+Barley Field to the Restored Field, each with its own swarm and a verse from
+Joel 1 and 2 (King James Version).
 
-**Status: Complete**
+Open `index.html` in any browser. There is no build step and no server.
+
+![Locust Swarm](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any modern browser — no build step or server required.
-Press **Space** or an arrow key to launch.
+The swarm marches from side to side, comes down a step at each edge, and goes
+faster as it thins out. If it reaches the pot you lose a life, and it starts again
+from the top with whoever is left.
 
-| Action           | Keys                   |
-|------------------|------------------------|
-| Move left        | `←` / `A`              |
-| Move right       | `→` / `D`              |
-| Puff smoke       | `Space`                |
-| Pause / Resume   | `P`                    |
-| Start / Restart  | `Space` / an arrow key |
+Locusts drop husks. A husk on the pot costs a life. The **crop** shelters you: a
+husk that falls on it takes a piece instead, and your smoke goes through. Whatever
+still stands at the end is worth points.
 
-## Rules
+| Locust | From | Points | What to know |
+|---|---|---|---|
+| Green | field 1 | 10, 20 or 30 | The paler, the more it is worth. |
+| Brown | field 4 | 50 | Takes two puffs. |
+| Orange | field 6 | 40 | Leaps down at you. Worth double in the middle of a leap. |
 
-- The whole swarm moves as one block, reversing direction and dropping a row each
-  time it reaches a wall. It **speeds up as you thin it out**, and starts faster
-  on each later wave.
-- You may have at most **3 puffs of smoke** in flight at once, so aim rather than spray.
-- Locusts score by height: **top row = 30**, **middle rows = 20**,
-  **bottom rows = 10**.
-- The swarm drops chewed husks. A husk hitting your smoke pot costs one of your
-  **3 lives**.
-- If any locust reaches your row, the swarm has **landed** on the harvest and the game ends
-  immediately, however many lives you have left.
-- Drive off every locust to advance to the next, faster wave.
-- Your best score is saved between sessions in your browser.
+Now and then a **cloud** drifts over. Puff into it for the west wind (Exodus
+10:19), which clears the husks and carries the swarm back up.
 
-## Under the hood
+## Controls
 
-The whole game is one `<canvas>` driven by a small state machine
-(`idle → running → paused → over`). Simulation runs through a single
-frame-rate-independent `step(dt)` function measured in pixels per millisecond.
-See [DESIGN.md](DESIGN.md) for the full write-up and the assumptions made.
+| Key | Touch or mouse | Action |
+|---|---|---|
+| `←` `→` or `A` `D` | ◀ ▶ | move |
+| `Space` | Smoke | puff, or hold to keep puffing |
+| | hold on the field | the pot follows, puffing |
+| `P` | ❚❚ | pause |
+
+It plays on a phone, upright or sideways, and on any size of window.
+
+## Scoring
+
+| | Points |
+|---|---|
+| A field saved | 100 times its number |
+| Each of the 72 pieces of crop still standing | 5 |
+| The first cloud in a field | 100 |
+| Each life left after the last field | 500 |
+
+You have three lives, and gain one after the fourth and eighth fields. Any field
+you have reached can be started from the menu.
+
+The best five scores are kept in the browser with the names you give them. Open
+them with **High scores** on the menu.
 
 ## Tests
-
-Playwright drives the game end-to-end — smoke-pot movement and clamping, firing and
-the shot cap, the marching/reversing/dropping swarm, invader destruction and
-scoring, alien fire, lives and the two loss conditions (bombed out vs. swarm
-landing), wave progression, pause, and game-over/best-score persistence.
 
 ```powershell
 npx playwright test LocustSwarm/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how it works.
