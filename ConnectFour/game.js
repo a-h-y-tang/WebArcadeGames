@@ -7,7 +7,7 @@ const POINTS = { win: 100, place: 20, free: 2, help: -30, least: 50 };
 // Waits in ms: before Yellow answers, and before the result covers the board.
 const pace = { reply: 600, result: 1500 };
 
-let voyage = null;    // { place, score, tries, helps, cells, turn, ended }, or null
+let voyage = null;     // { place, score, tries, helps, cells, turn, ended }, or null
 let twoPlayers = false;
 const sitting = { red: 0, yellow: 0, draws: 0 }; // two player games since the page opened
 let paused = true;     // a menu covers the board

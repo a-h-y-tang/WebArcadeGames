@@ -23,7 +23,7 @@ Yellow plays (`skill` in `places.js`).
 The strengths were tuned with simulated games (the script is not in the repository). A
 casual computer player, which makes 30% of its moves at random, won 89% of its games at
 place 1, about half at places 4 and 5, and 3% at place 12. A player as strong as the hints
-won at least 69% at every place, so all can be won. Place 10 is a little harder than
+won at least 69% of 16 games at every place, so all can be won. Place 10 is a little harder than
 place 11. No person has play-tested them.
 
 ### Voyage, tries and score

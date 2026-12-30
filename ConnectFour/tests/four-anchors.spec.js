@@ -178,6 +178,14 @@ test.describe('Four Anchors', () => {
             await expect(page.locator('#score')).toHaveText('190');
         });
 
+        test('where Yellow casts first, it does, and the tip waits for your turn', async ({ page }) => {
+            await page.evaluate(() => newVoyage(10));
+            await yourTurnAgain(page);
+            expect([await anchors(page, 2), await anchors(page, 1), await anchors(page, 3)]).toEqual([1, 0, 2]);
+            await expect(page.locator('#tip')).toHaveText('The sea grows shallow at the sides.');
+            await expect(page.locator('#btn-restart')).toBeDisabled();
+        });
+
         test('help costs points, down to a floor', async ({ page }) => {
             const points = await page.evaluate(() => [winPoints(1, 30, 0), winPoints(1, 30, 2), winPoints(1, 0, 50)]);
             expect(points).toEqual([180, 120, 50]);

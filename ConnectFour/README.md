@@ -24,8 +24,8 @@ Open `index.html` in any browser. There is nothing to build or install.
 
 ## The voyage and the score
 
-- A win scores 100, plus 20 for each place reached so far, plus 2 for each place left free
-  on the board. Each hint, undo or restart costs 30, but a win is never worth less than 50.
+- A win scores 100, plus 20 times the number of the place, plus 2 for each gap left on the
+  board. Each hint, undo or restart costs 30, but a win is never worth less than 50.
 - A loss takes one of your three tries. A draw costs nothing and is played again.
 - The voyage is saved after every move. You can start a new one from any place you have reached.
 - The best five scores are kept in this browser, with your name. See **High scores** on the menu.
