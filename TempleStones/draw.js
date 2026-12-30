@@ -56,8 +56,9 @@ function sizeCanvas(c, w, h) {
     if (c.width !== realW || c.height !== realH) {
         c.width = realW;
         c.height = realH;
-        c.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
     }
+    // Always: zooming the page can change the ratio and leave as many real pixels.
+    c.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
     c.style.width = `${w}px`;
     c.style.height = `${h}px`;
 }
@@ -72,7 +73,7 @@ function sizePreviews() {
 }
 
 /** The space an element's own padding, border and bottom margin take: { x, y }. */
-function chrome(el) {
+function edges(el) {
     const cs = getComputedStyle(el);
     const sum = (...names) => names.reduce((t, n) => t + (parseFloat(cs[n]) || 0), 0);
     return {
@@ -87,15 +88,15 @@ function tryLayout(name) {
     layout = name;
     gameEl.dataset.layout = name;
     sizePreviews();
-    const body = chrome(document.body);
-    const card = chrome(gameEl);
+    const body = edges(document.body);
+    const card = edges(gameEl);
     const gap = parseFloat(getComputedStyle(playfieldEl).rowGap) || 0;
     // Measured from the window, never from the card, which shrinks to fit the well.
     let w = window.innerWidth - body.x - card.x;
     let h = window.innerHeight - body.y - card.y;
     if (name === 'beside') w -= sideEl.offsetWidth + gap;
     if (name === 'above') h -= sideEl.offsetHeight + gap;
-    if (name !== 'sideways') h -= hudEl.offsetHeight + chrome(hudEl).below;
+    if (name !== 'sideways') h -= hudEl.offsetHeight + edges(hudEl).below;
     return Math.floor(Math.min(w / COLS, h / ROWS) - 0.2); // the well's border, and rounding
 }
 

@@ -264,4 +264,17 @@ test.describe('Temple Stones: fits any window', () => {
         expect(await page.evaluate(() => canvas.width / canvas.getBoundingClientRect().width)).toBe(2);
         await page.close();
     });
+
+    test('zooming the page keeps the drawing to scale', async ({ page }) => {
+        await open(page);
+        // Twice the zoom and half the size: as many real pixels as before.
+        const scale = await page.evaluate(() => {
+            ratio = 1;
+            sizeCanvas(canvas, 300, 600);
+            ratio = 2;
+            sizeCanvas(canvas, 150, 300);
+            return ctx.getTransform().a;
+        });
+        expect(scale).toBe(2);
+    });
 });
