@@ -64,8 +64,8 @@
   },
   {
     "id": "asteroids",
-    "name": "Asteroids",
-    "description": "Classic arcade shooter - destroy asteroids before they hit you",
+    "name": "Ice Like Morsels",
+    "description": "Row among drifting ice and throw salt to break it into morsels - twelve waters, and a top five to sign",
     "category": "Action",
     "dir": "Asteroids",
     "path": "games/Asteroids/index.html",
