@@ -144,6 +144,15 @@
     "thumbnail": "games/Dominoes/screenshot.png"
   },
   {
+    "id": "folds-of-gilead",
+    "name": "Folds of Gilead",
+    "description": "Set hurdles across the pasture to pen the sheep and make room for twelve towns - and a top five to sign",
+    "category": "Action",
+    "dir": "SplitBall",
+    "path": "games/SplitBall/index.html",
+    "thumbnail": "games/SplitBall/screenshot.png"
+  },
+  {
     "id": "boulder-dash",
     "name": "Place of Sapphires",
     "description": "Dig for sapphires under falling stones and running water in twelve shafts from Job 28",
@@ -506,7 +515,7 @@
   {
     "id": "hearts",
     "name": "Hearts",
-    "description": "The classic trick-avoiding card game against three computer players at three levels \u2014 dodge the hearts and the queen of spades",
+    "description": "The classic trick-avoiding card game against three computer players at three levels — dodge the hearts and the queen of spades",
     "category": "Cards & Dice",
     "dir": "Hearts",
     "path": "games/Hearts/index.html",
@@ -533,7 +542,7 @@
   {
     "id": "hnefatafl",
     "name": "Hnefatafl",
-    "description": "Ancient Norse siege game on three boards \u2014 escort your King to a corner refuge past three levels of attackers",
+    "description": "Ancient Norse siege game on three boards — escort your King to a corner refuge past three levels of attackers",
     "category": "Board Game",
     "dir": "Hnefatafl",
     "path": "games/Hnefatafl/index.html",
@@ -1159,15 +1168,6 @@
     "dir": "SparrowsGarden",
     "path": "games/SparrowsGarden/index.html",
     "thumbnail": "games/SparrowsGarden/screenshot.png"
-  },
-  {
-    "id": "split-ball",
-    "name": "Split Ball",
-    "description": "Grow walls to partition the arena and fence the bouncing balls in",
-    "category": "Action",
-    "dir": "SplitBall",
-    "path": "games/SplitBall/index.html",
-    "thumbnail": "games/SplitBall/screenshot.png"
   },
   {
     "id": "stacker",

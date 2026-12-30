@@ -145,7 +145,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Time Pilot | [TimePilot/](TimePilot/) | Complete |
 | Light of the World | [LightOfTheWorld/](LightOfTheWorld/) | Complete |
 | Chariot of Fire | [ChariotOfFire/](ChariotOfFire/) | Complete |
-| Split Ball | [SplitBall/](SplitBall/) | Complete |
+| Folds of Gilead | [SplitBall/](SplitBall/) | Complete |
 | Flock to the Fold | [FlockToTheFold/](FlockToTheFold/) | Complete |
 | Promised Land | [PromisedLand/](PromisedLand/) | Complete |
 | Lamp unto My Feet | [LampUntoMyFeet/](LampUntoMyFeet/) | Complete |
