@@ -1,6 +1,6 @@
 // Menus, pausing, input, and what the browser remembers.
 const { test, expect } = require('@playwright/test');
-const { GAME_URL, SETTLE, open, startLaid, win, finish } = require('./helpers');
+const { GAME_URL, SETTLE, open, startLaid, allButOne, win, finish } = require('./helpers');
 
 const five = [500, 400, 300, 200, 100].map((score, i) => ({ name: `Hand ${i + 1}`, score, water: 1 }));
 const saved = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
@@ -99,6 +99,21 @@ test('leaving a paused game keeps its score, and the best is up to date at once'
     await expect(page.locator('#best')).toHaveText('640');
     await page.locator('#btn-scores').click();
     await expect(page.locator('#scores tbody tr')).toHaveText(['1Friend6401']);
+});
+
+test('closing the page just after the winning cast still counts the water', async ({ page }) => {
+    for (const [n, kept] of [[1, 1], [12, 12]]) {
+        await open(page);
+        await page.evaluate(() => localStorage.clear());
+        await page.reload();
+        await startLaid(page, n);
+        const last = await allButOne(page, 'theirs');
+        const due = await page.evaluate(({ r, c }) => { act(r, c); return [state, waterPoints() + (level === 12 ? 1500 : 0)]; }, last);
+        expect(due[0]).toBe('ending');
+        await page.goto('about:blank');
+        await page.goto(GAME_URL);
+        expect(JSON.parse(await saved(page, 'battleship-scores'))).toEqual([{ name: 'Friend', score: due[1], water: kept }]);
+    }
 });
 
 test('damaged saves are ignored', async ({ page }) => {

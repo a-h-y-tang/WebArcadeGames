@@ -121,4 +121,5 @@ list. It is left where it is and not shown.
   scored for a water lost, so losing never pays.
 - A game may start at any water reached, so the score list shows the water.
 - A top five score that nobody signs is kept under the last name used, or "Friend".
+- Closing the page in the moment after the last cast counts the water as if the card had come.
 - No sound, like the other games here.

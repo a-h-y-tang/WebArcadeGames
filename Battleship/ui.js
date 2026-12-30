@@ -199,6 +199,7 @@ function keepUnsignedScore() {
 }
 
 function goHome() {
+    if (state === 'ending') endWater(); // the last cast is made: count it
     keepUnsignedScore();
     if (!['idle', 'over'].includes(state)) { // a game left before its end
         signScore(store.get(NAME_KEY));

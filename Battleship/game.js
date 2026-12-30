@@ -350,7 +350,7 @@ function waterPoints() {
     return level * (WATER_POINTS + KEPT_POINTS * fishKept() + SPARE_POINTS * squaresSpared());
 }
 const fishKept = () => mine.shoals.reduce((sum, s) => sum + s.size - s.found, 0);
-const squaresSpared = () => theirs.cast.flat().filter((cast, i) => !cast && !theirs.rock.flat()[i]).length;
+const squaresSpared = () => look(theirs).marks.flat().filter((mark) => mark === 'open').length;
 
 function endWater() {
     if (allFound(theirs)) winWater();
