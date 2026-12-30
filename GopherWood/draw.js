@@ -87,7 +87,7 @@ const mix = (a, b, t) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).
 
 /** How much of the ark stands, from 0 to 1. */
 function arkBuilt() {
-    if (game.phase === 'none') return loadReached() === 1 ? 0 : (loadReached() - 1) / STAGES.length;
+    if (game.phase === 'none') return (loadReached() - 1) / STAGES.length;
     return (game.stage + game.planks / STAGES[game.stage].planks) / STAGES.length;
 }
 
@@ -106,10 +106,13 @@ function drawSky(built) {
     for (let i = 0; i * 210 < w + 200; i++) {
         const x = -w / 2 + i * 210 + 40;
         const y = top + 60 + ((i * 67) % 90);
-        blob(cloud, x, y, 24);
-        blob(cloud, x + 28, y - 10, 30);
-        blob(cloud, x + 62, y, 22);
-        rect(cloud, x, y, 62, 22);
+        ctx.fillStyle = cloud;
+        ctx.beginPath(); // one path, so that the parts do not show through each other
+        ctx.arc(x, y, 24, 0, Math.PI * 2);
+        ctx.arc(x + 28, y - 10, 30, 0, Math.PI * 2);
+        ctx.arc(x + 62, y + 2, 22, 0, Math.PI * 2);
+        ctx.rect(x, y, 62, 24);
+        ctx.fill();
     }
     ctx.globalAlpha = 1;
 }
@@ -145,7 +148,7 @@ function hullPath() {
 /** The ark behind the tree: its frame at first, and planks from the keel up as they are cut. */
 function drawArk(built) {
     ctx.save();
-    ctx.translate(view.w > 700 ? view.w / 4 + 20 : 0, 0);
+    ctx.translate(view.w > 700 ? Math.min(view.w / 4 + 20, 260) : 0, 0);
     hullPath();
     ctx.lineWidth = 2;
     ctx.strokeStyle = 'rgba(94, 64, 38, 0.6)';
@@ -256,7 +259,7 @@ function draw() {
     drawForest();
     drawArk(built);
     drawGround();
+    drawChunks(); // behind the trunk, so that they never hide a branch or Noah
     drawTrunk();
     drawNoah();
-    drawChunks();
 }

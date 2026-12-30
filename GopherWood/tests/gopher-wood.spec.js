@@ -339,6 +339,20 @@ test.describe('the page', () => {
         await expect.poll(() => page.evaluate(() => Math.round(view.w * view.scale))).toBe(500);
     });
 
+    test('no stage name is cut off on a narrow phone, and the picture keeps its size when a game starts', async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await open(page);
+        const height = () => page.evaluate(() => document.querySelector('#canvas').getBoundingClientRect().height);
+        const before = await height();
+        const cut = await page.evaluate(() => STAGES.filter((_, i) => {
+            startGame(i);
+            const el = document.querySelector('#stage-name');
+            return el.scrollWidth > el.clientWidth;
+        }).map((s) => s.name));
+        expect(cut).toEqual([]);
+        expect(await height()).toBe(before);
+    });
+
     test('nothing behind the card can be reached', async ({ page }) => {
         await open(page);
         for (let i = 0; i < 4; i++) {

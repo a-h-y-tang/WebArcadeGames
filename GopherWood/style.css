@@ -37,6 +37,7 @@ header { width: min(560px, 100%); margin: 0 auto; padding: 4px 10px 8px; }
 .stat strong { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
 #stage-name { font-size: 14px; font-weight: 600; line-height: 22px; text-align: center; color: var(--accent); white-space: nowrap; }
 #stage-name small { font-size: 13px; font-weight: 400; color: var(--muted); }
+@media (max-width: 480px) { #stage-name small { display: none; } }
 
 .bar { height: 6px; margin-top: 4px; border-radius: 6px; overflow: hidden; background: #40352a; }
 .bar.light { height: 14px; }

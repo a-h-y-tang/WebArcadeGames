@@ -10,18 +10,22 @@ const KEYS = {
     planks: 'lumberjack-best',
 };
 
-/** Opens the game, with `stored` put in localStorage before its scripts run (first load only). */
+/**
+ * Opens the game with `stored` in localStorage. It is put there from the page,
+ * not by an init script: that runs again on every reload, and could undo what
+ * the game has saved since.
+ */
 async function open(page, stored = {}) {
     page.gameErrors = [];
     page.on('pageerror', (e) => page.gameErrors.push(e.message));
-    await page.addInitScript((entries) => {
-        if (sessionStorage.getItem('seeded')) return;
-        sessionStorage.setItem('seeded', '1');
+    await page.goto(GAME_URL);
+    if (!Object.keys(stored).length) return;
+    await page.evaluate((entries) => {
         for (const [key, value] of Object.entries(entries)) {
             localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
         }
     }, stored);
-    await page.goto(GAME_URL);
+    await page.reload();
 }
 
 /** Starts at a stage (from 0) with the timer held full, so that a test is never a race. */

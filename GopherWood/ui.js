@@ -21,6 +21,8 @@ let lastTime = 0;
 const inHand = () => game.phase === 'chopping' || game.phase === 'cleared';
 const isQuiet = () => $('#overlay').classList.contains('quiet');
 const stageTitle = (n) => `${n + 1}. ${STAGES[n].name}`;
+// A verse and its place, which must not break across two lines.
+const quote = ({ verse, ref }) => `“${verse}” ${ref.replace(' ', '\u00a0')}`;
 const say = (text) => { $('#live').textContent = text; };
 
 function make(tag, className, text) {
@@ -37,7 +39,8 @@ function make(tag, className, text) {
 let bestBefore = 0; // the best in the list, read once a game rather than at every chop
 
 function renderHud() {
-    const { planks } = STAGES[game.stage];
+    const { name, note, planks } = STAGES[game.stage];
+    $('#stage-name').replaceChildren(name, make('small', '', ` ${note}`));
     $('#stage').textContent = `${game.stage + 1}/${STAGES.length}`;
     $('#planks').textContent = `${game.planks}/${planks}`;
     $('#score').textContent = game.score;
@@ -83,8 +86,6 @@ function play() {
     $('#overlay').hidden = true;
     $('#overlay').classList.remove('quiet');
     $('#game').inert = false;
-    const { name, note } = STAGES[game.stage];
-    $('#stage-name').replaceChildren(name, make('small', '', ` ${note}`));
     renderHud();
     run();
 }
@@ -163,18 +164,18 @@ function showMenu() {
     renderPicker();
     showCard('menu', {
         title: 'Gopher Wood',
-        verse: '“Make thee an ark of gopher wood.” Genesis 6:14',
+        verse: quote(STAGES[0]),
         sub: 'Help Noah cut the timber for the ark. Chop from the left or the right, always on the side where no branch is coming down. Be quick: daylight fades, and every chop wins a little back.',
     });
 }
 
 /** `fresh`: the stage has only now been cleared. */
 function showCleared(fresh) {
-    const { name, verse, ref } = STAGES[game.stage];
+    const { name } = STAGES[game.stage];
     const next = game.stage + 1;
     showCard('cleared', {
         title: `${name} is done`,
-        verse: `“${verse}” ${ref}`,
+        verse: quote(STAGES[game.stage]),
         score: `${game.score} points (+${game.bonus} for light to spare)`,
         sub: `Next: ${stageTitle(next)}\n${STAGES[next].note}`,
         quiet: fresh,
@@ -189,10 +190,9 @@ function showResult() {
     place = -1;
     $('#name-input').value = store.get(NAME_KEY) || '';
     const title = won ? 'The ark is finished' : reason === 'branch' ? 'A branch in the way' : 'Out of daylight';
-    const { verse, ref } = STAGES[10]; // "Thus did Noah"
     showCard('result', {
         title,
-        verse: won ? `“${verse}” ${ref}` : '',
+        verse: won ? quote(STAGES[10]) : '',
         score: `${score} points`,
         sub: won ? `${cut} planks cut, and +${bonus} for light to spare at the end.`
             : `${cut} ${cut === 1 ? 'plank' : 'planks'} cut. You came to stage ${stageTitle(stage)}.`,
