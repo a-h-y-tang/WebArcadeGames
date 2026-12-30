@@ -130,7 +130,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Shepherd's Sling | [ShepherdsSling/](ShepherdsSling/) | Complete |
 | Hezekiah's Tunnel | [CavernRaider/](CavernRaider/) | Complete |
 | The Lion and the Bear | [DroidArena/](DroidArena/) | Complete |
-| Paratrooper | [Paratrooper/](Paratrooper/) | Complete |
+| Good Ground | [Paratrooper/](Paratrooper/) | Complete |
 | Rally Chase | [RallyChase/](RallyChase/) | Complete |
 | Peg Blast | [PegBlast/](PegBlast/) | Complete |
 | Rally-X | [RallyX/](RallyX/) | Complete |
