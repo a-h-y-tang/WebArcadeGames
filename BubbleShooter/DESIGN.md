@@ -1,103 +1,107 @@
-# Bubble Shooter — Design
+# Clusters of Eshcol — Design
+
+(First published as *Bubble Shooter*. The folder and the storage keys keep that name.)
 
 ## Concept
 
-A classic **Bubble Shooter** (a.k.a. *Puzzle Bobble*) arcade game rendered on an
-HTML5 canvas. A honeycomb of coloured bubbles hangs from the ceiling. You aim a
-launcher at the bottom of the screen and fire bubbles upward. When a fired bubble
-touches the cluster it snaps into the hexagonal grid. Land three or more of the
-same colour together and the whole matching group pops. Any bubbles left dangling
-— no longer connected to the ceiling — fall away. Clear every bubble to win.
+A bubble shooter on the story of the twelve spies (Numbers 13). They walked through the land
+for forty days and came home with its fruit, one cluster of grapes so large that two men
+carried it on a staff. Fruit hangs from a branch; toss more fruit up from the basket, and
+where three alike touch they come down. Whatever hung from them falls too. Pick the branch
+bare and the spies move on to the next place.
+
+The fruit is that of Deuteronomy 8:8 and Numbers 13:23: pomegranates, olives, honey, grapes,
+figs and barley.
 
 ## Mechanics
 
-### The grid (offset hex packing)
+### The lattice
 
-Bubbles live on an **odd-r offset hex grid**:
+Even rows hold 10 fruits, odd rows 9, shifted right by one radius. A cell is `null`, a kind of
+fruit, or `leaf`. `gridToPixel`, `pixelToGrid` and `neighbors` are the only code that knows the
+geometry. When the branch sags the whole lattice is drawn `sag` rows lower; rows keep their
+numbers, so nothing else changes.
 
-- Even rows (`0, 2, 4 …`) hold `COLS` bubbles aligned to the left margin.
-- Odd rows (`1, 3, 5 …`) hold `COLS − 1` bubbles, shifted right by one radius so
-  each nestles between two bubbles of the row above.
-- Vertical row spacing is `R · √3` (tight hex packing), where `R` is the bubble
-  radius.
+### Tossing
 
-Each cell is either `null` (empty) or a colour string. Helper functions convert
-between grid coordinates and pixels (`gridToPixel` / `pixelToGrid`) and enumerate
-the six hex `neighbors` of a cell (the delta set differs by row parity).
+`advance(ball)` moves a ball one fixed step (120 a second), turns it at the walls and says
+whether it has touched something. The fruit in flight and the aiming guide (`traceShot`) both
+use it, so the guide is always right. `landingCell` gives the nearest empty cell that touches
+the branch or another fruit.
 
-### Firing & snapping
+### Picking — `landBubble(r, c, kind)`
 
-- The launcher sits at the bottom centre. Its aim `angle` is clamped between
-  near-horizontal-left and near-horizontal-right so you can never shoot downward.
-- `fire()` spawns a `movingBubble` with a velocity from the aim angle. Each frame
-  `stepMovingBubble()` advances it; it **bounces** off the left/right walls.
-- The shot lands when it reaches the ceiling **or** overlaps an existing bubble.
-  It then snaps to the nearest empty grid cell (`nearestEmptyCell`).
+1. Three or more alike come down, 10 points each.
+2. Everything no longer joined to the branch falls, 20 points each.
+3. If nothing came down, it is a miss. After `sagEvery` misses the branch sags one row.
+4. Bare branch: the place is cleared. Fruit past the line: a try is lost.
 
-### Matching & gravity
+The fruit in hand and the next one are always kinds still on the branch. Dry leaves match
+nothing and come down only by falling, so none may hang from the branch itself.
 
-`landBubble(r, c, color)` places the bubble and resolves the board:
+### Places, tries and score
 
-1. `getCluster(r, c, color)` flood-fills the connected same-colour group.
-2. If the group has **3 or more** bubbles, every bubble in it is removed (a *pop*).
-3. `getFloating()` then finds all bubbles no longer reachable from row 0; these
-   *drop* (are removed too).
-4. Score increases by `10` per popped bubble and `20` per dropped bubble — drops
-   are worth more to reward chain-clearing setups.
-
-### Win / lose
-
-- **Win:** the board is completely empty (`state = 'won'`).
-- **Lose:** a landed bubble sits below the death line (`state = 'lost'`).
-
-### Colour refill
-
-After each shot the launcher's colour advances to the queued `nextColor`, and a
-new queued colour is chosen from the colours still present on the board (so the
-puzzle always remains solvable). The next colour is previewed beside the launcher.
+- Twelve places, each with its own vine, number of kinds, sag and par (`places.js`). The
+  letters in a vine are dealt to the fruits afresh every time.
+- Clearing pays 100, and 20 for each toss under par.
+- Three tries; one more after every fourth place, five at most. A lost try starts the place
+  again with the score it was entered with, so a place cannot be picked twice for points.
+- Any place reached can be started from the menu.
 
 ## Controls
 
 | Input | Action |
 |---|---|
-| Mouse move over canvas | Aim the launcher toward the pointer |
-| Mouse click on canvas | Fire (or start from the intro overlay) |
-| `←` / `→` arrow keys | Nudge the aim left / right |
-| `Space` / `Enter` | Fire (or start / restart) |
+| Mouse, or drag a finger | Aim |
+| Click, or lift the finger | Toss (lift below the basket to change your mind) |
+| `←` `→` | Aim: a tap for a fine turn, hold to sweep |
+| `Space` / `Enter` | Toss, or the main button of a card |
+| `↓` / `S`, or tap the basket | Swap the fruit in hand for the next |
+| `P`, or the pause button | Pause |
 
-## State model
+## Code
 
-`state ∈ { 'idle', 'ready', 'firing', 'won', 'lost' }`
+| File | Holds |
+|---|---|
+| `places.js` | The twelve places |
+| `scores.js` | Everything kept in `localStorage`, checked as it is read |
+| `game.js` | State and rules; no DOM |
+| `draw.js` | The canvas |
+| `ui.js` | Figures, cards, input, fitting the screen, the main loop |
 
-- `idle` — intro overlay shown; awaiting first input.
-- `ready` — aiming; a shot may be fired.
-- `firing` — a bubble is in flight.
-- `won` / `lost` — end overlay shown; any start input restarts.
+`state` is one of `idle`, `ready`, `firing`, `paused`, `spilled` (a try lost), `cleared`,
+`lost`, `won`.
 
-## Testability
+Storage keys: `bubble-shooter-best` (from the first version), `-reached`, `-scores` (five of
+`{ name, score, place }`), `-name`.
 
-Core state and logic are exposed as top-level globals so the Playwright suite can
-drive them deterministically without relying on animation timing:
+## Bugs found in the first version
 
-- State: `grid`, `shooter`, `movingBubble`, `score`, `state`, `shotsFired`.
-- Constants: `ROWS`, `COLS`, `R`, `COLORS`, `DEATH_Y`.
-- Pure helpers: `gridToPixel`, `pixelToGrid`, `neighbors`, `getCluster`,
-  `getFloating`, `nearestEmptyCell`.
-- Actions: `startGame`, `fire`, `stepMovingBubble`, `landBubble`.
+- The mouse aimed wrong whenever the canvas was not drawn at its own size.
+- A shot could land on top of another bubble when every cell near it was full, or in a cell
+  touching nothing.
+- The next bubble was chosen before the shot in the air landed, so it could be a colour no
+  longer on the board.
+- Speed followed the screen: twice as fast at 120 Hz.
+- One press of an arrow key turned the aim almost five degrees, too coarse for a far shot.
+- Holding Space fired without stopping, and a press as the game ended skipped the result.
+- Nothing pressed the player: the board never moved, and there was only one.
+- Colour alone told the bubbles apart.
 
-Tests set `grid` cells directly and call `landBubble` to assert popping, floating
-gravity, scoring, win and lose transitions — independent of the render loop.
+## Tests
+
+`tests/` was written before the code. `places.spec.js` plays every place with a simulated
+careful player, so a place nobody could clear fails the suite. Tests turn `autoStep` off and
+call `step()` themselves; `random` can be replaced for a repeatable game.
 
 ## Assumptions
 
-- **No descending ceiling.** In some Bubble Shooter variants the whole field
-  creeps downward every few shots. Per the "simpler interpretation" guidance the
-  board here is a fixed starting layout that you clear to win; you can still lose
-  by stacking missed shots below the death line. This keeps the hex grid's row
-  parity stable and the mechanics easy to reason about and test.
-- **Five colours**, five initial rows. Enough variety to be interesting while
-  keeping clusters common.
-- The launcher starts aiming straight up; aim is clamped so downward shots are
-  impossible.
-- Best score is persisted to `localStorage` under `bubble-shooter-best`, matching
-  the convention used by the Snake game in this repo.
+- "More levels" means a set of twelve, as in the other polished games here.
+- The branch sags for misses, not for every toss: a player who keeps picking is never rushed.
+- The places follow the spies north from Kadesh to Rehob and home by Eshcol. Numbers names
+  only some of them; the rest are places in the land with a verse about its fruit.
+- The title is new because "Bubble Shooter" named only the mechanic, and the project prefers a
+  Bible theme where it fits.
+- A game left halfway is a finished game: if its score is in the top five it is kept under
+  the last name used, or "Friend".
+- Verses are King James, checked against a published text.
