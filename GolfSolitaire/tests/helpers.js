@@ -36,6 +36,11 @@ const clear = (page, leave = 0) => page.evaluate((n) => {
     for (const move of way.slice(0, way.length - n)) makeMove(move);
 }, leave);
 
+/** Turns up the whole stock, then plays whatever goes until nothing does. */
+const runOut = (page) => page.evaluate(() => {
+    while (state === 'playing') makeMove(at.stock.length ? FLIP : at.cols.findIndex((_, i) => canPlay(at, i)));
+});
+
 const column = (page, n) => page.locator('#board .column').nth(n - 1);
 
-module.exports = { GAME_URL, open, start, lay, clear, column };
+module.exports = { GAME_URL, open, start, lay, clear, runOut, column };

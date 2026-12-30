@@ -94,7 +94,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Pinball | [Pinball/](Pinball/) | Complete |
 | The Little Foxes | [FoxAndHounds/](FoxAndHounds/) | Complete |
 | Hitori | [Hitori/](Hitori/) | Complete |
-| Golf Solitaire | [GolfSolitaire/](GolfSolitaire/) | In Progress |
+| Golf Solitaire | [GolfSolitaire/](GolfSolitaire/) | Complete |
 | Chain Reaction | [ChainReaction/](ChainReaction/) | Complete |
 | Futoshiki | [Futoshiki/](Futoshiki/) | Complete |
 | Jonathan's Arrows | [Darts/](Darts/) | Complete |

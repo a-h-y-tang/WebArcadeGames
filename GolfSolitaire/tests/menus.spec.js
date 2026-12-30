@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { GAME_URL, open, start, clear } = require('./helpers');
+const { GAME_URL, open, start, clear, runOut } = require('./helpers');
 
 const title = (page) => page.locator('#overlay-title');
 const rows = (page) => page.locator('#scores tbody tr');
@@ -125,7 +125,7 @@ test.describe('saving', () => {
     test('a game out of moves comes back out of moves', async ({ page }) => {
         await open(page);
         await start(page);
-        await page.evaluate(() => { while (state === 'playing') makeMove(FLIP); });
+        await runOut(page);
         await page.reload();
         await page.locator('#btn-start').click();
         await expect(title(page)).toHaveText('Out of moves');
@@ -135,7 +135,7 @@ test.describe('saving', () => {
         await open(page, { 'golf-solitaire-best': '20', 'golf-solitaire-holes': [5000] });
         await expect(page.locator('#overlay-detail')).toContainText('Most cleared: 20 of 35.');
         await start(page);
-        await page.evaluate(() => { while (state === 'playing') makeMove(FLIP); });
+        await runOut(page);
         expect(await saved(page, 'golf-solitaire-best')).toBe(20);
         await start(page);
         await clear(page);
@@ -145,7 +145,7 @@ test.describe('saving', () => {
 
     const good = { hole: 1, number: 642, turns: [7], undos: 0, hints: 0, before: null };
     for (const [what, value] of Object.entries({
-        'not JSON': '{', 'a number': 5, 'a move against the rules': { ...good, turns: [7, 99] }, 'moves that are not a list': { ...good, turns: 'x' },
+        'not JSON': '{', 'a number': 5, 'a move against the rules': { ...good, turns: [7, 99] }, 'moves that are not numbers': { ...good, turns: ['0'] }, 'moves that are not a list': { ...good, turns: 'x' },
         'the wrong deal for the hole': { ...good, number: 3 }, 'no such hole': { ...good, hole: 13 }, 'a charge that is not a count': { ...good, hints: -1 },
         'a restart that is not a list': { ...good, turns: [], before: 7 },
     })) {

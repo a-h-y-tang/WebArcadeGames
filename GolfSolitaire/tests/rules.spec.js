@@ -78,14 +78,13 @@ test('the search finds a way exactly when there is one', async ({ page }) => {
 test('a random deal can always be cleared', async ({ page }) => {
     const ok = await page.evaluate(() => {
         const real = Math.random;
-        const numbers = [1, 2, 4]; // the first two cannot be cleared, the third can
-        const can = numbers.map((n) => Boolean(findWay(dealCards(n))));
+        const numbers = [2, 9, 4]; // the first two cannot be cleared, the third can
+        const can = [2, 9, 4].map((n) => Boolean(findWay(dealCards(n))));
         Math.random = () => (numbers.shift() - 1) / 1e6;
         const chosen = randomNumber();
         Math.random = real;
         return { can, chosen };
     });
-    const first = ok.can.indexOf(true);
-    expect(first).toBeGreaterThan(0);
-    expect(ok.chosen).toBe([1, 2, 4][first]);
+    expect(ok.can).toEqual([false, false, true]);
+    expect(ok.chosen).toBe(4);
 });

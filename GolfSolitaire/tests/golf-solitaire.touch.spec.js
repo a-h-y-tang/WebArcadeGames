@@ -28,9 +28,10 @@ test.describe('Golf Solitaire on a phone', () => {
 
     test('undo, hint, restart and the menu are buttons big enough to tap', async ({ page }) => {
         await page.locator('#btn-start').tap();
-        await page.locator('#stock').tap();
         await page.locator('#btn-hint').tap();
         await expect(page.locator('.hinted')).toHaveCount(1);
+        await page.locator('#stock').tap();
+        await expect(page.locator('#stock-count')).toHaveText('15');
         await page.locator('#btn-undo').tap();
         await expect(page.locator('#stock-count')).toHaveText('16');
         for (const button of await page.locator('.tools button').all()) expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
