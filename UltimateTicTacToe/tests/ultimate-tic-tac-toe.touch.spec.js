@@ -40,7 +40,7 @@ test.describe('Ultimate Tic-Tac-Toe on a phone', () => {
         await page.locator('#btn-start').tap();
         await tapCell(page, 4, 4);
         await page.waitForFunction(() => yourTurn());
-        expect(await page.evaluate(() => sendsTo())).toBe(-1);
+        expect(await page.evaluate(() => sendsTo())).toEqual([]);
     });
 
     test('a name can be signed by touch', async ({ page }) => {

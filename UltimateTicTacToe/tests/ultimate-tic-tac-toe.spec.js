@@ -488,9 +488,11 @@ test.describe('Ultimate Tic-Tac-Toe', () => {
             const box = await page.locator('#canvas').boundingBox();
             const at = await page.evaluate(() => { const p = cellCentre(4, 2); return [p.x, p.y]; });
             await page.mouse.move(box.x + at[0], box.y + at[1]);
-            expect(await page.evaluate(() => sendsTo())).toBe(2);
+            expect(await page.evaluate(() => sendsTo())).toEqual([2]);
+            await page.evaluate(() => game.setUp({ marks: { 2: '111000000', 0: '222000000' } })); // now a free choice
+            expect(await page.evaluate(() => sendsTo())).toEqual([1, 3, 4, 5, 6, 7, 8]);
             await page.mouse.move(box.x - 20, box.y);
-            expect(await page.evaluate(() => sendsTo())).toBe(-1);
+            expect(await page.evaluate(() => sendsTo())).toEqual([]);
         });
 
         test('moves are read out', async ({ page }) => {
