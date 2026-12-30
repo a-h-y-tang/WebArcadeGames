@@ -41,7 +41,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Sliding Puzzle | [SlidingPuzzle/](SlidingPuzzle/) | Complete |
 | Skeet Shooter | [SkeetShooter/](SkeetShooter/) | Complete |
 | Fruit Slice | [FruitSlice/](FruitSlice/) | Complete |
-| Artillery Duel | [ArtilleryDuel/](ArtilleryDuel/) | Complete |
+| Uzziah's Engines | [ArtilleryDuel/](ArtilleryDuel/) | In Progress |
 | Noah's Ark Pairs | [NoahsArkPairs/](NoahsArkPairs/) | Complete |
 | Stacker | [Stacker/](Stacker/) | Complete |
 | Road Rush | [RoadRush/](RoadRush/) | Complete |
