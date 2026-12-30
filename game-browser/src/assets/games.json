@@ -110,7 +110,7 @@
   {
     "id": "bible-words",
     "name": "Bible Words",
-    "description": "Guess the hidden five-letter Bible word in six tries - names, places and things from Scripture",
+    "description": "Find hidden five-letter Bible words in six tries, through twelve scrolls from Genesis to Revelation, each word with its verse",
     "category": "Puzzle",
     "dir": "BibleWords",
     "path": "games/BibleWords/index.html",
