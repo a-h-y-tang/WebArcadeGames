@@ -1,56 +1,67 @@
 # Nine Men's Morris
 
-A classic two-player strategy board game (also called **Mill**), on an HTML5
-canvas. You play **White** against a deterministic computer **Black**. Line up
-three of your pieces along a marked line — a **mill** — to capture one of your
-opponent's pieces. Grind Black down to two pieces, or leave it with no legal
-move, and you win.
+The old board game of making mills, against the computer in twelve places around an
+abbey. Boards for it can still be seen cut into the cloister seats of English
+cathedrals.
+
+> Enter into his gates with thanksgiving, and into his courts with praise. — Psalm 100:4
 
 ![Nine Men's Morris](screenshot.png)
 
 ## How to play
 
-Open `index.html` directly in a browser — no build step or server needed.
+Open `index.html` in a browser. There is nothing to install. It works with a mouse, a
+keyboard or a touch screen.
+
+You play white and go first.
+
+1. **Placing.** Take turns putting your stones on empty points.
+2. **Moving.** Once all are placed, slide one stone a turn along a line to the next
+   empty point.
+3. **Flying.** With only three stones left, you may move to any empty point.
+
+Three of your stones along one line make a **mill**, and each mill you make takes one
+black stone. A stone in a mill is safe while there are others to take.
+
+A side with two stones left, or with no move, loses. The game is a draw if the same
+position comes up three times, if 50 turns pass without a mill, or if placing fills the
+board.
+
+Some places use one of the game's other boards:
+
+- **Six men's morris**: two squares and six stones each, with no flying.
+- **Twelve men's morris**: twelve stones each, and mills along the corner lines too.
 
 ### Controls
 
-Nine Men's Morris is played entirely with the mouse:
+| Action | Keyboard or mouse | Phone or tablet |
+|---|---|---|
+| Choose a point | Click it, or the arrow keys and **Enter** | Tap it |
+| Take back a move | **U** or Undo | Undo |
+| Hint | **H** or Hint | Hint |
+| Start this game again | **R** or Restart | Restart |
+| Menu | **M** or Menu (**Esc** closes it) | Menu |
 
-| Action | Input |
-|---|---|
-| Place a piece / select one / choose a destination | **Click** a point |
-| Remove an opponent piece (after forming a mill) | **Click** the piece |
-| Start / restart | **Start** / **Play Again** button, or **Space** |
+### The journey
 
-When it's your turn to move, click one of your pieces to select it — its legal
-destinations light up — then click where you want it to go.
+- Win a place to go on to the next. The computer plays better in each one.
+- You have three tries. Losing uses one; a draw does not.
+- A win pays 100 points, 20 for each place number and 10 for each stone you have left,
+  less 30 for each hint, undo or restart, but never under 50. Taking back a mill before
+  you choose a stone is free.
+- The five best scores are kept in your browser with the name you sign. See them with
+  **High scores** on the menu.
+- Your journey is saved after every turn. Close the page and continue later, or choose
+  **End journey** on the menu to sign your score.
+- Once you have reached a place you can start from it, with a score of 0.
 
-### Rules
+### Tips
 
-- Each side has **nine pieces**. Play has three phases (tracked per player):
-  1. **Placing** — put a piece on any empty point.
-  2. **Moving** — once your hand is empty, slide a piece to an adjacent point.
-  3. **Flying** — reduced to exactly three pieces, you may move to *any* empty
-     point, not just an adjacent one.
-- Form a **mill** (three of your pieces in a marked line) by placing or moving,
-  and you remove one enemy piece. A piece in a mill can't be removed unless
-  **every** enemy piece is in a mill.
-- You **lose** if you're reduced to two pieces, or it's your turn to move and
-  you have no legal move.
-- **Black** plays a simple, fully deterministic heuristic: complete a mill if it
-  can, otherwise block yours, otherwise strengthen its position.
+- The points where four lines meet give a stone the most room.
+- Slide a stone out of a mill and back again to take another stone.
+- One stone that opens one mill as it closes another is very hard to stop.
 
-## Files
-
-| File | Purpose |
-|---|---|
-| `index.html` | Page markup, canvas, and HUD |
-| `style.css` | Styling and the start / game-over overlay |
-| `game.js` | Board model, rules, the computer opponent, rendering, and input |
-| `DESIGN.md` | Design notes: concept, rules, board data, and assumptions |
-| `tests/ninemensmorris.spec.js` | Playwright test suite |
-
-## Development
+## Tests
 
 From the repository root:
 
@@ -59,4 +70,4 @@ npm install
 npx playwright test NineMensMorris/tests/
 ```
 
-See the root [README](../README.md) for full setup instructions.
+[DESIGN.md](DESIGN.md) explains how the code works.

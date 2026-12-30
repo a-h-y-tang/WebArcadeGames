@@ -49,7 +49,7 @@ test.describe('the menu', () => {
     test('a place already reached can be chosen, with its verse', async ({ page }) => {
         await open(page, { reached: '3' });
         await expect(page.locator('#pick-name')).toHaveText(/^3\. /);
-        await page.locator('#btn-next').click();
+        await page.locator('#btn-next').click({ force: true }); // marked as disabled
         await expect(page.locator('#pick-name')).toHaveText(/^3\. /);
         await page.locator('#btn-prev').click();
         await expect(page.locator('#pick-name')).toHaveText(/^2\. /);
@@ -325,6 +325,16 @@ test.describe('high scores', () => {
         await expect(page.locator('#scores tbody')).toContainText('250');
     });
 
+    test('a new journey begun from the result has a working menu', async ({ page }) => {
+        await open(page);
+        await endWith(page, 0);
+        await page.locator('#btn-start').click();
+        await page.locator('#btn-menu').click();
+        await expect(page.locator('#btn-start')).toHaveText('Continue place 1');
+        await page.keyboard.press('m');
+        await expect(overlay(page)).toBeHidden();
+    });
+
     test('only five are kept, best first', async ({ page }) => {
         await open(page, { scores: FIVE });
         await endWith(page, 350);
@@ -407,6 +417,18 @@ test.describe('fitting the window', () => {
             expect(m.canvas.width).toBeGreaterThanOrEqual(Math.min(width, height) * 0.6);
         });
     }
+
+    test('everything said below the board fits its two lines on a small phone', async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await open(page);
+        await begin(page);
+        const tall = await page.evaluate(() => {
+            const tip = byId('tip');
+            const lines = [...PLACES.map((p) => p.tip), 'That stone is safe in a mill. Take one that is not.', 'Three stones left: they can fly to any empty point.'];
+            return lines.filter((text) => { tip.textContent = text; return tip.scrollHeight > tip.clientHeight; });
+        });
+        expect(tall).toEqual([]);
+    });
 
     test('clicks land after the window changes size', async ({ page }) => {
         await open(page);

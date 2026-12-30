@@ -71,7 +71,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Harvest Heaps | [SameGame/](SameGame/) | Complete |
 | Yahtzee | [Yahtzee/](Yahtzee/) | Complete |
 | Living Water | [LivingWater/](LivingWater/) | Complete |
-| Nine Men's Morris | [NineMensMorris/](NineMensMorris/) | In Progress |
+| Nine Men's Morris | [NineMensMorris/](NineMensMorris/) | Complete |
 | Dig Dug | [DigDug/](DigDug/) | Complete |
 | Tower of Hanoi | [TowerOfHanoi/](TowerOfHanoi/) | Complete |
 | Ultimate Tic-Tac-Toe | [UltimateTicTacToe/](UltimateTicTacToe/) | Complete |
