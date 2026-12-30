@@ -74,7 +74,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Nine Men's Morris | [NineMensMorris/](NineMensMorris/) | Complete |
 | Dig Dug | [DigDug/](DigDug/) | Complete |
 | Tower of Hanoi | [TowerOfHanoi/](TowerOfHanoi/) | Complete |
-| Ultimate Tic-Tac-Toe | [UltimateTicTacToe/](UltimateTicTacToe/) | Complete |
+| Ultimate Tic-Tac-Toe | [UltimateTicTacToe/](UltimateTicTacToe/) | In Progress |
 | Mancala | [Mancala/](Mancala/) | Complete |
 | Xonix | [Xonix/](Xonix/) | Complete |
 | Sudoku | [Sudoku/](Sudoku/) | Complete |
