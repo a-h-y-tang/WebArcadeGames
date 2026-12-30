@@ -43,7 +43,8 @@ let typing = false;       // a key has been pressed afresh in the name box
 const SETTLE_MS = 500;
 const settling = () => performance.now() - shownAt < SETTLE_MS;
 
-const quote = ({ verse, ref }) => `“${verse}” ${ref}`;
+// The reference stays in one piece when the line wraps.
+const quote = ({ verse, ref }) => `“${verse}” ${ref.replaceAll(' ', '\u00a0')}`;
 
 const GOAL = 'Birds of prey have robbed the nests, and one swallow goes after them. Come at a bird from above and it lets its egg go. Bring the egg home before it falls in the water or another raven finds it.';
 
@@ -64,11 +65,11 @@ function screenText(name) {
 
 /** What was saved in the last place, under its card. */
 function nestNote() {
-    const eggs = lost
+    const outcome = lost
         ? `You brought ${eggCount(gathered)} home and lost ${eggCount(lost)}.`
         : `You brought ${eggCount(gathered)} home and lost none: ${ALL_SAFE_POINTS} points more.`;
-    if (won) return `${eggs} ${lives * LIFE_POINTS} more for the lives you had left.`;
-    return eggs + (level % EXTRA_LIFE_EVERY === 0 ? ' You have one more life.' : '');
+    if (won) return `${outcome} ${lives * LIFE_POINTS} more for the lives you had left.`;
+    return outcome + (level % EXTRA_LIFE_EVERY === 0 ? ' You have one more life.' : '');
 }
 
 /** The small print: what the next place brings, or how to begin. */
