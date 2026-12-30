@@ -35,12 +35,12 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Pong | [Pong/](Pong/) | Complete |
 | Minesweeper | [Minesweeper/](Minesweeper/) | Complete |
 | Jordan Crossing | [JordanCrossing/](JordanCrossing/) | Complete |
-| Run the Race | [RunTheRace/](RunTheRace/) | Complete |
 | Asteroids | [Asteroids/](Asteroids/) | Complete |
 | Air Hockey | [AirHockey/](AirHockey/) | Complete |
 | Battleship | [Battleship/](Battleship/) | Complete |
 | Sliding Puzzle | [SlidingPuzzle/](SlidingPuzzle/) | Complete |
 | Skeet Shooter | [SkeetShooter/](SkeetShooter/) | Complete |
+| Run the Race | [RunTheRace/](RunTheRace/) | Complete |
 | Fruit Slice | [FruitSlice/](FruitSlice/) | Complete |
 | Artillery Duel | [ArtilleryDuel/](ArtilleryDuel/) | Complete |
 | Noah's Ark Pairs | [NoahsArkPairs/](NoahsArkPairs/) | Complete |
