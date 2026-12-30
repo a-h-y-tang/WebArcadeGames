@@ -34,6 +34,8 @@ function piecesOf(board) {
     return [...pieces.values()];
 }
 
+const whereIs = (board, id) => piecesOf(board).find((p) => p.id === id);
+
 /** What a piece is: its shape tells, but for the ox. */
 function kindOf({ id, w, h }) {
     if (id === OX) return 'ox';

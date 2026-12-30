@@ -81,6 +81,20 @@ test.describe('Moving pieces', () => {
         expect((await rowsOf(page))[4]).toBe('..c.');
     });
 
+    test('a drag still held when the next stall begins is let go', async ({ page }) => {
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        await start(page, 8);
+        const { x, y } = await cellAt(page, 3, 1); // a rack that the next stall in this test lacks
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.evaluate(() => startJourney(1));
+        await page.mouse.move(x + 200, y - 100, { steps: 4 });
+        await page.mouse.up();
+        expect(errors).toEqual([]);
+        expect(await page.evaluate(() => [moves, picked])).toEqual([0, null]);
+    });
+
     for (const [key, after] of [
         ['ArrowUp', ['.c..', '....', '....']],
         ['s', ['....', '....', '.c..']],
@@ -162,6 +176,43 @@ test.describe('Counting moves', () => {
         await page.locator('#btn-over').click();
         expect(await rowsOf(page)).toEqual(BASE);
         expect(await page.evaluate(() => [moves, hint, picked])).toEqual([0, null, null]);
+    });
+
+    test('undo brings back a stall started over by mistake, moves and all', async ({ page }) => {
+        await start(page, 12);
+        await page.evaluate(() => { askHint(); slidePiece('h', 'right'); slidePiece('c', 'down'); });
+        const before = await rowsOf(page);
+        await page.keyboard.press('r');
+        await page.keyboard.press('r'); // twice, as a nervous finger does
+        expect(await rowsOf(page)).toEqual(BASE);
+        await expect(page.locator('#btn-undo')).toHaveAttribute('aria-disabled', 'false');
+        await page.evaluate(() => slidePiece('f', 'down'));
+        for (let i = 0; i < 2; i++) await page.keyboard.press('u');
+        expect(await rowsOf(page)).toEqual(before);
+        expect(await get(page, 'moves')).toBe(5);
+        await page.keyboard.press('u');
+        expect(await get(page, 'moves')).toBe(4);
+    });
+
+    test('whatever is slid and undone, no piece is lost, and undoing it all leads back', async ({ page }) => {
+        const wrong = await page.evaluate(() => {
+            let seed = 7;
+            const pick = (list) => list[(seed = (seed * 48271) % 2147483647) % list.length];
+            for (let n = 1; n <= STALLS.length; n++) {
+                startJourney(n);
+                const sorted = (cells) => [...cells].sort().join('');
+                for (let i = 0; i < 300 && state === 'playing'; i++) {
+                    if (i % 7 === 6) undo();
+                    else slidePiece(pick(piecesOf(board)).id, pick(DIRS));
+                    if (sorted(board) !== sorted(planOf(n)) || moves !== trail.length) return `stall ${n}, slide ${i}`;
+                }
+                if (state !== 'playing') continue;
+                while (trail.length) undo();
+                if (board !== planOf(n)) return `stall ${n}, undone`;
+            }
+            return '';
+        });
+        expect(wrong).toBe('');
     });
 });
 

@@ -32,7 +32,8 @@ is done when the ox stands before the gate.
 **Moves.** `trail` holds the moves made, each with the board it began from. The same
 piece going on adds nothing, and a piece back where its move began takes that move off
 again. Undo pops the trail, so it gives the move back. Hints are counted in `spent`,
-which undo does not touch.
+which undo does not touch. Starting over keeps the old board in `dropped`, so that one
+more undo brings it back; it is not saved with the journey.
 
 **Points.** Stall *n* is worth 100 × *n*, times aim ÷ moves, between a quarter and
 the whole. The most a journey can pay is 7800.
@@ -113,11 +114,16 @@ the play; `journey.spec.js` the saves, menus, scores and window sizes; and
 - The board was a fixed 400 × 500 pixels, too tall for a small window.
 - Closing the page lost the puzzle.
 
+Found in review of the new version, and fixed: a piece still held when another stall
+began was dragged about there, or stopped the drag with an error; and one stray `R`
+threw away a long stall for good.
+
 ## Assumptions
 
 1. **One piece going any distance is one move.** This is the usual count for this
    puzzle, and it makes dragging and the keys cost the same.
 2. **Undo is free,** as it only takes back what was done. Hints are what cost.
+   Starting over after hints gives their moves back, as playing the stall again would.
 3. **There is no losing.** A journey ends at the twelfth stall or when the player ends
    it, so a puzzle never punishes slow thinking.
 4. **Starting from a later stall may reach the high scores.** It gives up the points

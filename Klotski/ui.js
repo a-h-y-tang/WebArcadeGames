@@ -21,7 +21,7 @@ function updateHud() {
     byId('moves').textContent = moves;
     byId('aim').textContent = aim;
     byId('best').textContent = best;
-    byId('btn-undo').setAttribute('aria-disabled', !trail.length);
+    byId('btn-undo').setAttribute('aria-disabled', !trail.length && !dropped);
     redraw();
 }
 
@@ -30,14 +30,14 @@ const say = (text) => { byId('live').textContent = text; };
 
 /** For screen readers: the piece in hand, where it is and which way it can go. */
 function tellPicked() {
-    const piece = piecesOf(board).find((p) => p.id === picked);
+    const piece = whereIs(board, picked);
     if (!piece) return;
     const ways = waysOf(board, picked).join(' or ') || 'nowhere';
     say(`${KINDS[kindOf(piece)]}, row ${piece.r + 1}, column ${piece.c + 1}. It can go ${ways}.`);
 }
 
 function tellHint() {
-    const [from, to] = [board, hint.board].map((b) => piecesOf(b).find((p) => p.id === hint.id));
+    const [from, to] = [board, hint.board].map((b) => whereIs(b, hint.id));
     say(`${KINDS[kindOf(from)]} at row ${from.r + 1}, column ${from.c + 1}: move it to row ${to.r + 1}, column ${to.c + 1}.`);
 }
 
@@ -127,6 +127,7 @@ function hideOverlay() {
     clearTimeout(cardTimer);
     overlay.classList.remove('visible');
     byId('tools').inert = false;
+    press = null; // held since before the card, on a board that may be gone
     if (document.activeElement) document.activeElement.blur(); // keys go to the game
     redraw();
 }
@@ -285,8 +286,6 @@ function pointAt(e) {
     return { r: (e.clientY - area.top) / cellSize - EDGE, c: (e.clientX - area.left) / cellSize - EDGE };
 }
 
-const whereIs = (id) => piecesOf(board).find((p) => p.id === id);
-
 /** The ways towards a point `across` and `down` from here, the longer first. */
 function towards(across, down) {
     const ways = [[Math.abs(across), across > 0 ? 'right' : 'left'], [Math.abs(down), down > 0 ? 'down' : 'up']];
@@ -301,7 +300,7 @@ canvas.addEventListener('pointerdown', (e) => {
     const piece = isPiece(board[cell]) ? board[cell] : null;
     press = { id: e.pointerId, x: e.clientX, y: e.clientY, cell, piece, slid: false };
     if (piece) {
-        const at = whereIs(piece);
+        const at = whereIs(board, piece);
         press.held = { r: r - at.r, c: c - at.c };
         pickUp(piece);
     }
@@ -312,7 +311,7 @@ canvas.addEventListener('pointermove', (e) => {
     if (!press || press.id !== e.pointerId || !press.piece) return;
     const { r, c } = pointAt(e);
     for (let steps = 0; steps < ROWS + COLS; steps++) {
-        const at = whereIs(press.piece);
+        const at = whereIs(board, press.piece);
         const ways = towards(c - press.held.c - at.c, r - press.held.r - at.r);
         if (!ways.some(([far, dir]) => far > PULL && slidePiece(press.piece, dir))) break;
         press.slid = true;

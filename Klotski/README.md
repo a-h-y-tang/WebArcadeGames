@@ -25,7 +25,7 @@ do not move.
 | Click or tap clear floor | the piece picked up goes there, if it can (white dots show where) |
 | `Space`, `Shift`+`Space` | pick up the next or the last piece that can move |
 | Arrow keys or `W` `A` `S` `D` | move the piece picked up |
-| `U`, or **Undo** | take the last move back |
+| `U`, or **Undo** | take the last move back, or a start over |
 | `H`, or **Hint** | see the next move of the shortest way, for three moves |
 | `R`, or **Start over** | set the stall out again and count from nothing |
 | `P`, or **Pause** | pause, end the journey, or go to the menu |

@@ -17,6 +17,7 @@ let aim = 0;
 let moves = 0;        // spent, plus one for each move in the trail
 let spent = 0;        // on hints, and before a journey was taken up again
 let trail = [];       // the moves so far: { id, board }, with the board each began from
+let dropped = null;   // { board, spent, trail } as it was before starting over
 let picked = null;    // the piece the arrow keys and the next click move
 let way = null;       // the shortest way out from here, if it is known
 let hint = null;      // the move just shown: the first of that way
@@ -41,7 +42,7 @@ function setBoard(next, counted = 0) {
     board = next;
     spent = counted;
     trail = [];
-    way = hint = picked = null;
+    way = hint = picked = dropped = null;
     placePieces();
 }
 
@@ -85,9 +86,12 @@ function fits(saved) {
         && !isOut(saved.board) && solve(saved.board) !== null;
 }
 
+/** Undo can still bring back what this gives up. */
 function startOver() {
     if (state !== 'playing') return;
+    const before = trail.length || spent ? { board, spent, trail } : dropped;
     setOut(level);
+    dropped = before;
     changed();
 }
 
@@ -211,14 +215,20 @@ function arrow(dir) {
     else if (slidePiece(picked, dir) && state === 'playing') tellPicked();
 }
 
-/** Takes the last move back, whole. What hints cost stays spent. */
+/** Takes the last move back, whole, or a start over. What hints cost stays spent. */
 function undo() {
-    if (state !== 'playing' || !trail.length) return;
-    const last = trail.pop();
-    board = last.board;
-    picked = last.id;
-    way = hint = null;
-    walkTo(last.id);
+    if (state !== 'playing') return;
+    if (trail.length) {
+        const last = trail.pop();
+        board = last.board;
+        picked = last.id;
+        way = hint = null;
+        walkTo(last.id);
+    } else if (dropped) {
+        const before = dropped;
+        setBoard(before.board, before.spent);
+        trail = before.trail;
+    }
     changed();
 }
 

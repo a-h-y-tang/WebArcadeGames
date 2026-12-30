@@ -35,7 +35,7 @@ function placePieces() {
 /** Has a piece that has just moved walk to its new place. */
 function walkTo(id) {
     const seen = shown.get(id);
-    const { r, c } = piecesOf(board).find((p) => p.id === id);
+    const { r, c } = whereIs(board, id);
     seen.path.push({ r, c });
     if (id === OX && isOut(board)) seen.path.push({ r: r + 0.4, c }); // and on to the water
     if (calm.matches) Object.assign(seen, seen.path.pop(), { path: [] });
@@ -312,8 +312,8 @@ function drawLamb() {
 
 /** The move just asked for: an arrow from the piece to an outline of where it goes. */
 function drawHint() {
-    const from = piecesOf(board).find((p) => p.id === hint.id);
-    const to = piecesOf(hint.board).find((p) => p.id === hint.id);
+    const from = whereIs(board, hint.id);
+    const to = whereIs(hint.board, hint.id);
     ctx.lineJoin = 'round';
     ctx.setLineDash([0.16, 0.1]);
     for (const [colour, wide] of [['#ffffff', 0.12], [INK.hint, 0.07]]) {
