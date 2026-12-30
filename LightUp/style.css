@@ -46,7 +46,8 @@ canvas {
     touch-action: none;
     cursor: pointer;
 }
-canvas:focus { outline: none; } /* the keyboard's square is marked on the board */
+canvas:focus { outline: none; }
+canvas:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
 
 .foot { display: grid; gap: 8px; text-align: center; }
 #status { min-height: 2.6em; display: grid; place-items: center; font-size: 14px; line-height: 1.3; }

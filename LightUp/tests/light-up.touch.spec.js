@@ -40,10 +40,18 @@ test.describe('Light Up on a phone', () => {
         await touch('touchStart', a);
         await touch('touchMove', b);
         await touch('touchEnd');
+        const board = () => page.evaluate(() => [[...lamps], [...marks]]);
+        expect(await board()).toEqual([[], []]);
         await touch('touchStart', a);
         await touch('touchStart', a, b);
         await touch('touchEnd');
-        expect(await page.evaluate(() => [...lamps].filter((i) => i !== 4).length + marks.size)).toBe(0);
+        expect(await board()).toEqual([[], []]);
+
+        const box = await page.locator('#btn-undo').boundingBox();
+        await touch('touchStart', a);
+        await touch('touchStart', a, [box.x + 20, box.y + 20]);
+        await touch('touchEnd');
+        expect(await board()).toEqual([[], []]);
     });
 
     test('a room can be lit with a finger', async ({ page }) => {

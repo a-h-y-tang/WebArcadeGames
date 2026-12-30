@@ -78,44 +78,47 @@ function remember() {
     marks = new Set(marks);
 }
 
-/** After anything that changes the board: light the room if it is done, and save. */
+/** After anything that changes the board: light the room if it is done, and save. Returns true. */
 function settle() {
     if (isSolved()) clearRoom();
     else saveJourney();
     refresh();
+    return true;
 }
 
+// Each move returns whether it changed anything.
+
 function toggleLamp(i) {
-    if (state !== 'playing' || !isFloor(i) || fixed.has(i)) return;
+    if (state !== 'playing' || !isFloor(i) || fixed.has(i)) return false;
     remember();
     marks.delete(i);
     if (!lamps.delete(i)) {
         lamps.add(i);
         placed++;
     }
-    settle();
+    return settle();
 }
 
 function toggleMark(i) {
-    if (state !== 'playing' || !isFloor(i) || lamps.has(i)) return;
+    if (state !== 'playing' || !isFloor(i) || lamps.has(i)) return false;
     remember();
     if (!marks.delete(i)) marks.add(i);
-    settle();
+    return settle();
 }
 
 function undo() {
-    if (state !== 'playing' || !undos.length) return;
+    if (state !== 'playing' || !undos.length) return false;
     ({ lamps, marks } = undos.pop());
-    settle();
+    return settle();
 }
 
 /** Clears everything but the lamps set by hints. */
 function restartRoom() {
-    if (state !== 'playing' || lamps.size + marks.size === fixed.size) return;
+    if (state !== 'playing' || lamps.size + marks.size === fixed.size) return false;
     remember();
     lamps = new Set(fixed);
     marks.clear();
-    settle();
+    return settle();
 }
 
 /**
@@ -177,7 +180,8 @@ function clearRoom() {
     earned = { light, care, hints: light + care - total, total };
     score += total;
     keepBest(room, total);
-    reached = Math.max(reached, Math.min(room + 1, ROOMS.length));
+    // Read again, as another tab may have gone further.
+    reached = Math.max(reached, loadReached(), Math.min(room + 1, ROOMS.length));
     store.set(REACHED_KEY, reached);
 
     if (room === ROOMS.length) {

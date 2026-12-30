@@ -1,5 +1,5 @@
-// Light Up: the twelve rooms, in the order the Bible comes to them. The verses are
-// from the King James Version, some of them shortened.
+// Light Up: the twelve rooms, from Exodus to Revelation. The verses are from the
+// King James Version, some of them shortened.
 //
 // Each board is written as its answer: o is a lamp and . the floor it lights, a
 // digit is a numbered stone and # a plain one. To add a room, add its board; the

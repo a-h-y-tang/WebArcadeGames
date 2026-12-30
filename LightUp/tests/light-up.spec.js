@@ -204,6 +204,8 @@ test.describe('Light Up', () => {
     test.describe('keyboard', () => {
         test('arrows move, Space sets a lamp and X a mark', async ({ page }) => {
             await page.keyboard.press('Enter');
+            await page.keyboard.press('ArrowRight'); // the first key only shows where it is
+            await expect(page.locator('#live')).toHaveText('Row 1, column 1: stone 1, has 0');
             await page.keyboard.press('ArrowRight');
             await page.keyboard.press('Space');
             await expect(page.locator('#live')).toHaveText('Row 1, column 2: lamp');
@@ -232,6 +234,30 @@ test.describe('Light Up', () => {
             expect(await page.evaluate(() => [state, room])).toEqual(['cleared', 1]);
         });
 
+        test('no key presses the card before it shows, or types into it while held over', async ({ page }) => {
+            await start(page, 12);
+            await page.evaluate(() => { marker = answer.at(-1); });
+            await solve(page, 1);
+            await page.keyboard.press('Enter');
+            await page.keyboard.press('Enter');
+            await expect(page.locator('#name-form')).toBeVisible();
+            expect(await page.evaluate(() => loadScores())).toEqual([]);
+
+            await start(page, 12);
+            await solve(page, 1);
+            for (let i = 0; i < 4; i++) await page.keyboard.down('h');
+            await expect(page.locator('#name-input')).toHaveValue('');
+            await page.keyboard.up('h');
+            await page.keyboard.type('hh');
+            await expect(page.locator('#name-input')).toHaveValue('hh');
+        });
+
+        test('the board shows that it has the focus', async ({ page }) => {
+            await page.keyboard.press('Enter');
+            await expect(page.locator('#canvas')).toBeFocused();
+            await expect(page.locator('#canvas')).toHaveCSS('outline-style', 'solid');
+        });
+
         test('Escape opens the menu and the journey goes on from there', async ({ page }) => {
             await start(page);
             await page.evaluate(() => toggleLamp(1));
@@ -240,6 +266,13 @@ test.describe('Light Up', () => {
             await page.keyboard.press('Enter');
             expect(await lampList(page)).toEqual([1]);
         });
+    });
+
+    test('the board is sharp again when only the pixel ratio changes', async ({ page }) => {
+        await start(page);
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 2, mobile: false });
+        await expect.poll(() => page.evaluate(() => canvas.width / canvas.clientWidth)).toBeCloseTo(2, 1);
     });
 
     test('the board and tools fit any window without scrolling', async ({ page }) => {

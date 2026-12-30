@@ -23,6 +23,7 @@ let screen = 'menu';
 let pick = 1;          // the room chosen on the menu
 let best = 0;          // the best saved score, read when a screen opens or closes
 let signing = false;   // a top five score is waiting for a name
+let heldOver = false;  // a key may still be down from before the screen opened
 
 const onTouch = () => document.documentElement.classList.contains('tc-touch');
 
@@ -64,14 +65,20 @@ function refresh() {
     redraw();
 }
 
-new ResizeObserver(() => {
+/** Gives the canvas as many pixels as the screen has under it. */
+function sharpen() {
     const ratio = Math.min(window.devicePixelRatio || 1, 3);
     const pixels = Math.max(1, Math.round(canvas.clientWidth * ratio));
     if (canvas.width === pixels) return;
     canvas.width = pixels;
     canvas.height = pixels;
     draw(marker, pointedAt); // now, as changing the size has wiped it
-}).observe(canvas);
+}
+
+// Counting device pixels also notices when only their ratio changes, as when the
+// window moves to another monitor. Browsers that cannot do that watch the size alone.
+const sizes = new ResizeObserver(sharpen);
+try { sizes.observe(canvas, { box: 'device-pixel-content-box' }); } catch (_) { sizes.observe(canvas); }
 
 // ---------------------------------------------------------------------------
 // Menus
@@ -105,6 +112,7 @@ function screenText(name) {
 
 function showScreen(name) {
     screen = name;
+    heldOver = true;
     dropPress();
     readBest();
     const [title, figure, sub, detail, action] = screenText(name);
@@ -233,18 +241,17 @@ function clearNote() {
     pointedAt = null;
 }
 
-/** Any move of the player's: what a hint said no longer holds. */
+/** Makes a move. If it changes the board, what a hint said no longer holds. */
 function use(move, square) {
-    clearNote();
-    move(square);
+    if (move(square)) clearNote();
     refresh();
 }
 
 function hintText({ kind, lamp, from }) {
     if (kind === 'wrong') return 'Something was not right, and has been taken away.';
     const why = {
-        stone: () => `the ringed ${map.stones[from]} needs a lamp on every square it has left.`,
-        only: () => (from === lamp ? 'no other lamp could light this square.' : 'only a lamp here can light the ringed square.'),
+        stone: () => `the ringed ${map.stones[from]} (${rowColumn(from).toLowerCase()}) needs a lamp on every square it has left.`,
+        only: () => (from === lamp ? 'no other lamp could light this square.' : `only a lamp here can light the ringed square (${rowColumn(from).toLowerCase()}).`),
         suppose: () => 'without a lamp here, the rest could not come right.',
     }[kind]();
     return `${rowColumn(lamp)}: ${why}`;
@@ -328,6 +335,8 @@ canvas.addEventListener('pointerup', (e) => {
 for (const type of ['pointercancel', 'lostpointercapture']) {
     canvas.addEventListener(type, (e) => { if (press && e.pointerId === press.id) dropPress(); });
 }
+// A finger on a tool is a second finger too.
+document.querySelector('.tools').addEventListener('pointerdown', dropPress);
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // ---------------------------------------------------------------------------
@@ -345,8 +354,13 @@ function describe(i) {
     byId('live').textContent = `${rowColumn(i)}: ${what}`;
 }
 
+/** Moves the keyboard's square. The first key only shows where it is. */
 function moveMarker([dr, dc]) {
-    const from = marker === null ? 0 : marker;
+    if (marker === null) {
+        marker = 0;
+        return;
+    }
+    const from = marker;
     const [r, c] = [Math.floor(from / size) + dr, (from % size) + dc];
     marker = r < 0 || c < 0 || r >= size || c >= size ? from : r * size + c;
 }
@@ -380,9 +394,13 @@ document.addEventListener('keydown', (e) => {
     redraw();
 });
 
-// A key still held from play must not press the button of the screen that follows.
+// A key still held from play must do nothing to the screen that follows, and the
+// card cannot be pressed until it shows (see .late in style.css).
 overlay.addEventListener('keydown', (e) => {
-    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+    if (!e.repeat) heldOver = false;
+    const presses = e.key === 'Enter' || e.key === ' ';
+    const hidden = getComputedStyle(overlay).pointerEvents === 'none';
+    if ((e.repeat && (heldOver || presses)) || (presses && hidden)) e.preventDefault();
 });
 
 // ---------------------------------------------------------------------------

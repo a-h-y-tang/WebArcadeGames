@@ -1,6 +1,6 @@
 // The rooms, the hints, and everything the browser remembers.
 const { test, expect } = require('@playwright/test');
-const { open, start, solve, useBoard, countAnswers } = require('./helpers');
+const { open, start, solve, at, useBoard, countAnswers } = require('./helpers');
 
 test.describe('the twelve rooms', () => {
     test.beforeEach(async ({ page }) => { await open(page); });
@@ -85,6 +85,18 @@ test.describe('hints', () => {
         await page.locator('#btn-hint').click();
         expect(await page.evaluate(() => [[...lamps].join() === String(answer[1]), marks.size, fixed.size])).toEqual([true, 0, 0]);
         await expect(page.locator('#status')).toContainText('not right');
+    });
+
+    test('what a hint said stays until something changes', async ({ page }) => {
+        await start(page);
+        await page.locator('#btn-hint').click();
+        const said = await page.locator('#status').textContent();
+        expect(said).toMatch(/ringed \d \(row \d, column \d\)/);
+        await page.mouse.click(...await at(page, 0)); // a stone
+        await page.keyboard.press('u'); // nothing to undo
+        await expect(page.locator('#status')).toHaveText(said);
+        await page.evaluate(() => use(toggleMark, map.stones.lastIndexOf(null)));
+        await expect(page.locator('#status')).not.toHaveText(said);
     });
 
     test('the reasons given are true', async ({ page }) => {
@@ -217,6 +229,14 @@ test.describe('a journey is kept', () => {
         const all = await page.evaluate(() => answer);
         await open(page, { 'lightup-journey': { ...save, lamps: all } });
         expect(await page.evaluate(() => lamps.size)).toBe(0);
+    });
+
+    test('a second tab left open does not close rooms again', async ({ page }) => {
+        await open(page);
+        await page.evaluate(() => localStorage.setItem('lightup-reached', '6'));
+        await start(page);
+        await solve(page);
+        expect(await page.evaluate(() => loadReached())).toBe(6);
     });
 
     test('starting again keeps the score of the journey left behind', async ({ page }) => {
