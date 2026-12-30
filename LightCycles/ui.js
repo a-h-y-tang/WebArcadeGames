@@ -188,8 +188,7 @@ function leaveGame() {
 
 function goHome() {
     leaveGame();
-    if (state === 'cleared') pick = level + 1;
-    else if (state !== 'idle') pick = level;
+    if (state !== 'idle') pick = rounds.yours >= ROUNDS ? level + 1 : level;
     state = 'idle';
     score = 0;
     showScreen('menu');

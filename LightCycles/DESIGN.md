@@ -37,10 +37,11 @@ team is stopped if its next square is not open, or if another team makes for the
 same one.
 
 **Turns.** Up to two presses wait in `turns`, and one is used for each stride. Each
-is checked against the one before it, not against the way the team faces now.
+is checked against the one before it, not against the way the team faces now. The
+opposite of the last one waiting replaces it.
 
 **Rounds.** `phase` goes `ready`, `go`, `done`. The round ends when you stop or when
-every neighbour has.
+every neighbour has. A field is counted as won there and then, before its card.
 
 **Neighbours.** `think()` picks a way for each stride, among those that do not stop
 the team at once:

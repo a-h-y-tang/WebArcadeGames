@@ -51,6 +51,16 @@ test.describe('ploughing', () => {
         expect(r).toEqual([[5, 14], [4, 14], true]);
     });
 
+    test('pressing the other way before the stride puts a wrong turn right', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            steer(DIRS.up); steer(DIRS.down); const one = turns.map((d) => d === DIRS.down);
+            steer(DIRS.left); steer(DIRS.right); // the second of two, as well
+            stride(); stride();
+            return [one, teams[0].x, teams[0].y];
+        });
+        expect(r).toEqual([[true], 6, 16]);
+    });
+
     test('no more than two turns wait, so that old presses do not steer later', async ({ page }) => {
         const n = await page.evaluate(() => { [DIRS.up, DIRS.left, DIRS.down, DIRS.right].forEach(steer); return turns.length; });
         expect(n).toBe(2);

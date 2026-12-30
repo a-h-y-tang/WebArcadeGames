@@ -27,6 +27,13 @@ const start = (page, n = 1) => page.evaluate((f) => {
     think = (team) => team.dir;
 }, n);
 
+/** Wins the round in hand, which decides the field: 102 points, and 150 if none were lost. */
+const winField = (page) => page.evaluate(() => {
+    rounds.yours = ROUNDS - 1;
+    for (const t of teams.slice(1)) ground[t.y + t.dir.dy][t.x + t.dir.dx] = BLOCK;
+    stride();
+});
+
 /** Ends the game in hand with this score, and waits until the page takes presses. */
 async function finish(page, points) {
     await page.evaluate((n) => { score = n; endGame(false); }, points);
@@ -61,4 +68,4 @@ function playField({ n, seed, look = 3, wobble = 0.25, late = 0.04 }) {
     return { cleared: state === 'cleared' || won, yours: rounds.yours, theirs: rounds.theirs, score, strides };
 }
 
-module.exports = { GAME_URL, SETTLE, open, start, finish, playField };
+module.exports = { GAME_URL, SETTLE, open, start, winField, finish, playField };

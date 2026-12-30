@@ -99,11 +99,17 @@ function newRound() {
 const turnLeft = (d) => Object.values(DIRS).find((o) => o.dx === d.dy && o.dy === -d.dx);
 const turnRight = (d) => Object.values(DIRS).find((o) => o.dx === -d.dy && o.dy === d.dx);
 
-/** Asks for a turn. Going back, or the way the team goes already, is no turn. */
+/**
+ * Asks for a turn. Going back, or the way the team goes already, is no turn. The
+ * opposite of a turn not made yet takes its place, so a wrong press can be put right.
+ */
 function steer(dir) {
-    if (state !== 'playing' || phase === 'done' || turns.length >= MAX_TURNS) return;
-    const facing = turns.length ? turns[turns.length - 1] : teams[0].dir;
-    if (dir.dx * facing.dx + dir.dy * facing.dy === 0) turns.push(dir);
+    if (state !== 'playing' || phase === 'done') return;
+    const waiting = turns.length > 0;
+    const facing = waiting ? turns[turns.length - 1] : teams[0].dir;
+    const alike = dir.dx * facing.dx + dir.dy * facing.dy; // 1 the same way, -1 opposite
+    if (alike < 0 && waiting) turns[turns.length - 1] = dir;
+    else if (alike === 0 && turns.length < MAX_TURNS) turns.push(dir);
 }
 
 /** The ways a team can go without being stopped, straight on first. */
@@ -200,10 +206,10 @@ function endRound() {
         rounds.yours += 1;
         score += ROUND_POINTS + you.path.length;
         run += 1;
-        if (run > bestRun) {
-            bestRun = run;
-            store.set(RUN_KEY, bestRun);
-        }
+        // Read again first: another tab may have done better since.
+        bestRun = Math.max(run, loadBestRun());
+        store.set(RUN_KEY, bestRun);
+        if (rounds.yours >= ROUNDS) winField();
     } else if (neighbours.some((t) => t.going)) {
         lastRound = 'theirs';
         rounds.theirs += 1;
@@ -215,6 +221,13 @@ function endRound() {
     phase = 'done';
     clock = 0;
     updateHud();
+}
+
+/** Counted as soon as the last round is won, in case the page closes before the card. */
+function winField() {
+    if (rounds.theirs === 0) score += CLEAN_POINTS;
+    reached = Math.max(loadReached(), Math.min(level + 1, FIELDS.length));
+    store.set(REACHED_KEY, reached);
 }
 
 function nextRound() {
@@ -250,14 +263,9 @@ function nextField() {
 }
 
 function clearField() {
-    if (rounds.theirs === 0) score += CLEAN_POINTS;
     if (level === FIELDS.length) {
         endGame(true);
         return;
-    }
-    if (level + 1 > reached) {
-        reached = level + 1;
-        store.set(REACHED_KEY, reached);
     }
     state = 'cleared';
     updateHud();
@@ -280,5 +288,6 @@ function pauseGame() {
 function resumeGame() {
     if (state !== 'paused') return;
     if (phase === 'go') hold = READY_MS;
+    else if (phase === 'ready') clock = 0;
     beginPlay();
 }

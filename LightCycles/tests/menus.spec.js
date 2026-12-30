@@ -1,6 +1,6 @@
 // Menus, high scores, saving, the mouse, pausing and fitting the window.
 const { test, expect } = require('@playwright/test');
-const { open, start, finish, SETTLE } = require('./helpers');
+const { open, start, winField, finish, SETTLE } = require('./helpers');
 
 const list = (...scores) => JSON.stringify(scores.map(([name, score, field = 1]) => ({ name, score, field })));
 const FULL = list(['Ann', 500], ['Ben', 400], ['Cat', 300], ['Dan', 200], ['Eve', 100]);
@@ -189,6 +189,15 @@ test.describe('keys', () => {
         await expect(page.locator('#banner')).toBeHidden();
     });
 
+    test('a pause during the count starts the count again', async ({ page }) => {
+        await open(page);
+        await page.keyboard.press('Space');
+        await page.evaluate(() => step(READY_MS - 1));
+        await page.keyboard.press('p');
+        await page.keyboard.press('p');
+        expect(await page.evaluate(() => { step(READY_MS - 1); return phase; })).toBe('ready');
+    });
+
     test('P does nothing on the menu', async ({ page }) => {
         await open(page);
         await page.keyboard.press('p');
@@ -296,7 +305,8 @@ test.describe('between fields', () => {
     test('the card has the verse and what comes next, and Space goes on', async ({ page }) => {
         await open(page);
         await start(page);
-        await page.evaluate(() => { rounds.yours = 3; clearField(); });
+        await winField(page);
+        await page.evaluate(() => step(DONE_MS));
         await expect(page.locator('#overlay-sub')).toContainText('1 Kings 19:19');
         await expect(page.locator('#overlay-goal')).toContainText('150');
         await expect(page.locator('#btn-start')).toHaveText('On to The Valley of Gerar');
@@ -305,15 +315,43 @@ test.describe('between fields', () => {
         expect(await page.evaluate(() => [state, level])).toEqual(['playing', 2]);
     });
 
+    test('a field counts as won at once, though the page closes before its card', async ({ page }) => {
+        await open(page);
+        await start(page, 1);
+        await winField(page);
+        await page.reload();
+        await expect(page.locator('#pick-name')).toHaveText('2. The Valley of Gerar');
+        await page.locator('#btn-scores').click();
+        await expect(rows(page).first()).toContainText('252');
+    });
+
+    test('leaving before the card goes on to the next field', async ({ page }) => {
+        await open(page);
+        await start(page, 1);
+        await winField(page);
+        await page.keyboard.press('p');
+        await page.locator('#btn-home').click();
+        await expect(page.locator('#pick-name')).toHaveText('2. The Valley of Gerar');
+    });
+
+    test('what another tab has opened or won since is not lost', async ({ page }) => {
+        await open(page);
+        await start(page, 1);
+        await page.evaluate(() => { localStorage.setItem('light-cycles-reached', '5'); localStorage.setItem('light-cycles-best', '9'); });
+        await winField(page);
+        expect(await page.evaluate(() => [localStorage.getItem('light-cycles-reached'), localStorage.getItem('light-cycles-best'), reached, bestRun])).toEqual(['5', '9', 5, 9]);
+    });
+
     test('winning is signed with field 12, and play again begins at the first', async ({ page }) => {
         await open(page);
         await start(page, 12);
-        await page.evaluate(() => { rounds.yours = 3; clearField(); });
+        await winField(page);
+        await page.evaluate(() => step(DONE_MS));
         await expect(page.locator('#overlay-sub')).toContainText('Isaiah 2:4');
         await page.waitForTimeout(SETTLE);
         await page.locator('#name-input').fill('Ruth');
         await page.keyboard.press('Enter');
-        await expect(rows(page).first()).toHaveText('1Ruth15012');
+        await expect(rows(page).first()).toHaveText('1Ruth25212');
         await page.locator('#btn-start').click();
         expect(await page.evaluate(() => level)).toBe(1);
     });
