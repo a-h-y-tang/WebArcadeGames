@@ -1,96 +1,87 @@
-# Battleship — Design
+# A Draught of Fishes: design
 
 ## Concept
 
-The classic two-player naval guessing game, played against a computer opponent.
-You place a fleet of five ships on your 10×10 grid, then you and the CPU take
-turns firing single shots at each other's hidden grids. Every shot is a hit or a
-miss; sink a ship by hitting all of its cells. Sink the enemy's whole fleet
-before it sinks yours to win.
+A searching game on Luke 5. Simon's boat and the boat of James and John, "which were
+partners with Simon" (Luke 5:10), each keep one half of the water. Each crew knows where
+the shoals lie in its own half; the other crew has to find them, one cast at a time.
+The first to find every shoal has the morning.
 
-## The boards
+It was Battleship: one game against one opponent, with fleets, shots and a single saved
+number. The rules are the same. The ships are shoals of fish and a shot is a cast of the net.
 
-Two 10×10 grids sit side by side on a `660 × 360` canvas (`30px` cells):
+Twelve waters, each with a verse about the sea, its boats or its fish.
 
-- **Enemy waters** (left) — where you fire. The enemy fleet is hidden; your
-  shots show as hit (red) or miss (white), and a ship is revealed once sunk.
-- **Your fleet** (right) — your ships are visible; the CPU's shots land here.
+## Files
 
-## The fleet
+| File | What it holds |
+|---|---|
+| `waters.js` | the twelve waters: verse, size, shoals, rocks, nets and the other crew's eye |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules, the other crew and all state |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | HUD, menus, input, fitting the screen, the frame loop |
 
-Five ships, 17 cells in total:
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `showScreen`, `hideOverlay`, `updateHud` and `say` in `ui.js`, and
+otherwise does not touch the page.
 
-| Ship        | Size |
-|-------------|------|
-| Carrier     | 5    |
-| Battleship  | 4    |
-| Cruiser     | 3    |
-| Submarine   | 3    |
-| Destroyer   | 2    |
+## Mechanics
 
-## Flow / state machine
+**Laying.** A shoal lies along or down, on open water, and may touch another. It is laid
+so that it always fits: near an edge it is moved in. Tapping a shoal already laid takes it
+up again. Casting starts only when the player says they are ready.
 
-`idle → placing → playing → over`
+**Casting.** A cast finds a fish or nothing. When the last fish of a shoal is found, the
+whole shoal is shown. The crews take turns, and the player goes first.
 
-1. **placing** — the enemy fleet is auto-placed at random; you place yours by
-   clicking your grid (press `R` to rotate horizontal/vertical), or hit
-   **Randomize** to auto-place the rest. A placement is rejected if it runs off
-   the board or overlaps another ship. Once all five are down, battle begins.
-2. **playing** — click a cell in enemy waters to fire. Your shot resolves
-   (miss / hit / sunk); if that sank the enemy's last ship you win immediately.
-   Otherwise the CPU takes one shot at your fleet. If it sinks your last ship,
-   you lose.
-3. **over** — a win/lose overlay; `Space`/`Enter`/button starts a fresh game.
+**Rocks** lie in the same places in both halves. No shoal lies on one, and nobody can cast there.
 
-The **best score** is the fewest shots you've ever needed to win, persisted to
-`localStorage` (`battleship-best`).
+**Two nets.** In deep water each crew casts twice a turn.
 
-## The core logic (all deterministic & pure)
+**The other crew** gets `look(board)`: what has been cast for, and the sizes still to be
+found. Where the shoals lie is not in it, and a test holds that true. It tries every way a
+shoal still missing could lie, and counts for each square how many of them cross it. A way
+that runs through a fish already found counts far more, and one through two more still.
+Each water has an `eye` from 0 to 1: how often the crew casts at the best square. Otherwise
+it casts beside a fish it has found, or, with none, anywhere.
 
-- `canPlace(board, size, r, c, orient)` / `placeShip(...)` — bounds + overlap
-  validation, then commit the ship's cells to the grid.
-- `fireAt(board, r, c)` — returns `{result: 'hit'|'miss', sunk}` (or `null` for
-  an out-of-bounds or repeated shot); a ship is *sunk* when its hit count
-  reaches its size.
-- `isFleetSunk(board)` — the whole fleet is down.
+**States.** `idle`, `placing`, `casting`, `ending` (a moment to see the board before the
+card), `paused`, `cleared` and `lost` (the cards between waters) and `over`, with `won` for
+the last water.
 
-Because these are pure functions of the board state — no wall-clock time — the
-Playwright tests set up an exact board and assert on the result.
+## Saved in the browser
 
-## The CPU (deterministic — no `Math.random` in the shot logic)
+| Key | What |
+|---|---|
+| `battleship-scores` | the top five: name, score, water |
+| `battleship-reached` | the furthest water open |
+| `battleship-name` | the last name signed |
 
-The opponent uses classic **hunt / target**:
+If storage is refused, the page keeps them in memory until it is closed.
 
-- **Target mode:** after a non-sinking hit, the four orthogonal neighbours are
-  queued; the CPU fires those (skipping already-shot cells) to finish the ship.
-- **Hunt mode:** with an empty queue, it fires at the first un-shot cell on a
-  **checkerboard parity** (`(r + c)` even) in reading order, falling back to any
-  un-shot cell. Parity guarantees it can't miss a ship of length ≥ 2 while
-  searching, and firing at most every other cell.
+The first game's `battleship-best` was a count of shots, fewest best, so it cannot join the
+list. It is left where it is and not shown.
 
-The only randomness in the whole game is the *placement* of fleets
-(`autoPlace`, `Math.random`), which lives entirely outside the shot logic, so
-every firing sequence is reproducible under test.
+## Bugs in the first game
 
-## Controls
-
-| Action                 | Input                                  |
-|------------------------|----------------------------------------|
-| Place ship / fire      | Click the relevant grid                |
-| Rotate ship (placing)  | `R`                                    |
-| Randomize your fleet   | **Randomize** button                   |
-| Start / restart        | `Space` / `Enter` / button             |
+- With both 10 by 10 boards side by side, a square on a phone was about 17 pixels wide.
+- The computer searched every board in the same order from the top left, so ships along the
+  bottom were always found last.
+- A misplaced ship could not be moved, and the battle began with the last one laid.
+- The computer's shot landed at the same instant as the player's, so it was easy to miss.
+- The result covered the board at once, so the last shot was never seen.
+- A press on the page's button and Space could both be used only for starting: there was no
+  way to play with the keys.
+- Refused storage stopped the game from loading.
 
 ## Assumptions
 
-Simpler interpretation chosen throughout, per the brief:
-
-- **Single shot per turn** (not salvo, not extra-turn-on-hit). Keeps the
-  turn loop simple and symmetric.
-- **No pause control** — Battleship is turn-based with no real-time clock, so
-  pause adds nothing (same choice the repo's 2048 made).
-- The CPU's shot selection is fully deterministic (parity hunt + neighbour
-  target) rather than probabilistic density mapping — competent, and
-  reproducible for tests.
-- **Best = fewest shots to win** (lower is better), rather than a points total.
-- A fixed `660 × 360` canvas holding both 10×10 grids side by side.
+- The folder and the catalogue id stay `Battleship` and `battleship`, so links go on working.
+- The contest between the boats is the game's own. In Luke they are partners who help each
+  other fill both ships.
+- Lost, a water is tried again with the score kept, for one of three lives. Nothing is
+  scored for a water lost, so losing never pays.
+- A game may start at any water reached, so the score list shows the water.
+- A top five score that nobody signs is kept under the last name used, or "Friend".
+- No sound, like the other games here.

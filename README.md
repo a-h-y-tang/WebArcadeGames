@@ -37,7 +37,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Jordan Crossing | [JordanCrossing/](JordanCrossing/) | Complete |
 | Asteroids | [Asteroids/](Asteroids/) | Complete |
 | Air Hockey | [AirHockey/](AirHockey/) | Complete |
-| Battleship | [Battleship/](Battleship/) | Complete |
+| A Draught of Fishes | [Battleship/](Battleship/) | In Progress |
 | Sliding Puzzle | [SlidingPuzzle/](SlidingPuzzle/) | Complete |
 | Skeet Shooter | [SkeetShooter/](SkeetShooter/) | Complete |
 | Fruit Slice | [FruitSlice/](FruitSlice/) | Complete |
