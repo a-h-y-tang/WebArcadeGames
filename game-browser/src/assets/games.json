@@ -630,9 +630,9 @@
     "thumbnail": "games/LandOfInheritance/screenshot.png"
   },
   {
-    "id": "light-cycles",
-    "name": "Light Cycles",
-    "description": "High-speed action game - avoid collisions",
+    "id": "hand-to-the-plough",
+    "name": "Hand to the Plough",
+    "description": "Plough on with your oxen, cross no furrow and never turn back - be the last team going on twelve fields, with a top five to sign",
     "category": "Action",
     "dir": "LightCycles",
     "path": "games/LightCycles/index.html",

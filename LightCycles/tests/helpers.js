@@ -35,10 +35,10 @@ async function finish(page, points) {
 
 /**
  * Plays one field the way an ordinary person might. It thinks only every `look`
- * strides, sometimes takes the second best way, and does not always see the edge
- * coming in between. Runs in the page: page.evaluate(playField, { n, seed }).
+ * strides, misjudges how much room there is by up to `wobble`, and is sometimes too
+ * `late` to turn from an edge that comes in between. Runs in the page: page.evaluate(playField, { n, seed }).
  */
-function playField({ n, seed, look = 3, slip = 0.2, late = 0.03 }) {
+function playField({ n, seed, look = 3, wobble = 0.25, late = 0.04 }) {
     let s = seed * 7919 + 1;
     const chance = () => { s = (s * 48271) % 2147483647; return s / 2147483647; };
     seedRng(seed);
@@ -51,9 +51,9 @@ function playField({ n, seed, look = 3, slip = 0.2, late = 0.03 }) {
             const ways = waysOn(you);
             const blocked = !ways.includes(you.dir);
             if (ways.length && (strides % look === 0 || (blocked && chance() > late))) {
-                const best = ways.map((d) => ({ d, v: roomFor(you, d) })).sort((a, b) => b.v - a.v);
-                const { d } = best.length > 1 && chance() < slip ? best[1] : best[0];
-                if (d !== you.dir) steer(d);
+                const best = ways.map((d) => ({ d, v: roomFor(you, d) * (1 + (chance() * 2 - 1) * wobble) }))
+                    .reduce((a, b) => (b.v > a.v ? b : a));
+                if (best.d !== you.dir) steer(best.d);
             }
         }
         step(span() - clock);

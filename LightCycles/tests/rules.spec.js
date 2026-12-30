@@ -148,12 +148,12 @@ test.describe('rounds and points', () => {
             rounds.yours = 2; rounds.theirs = 1; ground[15][23] = 1; stride(); step(DONE_MS);
             return [state, score, reached, localStorage.getItem('light-cycles-reached')];
         });
-        expect(r).toEqual(['cleared', 102 - 1, 2, '2']);
+        expect(r).toEqual(['cleared', 102, 2, '2']);
     });
 
     test('a field won without losing a round is worth 150 more', async ({ page }) => {
         const r = await page.evaluate(() => { rounds.yours = 2; ground[15][23] = 1; stride(); step(DONE_MS); return score; });
-        expect(r).toBe(101 + 150);
+        expect(r).toBe(102 + 150);
     });
 
     test('a point for the neighbours at three ends the game', async ({ page }) => {
@@ -207,7 +207,7 @@ test.describe('the neighbours', () => {
 
     test('a careful one turns to where there is more room', async ({ page }) => {
         const r = await page.evaluate(() => {
-            startGame(1); phase = 'go'; field().care = 1;
+            startGame(1); phase = 'go'; Object.assign(field(), { care: 1, stray: 0 });
             const [, it] = teams;
             Object.assign(it, { x: 20, y: 5, dir: DIRS.left });
             for (let x = 0; x < COLS; x++) if (x !== 20) ground[5][x] = BLOCK; // a wall, with the team in the gap

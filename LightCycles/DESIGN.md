@@ -1,106 +1,122 @@
-# Light Cycles — Design
+# Hand to the Plough: design
 
 ## Concept
 
-Light Cycles is a Tron-inspired arcade duel played on a square grid. You
-pilot a cyan light cycle that leaves a solid wall of light behind it as it
-moves. An orange CPU cycle does the same. Both cycles move continuously and
-can never stop or slow down — you can only steer. Crash into a wall, your own
-trail, or the enemy's trail and your cycle is destroyed. The goal is to make
-the opponent crash before you do. First to 5 round wins takes the match.
+A duel of trails: every team leaves a line that nobody may cross, and the last one
+moving wins. The game was Light Cycles, a name and a look that belong to a film, so
+it has new ones. The rules and the controls are the same.
+
+A plough leaves such a line, and Luke 9:62 is about not turning back, which no team
+can do. Elisha's twelve yoke of oxen (1 Kings 19:19) give the number of fields.
+
+The fields, up to three neighbours, the points, the menus, the high scores and the
+count before a round are new. The folder and the `light-cycles-` storage keys keep
+the old name, so links and saves still work.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `fields.js` | the twelve fields: verse, layout, pace, neighbours |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules: `step(ms)`, `stride()` and all state |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | HUD, menus, input, fitting the screen, the frame loop |
+
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `showScreen`, `hideOverlay` and `updateHud` in `ui.js`.
 
 ## Mechanics
 
-- The board is a **30 × 30** grid of 20 px cells (a 600 × 600 canvas).
-- Both cycles advance exactly **one cell per game step**. Steps fire on a
-  fixed timer (`STEP_INTERVAL`), so the game speed is independent of frame
-  rate. `update(dt)` accumulates elapsed time and calls `step()` once per
-  interval.
-- Every cell a cycle enters becomes part of its **trail** and is marked as
-  occupied in a `grid` occupancy array (`0` empty, `1` player, `2` CPU).
-- On each step both cycles move **simultaneously**. A cycle dies if its next
-  cell is:
-  - **out of bounds** (a board wall), or
-  - **already occupied** by any trail (its own or the enemy's).
-- If both cycles try to enter the **same cell** on the same step it is a
-  **head-on collision** and both die.
-- Round outcome:
-  - Only the player dies → **CPU wins the round**.
-  - Only the CPU dies → **player wins the round**.
-  - Both die → **draw** (no point).
-- After a round the board clears and the cycles respawn at their starting
-  positions; the match continues until someone reaches `WIN_SCORE` (5).
+**Ground.** 30 by 30 squares. Each holds nothing, the number of the team that
+ploughed it, or `BLOCK`. A layout lists the left half only, and `thingsIn()` mirrors
+it, so neither side is better.
 
-## The CPU opponent
+**Strides.** Every team moves one square at the same moment, once each `pace` ms. A
+team is stopped if its next square is not open, or if another team makes for the
+same one.
 
-The AI is fully **deterministic** (no randomness), which keeps the game
-reproducible and the tests stable. Each step, before moving, the CPU
-evaluates three candidate directions in a fixed priority order —
-**straight ahead, then turn left, then turn right** — and takes the first one
-whose next cell is safe (in bounds and unoccupied). If no move is safe it
-keeps going straight and crashes. This produces believable wall- and
-trail-avoiding behaviour while remaining greedy and predictable.
+**Turns.** Up to two presses wait in `turns`, and one is used for each stride. Each
+is checked against the one before it, not against the way the team faces now.
 
-The AI can be toggled off with the `aiEnabled` flag, which the tests use to
-script deterministic crash scenarios.
+**Rounds.** `phase` goes `ready`, `go`, `done`. The round ends when you stop or when
+every neighbour has.
 
-## Scoring & best streak
+**Neighbours.** `think()` picks a way for each stride, among those that do not stop
+the team at once:
 
-- **You** / **CPU** in the HUD count round wins for the match.
-- **Best Streak** is the longest run of consecutive round wins the player has
-  ever achieved, persisted to `localStorage` under `light-cycles-best`.
-- The current streak increments on a player round win and resets to 0 on a
-  CPU round win. A draw leaves the streak unchanged.
+- `stray` is how often it turns for no reason.
+- `care` is how often it chooses by `roomFor()`, which spreads all the teams out over
+  the field and counts the squares this one would reach first.
+- Otherwise it goes straight on, then left, then right, as in the first game.
 
-## Controls
+They choose before your turn is made, so they never see it coming.
 
-- **Arrow keys** or **WASD** — steer up / down / left / right.
-- A cycle may not **reverse** directly into itself; the opposite-direction
-  input is ignored.
-- **P** — pause / resume.
-- **Space / Start button** — start the game or play again after a match.
-- Any steering key also starts the game from the title screen.
+**Chance.** Everything random goes through `random()`, so `seedRng(n)` replays a round.
 
-## State machine
+**States.** `idle`, `playing`, `paused`, `cleared` (the card between fields) and
+`over`, with `won` after the last field.
 
-`state` is one of:
+## Screen
 
-- `ready` — title screen, overlay visible, nothing moving.
-- `running` — the RAF loop calls `update(dt)` and cycles advance.
-- `paused` — loop is frozen, overlay shows "Paused".
-- `over` — match finished, overlay shows "You Win" or "Game Over".
+The field is square and always shown whole. Upright phones have the touch buttons
+below it, and sideways ones have them either side. The hedge, soil and things in the
+way are painted once and kept until the field or the size changes.
 
-The requestAnimationFrame `loop()` only calls `update(dt)` while `state`
-is `running`; `update()` and `step()` themselves are unguarded so tests can
-freeze the loop (by setting `state` away from `running`) and then drive a
-single deterministic step directly.
+A team is drawn on its way to the square it holds, and gets there just as the next
+stride is taken. So it turns and stops where it appears to be. Your furrow has green
+shoots, so it can be told from the others without colour.
 
-## Testing approach (TDD)
+## Saves
 
-Tests are written first with `@playwright/test`, loading `index.html` via a
-`file://` URL. Because game state lives in top-level globals (`player`,
-`cpu`, `grid`, `state`, `step`, `update`, `resolveRound`, `DIRS`, …), tests
-drive the simulation deterministically with `page.evaluate`:
+| Key | Value |
+|---|---|
+| `light-cycles-best` | the longest run of rounds won, as in the first game |
+| `light-cycles-scores` | the top five: `[{ name, score, field }]` |
+| `light-cycles-reached` | how many fields are open |
+| `light-cycles-name` | the last name used |
 
-- Collision detection is tested by positioning cycles, disabling the AI, and
-  calling `step()` once.
-- Scoring, streaks, and match-win logic are tested by driving
-  `resolveRound()` directly after setting `alive` flags.
-- Rendering is not asserted pixel-by-pixel; the canvas exists and the
-  simulation state is verified through the exposed globals.
+If the browser blocks storage they last as long as the page. A top five score
+nobody signs, or a game left halfway, is kept under the last name used.
+
+## Tests
+
+`rules.spec.js` has the rules of play, `fields.spec.js` the twelve fields,
+`menus.spec.js` menus, scores, keys and window sizes, and
+`hand-to-the-plough.touch.spec.js` the phone. Tests turn `autoStep` off and call
+`step()` themselves.
+
+`playField` in `helpers.js` plays through the controls. It thinks only every third
+stride, misjudges how much room there is and is sometimes late to turn. It must win
+every field in at least 4 of 24 tries. It wins the first about nine times in ten and
+the last about four in ten, which is how `care` and `stray` were set. It is a rough
+guide: no person has played it through.
+
+## Bugs fixed
+
+- Two quick turns within one stride became a turn back into your own furrow, and
+  lost the round.
+- The neighbour ploughed the same way every round, so one winning route always won.
+- A new round began the instant the last one ended, with no time to see why.
+- The game ran on when its window lost focus.
+- Going on after a pause gave no time to find your team.
+- A swipe turned only when the finger was lifted.
+- An arrow key pressed as the match ended started a new one and skipped the result.
+- The board was a fixed 600 pixels wide.
+- It could not be loaded where the browser blocks storage.
 
 ## Assumptions
 
-- **Simpler-interpretation choices** (per the task's guidance):
-  - The match is best-effort "first to 5"; there is no draw-handling for the
-    overall match — draws simply replay the round with no score change.
-  - Reversing is silently ignored rather than causing an instant crash, which
-    is friendlier and matches the Snake convention already used in this repo.
-  - The AI is greedy/deterministic rather than look-ahead or pathfinding —
-    enough to be a fun opponent without randomness that would complicate
-    testing.
-  - Round resets are instantaneous (no "Round 2" countdown), keeping the
-    state machine and tests simple.
-- Layout and control conventions (overlay markup, `#btn-start`, HUD ids,
-  `localStorage` best score, `file://` test loading) mirror the existing
-  games in this repo for consistency.
+1. **The simplest story that fits the rules:** a ploughing match between neighbours.
+   Nobody is hurt; a team that is stopped has just run out of ground.
+2. **Verses are from the King James Version,** which can be quoted freely. Some are
+   cut short. It spells the word both "plough" and "plow", and so do the quotes.
+3. **The places are real, and their layouts are not.**
+4. **Three rounds win a field, where five won the old match.** With twelve fields,
+   five would make a game very long.
+5. **The first field is slower than the old game, and the last is its old pace.**
+6. **The old best streak is not a score,** so it is shown beside the top five and not
+   in it.
+7. **Starting from a later field is allowed to reach the high scores.** It means
+   fewer fields to score in, so it is no advantage.
+8. **The Tron folder holds a similar game** and is left as it is.

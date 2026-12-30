@@ -12,7 +12,7 @@ test.describe('the menu', () => {
         await open(page);
         await expect(page).toHaveTitle('Hand to the Plough');
         await expect(page.locator('#overlay-title')).toHaveText('Hand to the Plough');
-        await expect(page.locator('#overlay-sub')).toContainText('Luke 9:62');
+        await expect(page.locator('#overlay-verse')).toContainText('Luke\u00a09:62');
         await expect(page.locator('#btn-start')).toHaveText('Start Game');
         await expect(page.locator('#btn-scores')).toBeVisible();
         await expect(page.locator('#picker')).toBeHidden();
@@ -168,6 +168,25 @@ test.describe('keys', () => {
         await expect(page.locator('#overlay-title')).toHaveText('Paused');
         await page.keyboard.press('p');
         expect(await stateOf(page)).toBe('playing');
+    });
+
+    test('going on in the middle of a round gives a count first, and nothing jumps', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.evaluate(() => { step(field().pace * 1.5); });
+        await page.keyboard.press('p');
+        await page.keyboard.press('p');
+        await expect(page.locator('#banner')).toHaveText('Ready');
+        const r = await page.evaluate(() => {
+            const seen = () => seenAt(teams[0]).x;
+            const before = seen();
+            step(READY_MS - 1);
+            const held = seen() === before;
+            step(1 + field().pace / 2);
+            return [held, teams[0].x];
+        });
+        expect(r).toEqual([true, 7]);
+        await expect(page.locator('#banner')).toBeHidden();
     });
 
     test('P does nothing on the menu', async ({ page }) => {
