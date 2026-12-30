@@ -12,18 +12,21 @@ const KEYS = {
 
 const LAST = 11; // the twelfth song, which has no end
 
-/** Opens the game, with `stored` put in localStorage before its scripts run (first load only). */
+/**
+ * Opens the game, with `stored` already in localStorage. It is put there from the open page and
+ * not by an init script, which on a reload of a file:// page can run before its storage is there.
+ */
 async function open(page, stored = {}) {
     page.gameErrors = [];
     page.on('pageerror', (e) => page.gameErrors.push(e.message));
-    await page.addInitScript((entries) => {
-        if (sessionStorage.getItem('seeded')) return;
-        sessionStorage.setItem('seeded', '1');
+    await page.goto(GAME_URL);
+    if (!Object.keys(stored).length) return;
+    await page.evaluate((entries) => {
         for (const [key, value] of Object.entries(entries)) {
             localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
         }
     }, stored);
-    await page.goto(GAME_URL);
+    await page.reload();
 }
 
 /** Starts at a song (from 0) with a known melody, at the player's turn, without waiting for it to play. */

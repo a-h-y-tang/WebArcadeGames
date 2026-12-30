@@ -14,6 +14,7 @@ const VOICES = {
     wrong: { parts: [['triangle', 1, 0.6]], attack: 0.01, decay: 0.45 },
 };
 const LOUDNESS = 0.5;
+const LATE = 100; // ms after which a note is better left out
 
 let audio = null; // made at the first press, since a browser allows no sound before one
 let muted = store.get(MUTED_KEY) === 'true';
@@ -55,9 +56,21 @@ function envelope({ context, out }, loudness, attack, decay) {
     return gain;
 }
 
+/**
+ * Sounds a voice now, or not at all. While a browser holds the sound back its
+ * clock stands still, and notes given to it would all sound at once afterwards.
+ */
 function ring(voice, pitch) {
     const awake = wakeAudio();
     if (!awake) return;
+    if (awake.context.state === 'running') return playVoice(awake, voice, pitch);
+    const asked = performance.now();
+    awake.context.resume().then(() => {
+        if (performance.now() - asked < LATE) playVoice(awake, voice, pitch);
+    }, () => {});
+}
+
+function playVoice(awake, voice, pitch) {
     const { context, hiss } = awake;
     const { parts, attack, decay, lowpass, noise } = VOICES[voice];
     const send = (source, seconds, ...chain) => {

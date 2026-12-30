@@ -18,7 +18,6 @@ let step = 0;              // the timer for whatever comes next by itself
 let settling = 0;          // the timer that lets the verse be left
 
 const songTitle = (n) => `${n + 1}. ${SONGS[n].name}`;
-const isTouch = () => document.documentElement.classList.contains('tc-touch');
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const describe = (s) => `${s.pads} instruments, ${s.goal === Infinity ? 'for as long as you can' : `${s.from} to ${s.goal} notes`}`;
 
@@ -196,7 +195,7 @@ function slip(struck, wanted) {
     light(struck, STRUCK);
     padOf(wanted).classList.add('wanted');
     soundWrong();
-    tell(`The ${INSTRUMENTS[wanted].name.toLowerCase()} was next.${over ? '' : ' Listen again.'}`);
+    tell(`The ${INSTRUMENTS[wanted].name.toLowerCase()} came next.${over ? '' : ' Listen again.'}`);
     if (!over) return listen(AFTER_SLIP);
     render();
     next(AFTER_SLIP, showResult);
@@ -350,7 +349,8 @@ function saveName(e) {
 function pressStart() {
     if (inHand() && !asking) {
         asking = true;
-        $('#overlay-sub').textContent = `This ends the game in hand, and its ${game.score} points are lost. ${isTouch() ? 'Tap' : 'Press'} New game again if you are sure.`;
+        $('#btn-start').textContent = 'Yes, new game';
+        $('#overlay-sub').textContent = `This ends the game in hand, and its ${game.score} points are lost. Are you sure?`;
         return;
     }
     settleScore();
@@ -390,18 +390,20 @@ document.addEventListener('keydown', (e) => {
         return;
     }
     if (go && e.target.closest('button')) return; // it answers for itself
-    if (screen !== 'play') {
+    // The key's place as well as its sign: a French keyboard has "&" where others have 1.
+    const digit = /^([1-9])$/.exec(e.key) || /^Digit([1-9])$/.exec(e.code);
+    if (e.key.toLowerCase() === 'm') {
+        toggleSound();
+    } else if (screen !== 'play') {
         if (!go) return;
         document.querySelector('.actions .primary').click();
     } else if (go) {
         if (game.phase === 'told') goOn();
         else strikeAt(e);
-    } else if (/^[1-9]$/.test(e.key)) {
-        strike(Number(e.key) - 1);
+    } else if (digit) {
+        strike(Number(digit[1]) - 1);
     } else if (e.key.toLowerCase() === 'h') {
         again();
-    } else if (e.key.toLowerCase() === 'm') {
-        toggleSound();
     } else {
         return;
     }

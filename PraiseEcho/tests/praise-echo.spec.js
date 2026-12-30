@@ -125,6 +125,13 @@ test.describe('playing', () => {
         expect(await state(page)).toMatchObject({ at: 1, chances: 3 });
     });
 
+    test('the number row works on a French keyboard', async ({ page }) => {
+        await open(page);
+        await begin(page, 0, [0, 1]);
+        await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '&', code: 'Digit1', bubbles: true })));
+        expect(await state(page)).toMatchObject({ at: 1, chances: 3 });
+    });
+
     test('shortcuts of the browser are left alone', async ({ page }) => {
         await open(page);
         await begin(page, 0, [0]);
@@ -218,6 +225,8 @@ test.describe('sound', () => {
     test('every instrument sounds, and M turns it off and on for good', async ({ page }) => {
         await listen(page);
         await open(page);
+        await page.keyboard.press('Enter'); // no sound before a press
+        await expect.poll(() => page.evaluate(() => audio?.context.state)).toBe('running');
         await begin(page, 0, [0, 1, 2]);
         for (let i = 0; i < 6; i++) {
             const before = await page.evaluate(() => sounds);
@@ -234,6 +243,36 @@ test.describe('sound', () => {
         await page.locator('#btn-continue').click();
         await page.locator('#btn-sound').click();
         await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    test('M works in the menu too', async ({ page }) => {
+        await open(page);
+        await page.keyboard.press('m');
+        expect(await page.evaluate((k) => localStorage.getItem(k), KEYS.muted)).toBe('true');
+        await expect(page.locator('#overlay')).toBeVisible();
+    });
+
+    test('notes held back by the browser are left out, not piled up', async ({ page }) => {
+        await listen(page);
+        await open(page);
+        await page.keyboard.press('Enter');
+        await expect.poll(() => page.evaluate(() => audio?.context.state)).toBe('running');
+        await page.evaluate(() => takeTurn());
+        const piled = await page.evaluate(async () => {
+            await audio.context.suspend();
+            const real = audio.context.resume.bind(audio.context);
+            let free;
+            const held = new Promise((r) => { free = r; });
+            audio.context.resume = () => held;
+            const before = sounds;
+            for (let i = 0; i < 4; i++) sound(i);
+            await new Promise((r) => setTimeout(r, 200));
+            await real();
+            free();
+            await new Promise((r) => setTimeout(r, 50));
+            return sounds - before;
+        });
+        expect(piled).toBe(0);
     });
 
     test('the game plays on where there is no Web Audio', async ({ page }) => {
@@ -357,6 +396,8 @@ test.describe('coming back', () => {
         await page.keyboard.press('Escape');
         await page.locator('#btn-start').click();
         await expect(page.locator('#overlay-sub')).toContainText('ends the game in hand');
+        await expect(page.locator('#overlay-sub')).toHaveAttribute('role', 'status');
+        await expect(page.locator('#btn-start')).toHaveText('Yes, new game');
         await page.locator('#btn-start').click();
         await expect(page.locator('#overlay')).toBeHidden();
     });
@@ -391,7 +432,6 @@ test.describe('coming back', () => {
             Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });
         });
         await open(page);
-        page.gameErrors.length = 0; // the helper's own look at storage fails too
         await begin(page, 0, [0]);
         await page.keyboard.press('1');
         await expect(page.locator('#score')).toHaveText('10');
@@ -400,7 +440,7 @@ test.describe('coming back', () => {
 });
 
 test.describe('every screen', () => {
-    for (const [width, height] of [[320, 568], [360, 640], [390, 664], [568, 320], [750, 342], [667, 375], [768, 1024], [1280, 600], [1920, 1080]]) {
+    for (const [width, height] of [[320, 568], [360, 640], [390, 664], [480, 320], [512, 288], [568, 320], [750, 342], [667, 375], [768, 1024], [1280, 600], [1920, 1080]]) {
         test(`fits ${width}×${height} without scrolling, verses and all`, async ({ page }) => {
             await page.setViewportSize({ width, height });
             await open(page);
@@ -409,16 +449,21 @@ test.describe('every screen', () => {
                 const check = (what) => {
                     const doc = document.documentElement;
                     if (doc.scrollHeight > innerHeight || doc.scrollWidth > innerWidth) wrong.push(`${what} scrolls`);
-                    for (const el of document.querySelectorAll('#game button, .pad, .stat, #song-name, #rule, #message')) {
+                    for (const el of document.querySelectorAll('#game button, .face, .stat, #song-name, #rule, #message')) {
                         if (!el.checkVisibility()) continue;
                         const b = el.getBoundingClientRect();
                         if (b.left < -0.5 || b.top < -0.5 || b.right > innerWidth + 0.5 || b.bottom > innerHeight + 0.5) wrong.push(`${what} ${el.id || el.className}`);
-                        if (el.scrollWidth > el.clientWidth + 1 && el.matches('#song-name, #rule')) wrong.push(`${what} ${el.id} is cut`);
+                        if (el.scrollWidth > el.clientWidth + 1 && el.matches('#song-name, #rule, #message')) wrong.push(`${what} ${el.id} is cut`);
                     }
                 };
                 SONGS.forEach((s, i) => {
                     startGame(i);
                     check(`song ${i + 1}`);
+                    game.melody[0] = s.pads - 1; // the last instrument has the longest name
+                    game.score = 12345;
+                    takeTurn();
+                    strike(0);
+                    check(`slip ${i + 1}`);
                     if (s.goal === Infinity) return;
                     while (game.phase === 'play') { takeTurn(); strike(game.melody[game.at]); }
                     check(`verse ${i + 1}`);
@@ -429,7 +474,7 @@ test.describe('every screen', () => {
             });
             expect(bad).toEqual([]);
             const ring = await page.locator('#ring').boundingBox();
-            expect(ring.width).toBeGreaterThan(Math.min(width, height, 1000) * 0.6);
+            expect(ring.width).toBeGreaterThan(Math.min(width, height, 1000) * 0.55);
         });
     }
 });

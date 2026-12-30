@@ -6,8 +6,11 @@
     --muted: #b1bddf;
     --accent: #f2c14e;
     --around: 214px; /* the height of all that is not the ring */
-    --ring: min(100vw - 16px, 100vh - var(--around), 640px);
-    --ring: min(100vw - 16px, 100dvh - var(--around), 640px);
+    --vh: 100vh;
+    --ring: clamp(180px, min(100vw - 16px, var(--vh) - var(--around)), 640px);
+}
+@supports (height: 100dvh) {
+    :root { --vh: 100dvh; }
 }
 
 * { box-sizing: border-box; }
@@ -15,8 +18,7 @@
 
 body {
     margin: 0;
-    min-height: 100vh;
-    min-height: 100dvh;
+    min-height: var(--vh);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -212,17 +214,16 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 }
 
 /* Low windows, such as a phone held sideways: the ring goes beside the rest. */
-@media (max-height: 540px) and (min-aspect-ratio: 5/4) {
+@media (max-height: 540px) and (min-width: 480px) and (min-aspect-ratio: 5/4) {
     :root {
         --around: 12px;
-        --ring: min(50vw, 100vh - var(--around));
-        --ring: min(50vw, 100dvh - var(--around));
+        --ring: min(50vw, 100vw - 300px, var(--vh) - var(--around)); /* 300px for the column beside it */
     }
     #game { width: min(900px, 100%); display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr auto; column-gap: 12px; align-items: center; }
     #ring { grid-row: 1 / span 3; grid-column: 1; left: 0; transform: none; }
     .hud, #title, #desk { grid-column: 2; }
     #controls-hint { display: none; }
-    #told { padding: 10px; }
+    #told { position: fixed; inset: 6px; padding: 10px; z-index: 1; } /* over the whole window, not only the ring */
     #overlay { padding: 6px; }
     .card { width: min(620px, 100%); padding: 10px 16px; gap: 7px; }
     .card h1 { font-size: 22px; }
