@@ -413,10 +413,8 @@ function completeLevel() {
         return;
     }
     if (level % EXTRA_LIFE_EVERY === 0) lives++;
-    if (level + 1 > reached) {
-        reached = level + 1;
-        store.set(REACHED_KEY, String(reached));
-    }
+    reached = Math.max(loadReached(), level + 1); // read again: another tab may be further on
+    store.set(REACHED_KEY, String(reached));
     state = 'cleared';
     updateHud();
     showScreen('cleared');
@@ -429,8 +427,7 @@ function nextLevel() {
 }
 
 function keepBest() {
-    if (score <= best) return;
-    best = score;
+    best = Math.max(loadBest(), score); // read again: another tab may have done better
     store.set(BEST_KEY, String(best));
 }
 

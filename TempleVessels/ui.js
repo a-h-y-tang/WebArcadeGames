@@ -90,7 +90,7 @@ function clearedNote() {
 
 function showScreen(name) {
     screen = name;
-    letGo();
+    if (name !== 'paused') letGo(); // a way held through a pause still counts after it
     updateBanner();
     const [title, line, sub, action] = screenText(name);
     byId('overlay-title').textContent = title;
@@ -257,7 +257,7 @@ document.addEventListener('keydown', (e) => {
     } else if (MOVES[key]) {
         e.preventDefault();
         if (e.repeat) return;
-        if (state === 'running') {
+        if (state === 'running' || state === 'paused') {
             held.add(key);
             steer();
         } else if (screen === 'menu') {

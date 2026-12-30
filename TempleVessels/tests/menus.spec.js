@@ -158,6 +158,33 @@ test.describe('menus', () => {
         expect(await stateOf(page)).toBe('paused');
     });
 
+    for (const [when, before] of [['during a pause', false], ['before a pause', true]]) {
+        test(`a way pressed ${when} and still held counts on going on`, async ({ page }) => {
+            await open(page);
+            await page.keyboard.press('Space');
+            if (before) await page.keyboard.down('ArrowRight');
+            await page.keyboard.press('p');
+            if (!before) await page.keyboard.down('ArrowRight');
+            await page.keyboard.press('p');
+            expect(await page.evaluate(() => input.dx)).toBe(1);
+            await page.keyboard.up('ArrowRight');
+            expect(await page.evaluate(() => input.dx)).toBe(0);
+        });
+    }
+
+    test('a game in another tab does not lock storehouses or lower the best score', async ({ page }) => {
+        await open(page);
+        await page.evaluate(() => {
+            localStorage.setItem('temple-vessels-reached', '8'); // as another tab would
+            localStorage.setItem('temple-vessels-best', '9000');
+            startGame(1);
+            completeLevel();
+            goHome();
+        });
+        await page.reload();
+        expect(await page.evaluate(() => [reached, best])).toEqual([8, 9000]);
+    });
+
     test('capital letters work too', async ({ page }) => {
         await open(page);
         await page.evaluate(() => startGame(5));
