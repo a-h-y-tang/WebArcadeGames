@@ -595,8 +595,8 @@
   },
   {
     "id": "klotski",
-    "name": "Klotski",
-    "description": "Sliding block puzzle - move blocks strategically",
+    "name": "Led to Water",
+    "description": "Slide the hay racks, mangers and lambs aside and lead the ox out to drink - twelve stalls, and a top five to sign",
     "category": "Puzzle",
     "dir": "Klotski",
     "path": "games/Klotski/index.html",

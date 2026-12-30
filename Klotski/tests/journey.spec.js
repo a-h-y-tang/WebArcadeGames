@@ -33,7 +33,7 @@ test.describe('From stall to stall', () => {
         await start(page, 12);
         await finishStall(page);
         expect(await get(page, 'state')).toBe('over');
-        await expect(page.locator('#overlay-title')).toHaveText('The journey is done');
+        await expect(page.locator('#overlay-title')).toHaveText('All twelve are at the water');
         await expect(page.locator('#name-form')).toBeVisible();
         await page.waitForTimeout(CARD);
         await page.locator('#name-input').fill('Ruth');
@@ -77,9 +77,9 @@ test.describe('From stall to stall', () => {
 test.describe('A journey left halfway', () => {
     test('is still there after a reload, piece for piece', async ({ page }) => {
         await open(page);
-        await start(page, 6, ['.OO.', '.OO.', '....', 'a...', '..bb']);
+        await start(page, 6);
         await page.evaluate(() => { score = 250; });
-        await page.evaluate(() => { askHint(); slidePiece('a', 'up'); });
+        await page.evaluate(() => { askHint(); slidePiece('g', 'down'); });
         const before = await rowsOf(page);
         await page.reload();
         await expect(page.locator('#btn-start')).toHaveText('Continue');
@@ -148,7 +148,7 @@ test.describe('A journey left halfway', () => {
     }
     for (const [what, value] of [
         ['with a piece missing', { ...base, board: plan.replace('e', '.') }],
-        ['with a piece in two halves', { ...base, board: 'aOObcOOd..cdeggf#c.#' }],
+        ['with a piece in two halves', { ...base, board: 'aOObcOOd...deggf#c.#' }],
         ['with a post moved', { ...base, board: 'aOObcOOdc..deggf.##.' }],
         ['that is not text', { ...base, board: [1, 2] }],
         ['already finished', { ...base, board: 'a..bc..dcggdeOOf#OO#' }],
