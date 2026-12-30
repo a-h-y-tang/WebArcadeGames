@@ -55,7 +55,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Flow | [Flow/](Flow/) | Complete |
 | Words of Life | [WordsOfLife/](WordsOfLife/) | Complete |
 | Untangle | [Untangle/](Untangle/) | Complete |
-| Tempest | [Tempest/](Tempest/) | Complete |
+| Spring Up, O Well | [Tempest/](Tempest/) | In Progress |
 | Moon Patrol | [MoonPatrol/](MoonPatrol/) | Complete |
 | Set | [SetGame/](SetGame/) | Complete |
 | Gopher Wood | [GopherWood/](GopherWood/) | Complete |
