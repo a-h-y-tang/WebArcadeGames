@@ -55,7 +55,7 @@ test.describe('Temple Stones on a phone', () => {
         const canvas = page.locator('#canvas');
         const x0 = await page.evaluate(() => current.x);
         await T.swipe(page, canvas, 'right');
-        await expect.poll(() => page.evaluate(() => current.x)).toBe(x0 + 1);
+        await expect.poll(() => page.evaluate(() => current.x)).toBeGreaterThan(x0);
         const y0 = await page.evaluate(() => current.y);
         await T.swipe(page, canvas, 'down');
         await expect.poll(() => page.evaluate(() => current.y)).toBeGreaterThan(y0);

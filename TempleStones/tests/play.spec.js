@@ -17,10 +17,10 @@ test.describe('Temple Stones: landing', () => {
             level = MAX_LEVEL;
             spawn('O');
             while (move(0, 1));
-            step(400);
+            step(200); step(200);
             const stillFree = current.y;
             shift(-1);
-            step(400); // the slide gave it a fresh half second
+            step(200); step(200); // the slide gave it a fresh half second
             const cells = board.flat().filter(Boolean).length;
             step(200);
             return { stillFree, cells, after: board.flat().filter(Boolean).length, left: board[ROWS - 1].indexOf('O') };
@@ -171,6 +171,16 @@ test.describe('Temple Stones: keys', () => {
         expect(before).toBeGreaterThan(0);
     });
 
+    test('Enter held a moment too long after a name does not start another game', async ({ page }) => {
+        await open(page);
+        await startStill(page);
+        await finish(page, 900);
+        for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
+        await page.keyboard.up('Enter');
+        await expect(page.locator('#name-form')).toBeHidden();
+        expect(await page.evaluate(() => state)).toBe('over');
+    });
+
     test('Ctrl, Cmd and Alt shortcuts are left to the browser', async ({ page }) => {
         await open(page);
         await startStill(page);
@@ -184,6 +194,16 @@ test.describe('Temple Stones: keys', () => {
         }
     });
 
+    test('an arrow key or Space takes up a paused game, and does not start another', async ({ page }) => {
+        await open(page);
+        await startStill(page);
+        await page.keyboard.press('Space');
+        const before = await page.evaluate(() => score);
+        await page.keyboard.press('p');
+        await page.keyboard.press('ArrowLeft');
+        expect(await page.evaluate(() => [state, score])).toEqual(['running', before]);
+    });
+
     test('Space on a menu button presses that button', async ({ page }) => {
         await open(page);
         await page.locator('#btn-scores').focus();
@@ -191,6 +211,28 @@ test.describe('Temple Stones: keys', () => {
         await expect(page.locator('#btn-menu')).toBeVisible();
         expect(await page.evaluate(() => state)).toBe('idle');
     });
+});
+
+test('Temple Stones: the rules hold through a thousand random stones', async ({ page }) => {
+    await open(page);
+    await startStill(page);
+    const m = await page.evaluate(() => {
+        const acts = [() => shift(-1), () => shift(1), () => rotateCurrent(1), () => rotateCurrent(-1), softDrop, holdPiece, hardDrop, () => step(200), () => step(200)];
+        const faults = new Set();
+        let games = 0;
+        for (let i = 0; i < 12000; i++) {
+            acts[Math.floor(Math.random() * acts.length)]();
+            if (state === 'over') { games++; startGame(1 + (games % MAX_LEVEL)); }
+            if (collides(current)) faults.add('overlap');
+            if (board.length !== ROWS || board.some((r) => r.every(Boolean))) faults.add('board');
+            if (nextQueue.length !== NEXT_COUNT || !Number.isSafeInteger(score)) faults.add('state');
+            if (i % 50 === 0) { saveGame(); if (!loadGame()) faults.add('save'); }
+        }
+        cancelAnimationFrame(animId);
+        return { faults: [...faults], games };
+    });
+    expect(m.faults).toEqual([]);
+    expect(m.games).toBeGreaterThan(5);
 });
 
 test.describe('Temple Stones: fits any window', () => {

@@ -1,24 +1,29 @@
 :root {
     --bg: #0d1117;
     --panel: #161b22;
-    --line: #21262d;
+    --well: #0a0e14;
+    --line: #2b323b;
     --text: #e6edf3;
-    --muted: #7d8590;
+    --muted: #97a1ac;
     --accent: #e5b93a;
     --gap: 18px;
+    --bar: 0px; /* height of the on-screen buttons, set by fitBoard() */
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
 
 body {
-    background: radial-gradient(circle at 50% 0%, #12182200, #0d1117 70%), var(--bg);
+    background: var(--bg);
     color: var(--text);
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 12px;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+        max(8px, env(safe-area-inset-bottom), var(--bar)) max(8px, env(safe-area-inset-left));
 }
 
 .game {
@@ -29,41 +34,35 @@ body {
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
 }
 
-/* --- HUD --- */
+/* --- Score line --- */
 
 .hud {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 24px;
+    gap: 16px 24px;
     margin-bottom: 14px;
 }
 
-.hud h1 {
-    font-size: 24px;
-    letter-spacing: 5px;
+h1, h2 {
+    text-transform: uppercase;
     font-weight: 800;
-    background: linear-gradient(180deg, #fde68a, #d4a017);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: #f2cd5c;
 }
+
+h1 { font-size: 22px; letter-spacing: 4px; white-space: nowrap; }
 
 .course-line {
     font-size: 11px;
-    letter-spacing: 1.2px;
+    letter-spacing: 1px;
     text-transform: uppercase;
     color: var(--muted);
     margin-top: 2px;
-    white-space: nowrap;
 }
 
 #course { color: var(--accent); font-weight: 700; }
 
-.stats {
-    display: flex;
-    gap: 16px;
-}
+.stats { display: flex; gap: 16px; }
 
 .stat {
     display: flex;
@@ -80,245 +79,187 @@ body {
 
 .label {
     font-size: 10px;
-    letter-spacing: 1.5px;
+    letter-spacing: 1.2px;
     text-transform: uppercase;
     color: var(--muted);
 }
 
-.rotate-hint {
-    font-size: 11px;
-    letter-spacing: 0.5px;
-    color: var(--accent);
-    text-align: center;
-    margin-bottom: 8px;
-}
-
-.rotate-hint[hidden] { display: none; }
-
-/* --- Playfield --- */
+/* --- Well and side panel --- */
 
 .playfield {
     display: flex;
     gap: var(--gap);
     align-items: flex-start;
+    justify-content: center;
 }
 
-.board-wrap {
-    position: relative;
-    line-height: 0;
-    flex: 0 0 auto;
-}
+.board-wrap { flex: none; }
 
 #canvas {
     display: block;
-    border-radius: 8px;
-    background: #0a0e14;
-    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--well);
+    box-shadow: 0 0 0 1px var(--line);
+    touch-action: none;
 }
 
-.overlay {
-    position: absolute;
-    inset: 0;
+.side { flex: none; width: 240px; display: flex; flex-direction: column; gap: 16px; }
+.boxes { display: flex; gap: 12px; align-items: flex-start; }
+
+.box {
+    background: var(--well);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 9px 8px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    gap: 5px;
+}
+
+.box canvas { display: block; }
+
+.note { font-size: 14px; line-height: 1.5; color: #d8c48a; min-height: 6em; }
+
+.help {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+kbd {
+    font: inherit;
+    font-size: 12px;
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 1px 5px;
+}
+
+@media (max-height: 640px) { .help { display: none; } }
+
+/* The side panel above the well, where that leaves the well more room. */
+.game[data-layout="above"] .playfield { flex-direction: column; align-items: center; }
+.game[data-layout="above"] .side { order: -1; width: auto; }
+.game[data-layout="above"] :is(.note, .help) { display: none; }
+
+/* --- Small windows and phones --- */
+
+.compact { --gap: 8px; padding: 6px; border-radius: 10px; }
+.compact .hud { flex-direction: column; align-items: stretch; gap: 4px; margin-bottom: 6px; }
+.compact .titles { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.compact h1 { font-size: 13px; letter-spacing: 1px; }
+.compact .course-line { font-size: 10px; letter-spacing: 0.3px; margin: 0; text-align: right; }
+.compact .stats { gap: 8px; justify-content: space-between; }
+.compact .stat { min-width: 0; align-items: center; }
+.compact .stat span:not(.label) { font-size: 15px; line-height: 1.2; }
+.compact .side { width: auto; }
+.compact .boxes { gap: 8px; }
+.compact .box { padding: 3px 6px 6px; gap: 2px; }
+.compact :is(.note, .help) { display: none; }
+.compact[data-layout="beside"] .boxes { flex-direction: column; }
+
+/* --- A touch screen held sideways: the well stands between the buttons --- */
+
+.game[data-layout="sideways"] {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     gap: 10px;
-    text-align: center;
-    line-height: 1.3;
+    padding: 2px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+}
+.game[data-layout="sideways"] .playfield { display: contents; }
+.game[data-layout="sideways"] .hud { flex-direction: column; justify-content: flex-start; gap: 6px; margin: 0; }
+.game[data-layout="sideways"] .titles { display: block; }
+.game[data-layout="sideways"] h1 { display: none; }
+.game[data-layout="sideways"] .course-line { text-align: left; }
+.game[data-layout="sideways"] .stats { display: grid; grid-template-columns: auto auto; gap: 4px 18px; justify-content: start; }
+.game[data-layout="sideways"] .stat { align-items: flex-start; }
+.game[data-layout="sideways"] .side { width: auto; align-items: flex-end; }
+.game[data-layout="sideways"] .note { display: none; }
+
+/* The shared on-screen buttons: Hold and Pause over a wide Drop, clear of the pad. */
+html #tc-bar .tc-right { display: grid; grid-template-columns: auto auto; }
+html #tc-bar .tc-right .tc-btn { width: 4em; height: 4em; }
+html #tc-bar .tc-right .tc-btn:first-child { order: 1; grid-column: 1 / -1; width: 100%; border-radius: 1.2em; }
+
+/* --- Menu, pause, scores and the end of a game --- */
+
+.overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10000; /* over the on-screen buttons */
+    display: flex;
+    overflow-y: auto;
+    padding: 12px;
     background: rgba(13, 17, 23, 0.86);
-    backdrop-filter: blur(2px);
-    border-radius: 8px;
-    padding: 8px;
+    visibility: hidden;
     opacity: 0;
-    pointer-events: none;
     transition: opacity 0.15s ease;
 }
 
-.overlay.visible {
-    opacity: 1;
-    pointer-events: auto;
-}
+.overlay.visible { visibility: visible; opacity: 1; }
 
-/* Everything in the overlay is sized from the well's own width (--board-w,
-   set by fitBoard), so the start screen fits however small the well gets. */
-.overlay h2 {
-    font-size: clamp(13px, calc(var(--board-w, 250px) * 0.105), 26px);
-    letter-spacing: clamp(1px, calc(var(--board-w, 250px) * 0.012), 3px);
-}
-
-#overlay-score {
-    font-size: clamp(11px, calc(var(--board-w, 250px) * 0.07), 17px);
-    color: var(--accent);
-    font-weight: 700;
-    min-height: 14px;
-}
-
-#overlay-sub {
-    color: var(--muted);
-    font-size: clamp(9px, calc(var(--board-w, 250px) * 0.053), 13px);
-    max-width: 94%;
-}
-
-#btn-start {
-    margin-top: 4px;
-    padding: clamp(5px, calc(var(--board-w, 250px) * 0.04), 10px) clamp(10px, calc(var(--board-w, 250px) * 0.088), 22px);
-    font-size: clamp(11px, calc(var(--board-w, 250px) * 0.06), 15px);
-    font-weight: 700;
-    color: #062312;
-    background: linear-gradient(180deg, #fde68a, #d4a017);
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: transform 0.08s ease, filter 0.15s ease;
-}
-
-#btn-start:hover { filter: brightness(1.08); }
-#btn-start:active { transform: scale(0.96); }
-
-/* --- Side panel --- */
-
-.side {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    flex: 0 0 auto;
-}
-
-.box {
-    background: #0a0e14;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 8px 10px 10px;
+.card {
+    margin: auto;
+    width: min(400px, 100%);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
-    line-height: 0;
+    gap: 12px;
+    text-align: center;
+    line-height: 1.4;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 24px 20px;
 }
 
-.box .label { line-height: 1.4; }
+.card p:empty { display: none; }
+h2 { font-size: 26px; letter-spacing: 2px; line-height: 1.2; }
+#overlay-score { color: var(--accent); font-size: 18px; font-weight: 700; }
+#overlay-sub { color: var(--muted); font-size: 14px; }
+#overlay-verse { color: #d8c48a; font-size: 14px; }
 
-#hold-canvas, #next-canvas { display: block; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 
-.help {
-    font-size: 12px;
-    color: var(--muted);
-    line-height: 1.8;
-    max-width: 140px;
+button, select, input {
+    font: inherit;
+    font-size: 16px; /* smaller makes a phone zoom in on the field */
+    min-height: 44px;
+    border-radius: 8px;
+    border: 1px solid #4a5562;
+    background: var(--well);
+    color: var(--text);
+    padding: 8px 16px;
 }
 
-.overlay-verse {
-    font-style: italic;
-    color: var(--accent);
-    font-size: clamp(8px, calc(var(--board-w, 250px) * 0.045), 11px);
-    line-height: 1.5;
-    opacity: 0.85;
-    margin-top: 4px;
-}
+button { font-weight: 700; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #241a02; }
+button.primary:hover { background: #f2cd5c; }
+:focus-visible { outline: 3px solid #8ec5ff; outline-offset: 2px; }
+h2:focus { outline: none; } /* not a control: see focusScreen() */
 
-/* A very small well (a phone held sideways) keeps only the essentials. */
-.board-wrap.tiny .overlay { gap: 5px; padding: 4px; }
-.board-wrap.tiny .overlay-verse { display: none; }
+#pick { font-size: 14px; color: var(--muted); }
+#pick select { display: block; margin: 4px auto 0; max-width: 100%; }
 
-/* --- Narrow screens: the side panel moves above the well --- */
+#name-form { width: 100%; }
+#name-form label { display: block; margin-bottom: 6px; }
+#name-form div { display: flex; gap: 8px; }
+#name-form input { min-width: 0; flex: 1; -webkit-user-select: text; user-select: text; }
 
-@media (max-width: 600px) {
-    :root { --gap: 10px; }
+#scores { width: 100%; border-collapse: collapse; font-size: 15px; }
+#scores th { font-size: 12px; font-weight: 600; color: var(--muted); }
+#scores :is(th, td) { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+#scores :is(th, td):nth-child(2) { text-align: left; overflow-wrap: anywhere; }
+#scores .new td { color: var(--accent); font-weight: 700; }
 
-    body {
-        padding: 6px;
-        align-items: flex-start;
-    }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-    .game {
-        padding: 10px 10px 12px;
-        border-radius: 10px;
-        width: 100%;
-    }
-
-    .hud {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 6px;
-        margin-bottom: 8px;
-    }
-
-    .titles {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 8px;
-    }
-
-    .hud h1 { font-size: 17px; letter-spacing: 2px; }
-
-    .course-line {
-        font-size: 9px;
-        letter-spacing: 0.6px;
-        white-space: normal;
-        text-align: right;
-        margin-top: 0;
-    }
-
-    .stats { gap: 6px; justify-content: space-between; }
-    .stat { min-width: 0; align-items: center; }
-    .stat span:not(.label) { font-size: 15px; }
-
-    .playfield {
-        flex-direction: column;
-        align-items: center;
-        gap: var(--gap);
-    }
-
-    .side {
-        order: -1;
-        flex-direction: row;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        width: 100%;
-    }
-
-    .box {
-        flex-direction: row;
-        gap: 8px;
-        padding: 5px 8px;
-        align-items: center;
-    }
-
-    .help {
-        flex: 1 0 100%;
-        max-width: none;
-        text-align: center;
-        font-size: 11px;
-        line-height: 1.4;
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 0 10px;
-    }
-
-    .overlay-verse { font-size: 10px; }
-
-}
-
-/* --- Short screens: give the well every pixel that is going spare --- */
-
-@media (max-height: 520px) {
-    body { padding: 4px; align-items: flex-start; }
-
-    .game { padding: 6px 8px 8px; border-radius: 8px; }
-
-    .hud { margin-bottom: 6px; gap: 12px; }
-    .hud h1 { font-size: 15px; letter-spacing: 2px; }
-    .course-line { font-size: 9px; margin-top: 0; }
-    .stats { gap: 10px; }
-    .stat { min-width: 34px; }
-    .stat span:not(.label) { font-size: 14px; }
-
-    .side { gap: 8px; }
-    .help { display: none; }
-    .box { padding: 4px 6px 6px; }
-}
+@media (prefers-reduced-motion: reduce) { .overlay { transition: none; } }
