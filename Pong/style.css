@@ -103,6 +103,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
     background: rgba(20, 16, 4, 0.6);
 }
 #overlay.visible { display: flex; }
+#overlay:focus { outline: none; }
 
 .card {
     margin: auto;
@@ -163,7 +164,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 /* A short, wide window. With touch buttons either side of the board, as on a phone
    held sideways, there is room above the left ones for the HUD. */
 @media (max-height: 480px) and (min-aspect-ratio: 4/3) {
-    .tc-touch .hud { position: absolute; top: 0; right: 100%; display: grid; grid-template-columns: auto auto; margin-right: 14px; padding: 0; gap: 4px 14px; }
+    .tc-touch .hud { position: absolute; top: 0; right: 100%; display: grid; margin-right: 14px; padding: 0; gap: 3px; }
     .tc-touch .stat .label { font-size: 11px; }
     .tc-touch .stat strong { font-size: 15px; }
     .tc-touch .stat:last-child { display: none; } /* the best score is on the menu */

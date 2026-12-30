@@ -120,8 +120,9 @@ function showScreen(name) {
     if (signing) {
         nameInput.value = store.get(NAME_KEY) ? cleanName(store.get(NAME_KEY)) : '';
         // On a phone this would throw the keyboard over the result.
-        if (!root.classList.contains('tc-touch')) nameInput.focus();
+        if (!root.classList.contains('tc-touch')) nameInput.select();
     }
+    if (document.activeElement !== nameInput) overlay.focus();
 }
 
 function hideOverlay() {
@@ -249,11 +250,10 @@ document.addEventListener('keydown', (e) => {
         if (state === 'paused') resumeGame();
         else pauseGame();
     } else if (MOVES[key]) {
+        held[MOVES[key]] = true; // even now: it may still be down when play goes on
         if (onMenu && !e.repeat) startGame(pick);
-        // A tall card on a small window can still be scrolled with the arrows.
-        if (state !== 'playing') return;
-        e.preventDefault();
-        held[MOVES[key]] = true;
+        // Any other tall card on a small window can be scrolled with the arrows.
+        if (state === 'playing') e.preventDefault();
     } else if (onMenu && !e.repeat && !picker.hidden) {
         if (key === 'ArrowLeft') btnPrev.click();
         if (key === 'ArrowRight') btnNext.click();
@@ -267,11 +267,11 @@ document.addEventListener('keyup', (e) => {
 
 // The bat goes to the mouse. A finger moves it as far as the finger moves, from
 // wherever it is put down, so that it need not cover the bat or the ball.
-let finger = null; // { id, y }
+const fingers = new Map(); // where each one was last, by pointer id
 
 window.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' || e.target.closest('.tc-btn')) return;
-    finger = { id: e.pointerId, y: e.clientY };
+    fingers.set(e.pointerId, e.clientY);
 });
 
 window.addEventListener('pointermove', (e) => {
@@ -279,18 +279,22 @@ window.addEventListener('pointermove', (e) => {
     const scale = VIEW_H / box.height;
     if (e.pointerType === 'mouse') {
         moveTo((e.clientY - box.top) * scale - WALL);
-    } else if (finger && finger.id === e.pointerId) {
-        moveTo(you.y + (e.clientY - finger.y) * scale);
-        finger.y = e.clientY;
+    } else if (fingers.has(e.pointerId)) {
+        moveTo(you.y + (e.clientY - fingers.get(e.pointerId)) * scale);
+        fingers.set(e.pointerId, e.clientY);
     }
 });
 
 for (const type of ['pointerup', 'pointercancel']) {
-    window.addEventListener(type, (e) => { if (finger && finger.id === e.pointerId) finger = null; });
+    window.addEventListener(type, (e) => fingers.delete(e.pointerId));
 }
 
-window.addEventListener('blur', pauseGame);
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+function leaveWindow() {
+    held.up = held.down = false; // a key let go in another window is never heard
+    pauseGame();
+}
+window.addEventListener('blur', leaveWindow);
+document.addEventListener('visibilitychange', () => { if (document.hidden) leaveWindow(); });
 
 // ---------------------------------------------------------------------------
 // Fitting the screen

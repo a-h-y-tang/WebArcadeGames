@@ -98,6 +98,15 @@ test.describe('high scores', () => {
         await expect(page.locator('#name-input')).toHaveValue('Mary Ann');
     });
 
+    test('a second player types over the last name', async ({ page }) => {
+        await open(page, { 'pong-name': 'Hannah' });
+        await start(page);
+        await finish(page, 50);
+        await page.keyboard.type('Ruth');
+        await page.keyboard.press('Enter');
+        await expect(rows(page).first().locator('td').nth(1)).toHaveText('Ruth');
+    });
+
     test('a name with W, S or P in it is typed, not played', async ({ page }) => {
         await open(page);
         await start(page);
@@ -229,6 +238,21 @@ test.describe('keys and the mouse', () => {
         expect(await stateOf(page)).toBe('over');
     });
 
+    test('a key held across a pause or a card still moves the bat', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.keyboard.down('ArrowDown');
+        await page.keyboard.press('p');
+        await page.keyboard.press('p');
+        expect(await page.evaluate(() => { step(100); return you.y; })).toBeGreaterThan(280);
+        await page.keyboard.up('ArrowDown');
+        await winMatch(page);
+        await page.waitForTimeout(SETTLE);
+        await page.keyboard.down('ArrowUp');
+        await page.keyboard.press('Space');
+        expect(await page.evaluate(() => { step(100); return [level, you.y < 220]; })).toEqual([2, true]);
+    });
+
     test('Ctrl+S and the like are left to the browser', async ({ page }) => {
         await open(page);
         await start(page);
@@ -257,6 +281,17 @@ test.describe('pausing', () => {
         expect(r[0]).toBe('playing');
         expect(r[1]).not.toBe(x);
         await expect(page.locator('#banner')).toBeHidden();
+    });
+
+    test('a card takes the focus when it opens, for a screen reader', async ({ page }) => {
+        await open(page);
+        const inside = () => page.evaluate(() => overlay.contains(document.activeElement));
+        await start(page);
+        expect(await inside()).toBe(false);
+        await page.keyboard.press('p');
+        expect(await inside()).toBe(true);
+        await page.locator('#btn-home').click();
+        expect(await inside()).toBe(true);
     });
 
     test('P does nothing on the menu', async ({ page }) => {

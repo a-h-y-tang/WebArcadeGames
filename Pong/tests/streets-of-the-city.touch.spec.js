@@ -64,9 +64,24 @@ test.describe('Streets of the City on a phone', () => {
         expect(moved).toBeGreaterThan(20);
     });
 
-    test('the street, the figures and the buttons keep clear of each other, upright or sideways', async ({ page }) => {
+    test('a second finger does not stop the first', async ({ page }) => {
+        await page.evaluate(() => { autoStep = false; });
         await page.locator('#btn-start').tap();
-        for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 320, height: 500 }, { width: 568, height: 320 }]) {
+        const moved = await page.evaluate(() => {
+            const send = (type, pointerId, clientY) => canvas.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId, clientY, bubbles: true }));
+            send('pointerdown', 71, 300);
+            send('pointerdown', 72, 200);
+            send('pointerup', 72, 200);
+            const y = you.y;
+            send('pointermove', 71, 320);
+            return you.y - y;
+        });
+        expect(moved).toBeGreaterThan(20);
+    });
+
+    test('the street, the figures and the buttons keep clear of each other, upright or sideways', async ({ page }) => {
+        await page.evaluate(() => { autoStep = false; startGame(12); score = 12500; updateHud(); }); // the longest figures
+        for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 320, height: 500 }, { width: 568, height: 320 }, { width: 640, height: 360 }]) {
             await page.setViewportSize(size);
             await page.waitForTimeout(250);
             await T.expectPhoneReady(page);

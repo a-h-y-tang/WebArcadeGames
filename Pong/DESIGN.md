@@ -80,7 +80,9 @@ each street and size.
 | `pong-name` | the last name used |
 
 If the browser blocks storage they last as long as the page. A top five score nobody
-signs, or a game left halfway, is kept under the last name used.
+signs, or a game left halfway, is kept under the last name used. That relies on the
+browser saying the page is closing, which a phone may not do for a page it drops while
+out of sight.
 
 ## Tests
 
@@ -91,7 +93,7 @@ signs, or a game left halfway, is kept under the last name used.
 
 `playMatch` in `helpers.js` plays by the keys. It sees the ball 180 ms late, judges a
 quick ball worse than a slow one, and sometimes tries for a corner. Over 100 matches a
-street it won 93% on the first, about half on the ninth and 26% on the last, which is
+street it won 93% on the first, about half on the ninth and about 30% on the last, which is
 how `quick` and `slip` were set. The suite asks for 4 wins in 20. It is a rough guide:
 no person has played the game through.
 

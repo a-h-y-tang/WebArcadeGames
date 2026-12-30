@@ -36,7 +36,7 @@ Later streets are quicker and the bats are shorter.
 |---|---|---|
 | `↑` `↓` or `W` `S`, or move the mouse | slide a finger anywhere, or hold ▲ ▼ | move the bat |
 | `P` | ❚❚ | pause |
-| `Space` or `Enter` | the button on the card | start, or go on |
+| `Space` or `Enter` | the button on the card | start, or go on (on the menu `↑` `↓` `W` `S` start too) |
 | `←` `→` on the menu | ◀ ▶ | choose a street you have reached |
 
 There is a short count before each serve and after a pause.

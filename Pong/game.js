@@ -230,7 +230,6 @@ function openStreet(n) {
 
 function play(n) {
     openStreet(n);
-    held.up = held.down = false;
     state = 'playing';
     hideOverlay();
     updateHud();
@@ -263,7 +262,6 @@ function endGame(victory) {
 }
 
 function pauseGame() {
-    held.up = held.down = false; // a key let go in another window is never heard
     if (state !== 'playing') return;
     state = 'paused';
     showScreen('paused');
