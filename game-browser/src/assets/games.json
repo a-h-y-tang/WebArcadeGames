@@ -1207,8 +1207,8 @@
   },
   {
     "id": "tempest",
-    "name": "Tempest",
-    "description": "Arcade action game - navigate tube mazes",
+    "name": "Spring Up, O Well",
+    "description": "Run round the rim and pour water on whatever climbs up - twelve wells of the Bible, and a top five to sign",
     "category": "Action",
     "dir": "Tempest",
     "path": "games/Tempest/index.html",

@@ -45,8 +45,10 @@ into a lane number with a fraction, used for drawing, hitting and being hit.
 ### Splashes
 
 At most four run at once. A splash washes out the first creature it passes and is
-spent. At the rim it also reaches a creature that is still stepping across, so steady
-pouring holds one off, but not two from both sides or a run of bad timing.
+spent. It catches whatever is nearer to its lane than to the next one. A creature
+stepping across at the rim strikes when it is seven tenths of the way, so there is a
+short moment in which it can still be washed off. Holding the key catches it often, not
+always: with a wider reach, standing still and pouring won most wells.
 
 ### Thorns
 
@@ -136,4 +138,6 @@ If the browser refuses storage, all of this is kept in memory until the page clo
   cannot be taken up again halfway.
 - The Bible gives no shape for any well. The shapes are made up.
 - Verses follow the King James Version, some shortened.
-- Difficulty was set with a simple bot. No person has play-tested it.
+- Difficulty was set with a bot that looks up every 0.4 s and moves nine lanes a second.
+  It clears every well most of the time, and one that stands still loses nearly always.
+  No person has play-tested it.

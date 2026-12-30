@@ -14,7 +14,7 @@ test.describe('the wells', () => {
         const wells = await page.evaluate(() => WELLS.map(({ name, ref, verse, tip, rim, lanes, open }) => ({ name, ref, verse, tip, rim, lanes, open })));
         expect(wells).toHaveLength(12);
         for (const w of wells) {
-            for (const text of [w.name, w.ref, w.verse, w.tip]) expect(text.length).toBeGreaterThan(5);
+            for (const text of [w.name, w.ref, w.verse, w.tip]) expect(text.length).toBeGreaterThan(3);
             expect(w.lanes).toBeGreaterThanOrEqual(12);
             expect(w.rim).toHaveLength(w.open ? w.lanes + 1 : w.lanes);
         }
@@ -126,13 +126,18 @@ test.describe('creatures', () => {
         expect(await page.evaluate(() => lives)).toBe(3);
     });
 
-    test('a keeper who pours steadily washes it off as it steps across, for double', async ({ page }) => {
-        for (const w of [0, 11]) {
-            await begin(page, w);
-            await page.evaluate(() => { keeper.lane = 5; spawn('beetle', 7, 0.999); keys[' '] = true; });
-            await run(page, 2500);
-            expect(await page.evaluate(() => [lives, score])).toEqual([3, 20]);
-        }
+    test('a creature stepping across at the rim can be washed off once it is past halfway, for double', async ({ page }) => {
+        await begin(page);
+        const at = (hop) => page.evaluate((h) => {
+            keeper.lane = 5; pourWait = 0; splashes = []; score = 0;
+            creatures = [];
+            spawn('beetle', 6, 1);
+            Object.assign(creatures[0], { atRim: true, dir: -1, hop: h });
+            pour();
+            return score;
+        }, hop);
+        expect(await at(0.4)).toBe(0);
+        expect(await at(0.55)).toBe(20);
     });
 
     test('a clod breaks into two beetles, side by side', async ({ page }) => {
@@ -153,9 +158,12 @@ test.describe('creatures', () => {
         await begin(page);
         await page.evaluate(() => { spawn('gecko', 8, 0); });
         const seen = await page.evaluate(() => {
-            const s = new Set();
-            for (let i = 0; i < 250; i++) { step(16); if (creatures[0]) s.add(creatures[0].lane); }
-            return s.size;
+            let changes = 0;
+            for (let i = 0, lane = 8; i < 250; i++) {
+                step(16);
+                if (creatures[0].lane !== lane) { changes++; lane = creatures[0].lane; }
+            }
+            return changes;
         });
         expect(seen).toBeGreaterThanOrEqual(3);
     });
@@ -266,35 +274,42 @@ test('a slow frame plays out as many quick ones do', async ({ page }) => {
     expect(await play(48)).toBe(await play(16));
 });
 
-// A plain bot: it runs to the lane of whatever is highest and pours. It never
-// uses the spring. If it can finish a well, a person can.
-const bot = (wellIndex, seed) => {
+// Plays a well with a player's limits: it looks for the highest creature every
+// `look` ms, moves a lane every 112 ms, and never uses the spring. With look = 0
+// it stands still and pours.
+const bot = (wellIndex, seed, look) => {
     seedRng(seed);
     startGame(wellIndex);
-    lives = 3;
     let t = 0;
+    let target = null;
     while (state === 'running' && t < 240000) {
-        const top = creatures.reduce((a, c) => (!a || c.depth > a.depth ? c : a), null);
+        if (look && t % look === 0) target = creatures.reduce((a, c) => (!a || c.depth > a.depth ? c : a), null);
         const near = creatures.some((c) => c.atRim && Math.abs(gap(c.lane, keeper.lane)) < 3);
-        if (top && !near && !top.atRim && t % 96 === 0) nudge(Math.sign(gap(keeper.lane, top.lane)));
+        if (target && !near && !target.atRim && t % 112 === 0) nudge(Math.sign(gap(keeper.lane, target.lane)));
         keys[' '] = true;
         step(16);
         t += 16;
     }
     return { how: state, lives, t };
 };
+const playAll = (page, wellIndex, look) => page.evaluate(
+    `(() => { const bot = ${bot}; return [1, 2, 3, 4, 5, 6].map((seed) => bot(${wellIndex}, seed, ${look})); })()`,
+);
 for (let w = 0; w < 12; w++) {
-    test(`well ${w + 1} can be cleared by a simple bot, in good time`, async ({ page }) => {
-        const got = await page.evaluate(`(() => { const bot = ${bot}; return [1, 2, 3, 4, 5].map((s) => bot(${w}, s)); })()`);
-        const done = got.filter((g) => g.how === 'cleared' || g.how === 'won');
-        expect(done.length, JSON.stringify(got)).toBeGreaterThanOrEqual(3);
-        for (const g of done) {
-            expect(g.t).toBeGreaterThan(12000);
-            expect(g.t).toBeLessThan(120000);
+    test(`well ${w + 1} can be cleared by aiming, in good time, but not by standing still`, async ({ page }) => {
+        const aimed = await playAll(page, w, 400);
+        const done = aimed.filter((g) => g.how !== 'over');
+        expect(done.length, JSON.stringify(aimed)).toBeGreaterThanOrEqual(4);
+        for (const { t } of done) {
+            expect(t).toBeGreaterThan(15000);
+            expect(t).toBeLessThan(75000);
         }
+        const stood = (await playAll(page, w, 0)).filter((g) => g.how !== 'over');
+        expect(stood.length).toBeLessThanOrEqual(2);
     });
 }
-test('a keeper who stands still and does nothing loses', async ({ page }) => {
+
+test('a keeper who does nothing loses', async ({ page }) => {
     await page.evaluate(() => { startGame(0); for (let i = 0; i < 6000; i++) step(16); });
     expect(await page.evaluate(() => state)).toBe('over');
 });

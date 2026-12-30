@@ -243,6 +243,23 @@ test('the whole game fits windows of many sizes', async ({ page }) => {
     }
 });
 
+test('the name and tip of a well are shown as it begins, and every tip fits', async ({ page }) => {
+    const got = await page.evaluate(() => WELLS.map((w, i) => {
+        const shown = [];
+        const real = ctx.fillText;
+        ctx.fillText = (text) => shown.push([text, ctx.measureText(text).width]);
+        startGame(i);
+        draw();
+        const early = shown.splice(0);
+        nextOut = Infinity;
+        for (let t = 0; t < TIP_MS; t += 16) step(16);
+        draw();
+        ctx.fillText = real;
+        return [early.map(([t]) => t).join(' ') === `${w.name} ${w.tip}`, Math.max(...early.map(([, x]) => x)) < 540, shown.length];
+    }));
+    for (const g of got) expect(g).toEqual([true, true, 0]);
+});
+
 test('the figures above the well follow the game', async ({ page }) => {
     await begin(page);
     await page.evaluate(() => { spawn('beetle', keeper.lane, 0.999); step(16); step(16); });
