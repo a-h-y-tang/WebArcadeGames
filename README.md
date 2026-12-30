@@ -84,7 +84,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Twelve Foundations | [Columns/](Columns/) | Complete |
 | Dots and Boxes | [DotsAndBoxes/](DotsAndBoxes/) | Complete |
 | Wilderness Wanderings | [WildernessWanderings/](WildernessWanderings/) | Complete |
-| As Birds Flying | [Joust/](Joust/) | In Progress |
+| As Birds Flying | [Joust/](Joust/) | Complete |
 | Checkers | [Checkers/](Checkers/) | Complete |
 | Flood It | [FloodIt/](FloodIt/) | Complete |
 | Gomoku | [Gomoku/](Gomoku/) | Complete |

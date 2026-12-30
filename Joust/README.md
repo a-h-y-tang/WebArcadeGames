@@ -1,42 +1,79 @@
-# Joust
+# As Birds Flying
 
-Ride your flying mount over a lava-floored arena, joust the enemy riders by
-crashing into them **from above**, and grab the eggs they drop before they hatch
-into fresh foes. Clear every enemy to advance to the next wave.
+> As birds flying, so will the LORD of hosts defend Jerusalem; defending also he
+> will deliver it; and passing over he will preserve it.
+> — Isaiah 31:5
 
-![Joust gameplay](screenshot.png)
+Ravens, kites and hawks have robbed the nests of Jerusalem, and one swallow goes
+after them. Come at a bird from above and it lets its egg go. Catch the egg before
+it falls in the water, or before another raven finds it. Twelve places, from the
+temple eaves to the pinnacle, each with a verse of its own.
+
+The story and the layouts are made up for the game. No bird is hurt: the robbers
+fly off, and the swallow goes back to its nest.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![As Birds Flying](screenshot.png)
 
 ## How to play
 
-- **Flap** to fly: tap the flap key to beat your wings and rise; stop and gravity
-  sinks you. It takes a light touch to hover.
-- **Steer** left and right; the arena wraps around both edges.
-- **Joust:** when you hit an enemy, whoever is **higher** wins. Land above them to
-  defeat them; get caught below and you lose a life. A dead-level clash just bounces
-  you both apart.
-- **Eggs:** a defeated enemy drops an egg. Swoop in to collect it for bonus points —
-  leave it too long and it hatches into a new enemy. Eggs that fall in the lava are
-  gone.
-- **Stay off the lava** at the bottom — touching it costs a life.
+Each flap lifts the swallow a little, and between flaps it sinks. The sky joins up
+at the sides. When two birds meet, **the higher one wins**. At the same height both
+are sent back.
 
-Clear all enemies (and their eggs) to move to the next, tougher wave. You have
-three lives.
+| Bird | From | What to know |
+|---|---|---|
+| Raven | The Temple Eaves | makes for your height |
+| Kite | The Sheep Gate | tries to stay above you, so climb |
+| Hawk | The Fish Gate | quick, and flaps fast |
+
+- An egg lying on a ledge shakes when a raven is on its way for it.
+- The water costs a life. In some places it rises.
+- Timber ledges move, and carry what stands on them.
+- After losing a life, and at the start of a place, you are sheltered for two
+  seconds. The ring of light shows it. The water is still wet.
+
+A place is clear when every bird is gone and no egg is left lying.
 
 ## Controls
 
-| Action | Keys |
+| Key | Mouse or touch | Action |
+|---|---|---|
+| `←` `→` or `A` `D` | ◀ ▶ | steer |
+| `Space`, `↑`, `W` or `Enter` | click or tap the sky, or Flap | one flap for each press |
+| `P` | ❚❚ | pause |
+| `R` | | when play has stopped: a new game from this place |
+
+It plays on a phone, upright or sideways, and on any size of window. On a narrow
+screen the view follows the swallow, and arrows at the edges point to the birds and
+eggs out of sight.
+
+## Scoring
+
+| | Points |
 |---|---|
-| Flap (fly up) | **Space**, **↑**, or **W** |
-| Move left / right | **←** / **→** or **A** / **D** |
-| Start | **Space**, an arrow key, or the **Start** button |
-| Pause / resume | **P** |
+| A raven | 500 |
+| A kite | 750 |
+| A hawk | 1000 |
+| Eggs in a row | 250, 500, 750, then 1000 each |
+| An egg caught in the air | 250 more |
+| A place cleared with no egg lost | 1000 |
+| Each life left after the last place | 2000 |
 
-## Running the tests
+Losing an egg or a life ends the row. A raven that picked up an egg you left lying
+is worth nothing itself.
 
-From the repository root:
+You have three lives, and gain one after the fourth and eighth places. Any place you
+have reached can be started from the menu.
+
+The best five scores are kept in the browser with the names you give them. Open
+them with **High scores** on the menu.
+
+## Tests
 
 ```powershell
 npx playwright test Joust/tests/
 ```
 
-See [DESIGN.md](DESIGN.md) for how the code is structured.
+[DESIGN.md](DESIGN.md) explains how it works.
