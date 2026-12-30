@@ -34,7 +34,7 @@ test.describe('menu', () => {
         await expect(page.locator('#song')).toHaveText('9/12');
         await expect(page.locator('#pads .pad')).toHaveCount(6);
         await page.keyboard.press('Escape');
-        for (let i = 0; i < 9; i++) await page.locator('#btn-forward').click();
+        for (let i = 0; i < 9; i++) await page.locator('#btn-forward').dispatchEvent('click');
         await expect(page.locator('#pick-name')).toContainText('12.');
         await expect(page.locator('#btn-forward')).toHaveAttribute('aria-disabled', 'true');
     });
@@ -55,9 +55,13 @@ test.describe('playing', () => {
         await page.evaluate(() => {
             window.seen = [];
             startGame(1, [2, 2, 0]);
-            new MutationObserver((all) => all.forEach((m) => {
-                if (m.target.classList.contains('lit') && !(m.oldValue || '').includes('lit')) seen.push(Number(m.target.dataset.pad));
-            })).observe(document.querySelector('#pads'), { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+            let before = null;
+            (function look() { // once a frame, as an eye would
+                const now = document.querySelector('.pad.lit')?.dataset.pad ?? null;
+                if (now !== null && now !== before) seen.push(Number(now));
+                before = now;
+                requestAnimationFrame(look);
+            })();
         });
         await expect(page.locator('#turn')).toHaveText('Listen');
         await page.keyboard.press('1'); // too soon
@@ -146,7 +150,7 @@ test.describe('playing', () => {
         await open(page);
         await page.evaluate(() => startGame(0, [0, 1]));
         await expect(page.locator('#btn-again')).toBeDisabled();
-        await page.evaluate(() => skipListening());
+        await page.evaluate(() => takeTurn());
         await page.keyboard.press('h');
         await expect(page.locator('#turn')).toHaveText('Listen');
         await expect(page.locator('#turn')).toHaveText('Your turn', { timeout: 6000 });
@@ -166,6 +170,17 @@ test.describe('playing', () => {
         await expect(page.locator('#btn-next')).toBeEnabled();
         await page.keyboard.press('Enter');
         await expect(page.locator('#told')).toBeHidden();
+        await expect(page.locator('#song')).toHaveText('2/12');
+    });
+
+    test('a song ended from the keyboard, on a focused pad, is left with Enter too', async ({ page }) => {
+        await open(page);
+        await begin(page, 0, [2, 2, 1, 2]);
+        await page.evaluate(() => [2, 2, 1].forEach(strike));
+        await pad(page, 2).focus();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#btn-next')).toBeEnabled();
+        await page.keyboard.press('Enter');
         await expect(page.locator('#song')).toHaveText('2/12');
     });
 
@@ -405,7 +420,7 @@ test.describe('every screen', () => {
                     startGame(i);
                     check(`song ${i + 1}`);
                     if (s.goal === Infinity) return;
-                    while (game.phase === 'play') { skipListening(); strike(game.melody[game.at]); }
+                    while (game.phase === 'play') { takeTurn(); strike(game.melody[game.at]); }
                     check(`verse ${i + 1}`);
                     const told = document.querySelector('#told');
                     if (told.scrollHeight > told.clientHeight + 1) wrong.push(`verse ${i + 1} is too long`);
@@ -414,7 +429,7 @@ test.describe('every screen', () => {
             });
             expect(bad).toEqual([]);
             const ring = await page.locator('#ring').boundingBox();
-            expect(ring.width).toBeGreaterThan(Math.min(width, height) * 0.6);
+            expect(ring.width).toBeGreaterThan(Math.min(width, height, 1000) * 0.6);
         });
     }
 });

@@ -28,14 +28,14 @@ async function open(page, stored = {}) {
 
 /** Starts at a song (from 0) with a known melody, at the player's turn, without waiting for it to play. */
 async function begin(page, song = 0, melody = [0]) {
-    await page.evaluate(([s, m]) => { startGame(s, m); skipListening(); }, [song, melody]);
+    await page.evaluate(([s, m]) => { startGame(s, m); takeTurn(); }, [song, melody]);
 }
 
 /** Echoes melodies without a slip until the song is done. */
 async function finishSong(page) {
     await page.evaluate(() => {
         while (game.phase === 'play') {
-            skipListening();
+            takeTurn();
             strike(game.melody[game.at]);
         }
     });
@@ -45,7 +45,7 @@ async function finishSong(page) {
 async function lose(page) {
     await page.evaluate(() => {
         while (game.phase === 'play') {
-            skipListening();
+            takeTurn();
             strike((game.melody[game.at] + 1) % 4);
         }
     });

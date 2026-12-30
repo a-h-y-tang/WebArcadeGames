@@ -2,33 +2,86 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Praise Echo</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Praise Echo</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
+    <main id="game" inert>
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Song</span><strong id="song">1/12</strong></div>
+            <div class="stat"><span class="label">Chances</span><strong id="chances" role="img"><i></i><i></i><i></i></strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+            <button id="btn-menu" type="button" aria-label="Menu">☰</button>
+        </header>
+        <div id="title">
+            <h2 id="song-name"></h2>
+            <p id="rule"></p>
+            <p id="message"></p>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="500" height="500"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Praise Echo</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or Enter to start</p>
-                <button id="btn-start">Start Game</button>
+        <div id="ring">
+            <svg id="pads" viewBox="-250 -250 500 500" role="group" aria-label="Instruments"></svg>
+            <div id="hub"><strong id="turn"></strong><span id="count"></span></div>
+            <section id="told" aria-label="The song is finished" hidden>
+                <h2 id="told-title"></h2>
+                <blockquote id="told-verse"></blockquote>
+                <p id="told-points"></p>
+                <button id="btn-next" type="button" class="primary">Next song</button>
+            </section>
+        </div>
+        <div id="desk">
+            <div class="tools">
+                <button id="btn-sound" type="button" aria-label="Sound" aria-pressed="true">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="speaker" d="M3 9h4l6-5v16l-6-5H3z"/><path class="waves" d="M16 8.5q3 3.5 0 7M18.5 6q5.5 6 0 12"/><path class="slash" d="m16 9 6 6M22 9l-6 6"/></svg>
+                </button>
+                <button id="btn-again" type="button">Hear again <span>(half points)</span></button>
+            </div>
+            <p id="controls-hint"><kbd>1</kbd>–<kbd id="last-key">4</kbd> play &nbsp; <kbd>H</kbd> hear again &nbsp; <kbd>M</kbd> sound &nbsp; <kbd>Esc</kbd> menu</p>
+        </div>
+    </main>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <div class="card">
+            <h1 id="overlay-title">Praise Echo</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Longest melody</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-back" type="button" aria-label="Previous song">◀</button>
+                <p aria-live="polite"><strong id="pick-name"></strong><span id="pick-rule"></span></p>
+                <button id="btn-forward" type="button" aria-label="Next song">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-continue" type="button" hidden>Continue</button>
+                <button id="btn-start" type="button">Start game</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
         </div>
-        <p id="controls-hint">Listen to the melody, then echo it &nbsp;·&nbsp; click a pad or press 1–4</p>
-        <p class="verse">&ldquo;Praise him with the sounding of the trumpet, praise him with the harp and lyre.&rdquo; &mdash; Psalm 150:3</p>
     </div>
+
+    <script src="songs.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="sound.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({ say: [[/Press Space or Enter/g, 'Tap Start'], [/click a pad or press 1–4/g, 'tap a pad'], [/Press Space/g, 'Tap Start'], [/Click/g, 'Tap'], [/click/g, 'tap']] });
+        // The game has its own buttons and sizes itself: see style.css.
+        TouchControls.init({ fit: false, hide: '#controls-hint' });
     </script>
 </body>
 </html>

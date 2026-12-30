@@ -20,7 +20,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Temple Stones | [TempleStones/](TempleStones/) | Complete |
 | Walls of Jericho | [WallsOfJericho/](WallsOfJericho/) | Complete |
 | Connect Four | [ConnectFour/](ConnectFour/) | Complete |
-| Praise Echo | [PraiseEcho/](PraiseEcho/) | In Progress |
+| Praise Echo | [PraiseEcho/](PraiseEcho/) | Complete |
 | Galaga | [Galaga/](Galaga/) | Complete |
 | Lamps Burning | [LightsOut/](LightsOut/) | Complete |
 | Dino Run | [DinoRun/](DinoRun/) | Complete |

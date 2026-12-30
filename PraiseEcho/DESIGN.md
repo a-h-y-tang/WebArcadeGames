@@ -1,96 +1,115 @@
-# Praise Echo — Design
+# Praise Echo: design
 
-Praise Echo is a Bible-themed sequence-memory game (Psalm 150). Each of the four
-`PADS` carries an instrument `icon`; the pads' internal colour names are
-unchanged.
+## Concept
 
-## Game concept
-
-A faithful recreation of the classic 1978 electronic memory toy. The board
-is a disc split into four coloured pads (green, red, yellow, blue). Each
-round the game flashes a growing sequence of pads; you must repeat it back
-in the same order. Every round the machine adds one more step, so the
-sequence gets longer and longer until your memory finally slips. Your score
-is the length of the longest sequence you reproduced correctly.
-
-This is the first pure **memory** game in the repo — a different genre from
-the grid puzzles (Snake, 2048, Tetris), the paddle game (Breakout), and the
-action shooters. There is no continuous physics simulation; play is a
-turn-based watch-then-repeat loop.
+The memory game of the first version: a melody plays, the player echoes it, and it comes back one
+note longer. The name and the rules stay. New are twelve songs to play through, sound, three
+chances instead of one, and a named top five. The songs follow people who sang or played to God in
+the Bible, and each ends with the verse it is named after.
 
 ## Mechanics
 
-### Rounds
-- A game begins with a one-pad sequence. Each completed round appends one new
-  random pad, so round *n* has a sequence of length *n*.
-- The game plays the whole sequence back from the start every round
-  (flash-on then a short gap between pads), then hands control to the player.
+- The melody plays from its start each round. Then it is the player's turn.
+- A right note moves on. A melody echoed whole grows by one note, until the song reaches its goal.
+- A wrong note costs one of three chances and starts the same melody over.
+- **Points:** 10 for each note of a melody echoed whole, and `100 × song number` for a finished song.
+  Songs 1 to 11 bring 9,550 without help. The twelfth adds 360 by the eighth note and 2,100 by the
+  twentieth.
+- **Hear again:** plays the melody over as often as the player likes. That melody then brings half.
+- Notes are drawn at random, but no note comes three times running.
 
-### Player input
-- The player reproduces the sequence by activating pads in order (click, tap,
-  or number key).
-- A correct pad advances the expected position. Completing the sequence
-  scores the round and, after a brief pause, begins the next round.
-- A single wrong pad ends the game immediately ("strict" mode).
+| # | Song | Instruments | Notes | Beat (ms) |
+|---|---|---|---|---|
+| 1 | By the Red Sea | 4 | 1 to 4 | 640 |
+| 2 | Miriam's Timbrel | 4 | 2 to 5 | 600 |
+| 3 | Deborah's Song | 4 | 2 to 6 | 560 |
+| 4 | Hannah's Song | 4 | 3 to 7 | 520 |
+| 5 | David's Harp | 5 | 3 to 6 | 520 |
+| 6 | The Ark Comes Home | 5 | 3 to 7 | 500 |
+| 7 | As One | 5 | 4 to 8 | 480 |
+| 8 | Before the Army | 5 | 4 to 9 | 460 |
+| 9 | The Foundation Laid | 6 | 4 to 8 | 460 |
+| 10 | Mary's Song | 6 | 4 to 9 | 440 |
+| 11 | At Midnight | 6 | 5 to 10 | 420 |
+| 12 (classic) | While I Live | 4 | 1, without end | 460 |
 
-### Scoring
-- `score` = the length of the last fully-completed sequence (i.e. rounds
-  survived).
-- The best score is kept in `localStorage` under `simon-best`.
+No beat is short enough for a light to flash three times in a second, the limit in the web
+accessibility guidelines.
 
 ## Controls
 
-| Action              | Input                                   |
-|---------------------|-----------------------------------------|
-| Activate a pad      | Click / tap the pad, or press **1–4**   |
-| Pad 1 (green)       | top-left · key **1**                    |
-| Pad 2 (red)         | top-right · key **2**                   |
-| Pad 3 (yellow)      | bottom-left · key **3**                 |
-| Pad 4 (blue)        | bottom-right · key **4**                |
-| Start / restart     | **Space** / **Enter** or the button     |
+See the table in [README.md](README.md). The same buttons are on the page on every device.
 
-## Architecture
+## Code
 
-- `index.html` — HUD (score / best), the canvas board, and an overlay reused
-  for the start, watch, and game-over screens, mirroring the structure of the
-  other games in the repo.
-- `game.js` — a plain (non-module) script so its top-level bindings are
-  reachable from Playwright's `page.evaluate`. Key exposed symbols used by the
-  test suite: `WIDTH`, `HEIGHT`, `PADS`, `sequence`, `playerPos`, `score`,
-  `best`, `state`, and the functions `startGame`, `endGame`, `addStep`,
-  `pressPad`, and `padAtPoint`.
+Plain scripts, loaded in this order. Only `ui.js` touches the page.
 
-### State machine
+| File | Holds |
+|---|---|
+| `songs.js` | `INSTRUMENTS` (names, colours, icons, pitches) and `SONGS` (sizes, tempo, verses) |
+| `scores.js` | Storage and the top five. Checks all it reads |
+| `game.js` | The rules, on one `game` object, and saving it. Knows nothing of time |
+| `sound.js` | The voices of the instruments, made with Web Audio. No sound files |
+| `ui.js`, `style.css` | Ring, playback, menus and input |
 
-`state` is one of:
+`game.phase` goes `menu` → `play` → `told` (the verse is shown) → `play` … → `over`. While it is
+`play`, `game.turn` goes between `listen` and `echo`, and notes count only in `echo`.
 
-- `idle` — before the first game (start overlay showing).
-- `watch` — the sequence is being played back; player input is ignored.
-- `input` — the player's turn to reproduce the sequence.
-- `over` — game over (overlay showing).
+One timer, `step`, drives all that happens by itself: the next note, the player's turn, the result
+after the last wrong note. `halt()` stops it, so nothing plays on behind the menu. `takeTurn()` ends
+the playing at once, which lets tests skip the wait.
 
-The game logic (what counts as correct, when a round completes, when the
-game ends) is deliberately kept separate from the playback **timers**, so the
-whole scoring/failure path can be exercised deterministically by tests
-without waiting on the clock: a test can set `sequence`, force `state` to
-`input`, and call `pressPad` directly. The timer-driven playback path is
-covered separately by a couple of integration tests that wait for the real
-`watch → input` transition.
+The ring is an SVG drawing. It stays sharp at any size, the browser itself knows which pad was hit,
+and a screen reader finds each pad as a button. Pads answer when a finger goes down, because a
+browser sends no click for the second of two thumbs. `--ring` in `style.css` is the largest ring
+that leaves room for the rest. In low, wide windows the ring goes beside the rest.
+
+### Storage
+
+| Key | Holds |
+|---|---|
+| `praiseecho-scores` | Top five: `{ name, score, longest }` |
+| `praiseecho-save` | The game in hand, written after every change |
+| `praiseecho-name` | The last name used |
+| `praiseecho-muted` | Whether the sound is off |
+
+A save that does not make sense is ignored. If storage is blocked, the game remembers things until
+the page is closed. A finished game stays saved until its score has been dealt with, so closing the
+page early loses nothing: the next visit opens at the name box.
+
+### Tests
+
+`rules.spec.js` tests the rules, `praise-echo.spec.js` the page on a computer and
+`praise-echo.touch.spec.js` on a phone. `startGame(song, melody)` starts with a known melody. The
+first version's tests drove its canvas, so they were replaced. The rules they covered are in
+`rules.spec.js`.
+
+## Bugs fixed from the first version
+
+- Every game played the same melody, because the random numbers started from a fixed seed.
+- A game about music made no sound.
+- A key held down repeated itself, which counted as a wrong note and ended the game.
+- `Ctrl+1` and other shortcuts struck a pad.
+- A click beside the ring, in the corner of its box, counted as a pad.
+- The melody played on in a hidden tab, where nobody saw it.
+- The board had a fixed size, did not fit a low window, and was blurry on phones.
+- Pads could not be reached with `Tab` or by a screen reader.
+- The game did not start where the browser blocks storage.
 
 ## Assumptions
 
-- **Filename `design.md` (lowercase):** the task brief says "DESIGN.md" but
-  every existing game in the repo uses lowercase `design.md` and the root
-  README references `design.md`; repo consistency wins.
-- **Strict single-mistake game over:** the simpler and most iconic rule. No
-  "longest-streak-with-retries" mode, no adjustable difficulty, no sound —
-  natural follow-ups.
-- **Number-key mapping 1–4** to the pads (reading order: top-left, top-right,
-  bottom-left, bottom-right) rather than trying to shoehorn the four pads onto
-  arrow keys, which don't map cleanly to a 2×2 layout.
-- **Random sequence, no seed required for tests:** tests read the generated
-  `sequence` and press accordingly, so they don't depend on the RNG; a seeded
-  PRNG is still used so a given session is reproducible for debugging.
-- **Fixed playback tempo:** flash and gap durations are constants tuned for
-  playability; they are not sped up as the sequence grows (a common memory-game
-  feature) to keep the first version simple.
+- "More levels" is met by the twelve songs. The endless game of the first version stays whole as
+  the twelfth, except that it too now has three chances.
+- The first version's best score (`simon-best`) counted notes, not points, so it is not carried
+  over. It is left in the browser untouched. The high scores show the longest melody beside the
+  points, which is the same measure.
+- Leaving during an echo and coming back plays the melody again, so it counts as Hear again.
+  Leaving while it is still playing costs nothing.
+- All twelve songs are open from the start. Starting later earns less.
+- The strings of the first version were a violin. They are now a harp, as in the psalm. The bell
+  stays, though Psalm 150 does not name one, and the pipe stands for its "organs".
+- Verses are from the King James Version, some shortened. "…" shows words left out. They were
+  checked by script against a digital copy.
+- Leaving the result without saving a name still keeps a top five score, under the name in the box
+  or "Friend".
+- Starting a new game over one in hand loses its points, so it has to be asked for twice.
