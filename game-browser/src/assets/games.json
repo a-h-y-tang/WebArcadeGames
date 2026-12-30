@@ -110,7 +110,7 @@
   {
     "id": "bible-words",
     "name": "Bible Words",
-    "description": "Guess the hidden five-letter Bible word in six tries - names, places and things from Scripture",
+    "description": "Find hidden five-letter Bible words in six tries, through twelve scrolls from Genesis to Revelation, each word with its verse",
     "category": "Puzzle",
     "dir": "BibleWords",
     "path": "games/BibleWords/index.html",
@@ -144,6 +144,15 @@
     "thumbnail": "games/Dominoes/screenshot.png"
   },
   {
+    "id": "folds-of-gilead",
+    "name": "Folds of Gilead",
+    "description": "Set hurdles across the pasture to pen the sheep and make room for twelve towns - and a top five to sign",
+    "category": "Action",
+    "dir": "SplitBall",
+    "path": "games/SplitBall/index.html",
+    "thumbnail": "games/SplitBall/screenshot.png"
+  },
+  {
     "id": "boulder-dash",
     "name": "Place of Sapphires",
     "description": "Dig for sapphires under falling stones and running water in twelve shafts from Job 28",
@@ -172,8 +181,8 @@
   },
   {
     "id": "bubble-shooter",
-    "name": "Bubble Shooter",
-    "description": "Aim and pop bubbles before they overflow",
+    "name": "Clusters of Eshcol",
+    "description": "Toss fruit to the vine, match three and pick it bare, through twelve places the spies saw",
     "category": "Puzzle",
     "dir": "BubbleShooter",
     "path": "games/BubbleShooter/index.html",
@@ -271,8 +280,8 @@
   },
   {
     "id": "darts",
-    "name": "Darts",
-    "description": "Aim and throw darts at the board",
+    "name": "Jonathan's Arrows",
+    "description": "Shoot three arrows a turn and bring the count to nothing, through wind and stone (1 Samuel 20)",
     "category": "Sports",
     "dir": "Darts",
     "path": "games/Darts/index.html",
@@ -406,8 +415,8 @@
   },
   {
     "id": "frostbite",
-    "name": "Frostbite",
-    "description": "Guide your character across ice floes",
+    "name": "Cedars to Joppa",
+    "description": "Hop across Hiram’s drifting timber floats and bring the cedar ashore for twelve works of 1 Kings 6",
     "category": "Action",
     "dir": "Frostbite",
     "path": "games/Frostbite/index.html",
@@ -506,7 +515,7 @@
   {
     "id": "hearts",
     "name": "Hearts",
-    "description": "The classic trick-avoiding card game against three computer players at three levels \u2014 dodge the hearts and the queen of spades",
+    "description": "The classic trick-avoiding card game against three computer players at three levels — dodge the hearts and the queen of spades",
     "category": "Cards & Dice",
     "dir": "Hearts",
     "path": "games/Hearts/index.html",
@@ -533,7 +542,7 @@
   {
     "id": "hnefatafl",
     "name": "Hnefatafl",
-    "description": "Ancient Norse siege game on three boards \u2014 escort your King to a corner refuge past three levels of attackers",
+    "description": "Ancient Norse siege game on three boards — escort your King to a corner refuge past three levels of attackers",
     "category": "Board Game",
     "dir": "Hnefatafl",
     "path": "games/Hnefatafl/index.html",
@@ -668,7 +677,7 @@
   {
     "id": "locust-swarm",
     "name": "Locust Swarm",
-    "description": "A swarm of locusts descends on the harvest - drive them off with puffs of smoke before they land",
+    "description": "Drive the locusts off twelve fields with puffs of smoke, and save what you can of the crop",
     "category": "Action",
     "dir": "LocustSwarm",
     "path": "games/LocustSwarm/index.html",
@@ -721,8 +730,8 @@
   },
   {
     "id": "marble-loop",
-    "name": "Marble Loop",
-    "description": "Spiral marble shooter - burst three of a colour before the chain reaches the pit",
+    "name": "Prepare the Way",
+    "description": "Join three stones alike to clear twelve Bible roads before the stones block the gate",
     "category": "Puzzle",
     "dir": "MarbleLoop",
     "path": "games/MarbleLoop/index.html",
@@ -846,9 +855,9 @@
     "thumbnail": "games/Pang/screenshot.png"
   },
   {
-    "id": "paratrooper",
-    "name": "Paratrooper",
-    "description": "Defend the tower - shoot down helicopters and their paratroopers",
+    "id": "good-ground",
+    "name": "Good Ground",
+    "description": "Keep watch over a sower's field: sling stones at the birds and stop the thistles - twelve Bible fields and a top five to sign",
     "category": "Action",
     "dir": "Paratrooper",
     "path": "games/Paratrooper/index.html",
@@ -874,8 +883,8 @@
   },
   {
     "id": "peg-solitaire",
-    "name": "Peg Solitaire",
-    "description": "Jump pegs to eliminate them from the board",
+    "name": "Gideon's Few",
+    "description": "Peg solitaire with Gideon's jars: jump them home until one is left, on twelve boards",
     "category": "Puzzle",
     "dir": "PegSolitaire",
     "path": "games/PegSolitaire/index.html",
@@ -892,8 +901,8 @@
   },
   {
     "id": "pill-drop",
-    "name": "Pill Drop",
-    "description": "Match falling pills to eliminate viruses",
+    "name": "Balm in Gilead",
+    "description": "Line up four alike to soothe every hurt in twelve Bible places of healing",
     "category": "Puzzle",
     "dir": "PillDrop",
     "path": "games/PillDrop/index.html",
@@ -1161,15 +1170,6 @@
     "thumbnail": "games/SparrowsGarden/screenshot.png"
   },
   {
-    "id": "split-ball",
-    "name": "Split Ball",
-    "description": "Grow walls to partition the arena and fence the bouncing balls in",
-    "category": "Action",
-    "dir": "SplitBall",
-    "path": "games/SplitBall/index.html",
-    "thumbnail": "games/SplitBall/screenshot.png"
-  },
-  {
     "id": "stacker",
     "name": "Stacker",
     "description": "Time each drop to raise a tower through twelve storeys",
@@ -1343,7 +1343,7 @@
   {
     "id": "words-of-life",
     "name": "Words of Life",
-    "description": "Typing game - catch the falling Bible words by typing them before they reach the ground",
+    "description": "Typing game - catch the falling words of twelve Bible verses, from Let there be light to No more tears",
     "category": "Action",
     "dir": "WordsOfLife",
     "path": "games/WordsOfLife/index.html",

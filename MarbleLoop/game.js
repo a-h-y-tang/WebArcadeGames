@@ -1,94 +1,77 @@
-// ---------------------------------------------------------------------------
-// Marble Loop — a spiral marble-shooter on an HTML5 canvas.
+// Prepare the Way: the rules.
 //
-// A chain of coloured marbles crawls along a spiral track toward the pit at its
-// centre. The player sits in the middle behind a rotating launcher and fires
-// marbles into the chain; three or more of a colour touching each other burst,
-// the marbles behind rush in to close the hole, and matching ends that meet
-// burst again for a combo.
+// Stones roll down a road toward the gate at its end. The player throws stones
+// in among them; three or more alike that touch are cleared, the ones behind
+// close the gap, and if the ends that meet are alike they are cleared as well.
 //
-// Written as a single classic (non-module) script so the state and logic are
-// reachable from the Playwright tests as plain globals, mirroring Kaboom, Snake
-// and Tetris in this repo. All motion is expressed per-second and advanced
-// through `step(dt)`, so tests can simulate frames deterministically without
-// depending on requestAnimationFrame wall-clock timing.
-// ---------------------------------------------------------------------------
+// These are classic scripts sharing globals, so the tests can set up a position
+// and call `step(dt)`. Nothing here draws or touches the page, except through
+// updateHud(), showScreen(), hideOverlay() and announce() in ui.js.
 
-// --- World geometry ---
-const CANVAS_W = 640;
-const CANVAS_H = 480;
-
-// --- Spiral track ---
-const SPIRAL_CX = 320, SPIRAL_CY = 240;
-const SPIRAL_R_OUT = 210;     // radius (y) at the mouth
-const SPIRAL_R_IN = 88;       // radius (y) at the pit
-const SPIRAL_ASPECT = 1.35;   // x is stretched to fill the wider canvas
-const SPIRAL_TURNS = 2.15;
-const SPIRAL_START_ANGLE = -Math.PI * 0.85;
-const SPIRAL_SAMPLES = 1200;
-
-// --- Marbles ---
+// --- Stones (the code keeps the genre's word, marbles) ---
 const MARBLE_R = 13;
 const MARBLE_D = MARBLE_R * 2;
-const TOUCH_GAP = MARBLE_D + 1;  // marbles this close count as touching
-const COLORS = ['#ef4444', '#38bdf8', '#22c55e', '#facc15', '#a855f7', '#fb923c'];
+const TOUCH_GAP = MARBLE_D + 1;  // stones this close count as touching
+const COLORS = ['#e2474c', '#3b8eea', '#2f9e5f', '#f2cc2e', '#9355cf', '#f3efe6'];
 
 // --- Launcher ---
-const LAUNCH_X = SPIRAL_CX, LAUNCH_Y = SPIRAL_CY;
 const LAUNCH_R = 22;
-const PROJ_SPEED = 620;       // px/s
-const FIRE_COOLDOWN = 0.25;   // s between shots
+const PROJ_SPEED = 620;       // units a second
+const FIRE_COOLDOWN = 0.25;   // s between throws
 const AIM_SPEED = 2.6;        // rad/s while an arrow key is held
 
-// --- Chain motion ---
-const CATCH_UP = 220;         // px/s at which marbles close a gap
-const FEED_SPEED = 90;        // px/s the chain scrolls while marbles are still entering
-const MIN_RUN = 3;            // marbles of a colour needed to burst
+// --- Motion along the road ---
+const CATCH_UP = 220;         // speed at which stones close a gap
+const FEED_SPEED = 90;        // speed of the line while stones are still coming on
+const REST_TIME = 4;          // s the line stands still after a rest stone
+const BACK_TIME = 1.2;        // s it rolls back after a turn-back stone
+const BACK_SPEED = 110;
+const MIN_RUN = 3;            // alike and touching, to be cleared
 
 // --- Scoring ---
+const LIVES = 3;
 const POINTS_PER_MARBLE = 10;
-const COMBO_WINDOW = 1.4;     // s in which a further burst counts as a combo
-const COMBO_MAX = 5;          // the multiplier stops climbing here
-const LEVEL_BONUS = 100;
-
-// --- Difficulty scaling (all pure functions of `level`) ---
-const SPEED_BASE = 20, SPEED_STEP = 4;
-const QUEUE_BASE = 34, QUEUE_STEP = 6;
-const PALETTE_BASE = 3;
-
-// --- DOM ---
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const levelEl = document.getElementById('level');
-const remainingEl = document.getElementById('remaining');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const COMBO_WINDOW = 1.4;     // s in which the next clearing counts as a combo
+const COMBO_MAX = 5;
+const LEVEL_BONUS = 100;      // times the number of the road
+const LIFE_BONUS = 500;       // for each life left at the end of the last road
 
 // --- State ---
-// state: 'idle' | 'running' | 'paused' | 'over' | 'cleared'
-let state, score, best, level, spawnQueue, comboMult, comboTimer, fireTimer, aimDir, shotsFired;
-const chain = [];        // front (nearest the pit) -> back, each { color, dist }
-const projectiles = [];  // in-flight marbles, each { x, y, vx, vy, color }
-const particles = [];    // burst sparkles, purely decorative
-const launcher = { angle: Math.PI / 2, current: 0, next: 0 };
+// 'idle' | 'running' | 'paused' | 'lost' (a life) | 'cleared' (a road) | 'over' | 'won'
+let state = 'idle';
+let autoStep = true;          // tests turn the clock off
+let level = 1;                // the road, from 1
+let score = 0;
+let roadScore = 0;            // the score brought to this road
+let best = loadBest();
+let reached = loadReached();
+let lives = LIVES;
+let spawnQueue = 0;           // stones still to come
+let restTimer = 0;
+let backTimer = 0;
+let comboMult = 1;
+let comboTimer = 0;
+let fireTimer = 0;
+let aimDir = 0;
+let shotsFired = 0;
+const chain = [];             // nearest the gate first: { color, dist, mark? }
+const projectiles = [];       // { x, y, vx, vy, color }
+const particles = [];         // for show only
+const popups = [];            // points floating up, for show only
+const launcher = { x: 0, y: 0, angle: 0, current: 0, next: 1 };
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const roadAt = (n) => ROADS[clamp(n, 1, ROADS.length) - 1];
 
 // ---------------------------------------------------------------------------
-// Deterministic randomness (seeded so the tests can pin a run)
+// Randomness, seeded so that tests can repeat a run
 // ---------------------------------------------------------------------------
 
 let rngState = 0;
 
-function setSeed(seed) {
-    rngState = seed >>> 0;
-}
+function setSeed(seed) { rngState = seed >>> 0; }
 
-function rand() {
-    // mulberry32
+function rand() { // mulberry32
     rngState = (rngState + 0x6d2b79f5) >>> 0;
     let t = rngState;
     t = Math.imul(t ^ (t >>> 15), t | 1);
@@ -96,39 +79,38 @@ function rand() {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-function randInt(n) {
-    return Math.floor(rand() * n) % n;
-}
+const randInt = (n) => Math.floor(rand() * n);
 
 // ---------------------------------------------------------------------------
-// The track: an inward spiral sampled into an arc-length parameterised polyline
+// The road, measured by the distance travelled along it
 // ---------------------------------------------------------------------------
 
-const pathPoints = [];   // { x, y }
-const pathDists = [];    // cumulative distance from the mouth to each point
+let pathPoints = [];          // { x, y }
+let pathDists = [];           // distance from the start to each point
 let pathLength = 0;
 
-function buildPath() {
-    pathPoints.length = 0;
-    pathDists.length = 0;
-    for (let i = 0; i <= SPIRAL_SAMPLES; i++) {
-        const t = i / SPIRAL_SAMPLES;
-        const a = SPIRAL_START_ANGLE + t * SPIRAL_TURNS * Math.PI * 2;
-        const r = SPIRAL_R_OUT + (SPIRAL_R_IN - SPIRAL_R_OUT) * t;
-        pathPoints.push({ x: SPIRAL_CX + Math.cos(a) * r * SPIRAL_ASPECT, y: SPIRAL_CY + Math.sin(a) * r });
-    }
-    pathDists.push(0);
+/** Lays out road `n` with nothing on it. */
+function loadRoad(n) {
+    level = n;
+    const road = roadAt(n);
+    pathPoints = road.points;
+    pathDists = [0];
     for (let i = 1; i < pathPoints.length; i++) {
-        const dx = pathPoints[i].x - pathPoints[i - 1].x;
-        const dy = pathPoints[i].y - pathPoints[i - 1].y;
-        pathDists.push(pathDists[i - 1] + Math.hypot(dx, dy));
+        const a = pathPoints[i - 1];
+        const b = pathPoints[i];
+        pathDists.push(pathDists[i - 1] + Math.hypot(b.x - a.x, b.y - a.y));
     }
     pathLength = pathDists[pathDists.length - 1];
+    [launcher.x, launcher.y] = road.stand;
+    chain.length = 0;
+    projectiles.length = 0;
+    popups.length = 0;
 }
 
-// Index of the last sample at or before `d` (binary search).
+/** The last point at or before `d`, never the very last of all. */
 function sampleIndex(d) {
-    let lo = 0, hi = pathDists.length - 1;
+    let lo = 0;
+    let hi = pathDists.length - 2;
     while (lo < hi) {
         const mid = (lo + hi + 1) >> 1;
         if (pathDists[mid] <= d) lo = mid; else hi = mid - 1;
@@ -137,137 +119,124 @@ function sampleIndex(d) {
 }
 
 function pointAt(d) {
-    if (d <= 0) return { x: pathPoints[0].x, y: pathPoints[0].y };
-    if (d >= pathLength) {
-        const last = pathPoints[pathPoints.length - 1];
-        return { x: last.x, y: last.y };
-    }
-    const i = sampleIndex(d);
-    const a = pathPoints[i], b = pathPoints[i + 1];
-    const span = pathDists[i + 1] - pathDists[i];
-    const t = span > 0 ? (d - pathDists[i]) / span : 0;
+    const at = clamp(d, 0, pathLength);
+    const i = sampleIndex(at);
+    const a = pathPoints[i];
+    const b = pathPoints[i + 1];
+    const t = (at - pathDists[i]) / (pathDists[i + 1] - pathDists[i]);
     return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
 }
 
-// Unit vector pointing the way the marbles travel (toward the pit).
+/** Unit vector the way the stones travel. */
 function tangentAt(d) {
-    const clamped = Math.max(0, Math.min(pathLength, d));
-    const i = Math.min(sampleIndex(clamped), pathPoints.length - 2);
-    const a = pathPoints[i], b = pathPoints[i + 1];
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const i = sampleIndex(clamp(d, 0, pathLength));
+    const a = pathPoints[i];
+    const b = pathPoints[i + 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
     return { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
 }
 
-// ---------------------------------------------------------------------------
-// Difficulty helpers
-// ---------------------------------------------------------------------------
+const chainSpeed = (n = level) => roadAt(n).speed;
+const levelMarbles = (n = level) => roadAt(n).stones;
+const paletteSize = (n = level) => roadAt(n).colors;
 
-function chainSpeed(lvl = level) { return SPEED_BASE + (lvl - 1) * SPEED_STEP; }
-function levelMarbles(lvl = level) { return QUEUE_BASE + (lvl - 1) * QUEUE_STEP; }
-function paletteSize(lvl = level) {
-    return Math.min(COLORS.length, PALETTE_BASE + Math.floor((lvl + 1) / 2));
-}
+/** How near the leading stone is to the gate, from 0 to 1. */
+const danger = () => (chain.length ? clamp(chain[0].dist / pathLength, 0, 1) : 0);
 
 // ---------------------------------------------------------------------------
-// Chain helpers
+// The line of stones
 // ---------------------------------------------------------------------------
 
-// A feed colour that cannot make three in a row on its own.
+/** A colour that cannot make three in a row by itself. */
 function nextFeedColor() {
     const n = paletteSize();
     const a = chain.length >= 1 ? chain[chain.length - 1].color : -1;
     const b = chain.length >= 2 ? chain[chain.length - 2].color : -2;
-    for (let attempt = 0; attempt < 12; attempt++) {
-        const c = randInt(n);
-        if (!(c === a && c === b)) return c;
-    }
-    return (a + 1) % n;
+    if (a !== b) return randInt(n);
+    return (a + 1 + randInt(n - 1)) % n;
+}
+
+function nextMark() {
+    const chance = roadAt(level).marked;
+    if (!chance || rand() >= chance) return undefined;
+    return rand() < 0.5 ? 'rest' : 'back';
 }
 
 function feedChain() {
     while (spawnQueue > 0) {
         const tail = chain[chain.length - 1];
         if (tail && tail.dist < MARBLE_D) break;
-        chain.push({ color: nextFeedColor(), dist: 0 });
+        chain.push({ color: nextFeedColor(), dist: 0, mark: nextMark() });
         spawnQueue--;
     }
 }
 
+function leadSpeed() {
+    if (backTimer > 0) return -BACK_SPEED;
+    if (restTimer > 0) return 0;
+    return spawnQueue > 0 ? Math.max(FEED_SPEED, chainSpeed()) : chainSpeed();
+}
+
 function advanceChain(dt) {
-    if (chain.length === 0) return;
-    // While marbles are still entering the mouth they push the whole chain along
-    // at the faster feed rate; once the queue is empty it settles to the level's
-    // own crawl.
-    const lead = spawnQueue > 0 ? Math.max(FEED_SPEED, chainSpeed()) : chainSpeed();
-    chain[0].dist += lead * dt;
+    if (!chain.length) return;
+    chain[0].dist = Math.max(0, chain[0].dist + leadSpeed() * dt);
     for (let i = 1; i < chain.length; i++) {
-        const limit = chain[i - 1].dist - MARBLE_D;
-        chain[i].dist = Math.min(chain[i].dist + CATCH_UP * dt, limit);
+        chain[i].dist = Math.min(chain[i].dist + CATCH_UP * dt, chain[i - 1].dist - MARBLE_D);
     }
 }
 
-// Restore the "no overlap" invariant around a freshly inserted marble by
-// pushing the marbles behind it back (and, only for a marble placed ahead of
-// the leader, the marbles in front of it forward).
-function relax(index) {
+/**
+ * Puts a stone into the line. It pushes the ones behind it back, never the ones
+ * in front forward, so a throw always buys a little ground.
+ */
+function insertMarble(index, color, dist) {
+    chain.splice(index, 0, { color, dist });
     for (let i = index + 1; i < chain.length; i++) {
         chain[i].dist = Math.min(chain[i].dist, chain[i - 1].dist - MARBLE_D);
     }
-    for (let i = index - 1; i >= 0; i--) {
-        chain[i].dist = Math.max(chain[i].dist, chain[i + 1].dist + MARBLE_D);
-    }
 }
 
-function insertMarble(index, color, dist) {
-    chain.splice(index, 0, { color, dist });
-    relax(index);
-}
-
-// Burst `count` marbles starting at `index` and award them.
 function burst(index, count) {
     const removed = chain.splice(index, count);
     if (comboTimer <= 0) comboMult = 1;
-    score += POINTS_PER_MARBLE * count * comboMult;
+    const points = POINTS_PER_MARBLE * count * comboMult;
+    score += points;
+    for (const m of removed) {
+        spawnParticles(pointAt(m.dist), m.color);
+        if (m.mark === 'rest') restTimer = REST_TIME;
+        if (m.mark === 'back') backTimer = BACK_TIME;
+    }
+    const middle = pointAt(removed[count >> 1].dist);
+    popups.push({ ...middle, text: comboMult > 1 ? `+${points} ×${comboMult}` : `+${points}`, age: 0 });
     comboMult = Math.min(comboMult + 1, COMBO_MAX);
     comboTimer = COMBO_WINDOW;
-    for (const m of removed) spawnParticles(pointAt(m.dist), m.color);
-    if (score > best) {
-        best = score;
-        localStorage.setItem('marbleloop-best', String(best));
-    }
 }
 
-// Burst every run of MIN_RUN+ touching marbles of one colour, repeatedly, so a
-// burst that brings two matching ends together cascades.
+/** Where the first run to be cleared starts and how long it is, or null. */
+function findRun() {
+    let start = 0;
+    for (let i = 1; i <= chain.length; i++) {
+        const joined = i < chain.length && chain[i].color === chain[start].color
+            && chain[i - 1].dist - chain[i].dist <= TOUCH_GAP;
+        if (joined) continue;
+        if (i - start >= MIN_RUN) return { start, count: i - start };
+        start = i;
+    }
+    return null;
+}
+
 function resolveMatches() {
-    let bursts = 0;
-    for (let guard = 0; guard < 64; guard++) {
-        let found = -1, runLen = 0;
-        let i = 0;
-        while (i < chain.length) {
-            let j = i + 1;
-            while (j < chain.length &&
-                   chain[j].color === chain[i].color &&
-                   chain[j - 1].dist - chain[j].dist <= TOUCH_GAP) j++;
-            if (j - i >= MIN_RUN) { found = i; runLen = j - i; break; }
-            i = j;
-        }
-        if (found < 0) break;
-        burst(found, runLen);
-        bursts++;
-    }
-    return bursts;
+    for (let run = findRun(); run; run = findRun()) burst(run.start, run.count);
 }
 
 // ---------------------------------------------------------------------------
-// Launcher and projectiles
+// Launcher
 // ---------------------------------------------------------------------------
 
-// Prefer colours that are still on the track so a shot is never dead weight.
+/** Only colours still on the road, so that a throw is never useless. */
 function randomShotColor() {
     const present = [...new Set(chain.map((m) => m.color))];
-    if (present.length > 0) return present[randInt(present.length)];
-    return randInt(paletteSize());
+    return present.length ? present[randInt(present.length)] : randInt(paletteSize());
 }
 
 function reloadLauncher() {
@@ -275,23 +244,29 @@ function reloadLauncher() {
     launcher.next = randomShotColor();
 }
 
+/** Once no more stones are coming, a colour that has gone can never be used. */
+function dropStaleColors() {
+    if (spawnQueue > 0 || !chain.length) return;
+    for (const slot of ['current', 'next']) {
+        if (!chain.some((m) => m.color === launcher[slot])) launcher[slot] = randomShotColor();
+    }
+}
+
 function aimAt(x, y) {
-    launcher.angle = Math.atan2(y - LAUNCH_Y, x - LAUNCH_X);
+    launcher.angle = Math.atan2(y - launcher.y, x - launcher.x);
 }
 
 function swapMarble() {
-    const t = launcher.current;
-    launcher.current = launcher.next;
-    launcher.next = t;
+    [launcher.current, launcher.next] = [launcher.next, launcher.current];
 }
 
 function shoot() {
     if (state !== 'running' || fireTimer > 0) return;
+    const dx = Math.cos(launcher.angle);
+    const dy = Math.sin(launcher.angle);
     projectiles.push({
-        x: LAUNCH_X + Math.cos(launcher.angle) * LAUNCH_R,
-        y: LAUNCH_Y + Math.sin(launcher.angle) * LAUNCH_R,
-        vx: Math.cos(launcher.angle) * PROJ_SPEED,
-        vy: Math.sin(launcher.angle) * PROJ_SPEED,
+        x: launcher.x + dx * LAUNCH_R, y: launcher.y + dy * LAUNCH_R,
+        vx: dx * PROJ_SPEED, vy: dy * PROJ_SPEED,
         color: launcher.current,
     });
     fireTimer = FIRE_COOLDOWN;
@@ -299,69 +274,68 @@ function shoot() {
     reloadLauncher();
 }
 
-// Test seam: aim at a point, load a colour and fire immediately.
-function shootAt(x, y, color) {
-    aimAt(x, y);
-    if (color !== undefined) launcher.current = color;
-    fireTimer = 0;
-    shoot();
+/** The stone touched at a place, or -1. `places` is where each stone is. */
+function stoneAt(x, y, places) {
+    // Stones pushed back off the start of the road are not on the board yet.
+    return places.findIndex((c, i) => chain[i].dist >= 0 && Math.hypot(x - c.x, y - c.y) <= MARBLE_D);
 }
 
-// Slot a projectile into the chain next to the marble it struck.
-function attach(p, hit) {
-    const pos = pointAt(chain[hit].dist);
-    const tan = tangentAt(chain[hit].dist);
-    const ahead = (p.x - pos.x) * tan.x + (p.y - pos.y) * tan.y > 0;
-    let index, dist;
-    if (ahead) {
-        index = hit;
-        dist = index === 0
-            ? chain[0].dist + MARBLE_D
-            : Math.min(chain[index - 1].dist - MARBLE_D, chain[hit].dist + MARBLE_D);
-    } else {
-        index = hit + 1;
-        dist = chain[hit].dist - MARBLE_D;
+const chainPlaces = () => chain.map((m) => pointAt(m.dist));
+const offBoard = (x, y) => x < -MARBLE_D || x > BOARD_W + MARBLE_D || y < -MARBLE_D || y > BOARD_H + MARBLE_D;
+
+/** What a stone thrown at `angle` would touch first: { x, y, index }, or null. */
+function castRay(angle) {
+    const places = chainPlaces();
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    for (let d = LAUNCH_R; ; d += 4) {
+        const x = launcher.x + dx * d;
+        const y = launcher.y + dy * d;
+        if (offBoard(x, y)) return null;
+        const index = stoneAt(x, y, places);
+        if (index >= 0) return { x, y, index };
     }
-    insertMarble(index, p.color, dist);
+}
+
+/** Where in the line a stone that touches stone `hit` from (x, y) will go. */
+function slotFor(x, y, hit) {
+    const at = chain[hit].dist;
+    const pos = pointAt(at);
+    const tan = tangentAt(at);
+    const ahead = (x - pos.x) * tan.x + (y - pos.y) * tan.y > 0;
+    if (!ahead) return { index: hit + 1, dist: at - MARBLE_D };
+    if (hit === 0) return { index: 0, dist: at + MARBLE_D };
+    return { index: hit, dist: Math.min(chain[hit - 1].dist - MARBLE_D, at + MARBLE_D) };
 }
 
 function updateProjectiles(dt) {
+    if (!projectiles.length) return;
+    let places = chainPlaces();
     for (let i = projectiles.length - 1; i >= 0; i--) {
         const p = projectiles[i];
-        // Sub-step so a fast shot cannot tunnel through a thin chain.
-        const steps = Math.max(1, Math.ceil((PROJ_SPEED * dt) / MARBLE_R));
-        const h = dt / steps;
-        let consumed = false;
-        for (let s = 0; s < steps && !consumed; s++) {
-            p.x += p.vx * h;
-            p.y += p.vy * h;
-            for (let j = 0; j < chain.length; j++) {
-                const c = pointAt(chain[j].dist);
-                if (Math.hypot(p.x - c.x, p.y - c.y) <= MARBLE_D) {
-                    attach(p, j);
-                    consumed = true;
-                    break;
-                }
-            }
+        p.x += p.vx * dt; // under 3 units at the step below, so nothing is jumped over
+        p.y += p.vy * dt;
+        const hit = stoneAt(p.x, p.y, places);
+        if (hit >= 0) {
+            const { index, dist } = slotFor(p.x, p.y, hit);
+            insertMarble(index, p.color, dist);
+            places = chainPlaces();
         }
-        const off = p.x < -MARBLE_D || p.x > CANVAS_W + MARBLE_D ||
-                    p.y < -MARBLE_D || p.y > CANVAS_H + MARBLE_D;
-        if (consumed || off) projectiles.splice(i, 1);
+        if (hit >= 0 || offBoard(p.x, p.y)) projectiles.splice(i, 1);
     }
 }
 
 // ---------------------------------------------------------------------------
-// Particles (decoration only — they keep running while paused/over)
+// Dust and points, for show only: they must not use up the seeded numbers
 // ---------------------------------------------------------------------------
 
 function spawnParticles(pos, color) {
     for (let i = 0; i < 8; i++) {
-        const a = rand() * Math.PI * 2;
-        const sp = 40 + rand() * 130;
+        const a = Math.random() * Math.PI * 2;
+        const speed = 40 + Math.random() * 130;
         particles.push({
-            x: pos.x, y: pos.y,
-            vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-            life: 0.5 + rand() * 0.3, age: 0, color,
+            ...pos, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+            life: 0.5 + Math.random() * 0.3, age: 0, color,
         });
     }
 }
@@ -370,122 +344,134 @@ function updateParticles(dt) {
     for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.age += dt;
-        if (p.age >= p.life) { particles.splice(i, 1); continue; }
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        p.vy += 220 * dt;
+        if (p.age >= p.life) particles.splice(i, 1);
+    }
+    for (let i = popups.length - 1; i >= 0; i--) {
+        popups[i].age += dt;
+        if (popups[i].age > 1) popups.splice(i, 1);
     }
 }
 
 // ---------------------------------------------------------------------------
-// Simulation
+// The clock
 // ---------------------------------------------------------------------------
 
 function substep(dt) {
-    if (fireTimer > 0) fireTimer = Math.max(0, fireTimer - dt);
-    if (comboTimer > 0) {
-        comboTimer = Math.max(0, comboTimer - dt);
-        if (comboTimer === 0) comboMult = 1;
-    }
-    if (aimDir !== 0) launcher.angle += aimDir * AIM_SPEED * dt;
+    fireTimer = Math.max(0, fireTimer - dt);
+    comboTimer = Math.max(0, comboTimer - dt);
+    if (comboTimer === 0) comboMult = 1;
+    // Rolling back comes first; a rest won with it is not used up meanwhile.
+    if (backTimer > 0) backTimer = Math.max(0, backTimer - dt);
+    else restTimer = Math.max(0, restTimer - dt);
+    launcher.angle += aimDir * AIM_SPEED * dt;
 
     feedChain();
     advanceChain(dt);
     updateProjectiles(dt);
     resolveMatches();
+    dropStaleColors();
 
-    if (chain.length > 0 && chain[0].dist >= pathLength) {
-        endGame();
-    } else if (chain.length === 0 && spawnQueue === 0) {
-        clearLevel();
-    }
+    if (!chain.length && spawnQueue === 0) clearRoad();
+    else if (chain.length && chain[0].dist >= pathLength) loseLife();
 }
 
 function step(dt) {
-    if (state !== 'running') return;
     const SUB = 1 / 240;
-    let remaining = dt;
-    while (remaining > 1e-6) {
-        const h = Math.min(SUB, remaining);
-        substep(h);
-        remaining -= h;
-        if (state !== 'running') break;
-    }
+    for (let left = dt; left > 1e-6 && state === 'running'; left -= SUB) substep(Math.min(SUB, left));
     updateHud();
 }
 
 // ---------------------------------------------------------------------------
-// Game flow
+// The course of a run
 // ---------------------------------------------------------------------------
 
-function resetLevel() {
-    chain.length = 0;
-    projectiles.length = 0;
+function beginRoad(n) {
+    loadRoad(n);
+    score = roadScore;
     spawnQueue = levelMarbles();
+    restTimer = 0;
+    backTimer = 0;
     comboMult = 1;
     comboTimer = 0;
     fireTimer = 0;
     shotsFired = 0;
+    launcher.angle = Math.atan2(BOARD_H / 2 - launcher.y, BOARD_W / 2 - launcher.x) || -Math.PI / 2;
+    launcher.current = randInt(paletteSize());
     launcher.next = randInt(paletteSize());
-    reloadLauncher();
     state = 'running';
     hideOverlay();
+    showBanner();
     updateHud();
 }
 
-function startGame() {
-    score = 0;
-    level = 1;
-    resetLevel();
+function startGame(from = 1) {
+    lives = LIVES;
+    roadScore = 0;
+    beginRoad(from);
 }
 
-function nextLevel() {
-    level++;
-    resetLevel();
+/** The same road again, after losing a life on it. */
+function retryRoad() { beginRoad(level); }
+
+function nextRoad() {
+    roadScore = score;
+    beginRoad(level + 1);
 }
 
-function clearLevel() {
+function saveBest() {
+    if (score <= best) return;
+    best = score;
+    store.set(BEST_KEY, String(best));
+}
+
+function clearRoad() {
     score += LEVEL_BONUS * level;
-    if (score > best) {
-        best = score;
-        localStorage.setItem('marbleloop-best', String(best));
+    const last = level === ROADS.length;
+    if (last) score += LIFE_BONUS * lives;
+    else if (level + 1 > reached) {
+        reached = level + 1;
+        store.set(REACHED_KEY, String(reached));
     }
-    state = 'cleared';
-    showOverlay(`LEVEL ${level} CLEARED`, `Score ${score} — bonus ${LEVEL_BONUS * level}`,
-        'Press Space for the next level');
-    updateHud();
+    projectiles.length = 0;
+    saveBest();
+    state = last ? 'won' : 'cleared';
+    showScreen(state);
 }
 
-function endGame() {
-    state = 'over';
-    if (score > best) {
-        best = score;
-        localStorage.setItem('marbleloop-best', String(best));
+/** The stones have reached the gate. */
+function loseLife() {
+    lives--;
+    if (lives > 0) {
+        score = roadScore; // the road starts again, and so do its points
+        state = 'lost';
+    } else {
+        saveBest();
+        state = 'over';
     }
-    showOverlay('GAME OVER', `Score ${score} — best ${best}`, 'Press Space to play again');
+    showScreen(state);
     updateHud();
 }
 
 function togglePause() {
     if (state === 'running') {
         state = 'paused';
-        showOverlay('PAUSED', `Score ${score}`, 'Press P to resume');
+        showScreen('paused');
     } else if (state === 'paused') {
         state = 'running';
         hideOverlay();
     }
+    updateHud();
 }
 
 // ---------------------------------------------------------------------------
-// Test seams
+// For tests: set the line of stones directly
 // ---------------------------------------------------------------------------
 
-// Replace the chain with `colors`, packed back from `frontDist`.
 function setChain(colors, frontDist) {
     chain.length = 0;
-    for (let i = 0; i < colors.length; i++) {
-        chain.push({ color: colors[i], dist: frontDist - i * MARBLE_D });
-    }
+    colors.forEach((color, i) => chain.push({ color, dist: frontDist - i * MARBLE_D }));
     updateHud();
 }
 
@@ -494,291 +480,9 @@ function setSpawnQueue(n) {
     updateHud();
 }
 
-// ---------------------------------------------------------------------------
-// HUD / overlay
-// ---------------------------------------------------------------------------
-
-function updateHud() {
-    scoreEl.textContent = String(score);
-    levelEl.textContent = String(level);
-    remainingEl.textContent = String(spawnQueue + chain.length);
-    bestEl.textContent = String(best);
+function shootAt(x, y, color) {
+    aimAt(x, y);
+    launcher.current = color;
+    fireTimer = 0;
+    shoot();
 }
-
-function showOverlay(title, scoreLine, sub) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreLine;
-    overlaySub.textContent = sub;
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
-
-function drawTrack() {
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(pathPoints[0].x, pathPoints[0].y);
-    for (let i = 1; i < pathPoints.length; i += 4) ctx.lineTo(pathPoints[i].x, pathPoints[i].y);
-    const last = pathPoints[pathPoints.length - 1];
-    ctx.lineTo(last.x, last.y);
-
-    ctx.strokeStyle = '#111b30';
-    ctx.lineWidth = MARBLE_D + 10;
-    ctx.stroke();
-    ctx.strokeStyle = '#1b2740';
-    ctx.lineWidth = MARBLE_D + 2;
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(120,160,220,0.10)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-}
-
-function drawMouth() {
-    const p = pathPoints[0];
-    ctx.fillStyle = '#0b1322';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, MARBLE_R + 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#2b3d63';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-}
-
-function drawPit() {
-    const p = pointAt(pathLength);
-    const danger = chain.length > 0 ? chain[0].dist / pathLength : 0;
-    const glow = Math.max(0, (danger - 0.8) / 0.2);
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, MARBLE_R + 12, 0, Math.PI * 2);
-    ctx.fillStyle = '#05080f';
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = glow > 0 ? `rgba(248,113,113,${0.4 + glow * 0.6})` : '#33415c';
-    ctx.stroke();
-    ctx.fillStyle = glow > 0 ? `rgba(248,113,113,${0.25 + glow * 0.5})` : 'rgba(120,160,220,0.18)';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, MARBLE_R + 3, 0, Math.PI * 2);
-    ctx.fill();
-}
-
-function drawMarble(x, y, colorIndex, radius = MARBLE_R) {
-    const base = COLORS[colorIndex % COLORS.length];
-    const g = ctx.createRadialGradient(x - radius * 0.35, y - radius * 0.4, radius * 0.15, x, y, radius);
-    g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.35, base);
-    g.addColorStop(1, '#0a0f1c');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-}
-
-function drawChain() {
-    for (let i = chain.length - 1; i >= 0; i--) {
-        const p = pointAt(chain[i].dist);
-        drawMarble(p.x, p.y, chain[i].color);
-    }
-}
-
-function drawLauncher() {
-    // aim guide
-    ctx.save();
-    ctx.setLineDash([6, 10]);
-    ctx.strokeStyle = 'rgba(226,232,240,0.28)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(LAUNCH_X + Math.cos(launcher.angle) * (LAUNCH_R + 4),
-               LAUNCH_Y + Math.sin(launcher.angle) * (LAUNCH_R + 4));
-    ctx.lineTo(LAUNCH_X + Math.cos(launcher.angle) * 150,
-               LAUNCH_Y + Math.sin(launcher.angle) * 150);
-    ctx.stroke();
-    ctx.restore();
-
-    // barrel
-    ctx.save();
-    ctx.translate(LAUNCH_X, LAUNCH_Y);
-    ctx.rotate(launcher.angle);
-    ctx.fillStyle = '#33415c';
-    ctx.fillRect(0, -9, LAUNCH_R + 12, 18);
-    ctx.fillStyle = '#4a5b7d';
-    ctx.fillRect(LAUNCH_R + 2, -9, 10, 18);
-    ctx.restore();
-
-    // base
-    const g = ctx.createRadialGradient(LAUNCH_X - 6, LAUNCH_Y - 8, 4, LAUNCH_X, LAUNCH_Y, LAUNCH_R);
-    g.addColorStop(0, '#5a6d94');
-    g.addColorStop(1, '#1c2740');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(LAUNCH_X, LAUNCH_Y, LAUNCH_R, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#0b1322';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    if (state !== 'idle') {
-        drawMarble(LAUNCH_X, LAUNCH_Y, launcher.current, MARBLE_R - 1);
-        drawMarble(LAUNCH_X, LAUNCH_Y + LAUNCH_R + 18, launcher.next, MARBLE_R - 4);
-    }
-}
-
-function drawProjectiles() {
-    for (const p of projectiles) drawMarble(p.x, p.y, p.color);
-}
-
-function drawParticles() {
-    for (const p of particles) {
-        const a = 1 - p.age / p.life;
-        ctx.globalAlpha = Math.max(0, a);
-        ctx.fillStyle = COLORS[p.color % COLORS.length];
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 3 * a + 1, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-}
-
-function drawCombo() {
-    if (comboMult > 2 && comboTimer > 0) {
-        ctx.fillStyle = `rgba(250,204,21,${Math.min(1, comboTimer / COMBO_WINDOW)})`;
-        ctx.font = 'bold 26px "Segoe UI", system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`COMBO ×${comboMult - 1}`, CANVAS_W / 2, 44);
-        ctx.textAlign = 'left';
-    }
-}
-
-function draw() {
-    const bg = ctx.createRadialGradient(CANVAS_W / 2, CANVAS_H / 2, 40, CANVAS_W / 2, CANVAS_H / 2, 380);
-    bg.addColorStop(0, '#16213a');
-    bg.addColorStop(1, '#070b14');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    drawTrack();
-    drawMouth();
-    drawPit();
-    drawChain();
-    drawProjectiles();
-    drawLauncher();
-    drawParticles();
-    drawCombo();
-}
-
-// ---------------------------------------------------------------------------
-// Main loop
-// ---------------------------------------------------------------------------
-
-let lastTime = null;
-
-function frame(t) {
-    if (lastTime === null) lastTime = t;
-    let dt = (t - lastTime) / 1000;
-    lastTime = t;
-    if (dt > 0.05) dt = 0.05; // clamp after tab switches / long frames
-    if (state === 'running') step(dt);
-    updateParticles(dt);
-    draw();
-    requestAnimationFrame(frame);
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-
-const heldKeys = new Set();
-
-function refreshAimDir() {
-    const left = heldKeys.has('ArrowLeft') || heldKeys.has('a') || heldKeys.has('A');
-    const right = heldKeys.has('ArrowRight') || heldKeys.has('d') || heldKeys.has('D');
-    aimDir = (right ? 1 : 0) - (left ? 1 : 0);
-}
-
-function primaryAction() {
-    if (state === 'running') shoot();
-    else if (state === 'cleared') nextLevel();
-    else if (state === 'idle' || state === 'over') startGame();
-}
-
-window.addEventListener('keydown', (e) => {
-    if (e.code === 'Space') {
-        primaryAction();
-        e.preventDefault();
-        return;
-    }
-    if (e.key === 'p' || e.key === 'P') {
-        togglePause();
-        return;
-    }
-    if (e.key === 's' || e.key === 'S') {
-        if (state === 'running') swapMarble();
-        return;
-    }
-    if (['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(e.key)) {
-        heldKeys.add(e.key);
-        refreshAimDir();
-        e.preventDefault();
-    }
-});
-
-window.addEventListener('keyup', (e) => {
-    if (heldKeys.has(e.key)) {
-        heldKeys.delete(e.key);
-        refreshAimDir();
-    }
-});
-
-function canvasPoint(e) {
-    const rect = canvas.getBoundingClientRect();
-    return {
-        x: (e.clientX - rect.left) * (CANVAS_W / rect.width),
-        y: (e.clientY - rect.top) * (CANVAS_H / rect.height),
-    };
-}
-
-canvas.addEventListener('mousemove', (e) => {
-    const p = canvasPoint(e);
-    aimAt(p.x, p.y);
-});
-
-canvas.addEventListener('click', (e) => {
-    const p = canvasPoint(e);
-    aimAt(p.x, p.y);
-    primaryAction();
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') togglePause();
-    else if (state === 'cleared') nextLevel();
-    else startGame();
-});
-
-// ---------------------------------------------------------------------------
-// Init
-// ---------------------------------------------------------------------------
-
-setSeed((Date.now() ^ 0x9e3779b9) >>> 0);
-buildPath();
-best = parseInt(localStorage.getItem('marbleloop-best') || '0', 10) || 0;
-state = 'idle';
-score = 0;
-level = 1;
-spawnQueue = 0;
-comboMult = 1;
-comboTimer = 0;
-fireTimer = 0;
-aimDir = 0;
-launcher.current = 0;
-launcher.next = 1;
-updateHud();
-requestAnimationFrame(frame);

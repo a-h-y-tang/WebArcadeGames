@@ -1,749 +1,422 @@
-// ---------------------------------------------------------------------------
-// Paratrooper — defend a lone tower from an airborne invasion.
+// Good Ground: the rules. Everything that moves is advanced by step(dt), in
+// seconds; nothing here draws or reads the page.
 //
-// Helicopters cross the sky from both edges and drop paratroopers. Every man
-// who reaches the sand walks to the tower and joins the pile on his side; four
-// on the same side scale the wall and the run is over. The gun on the tower
-// cannot depress below the horizon, so a trooper who lands is a trooper you
-// keep — the game is about clearing the sky in time.
-//
-// Written as a single classic (non-module) script so every piece of state and
-// every function is a plain global, reachable from the Playwright specs the
-// same way Slime Volley, Kaboom and Tetris are in this repo. All motion is
-// expressed per second and advanced through `step(dt)` in fixed sub-steps, so
-// tests can simulate frames deterministically without leaning on
-// requestAnimationFrame timing.
-// ---------------------------------------------------------------------------
+// Birds cross the sky and let go of thistledown. What reaches the ground rolls to
+// the watchtower and takes root there, and four on one side choke the field. The
+// watchman's sling cannot reach the ground, so the sky has to be kept.
 
-// --- Field geometry ---
-const CANVAS_W = 640;
-const CANVAS_H = 420;
-const GROUND_Y = 380;               // the sand line troopers stand on
-const TOWER_X = CANVAS_W / 2;       // the tower is dead centre
-const TOWER_HALF_W = 14;
-const TOWER_TOP = 300;
-const PIVOT_Y = TOWER_TOP;          // the gun pivots on the tower roof
+// --- The field, in units; draw.js scales them to the screen ---
+const W = 600;
+const GROUND_Y = 430;
+const TOWER_X = W / 2;
+const TOWER_HALF_W = 18;
+const TOWER_TOP = 345;
+const PIVOT_Y = TOWER_TOP - 12;     // the watchman's hand
 
-// --- Gun ---
-const BARREL_LEN = 30;
-const MAX_ANGLE = 1.2;              // radians from vertical — never the horizon
-const TURRET_SPEED = 2.4;           // rad/s of swing
-const BULLET_SPEED = 430;
-const BULLET_R = 3;
-const MAX_BULLETS = 5;              // shells in flight at once
-const FIRE_COOLDOWN = 0.14;         // seconds between shots
+// --- The sling ---
+const SLING_LEN = 26;
+const MAX_ANGLE = 1.3;              // radians from straight up
+const TURN_START = 0.8;             // rad/s when a key goes down...
+const TURN_SPEED = 3;               // ...and at full speed
+const TURN_GAIN = 9;                // rad/s² between the two
+const AIM_SPEED = 4;                // rad/s towards a click or a finger
+const STONE_SPEED = 440;
+const STONE_R = 4;
+const MAX_STONES = 5;               // in the air at once
+const THROW_WAIT = 0.16;            // seconds between stones
 
-// --- Helicopters ---
-const HELI_W = 48;
-const HELI_H = 16;
-const HELI_MIN_Y = 50;
-const HELI_MAX_Y = 180;             // comfortably above TOWER_TOP
-const HELI_CAPACITY = 2;            // troopers carried
-const HELI_BASE_SPEED = 78;         // px/s at wave 1
-const HELI_WAVE_SPEED = 9;          // extra px/s per wave
-const HELI_MAX_SPEED = 190;
-const DROP_INTERVAL = 1.15;         // seconds between a helicopter's drops
-const DROP_MARGIN = 70;             // no drops this close to a screen edge
-const TOWER_SAFE = 40;              // ...nor this close to the tower centre
+// --- Birds ---
+const BIRDS = {
+    // load: thistles carried; hits: stones it takes; pace: times the field's speed
+    crow: { load: 2, hits: 1, pace: 1, points: 20, w: 40, h: 18, low: 60, high: 180 },
+    swift: { load: 1, hits: 1, pace: 1.6, points: 30, w: 32, h: 14, low: 150, high: 220 },
+    raven: { load: 3, hits: 2, pace: 0.8, points: 50, w: 56, h: 24, low: 50, high: 130 },
+    dove: { load: 0, hits: 1, pace: 0.9, points: -50, w: 36, h: 18, low: 70, high: 200 },
+};
+const DROP_EVERY = 1.1;             // seconds between one bird's thistles
+const EDGE_SAFE = 70;               // none dropped this near an edge...
+const TOWER_SAFE = 45;              // ...or the middle of the tower
+const FIRST_BIRD = 1;
 
-// --- Paratroopers ---
-const TROOPER_R = 7;
-const CHUTE_FALL = 52;              // px/s under a parachute
-const WALK_SPEED = 30;              // px/s once on the sand
-const STACK_STEP = 15;              // spacing between stacked bodies
-const STACK_GAP = 8;                // gap between the tower and the first body
-const STACK_LIMIT = 4;              // this many on one side storms the tower
+// --- Thistles ---
+const THISTLE_R = 11;
+const THISTLE_FALL = 50;
+const ROLL_SPEED = 34;
+const ROOT_GAP = 12;                // from the tower to the first
+const ROOT_STEP = 16;               // from one to the next
+const ROOT_LIMIT = 4;               // this many on one side choke the field
 
-// --- Match ---
-const WAVE_SECONDS = 20;            // how long a wave lasts
-const SPAWN_BASE = 3.8;             // seconds between helicopters at wave 1
-const SPAWN_WAVE_STEP = 0.22;       // ...shortened by this much per wave
-const SPAWN_MIN = 1.1;
-const SPAWN_JITTER = 0.6;
-const FIRST_SPAWN = 1.6;            // grace period at the start of a run
-const SCORE_HELI = 20;
-const SCORE_TROOPER = 5;
-const MAX_SUBSTEP = 0.02;           // physics slice, keeps fast objects honest
-const MAX_FRAME_DT = 0.05;          // a backgrounded tab must not leap ahead
+// --- The game ---
+const START_LIVES = 3;              // sowings
+const EXTRA_LIFE_EVERY = 4;         // fields
+const THISTLE_POINTS = 5;
+const FOLD_POINTS = 5;              // for each "fold" of the harvest
+const SOWING_POINTS = 500;          // for each sowing left at the very end
+const STREAK_STEP = 5;              // hits in a row that raise the multiplier
+const MAX_MULTIPLIER = 4;
+const MAX_SLICE = 0.02;             // seconds; keeps fast things from skipping past each other
 
-// --- DOM ---
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const waveEl = document.getElementById('wave');
-const stackLeftEl = document.getElementById('stack-left');
-const stackRightEl = document.getElementById('stack-right');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+let state = 'idle';                 // idle, playing, paused, choked, cleared or over
+let won = false;
+let level = 1;                      // the field, from 1
+let reached = loadReached();
+let best = loadBest();
+let score = 0;
+let fieldScore = 0;                 // the score this field began with
+let lives = START_LIVES;
+let streak = 0;
+let lastRooted = 0;                 // thistles rooted when the last field ended
+let clock = 0;                      // seconds in this field, for the picture too
 
-// --- State (var, so the specs can also reach it as window.<name>) ---
-var state = 'idle';                 // 'idle' | 'running' | 'paused' | 'over'
-var score = 0;
-var best = 0;
-var wave = 1;
-var elapsed = 0;                    // seconds of play in this run
-var spawnTimer = FIRST_SPAWN;
-var turret = { angle: 0, dir: 0, cooldown: 0 };
-var bullets = [];
-var helicopters = [];
-var troopers = [];
-var particles = [];
-var heldKeys = new Set();
-var muzzleFlash = 0;                // seconds of glow left at the barrel tip
-var waveBanner = 0;                 // seconds the "WAVE n" banner stays up
+let sling = newSling();
+let stones = [];
+let birds = [];
+let thistles = [];
+let flock = [];                     // the birds still to come, last one first
+let flockSize = 0;
+let nextBird = 0;                   // seconds until it does
+let wind = 0;
+let leaving = [];                   // birds sent off; only a picture
+let puffs = [];                     // bits of down and feather; only a picture
 
-// ---------------------------------------------------------------------------
-// Deterministic randomness
-//
-// Everything random goes through rng() so a test can seed it and replay an
-// identical wave. mulberry32 — small, fast, good enough for arcade jitter.
-// ---------------------------------------------------------------------------
+const field = () => FIELDS[level - 1];
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
-var rngState = 0x9e3779b9;
-
-function seedRng(seed) {
-    rngState = seed >>> 0;
-}
-
-function rng() {
-    rngState = (rngState + 0x6d2b79f5) >>> 0;
-    let t = rngState;
+// Everything random goes through here (mulberry32), so a test can replay a field.
+let seed = Date.now() >>> 0;
+function seedRng(n) { seed = n >>> 0; }
+function random() {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-
-function randRange(lo, hi) {
-    return lo + rng() * (hi - lo);
-}
+const between = (lo, hi) => lo + random() * (hi - lo);
 
 // ---------------------------------------------------------------------------
-// Difficulty
+// Beginning and ending
 // ---------------------------------------------------------------------------
 
-function spawnInterval() {
-    const base = Math.max(SPAWN_MIN, SPAWN_BASE - SPAWN_WAVE_STEP * (wave - 1));
-    return base + rng() * SPAWN_JITTER;
+function newSling() {
+    return {
+        angle: 0,         // from straight up, to the right if above zero
+        dir: 0,           // the arrow keys: -1, 0 or 1
+        speed: TURN_START,
+        aim: null,        // the angle a click or a finger asked for
+        throwing: false,  // held down
+        owed: false,      // a click whose stone is not thrown yet
+        wait: 0,
+    };
 }
 
-function heliSpeed() {
-    return Math.min(HELI_MAX_SPEED, HELI_BASE_SPEED + HELI_WAVE_SPEED * (wave - 1));
-}
-
-// ---------------------------------------------------------------------------
-// Spawning
-// ---------------------------------------------------------------------------
-
-function spawnHelicopter(side, y) {
-    const from = side || (rng() < 0.5 ? 'left' : 'right');
-    const alt = y === undefined ? randRange(HELI_MIN_Y, HELI_MAX_Y) : y;
-    const speed = heliSpeed();
-    helicopters.push({
-        x: from === 'left' ? -HELI_W : CANVAS_W + HELI_W,
-        y: alt,
-        vx: from === 'left' ? speed : -speed,
-        troopsLeft: HELI_CAPACITY,
-        dropTimer: randRange(0.4, DROP_INTERVAL),
-        rotor: rng() * Math.PI * 2,
-    });
-}
-
-function spawnTrooper(x, y) {
-    troopers.push({
-        x,
-        y,
-        phase: 'chute',
-        side: null,
-        stackIndex: -1,
-        sway: rng() * Math.PI * 2,
-        step: rng() * Math.PI * 2,     // walk-cycle phase, for the legs
-    });
-}
-
-function burst(x, y, colour, count) {
-    for (let i = 0; i < count; i++) {
-        const a = rng() * Math.PI * 2;
-        const speed = randRange(40, 190);
-        particles.push({
-            x, y,
-            vx: Math.cos(a) * speed,
-            vy: Math.sin(a) * speed - 40,
-            life: randRange(0.25, 0.7),
-            age: 0,
-            colour,
-        });
+/** All of a field's birds in a random order. */
+function gatherFlock({ flock: counts }) {
+    const all = Object.entries(counts).flatMap(([kind, n]) => Array(n).fill(kind));
+    for (let i = all.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [all[i], all[j]] = [all[j], all[i]];
     }
+    return all;
 }
 
-// ---------------------------------------------------------------------------
-// The stack beside the tower
-// ---------------------------------------------------------------------------
-
-function countStack(side) {
-    let n = 0;
-    for (const t of troopers) {
-        if (t.phase === 'stacked' && t.side === side) n++;
-    }
-    return n;
+/** Lays out a field with nothing in the sky yet. */
+function sowField(n) {
+    level = n;
+    // Keys held through a card between fields still count.
+    sling = { ...newSling(), dir: sling.dir };
+    stones = [];
+    birds = [];
+    thistles = [];
+    leaving = [];
+    puffs = [];
+    flock = gatherFlock(field());
+    flockSize = flock.length;
+    nextBird = FIRST_BIRD;
+    wind = field().wind;
+    streak = 0;
+    clock = 0;
 }
 
-function stackX(side, index) {
-    const offset = TOWER_HALF_W + STACK_GAP + index * STACK_STEP;
-    return side === 'left' ? TOWER_X - offset : TOWER_X + offset;
-}
-
-// ---------------------------------------------------------------------------
-// Player actions
-// ---------------------------------------------------------------------------
-
-function fire() {
-    if (state !== 'running') return;
-    if (turret.cooldown > 0 || bullets.length >= MAX_BULLETS) return;
-    const sin = Math.sin(turret.angle);
-    const cos = Math.cos(turret.angle);
-    bullets.push({
-        x: TOWER_X + sin * BARREL_LEN,
-        y: PIVOT_Y - cos * BARREL_LEN,
-        vx: sin * BULLET_SPEED,
-        vy: -cos * BULLET_SPEED,
-    });
-    turret.cooldown = FIRE_COOLDOWN;
-    muzzleFlash = 0.07;
-}
-
-function refreshKeyDir() {
-    let dir = 0;
-    if (heldKeys.has('ArrowLeft') || heldKeys.has('a') || heldKeys.has('A')) dir -= 1;
-    if (heldKeys.has('ArrowRight') || heldKeys.has('d') || heldKeys.has('D')) dir += 1;
-    turret.dir = dir;
-}
-
-function togglePause() {
-    if (state === 'running') {
-        state = 'paused';
-        showOverlay('PAUSED', '', 'Press P to resume');
-    } else if (state === 'paused') {
-        state = 'running';
-        hideOverlay();
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Simulation
-// ---------------------------------------------------------------------------
-
-function step(dt) {
-    if (state !== 'running') return;
-
-    elapsed += dt;
-    const nextWave = Math.floor(elapsed / WAVE_SECONDS) + 1;
-    if (nextWave !== wave) waveBanner = 1.6;
-    wave = nextWave;
-
-    let remaining = dt;
-    while (remaining > 0 && state === 'running') {
-        const slice = Math.min(MAX_SUBSTEP, remaining);
-        remaining -= slice;
-        substep(slice);
-    }
-
-    updateHud();
-}
-
-function substep(dt) {
-    // Gun
-    if (turret.dir !== 0) {
-        turret.angle += turret.dir * TURRET_SPEED * dt;
-        turret.angle = Math.max(-MAX_ANGLE, Math.min(MAX_ANGLE, turret.angle));
-    }
-    if (turret.cooldown > 0) turret.cooldown -= dt;
-
-    // Reinforcements
-    spawnTimer -= dt;
-    if (spawnTimer <= 0) {
-        spawnHelicopter();
-        spawnTimer = spawnInterval();
-    }
-
-    stepBullets(dt);
-    stepHelicopters(dt);
-    stepTroopers(dt);
-    stepParticles(dt);
-    resolveHits();
-
-    if (countStack('left') >= STACK_LIMIT || countStack('right') >= STACK_LIMIT) {
-        gameOver();
-    }
-}
-
-function stepBullets(dt) {
-    for (let i = bullets.length - 1; i >= 0; i--) {
-        const b = bullets[i];
-        b.x += b.vx * dt;
-        b.y += b.vy * dt;
-        if (b.x < -12 || b.x > CANVAS_W + 12 || b.y < -12 || b.y > GROUND_Y) {
-            bullets.splice(i, 1);
-        }
-    }
-}
-
-function stepHelicopters(dt) {
-    for (let i = helicopters.length - 1; i >= 0; i--) {
-        const h = helicopters[i];
-        h.x += h.vx * dt;
-        h.rotor += dt * 26;
-
-        h.dropTimer -= dt;
-        if (h.dropTimer <= 0 && h.troopsLeft > 0 && canDropAt(h.x)) {
-            spawnTrooper(h.x, h.y + HELI_H / 2);
-            h.troopsLeft--;
-            h.dropTimer = DROP_INTERVAL;
-        }
-
-        if (h.x < -HELI_W * 2 || h.x > CANVAS_W + HELI_W * 2) {
-            helicopters.splice(i, 1);
-        }
-    }
-}
-
-function canDropAt(x) {
-    if (x < DROP_MARGIN || x > CANVAS_W - DROP_MARGIN) return false;
-    return Math.abs(x - TOWER_X) >= TOWER_SAFE;
-}
-
-function stepTroopers(dt) {
-    for (const t of troopers) {
-        if (t.phase === 'chute') {
-            t.y += CHUTE_FALL * dt;
-            t.sway += dt * 1.6;
-            if (t.y >= GROUND_Y) {
-                t.y = GROUND_Y;
-                t.phase = 'walk';
-                t.side = t.x < TOWER_X ? 'left' : 'right';
-            }
-        } else if (t.phase === 'walk') {
-            const index = countStack(t.side);
-            const target = stackX(t.side, index);
-            const dir = t.side === 'left' ? 1 : -1;
-            t.x += dir * WALK_SPEED * dt;
-            t.step += dt * 7;
-            if ((dir > 0 && t.x >= target) || (dir < 0 && t.x <= target)) {
-                t.x = target;
-                t.phase = 'stacked';
-                t.stackIndex = index;
-            }
-        }
-    }
-}
-
-function stepParticles(dt) {
-    if (muzzleFlash > 0) muzzleFlash -= dt;
-    if (waveBanner > 0) waveBanner -= dt;
-
-    for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.age += dt;
-        if (p.age >= p.life) {
-            particles.splice(i, 1);
-            continue;
-        }
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.vy += 420 * dt;
-    }
-}
-
-function resolveHits() {
-    for (let i = bullets.length - 1; i >= 0; i--) {
-        const b = bullets[i];
-        let hit = false;
-
-        for (let j = helicopters.length - 1; j >= 0 && !hit; j--) {
-            const h = helicopters[j];
-            if (Math.abs(b.x - h.x) <= HELI_W / 2 && Math.abs(b.y - h.y) <= HELI_H / 2) {
-                helicopters.splice(j, 1);
-                burst(h.x, h.y, '#ff9a3c', 22);
-                score += SCORE_HELI;
-                hit = true;
-            }
-        }
-
-        for (let j = troopers.length - 1; j >= 0 && !hit; j--) {
-            const t = troopers[j];
-            if (t.phase !== 'chute') continue;      // the gun cannot reach the sand
-            const dx = b.x - t.x;
-            const dy = b.y - t.y;
-            if (dx * dx + dy * dy <= (TROOPER_R + BULLET_R) * (TROOPER_R + BULLET_R)) {
-                troopers.splice(j, 1);
-                burst(t.x, t.y, '#ffd76a', 12);
-                score += SCORE_TROOPER;
-                hit = true;
-            }
-        }
-
-        if (hit) bullets.splice(i, 1);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Match flow
-// ---------------------------------------------------------------------------
-
-function startGame() {
-    state = 'running';
-    score = 0;
-    wave = 1;
-    elapsed = 0;
-    spawnTimer = FIRST_SPAWN;
-    turret = { angle: 0, dir: 0, cooldown: 0 };
-    bullets = [];
-    helicopters = [];
-    troopers = [];
-    particles = [];
-    muzzleFlash = 0;
-    waveBanner = 0;
-    refreshKeyDir();
+function play() {
+    state = 'playing';
+    fieldScore = score;
     hideOverlay();
     updateHud();
 }
 
-function gameOver() {
-    state = 'over';
-    burst(TOWER_X, TOWER_TOP + 20, '#f2705f', 40);
-    if (score > best) {
-        best = score;
-        saveBest(best);
-    }
-    showOverlay(
-        'TOWER OVERRUN',
-        `Score ${score} · Best ${best} · Wave ${wave}`,
-        'Press Space or R to defend again',
-    );
+function startGame(n = 1) {
+    score = 0;
+    lives = START_LIVES;
+    won = false;
+    sowField(n);
+    play();
+}
+
+function nextField() {
+    sowField(level + 1);
+    play();
+}
+
+/** The same field again, without what was scored in it. */
+function sowAgain() {
+    score = fieldScore;
+    sowField(level);
+    play();
+}
+
+function pauseGame() {
+    if (state !== 'playing') return;
+    state = 'paused';
+    showScreen('paused');
+}
+
+function resumeGame() {
+    if (state !== 'paused') return;
+    state = 'playing';
+    hideOverlay();
+}
+
+function keepBest() {
+    if (score <= best) return;
+    best = score;
+    store.set(BEST_KEY, best);
+}
+
+function countRooted(side) {
+    return thistles.filter((t) => t.phase === 'root' && t.side === side).length;
+}
+
+/** What a field with this many thistles in it bears (Matthew 13:8). */
+function foldFor(rooted) {
+    if (rooted === 0) return 100;
+    return rooted <= 2 ? 60 : 30;
+}
+
+function keepField() {
+    lastRooted = countRooted('left') + countRooted('right');
+    score += foldFor(lastRooted) * FOLD_POINTS;
+    won = level === FIELDS.length;
+    if (won) score += lives * SOWING_POINTS;
+    else if (level % EXTRA_LIFE_EVERY === 0) lives++;
+    reached = Math.max(reached, Math.min(level + 1, FIELDS.length));
+    store.set(REACHED_KEY, reached);
+    keepBest();
+    state = won ? 'over' : 'cleared';
+    showScreen(won ? 'won' : 'cleared');
     updateHud();
 }
 
-function saveBest(value) {
-    try {
-        localStorage.setItem('paratrooper-best', String(value));
-    } catch (err) {
-        /* private mode or a file:// sandbox — the run still stands */
-    }
-}
-
-function loadBest() {
-    try {
-        return parseInt(localStorage.getItem('paratrooper-best') || '0', 10) || 0;
-    } catch (err) {
-        return 0;
-    }
-}
-
-// ---------------------------------------------------------------------------
-// HUD & overlay
-// ---------------------------------------------------------------------------
-
-function updateHud() {
-    scoreEl.textContent = String(score);
-    bestEl.textContent = String(best);
-    waveEl.textContent = String(wave);
-    stackLeftEl.textContent = String(countStack('left'));
-    stackRightEl.textContent = String(countStack('right'));
-}
-
-function showOverlay(title, scoreLine, sub) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreLine;
-    overlaySub.textContent = sub;
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
-
-function draw() {
-    drawSky();
-    drawGround();
-    drawTower();
-    for (const h of helicopters) drawHelicopter(h);
-    for (const t of troopers) drawTrooper(t);
-    drawBullets();
-    drawParticles();
-    drawWaveBanner();
+function loseField() {
+    lastRooted = countRooted('left') + countRooted('right');
+    lives--;
+    streak = 0;
+    state = lives > 0 ? 'choked' : 'over';
+    if (state === 'over') keepBest();
+    showScreen(state);
     updateHud();
 }
 
-function drawSky() {
-    const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
-    sky.addColorStop(0, '#0a1a30');
-    sky.addColorStop(0.55, '#153a5e');
-    sky.addColorStop(1, '#3d6f8e');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, CANVAS_W, GROUND_Y);
+// ---------------------------------------------------------------------------
+// Things that happen
+// ---------------------------------------------------------------------------
 
-    // A low moon and a few stars, drawn from fixed positions so the backdrop
-    // never flickers between frames.
-    ctx.fillStyle = '#f6f2d8';
-    ctx.beginPath();
-    ctx.arc(78, 62, 20, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#dfe9f5';
-    for (let i = 0; i < 34; i++) {
-        const x = (i * 149) % CANVAS_W;
-        const y = (i * 71) % 190;
-        ctx.fillRect(x, y, 2, 2);
+/** Throws a stone if one can be thrown, and says whether it was. */
+function throwStone() {
+    if (state !== 'playing' || sling.wait > 0 || stones.length >= MAX_STONES) return false;
+    const sin = Math.sin(sling.angle);
+    const cos = Math.cos(sling.angle);
+    stones.push({
+        x: TOWER_X + sin * SLING_LEN, y: PIVOT_Y - cos * SLING_LEN, vx: sin * STONE_SPEED, vy: -cos * STONE_SPEED,
+    });
+    sling.wait = THROW_WAIT;
+    return true;
+}
+
+/** Turns the sling towards a point in the field. */
+function aimAt(x, y) {
+    sling.aim = clamp(Math.atan2(x - TOWER_X, PIVOT_Y - y), -MAX_ANGLE, MAX_ANGLE);
+}
+
+function addBird(kind, side = random() < 0.5 ? 'left' : 'right', y = between(BIRDS[kind].low, BIRDS[kind].high)) {
+    const { load, hits, pace, w } = BIRDS[kind];
+    const speed = field().speed * pace;
+    birds.push({
+        kind,
+        x: side === 'left' ? -w : W + w,
+        y,
+        vx: side === 'left' ? speed : -speed,
+        load,
+        hits,
+        drop: between(0.3, DROP_EVERY),
+        flap: random() * 6,
+    });
+}
+
+function addThistle(x, y) {
+    thistles.push({ x, y, phase: 'float', side: null, sway: random() * 6, turn: 0 });
+}
+
+function puff(x, y, colour, n) {
+    for (let i = 0; i < n; i++) {
+        const a = random() * Math.PI * 2;
+        const v = between(20, 90);
+        puffs.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, age: 0, life: between(0.4, 0.9), colour });
     }
 }
 
-function drawGround() {
-    const sand = ctx.createLinearGradient(0, GROUND_Y, 0, CANVAS_H);
-    sand.addColorStop(0, '#c8a463');
-    sand.addColorStop(1, '#7d6437');
-    ctx.fillStyle = sand;
-    ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
-    ctx.fillRect(0, GROUND_Y, CANVAS_W, 3);
+const multiplier = () => Math.min(MAX_MULTIPLIER, 1 + Math.floor(streak / STREAK_STEP));
+
+/** Pays for a hit at the multiplier it was made with, then lengthens the streak. */
+function payHit(points) {
+    score += points * multiplier();
+    streak++;
 }
 
-function drawTower() {
-    // Body
-    ctx.fillStyle = '#5b6b86';
-    ctx.fillRect(TOWER_X - TOWER_HALF_W, TOWER_TOP, TOWER_HALF_W * 2, GROUND_Y - TOWER_TOP);
-    ctx.fillStyle = '#43506a';
-    for (let y = TOWER_TOP + 10; y < GROUND_Y; y += 16) {
-        ctx.fillRect(TOWER_X - TOWER_HALF_W, y, TOWER_HALF_W * 2, 3);
+// ---------------------------------------------------------------------------
+// One step
+// ---------------------------------------------------------------------------
+
+function step(dt) {
+    let left = dt;
+    while (left > 1e-9 && state === 'playing') {
+        const slice = Math.min(MAX_SLICE, left);
+        left -= slice;
+        stepSlice(slice);
     }
-
-    // Roof and gun mount
-    ctx.fillStyle = '#8494b2';
-    ctx.fillRect(TOWER_X - TOWER_HALF_W - 6, TOWER_TOP - 6, (TOWER_HALF_W + 6) * 2, 6);
-
-    // Barrel
-    ctx.save();
-    ctx.translate(TOWER_X, PIVOT_Y);
-    ctx.rotate(turret.angle);
-    ctx.fillStyle = '#ffcf5c';
-    ctx.fillRect(-4, -BARREL_LEN, 8, BARREL_LEN);
-    ctx.restore();
-    ctx.fillStyle = '#ffcf5c';
-    ctx.beginPath();
-    ctx.arc(TOWER_X, PIVOT_Y, 9, Math.PI, Math.PI * 2);
-    ctx.fill();
-
-    if (muzzleFlash > 0) {
-        ctx.save();
-        ctx.translate(TOWER_X, PIVOT_Y);
-        ctx.rotate(turret.angle);
-        ctx.fillStyle = 'rgba(255, 244, 190, 0.9)';
-        ctx.beginPath();
-        ctx.arc(0, -BARREL_LEN - 2, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-    }
-
-    drawDangerCue();
+    if (dt > 0) updateHud();
 }
 
-// One trooper short of an overrun, the threatened flank pulses red — the
-// stack counters in the HUD are easy to miss mid-shot.
-function drawDangerCue() {
-    const pulse = 0.35 + 0.35 * Math.sin(elapsed * 9);
-    for (const side of ['left', 'right']) {
-        if (countStack(side) < STACK_LIMIT - 1) continue;
-        const x = side === 'left'
-            ? TOWER_X - TOWER_HALF_W - 4
-            : TOWER_X + TOWER_HALF_W;
-        ctx.fillStyle = `rgba(242, 112, 95, ${pulse})`;
-        ctx.fillRect(x, TOWER_TOP, 4, GROUND_Y - TOWER_TOP);
-    }
+function stepSlice(dt) {
+    clock += dt;
+    stepSling(dt);
+    stepFlock(dt);
+    stepStones(dt);
+    stepBirds(dt);
+    stepThistles(dt);
+    stepPicture(dt);
+    if (countRooted('left') >= ROOT_LIMIT || countRooted('right') >= ROOT_LIMIT) loseField();
+    else if (!flock.length && !birds.length && thistles.every((t) => t.phase === 'root')) keepField();
 }
 
-function drawWaveBanner() {
-    if (waveBanner <= 0) return;
-    ctx.save();
-    ctx.globalAlpha = Math.min(1, waveBanner / 0.4);
-    ctx.fillStyle = '#ffcf5c';
-    ctx.font = 'bold 34px "Segoe UI", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`WAVE ${wave}`, TOWER_X, 120);
-    ctx.restore();
-}
-
-function drawHelicopter(h) {
-    const facing = h.vx >= 0 ? 1 : -1;
-    ctx.save();
-    ctx.translate(h.x, h.y);
-    ctx.scale(facing, 1);
-
-    // Tail boom and fin
-    ctx.fillStyle = '#39506f';
-    ctx.fillRect(-HELI_W / 2, -2, HELI_W * 0.45, 4);
-    ctx.fillRect(-HELI_W / 2, -10, 4, 10);
-
-    // Cabin
-    ctx.fillStyle = '#6f88ad';
-    ctx.beginPath();
-    ctx.ellipse(6, 0, HELI_W * 0.3, HELI_H * 0.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Cockpit glass
-    ctx.fillStyle = '#cfe6ff';
-    ctx.beginPath();
-    ctx.ellipse(13, -1, 5, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Skids
-    ctx.strokeStyle = '#2b3d57';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-4, 9);
-    ctx.lineTo(16, 9);
-    ctx.stroke();
-
-    // Rotor — a squashed blade so the spin reads at a glance
-    const span = Math.abs(Math.cos(h.rotor)) * 22 + 4;
-    ctx.fillStyle = '#dfe9f5';
-    ctx.fillRect(6 - span, -11, span * 2, 2);
-    ctx.fillRect(4, -11, 3, 5);
-
-    ctx.restore();
-}
-
-function drawTrooper(t) {
-    const swing = t.phase === 'chute' ? Math.sin(t.sway) * 5 : 0;
-
-    if (t.phase === 'chute') {
-        // Canopy
-        ctx.fillStyle = '#f2705f';
-        ctx.beginPath();
-        ctx.arc(t.x + swing, t.y - 30, 15, Math.PI, Math.PI * 2);
-        ctx.fill();
-        // Rigging
-        ctx.strokeStyle = '#e8eef8';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(t.x + swing - 14, t.y - 30);
-        ctx.lineTo(t.x, t.y - 12);
-        ctx.moveTo(t.x + swing + 14, t.y - 30);
-        ctx.lineTo(t.x, t.y - 12);
-        ctx.stroke();
-    }
-
-    // Body — y is the feet, so the man is drawn upward from there
-    ctx.fillStyle = '#d8dee9';
-    ctx.fillRect(t.x - 3, t.y - 12, 6, 8);
-    ctx.beginPath();
-    ctx.arc(t.x, t.y - 15, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = '#d8dee9';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    if (t.phase === 'walk') {
-        const stride = Math.sin(t.step) * 3;
-        ctx.moveTo(t.x, t.y - 4);
-        ctx.lineTo(t.x - stride, t.y);
-        ctx.moveTo(t.x, t.y - 4);
-        ctx.lineTo(t.x + stride, t.y);
+function stepSling(dt) {
+    sling.wait = Math.max(0, sling.wait - dt);
+    if (sling.dir) {
+        sling.angle += sling.dir * sling.speed * dt;
+        sling.speed = Math.min(TURN_SPEED, sling.speed + TURN_GAIN * dt);
     } else {
-        ctx.moveTo(t.x - 2, t.y - 4);
-        ctx.lineTo(t.x - 2, t.y);
-        ctx.moveTo(t.x + 2, t.y - 4);
-        ctx.lineTo(t.x + 2, t.y);
+        sling.speed = TURN_START;
+        if (sling.aim !== null) sling.angle += clamp(sling.aim - sling.angle, -AIM_SPEED * dt, AIM_SPEED * dt);
     }
-    ctx.stroke();
+    sling.angle = clamp(sling.angle, -MAX_ANGLE, MAX_ANGLE);
+
+    const onAim = sling.aim === null || Math.abs(sling.aim - sling.angle) < 0.02;
+    if ((sling.throwing || sling.owed) && onAim && throwStone()) sling.owed = false;
 }
 
-function drawBullets() {
-    ctx.fillStyle = '#ffe9a8';
-    for (const b of bullets) {
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, BULLET_R, 0, Math.PI * 2);
-        ctx.fill();
+function stepFlock(dt) {
+    nextBird -= dt;
+    if (nextBird > 0 || !flock.length) return;
+    addBird(flock.pop());
+    nextBird = field().every * between(0.8, 1.2);
+}
+
+function stepStones(dt) {
+    stones = stones.filter((s) => {
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        if (hitSomething(s)) return false;
+        if (s.x > -10 && s.x < W + 10 && s.y > -10) return true;
+        streak = 0; // it hit nothing
+        return false;
+    });
+}
+
+function hitSomething(s) {
+    const b = birds.find(({ kind, x, y }) => Math.abs(s.x - x) <= BIRDS[kind].w / 2 + STONE_R && Math.abs(s.y - y) <= BIRDS[kind].h / 2 + STONE_R);
+    if (b) {
+        hitBird(b);
+        return true;
     }
+    const reach = THISTLE_R + STONE_R;
+    const t = thistles.find((o) => o.phase === 'float' && Math.hypot(s.x - o.x, s.y - (o.y - THISTLE_R)) <= reach);
+    if (!t) return false;
+    thistles.splice(thistles.indexOf(t), 1);
+    puff(t.x, t.y - THISTLE_R, '#fff', 10);
+    payHit(THISTLE_POINTS);
+    return true;
 }
 
-function drawParticles() {
-    for (const p of particles) {
-        ctx.globalAlpha = Math.max(0, 1 - p.age / p.life);
-        ctx.fillStyle = p.colour;
-        ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
-    }
-    ctx.globalAlpha = 1;
-}
-
-// ---------------------------------------------------------------------------
-// Frame driver
-// ---------------------------------------------------------------------------
-
-var lastTime = 0;
-
-function frame(now) {
-    const dt = lastTime ? Math.min(MAX_FRAME_DT, (now - lastTime) / 1000) : 0;
-    lastTime = now;
-    step(dt);
-    draw();
-    requestAnimationFrame(frame);
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-
-window.addEventListener('keydown', (e) => {
-    // Held keys auto-repeat. That is what you want for the gun — the cooldown
-    // already paces it — but a Space still held from the shot that lost the
-    // tower must not restart the run out from under the player.
-    if (e.key === ' ' || e.code === 'Space') {
-        if (state === 'running') fire();
-        else if (!e.repeat && state !== 'paused') startGame();
-        e.preventDefault();
+function hitBird(b) {
+    puff(b.x, b.y, b.kind === 'dove' ? '#fff' : '#3a3444', 7);
+    b.hits--;
+    if (b.hits > 0) { // a raven's first stone: no points, but no miss either
+        streak++;
         return;
     }
-    if (e.key === 'p' || e.key === 'P') {
-        if (!e.repeat) togglePause();
-        e.preventDefault();
-        return;
+    birds.splice(birds.indexOf(b), 1);
+    leaving.push({ ...b, vx: b.vx * 1.5, vy: -170 });
+    if (b.kind === 'dove') {
+        score = Math.max(0, score + BIRDS.dove.points);
+        streak = 0;
+    } else {
+        payHit(BIRDS[b.kind].points);
     }
-    if (e.key === 'r' || e.key === 'R') {
-        if (!e.repeat && state !== 'idle') startGame();
-        e.preventDefault();
-        return;
+}
+
+function stepBirds(dt) {
+    for (const b of birds) {
+        b.x += b.vx * dt;
+        b.flap += dt;
+        b.drop -= dt;
+        const clear = b.x > EDGE_SAFE && b.x < W - EDGE_SAFE && Math.abs(b.x - TOWER_X) > TOWER_SAFE;
+        if (b.load && b.drop <= 0 && clear) {
+            addThistle(b.x, b.y + BIRDS[b.kind].h / 2 + THISTLE_R);
+            b.load--;
+            b.drop = DROP_EVERY;
+        }
     }
-    if (['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(e.key)) {
-        heldKeys.add(e.key);
-        refreshKeyDir();
-        e.preventDefault();
+    birds = birds.filter((b) => (b.vx > 0 ? b.x < W + 60 : b.x > -60));
+}
+
+function stepThistles(dt) {
+    for (const t of thistles) {
+        if (t.phase === 'float') {
+            t.x += wind * dt;
+            t.y += THISTLE_FALL * dt;
+            t.sway += dt * 1.8;
+            if (t.y >= GROUND_Y) {
+                t.y = GROUND_Y;
+                t.phase = 'roll';
+                t.side = t.x < TOWER_X ? 'left' : 'right';
+            }
+        } else if (t.phase === 'roll') {
+            // Its place moves outwards as others take root before it.
+            const out = TOWER_HALF_W + ROOT_GAP + countRooted(t.side) * ROOT_STEP;
+            const gap = TOWER_X + (t.side === 'left' ? -out : out) - t.x;
+            const move = clamp(gap, -ROLL_SPEED * dt, ROLL_SPEED * dt);
+            t.x += move;
+            t.turn += move / 9;
+            if (move === gap) t.phase = 'root';
+        }
     }
-});
+    // The wind can carry one right off the field.
+    thistles = thistles.filter((t) => t.x > -THISTLE_R && t.x < W + THISTLE_R);
+}
 
-window.addEventListener('keyup', (e) => {
-    if (heldKeys.has(e.key)) {
-        heldKeys.delete(e.key);
-        refreshKeyDir();
+function stepPicture(dt) {
+    for (const b of leaving) {
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.flap += dt * 1.6;
     }
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') togglePause();
-    else startGame();
-});
-
-// ---------------------------------------------------------------------------
-// Init
-// ---------------------------------------------------------------------------
-
-seedRng((Date.now() ^ 0x5f3759df) >>> 0);
-best = loadBest();
-state = 'idle';
-updateHud();
-draw();
-requestAnimationFrame(frame);
+    leaving = leaving.filter((b) => b.y > -40);
+    for (const p of puffs) {
+        p.age += dt;
+        p.x += (p.vx + wind) * dt;
+        p.y += p.vy * dt;
+        p.vx *= 1 - 2 * dt;
+        p.vy += (30 - p.vy) * dt * 2;
+    }
+    puffs = puffs.filter((p) => p.age < p.life);
+}
