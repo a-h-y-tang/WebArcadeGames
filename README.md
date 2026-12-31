@@ -8,7 +8,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 |---|---|---|
 | Lost Sheep | [LostSheep/](LostSheep/) | Complete |
 | Nonogram | [Nonogram/](Nonogram/) | Complete |
-| Thorns and Thistles | [Pang/](Pang/) | In Progress |
+| Thorns and Thistles | [Pang/](Pang/) | Complete |
 | Mastermind | [Mastermind/](Mastermind/) | Complete |
 | Mini Golf | [MiniGolf/](MiniGolf/) | Complete |
 | Stained Glass Hop | [StainedGlassHop/](StainedGlassHop/) | Complete |

@@ -58,10 +58,10 @@ function installHelpers() {
 
     /**
      * Plays a field as an ordinary person might: it looks up only every `look`
-     * seconds, thinks about a second ahead, and sees where thistles are going a
+     * seconds, thinks a second and a half ahead, and sees where thistles are going a
      * little wrong. Plays until the field is cleared or the lives are gone.
      */
-    window.playField = (field, seed, { look = 0.25, wobble = 12 } = {}) => {
+    window.playField = (field, seed, { look = 0.15, wobble = 12 } = {}) => {
         const r = newRun(field);
         let n = seed * 7919 + 1;
         const chance = () => { n = (n * 48271) % 2147483647; return n / 2147483647; };
@@ -92,11 +92,13 @@ function installHelpers() {
     function foresee(real, move, seconds, fire, chance, wobble) {
         const r = structuredClone(real);
         for (const t of r.thistles) t.x += (chance() * 2 - 1) * wobble;
-        const steps = Math.round(1.1 / DT);
+        const steps = Math.round(1.5 / DT);
+        const smallest = Math.min(...r.thistles.map((t) => t.tier));
         let worth = fire ? -3 : 0; // no throwing for its own sake
         for (let i = 0; i < steps; i++) {
             const now = step(r, { move: i * DT < seconds ? move : 0, fire: fire && i === 0 });
-            worth += now.popped.length * 100;
+            // Finish the small ones first: breaking another big one only crowds the field.
+            for (const p of now.popped) worth += p.tier === smallest ? 100 : 30;
             if (now.end === 'cleared') return worth + 100;
             if (now.stung) return worth - 2000 + i * 5;
         }

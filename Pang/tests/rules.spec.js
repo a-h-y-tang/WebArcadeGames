@@ -11,10 +11,10 @@ test.describe('thistles', () => {
             const r = bare([{ tier, x: 60, y: 300 }]);
             r.hand.x = 600;
             runFor(r, 3);
+            while (r.thistles[0].vy >= 0) step(r, STILL); // up to a bounce
             const tops = [];
             for (let i = 0; i < 3; i++) {
                 let top = H;
-                runFor(r, 0.01);
                 while (r.thistles[0].vy < 0) { step(r, STILL); top = Math.min(top, r.thistles[0].y); }
                 while (r.thistles[0].vy >= 0) step(r, STILL);
                 tops.push(Math.round(H - top));
@@ -76,12 +76,13 @@ test.describe('the cord', () => {
             runFor(r, 0.2, { move: 1, fire: true });
             const second = { ...r.cord };
             runFor(r, 1);
-            return { first, second, x: r.hand.x, gone: r.cord };
+            return { first, second, x: r.hand.x, gone: r.cord, left: r.thistles.length };
         });
         expect(out.second.x).toBe(out.first.x);
         expect(out.second.top).toBeLessThan(out.first.top);
         expect(out.x).toBeGreaterThan(out.first.x);
         expect(out.gone).toBe(null);
+        expect(out.left).toBe(1); // well to one side, so never touched
     });
 
     test('a big thistle breaks into two of the next size, flying apart', async ({ page }) => {
@@ -258,7 +259,7 @@ test.describe('the twelve fields', () => {
     for (let part = 0; part < 4; part++) {
         test(`an ordinary player can clear fields ${part * 3 + 1} to ${part * 3 + 3}`, async ({ page }) => {
             test.setTimeout(60_000);
-            const games = await page.evaluate((p) => [0, 1, 2].flatMap((i) => [1, 2, 3].map((seed) => ({
+            const games = await page.evaluate((p) => [0, 1, 2].flatMap((i) => [1, 2, 3, 4, 5, 6].map((seed) => ({
                 field: p * 3 + i + 1, ...playField(p * 3 + i, seed),
             }))), part);
             for (const field of [1, 2, 3].map((i) => part * 3 + i)) {
@@ -283,7 +284,7 @@ test.describe('what the browser remembers', () => {
 
     test('a name is tidied and cut to twelve letters', async ({ page }) => {
         const names = await page.evaluate(() => ['  Ruth   of Moab ', 'Nebuchadnezzar', '', '😀'.repeat(15)].map(cleanName));
-        expect(names).toEqual(['Ruth of Moab', 'Nebuchadnezz', 'Reaper', '😀'.repeat(12)]);
+        expect(names).toEqual(['Ruth of Moab', 'Nebuchadnezz', 'Gleaner', '😀'.repeat(12)]);
     });
 
     test('nonsense in storage is ignored', async ({ page }) => {

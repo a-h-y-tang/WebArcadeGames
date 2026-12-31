@@ -54,7 +54,7 @@ test.describe('Thorns and Thistles on a phone', () => {
             const board = await page.locator('#canvas').boundingBox();
             expect(board.y, at).toBeGreaterThanOrEqual(0);
             expect(board.y + board.height, at).toBeLessThanOrEqual(size.height + 1);
-            expect(Math.max(board.width / size.width, board.height / size.height), at).toBeGreaterThan(0.75);
+            expect(Math.max(board.width / size.width, board.height / size.height), at).toBeGreaterThan(size.height < 330 ? 0.55 : 0.75); // on the smallest phone held sideways, the thumbs need the sides
             const things = [];
             for (const k of BUTTONS) things.push([k, await T.control(page, k).boundingBox()]);
             for (const id of ['#score', '#field', '#lives', '#light']) things.push([id, await page.locator(id).boundingBox()]);

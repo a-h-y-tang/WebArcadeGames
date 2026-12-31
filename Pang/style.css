@@ -1,114 +1,138 @@
-* {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
+:root {
+    --bg: #241c10;
+    --panel: #35291a;
+    --line: #7f6a47;
+    --ink: #fbf4e0;
+    --muted: #d6c6a2;
+    --accent: #f2c95c;
 }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body {
-    background: #0d1020;
-    color: #f4f4f4;
-    font-family: "Segoe UI", Tahoma, Verdana, sans-serif;
+    margin: 0;
+    height: 100vh;
+    height: 100dvh;
+    padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
     display: flex;
-    justify-content: center;
-    min-height: 100vh;
-    padding: 20px;
-}
-
-#container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 14px;
-}
-
-h1 {
-    font-size: 2rem;
-    letter-spacing: 3px;
-    color: #ff5da2;
-    text-shadow: 2px 2px 0 #1b6ca8;
-}
-
-#hud {
-    display: flex;
-    gap: 24px;
-    font-size: 1rem;
-    background: #171b2e;
-    padding: 8px 20px;
-    border-radius: 8px;
-}
-
-#hud strong {
-    color: #ffd166;
-}
-
-#canvas-wrapper {
-    position: relative;
-    width: 640px;
-    height: 480px;
-}
-
-canvas {
-    background: linear-gradient(#1b2140 0%, #10152b 100%);
-    border-radius: 10px;
-    display: block;
-    border: 2px solid #2a3358;
-}
-
-#overlay {
-    position: absolute;
-    inset: 0;
-    display: none;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 16px;
-    background: rgba(9, 11, 22, 0.86);
-    border-radius: 10px;
-    text-align: center;
-    padding: 20px;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% -20%, #6b532c, var(--bg)) fixed;
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
-#overlay.visible {
-    display: flex;
-}
+p, h1 { margin: 0; }
 
-#overlay-title {
-    font-size: 2.4rem;
-    color: #ff5da2;
-    text-shadow: 2px 2px 0 #1b6ca8;
-}
+/* --view and --view-h, the size of the board, are set by fitBoard() in ui.js. */
+#game { position: relative; width: var(--view, 640px); }
+canvas { display: block; width: var(--view, 640px); height: var(--view-h, 504px); border-radius: 8px; }
 
-#overlay-sub {
-    font-size: 1rem;
-    max-width: 440px;
-    color: #cfd2e0;
+.hud { display: flex; justify-content: space-between; gap: 8px; padding-bottom: 6px; }
+.stat { display: flex; flex-direction: column; line-height: 1.2; white-space: nowrap; }
+.stat .label { font-size: 12px; color: var(--muted); }
+.stat strong { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+#controls-hint { padding-top: 6px; font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; text-align: center; color: var(--muted); }
+
+kbd {
+    padding: 0 6px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel);
+    color: var(--ink);
+    font: inherit;
 }
 
 button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 18px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #57442a;
+    color: var(--ink);
     font: inherit;
+    font-size: 15px;
     font-weight: 600;
-    color: #0d1020;
-    background: #ffd166;
-    border: none;
-    border-radius: 6px;
-    padding: 10px 22px;
+    line-height: 1.2;
     cursor: pointer;
-    transition: transform 0.08s ease, background 0.15s ease;
+    touch-action: manipulation;
 }
+button:hover { filter: brightness(1.15); }
+button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #2a1c05; }
 
-button:hover {
-    background: #ffdb85;
-    transform: translateY(-1px);
-}
-
-#buttons {
+#overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10000; /* over the touch buttons */
     display: flex;
-    gap: 12px;
+    overflow-y: auto;
+    padding: 12px;
+    background: rgba(26, 18, 8, 0.6);
 }
 
-#controls-hint {
-    font-size: 0.85rem;
-    color: #8a8fa3;
+.card {
+    margin: auto;
+    width: min(420px, 100%);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
     text-align: center;
-    max-width: 640px;
+    line-height: 1.4;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+}
+.card p:empty { display: none; }
+.card h1 { font-size: 26px; line-height: 1.2; color: var(--accent); }
+#overlay-verse { font-family: Georgia, serif; font-style: italic; }
+#overlay-score { font-size: 22px; font-weight: 600; }
+
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+
+#picker { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+#picker strong { display: block; }
+
+#name-form div { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
+#name-input {
+    width: 170px;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid var(--muted);
+    border-radius: 10px;
+    background: #1c150b;
+    color: var(--ink);
+    font: inherit;
+    font-size: 16px; /* smaller, and iPhones zoom in on it */
+    -webkit-user-select: text; /* the touch layer turns selection off */
+    user-select: text;
+}
+
+#scores { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#scores th { font-size: 12px; font-weight: 400; color: var(--muted); }
+#scores th, #scores td { padding: 4px 6px; text-align: right; }
+#scores th:nth-child(2), #scores td:nth-child(2) { text-align: left; overflow-wrap: anywhere; }
+#scores tbody tr { border-top: 1px solid var(--line); }
+#scores .mine { color: var(--accent); font-weight: 600; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* A short window. On a phone held sideways the board goes between the touch
+   buttons, and the figures stand above the left ones. */
+@media (max-height: 480px) {
+    #controls-hint { display: none; }
+    .card { padding: 12px 16px; gap: 8px; width: min(560px, 100%); }
+}
+@media (max-height: 480px) and (min-aspect-ratio: 4/3) {
+    .tc-touch .hud { position: absolute; top: 0; right: 100%; flex-direction: column; margin-right: 12px; padding: 0; gap: 4px; }
+    .tc-touch .stat .label { font-size: 11px; }
+    .tc-touch .stat strong { font-size: 15px; }
+    .tc-touch .stat:last-child { display: none; } /* the best score is on the menu */
 }
