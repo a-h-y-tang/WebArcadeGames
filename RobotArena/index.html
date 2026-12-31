@@ -2,50 +2,73 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Robot Arena</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Dan’s Rearguard</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="game">
         <header class="hud">
-            <h1>ROBOT ARENA</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Wave</span><span id="wave">1</span></div>
-                <div class="stat"><span class="label">Lives</span><span id="lives">3</span></div>
-                <div class="stat"><span class="label">Best</span><span id="high">0</span></div>
-            </div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Place</span><strong id="place">1/12</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
         </header>
-
-        <div class="board-wrap">
-            <canvas id="canvas" width="640" height="480"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">ROBOT ARENA</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Game</button>
-            </div>
+        <div id="board-wrap">
+            <canvas id="canvas" width="640" height="480" role="img" aria-label="A field in the wilderness seen from above: the watchman, the beasts around him, and the stragglers to bring in"></canvas>
         </div>
+        <p id="verse"><strong></strong> <span></span></p>
+        <p id="controls-hint"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> walk &nbsp; <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> sling (hold) &nbsp; <kbd>P</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
 
-        <div class="help">
-            <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move (WASD)</p>
-            <p><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> fire</p>
-            <p><kbd>Space</kbd> start / restart &nbsp; <kbd>P</kbd> pause</p>
-            <p>Shoot every robot to clear the wave — touch the scientists to rescue them for rising bonuses.</p>
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Dan’s Rearguard</h1>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Watchman" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Place</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous place">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next place">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start Game</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
+            </div>
         </div>
     </main>
 
+    <div id="sticks">
+        <div id="stick-move" class="stick" role="img" aria-label="Walk"><span>Walk</span></div>
+        <button id="btn-pause" type="button" aria-label="Pause">❚❚</button>
+        <div id="stick-sling" class="stick" role="img" aria-label="Sling"><span>Sling</span></div>
+    </div>
+
+    <script src="places.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            pad: { kind: 'dpad', keys: { ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd' } },
-            pad2: { kind: 'dpad' },
-            buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true, side: 'left' }],
-            hint: 'Left pad moves · hold the right pad to shoot that way · ❚❚ pause',
-            help: '.help',
-            say: [['Press Space or click Start to play', 'Tap Start to play'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            fit: false, // the game sizes its own board: see fitBoard()
+            hide: '#controls-hint',
+            say: [['Press P to resume', 'Tap Resume to go on'], ['Press Space to start', 'Left thumb walks. Right thumb slings: hold it the way you want the stones to go.']],
         });
     </script>
 </body>

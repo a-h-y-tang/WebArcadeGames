@@ -63,6 +63,16 @@ test.describe('Dan’s Rearguard on a phone', () => {
         await expect(page.getByText(/Press P/)).toHaveCount(0);
     });
 
+    test('pause works while a thumb is still on a stick', async ({ page }) => {
+        await page.locator('#btn-start').tap();
+        await fingers(page, 'touchStart', ['#stick-move', 40, 0]);
+        await fingers(page, 'touchStart', ['#stick-move', 40, 0], ['#btn-pause', 0, 0]);
+        await expect.poll(() => page.evaluate(() => state)).toBe('paused');
+        await fingers(page, 'touchEnd');
+        expect(await aims(page)).toEqual([0, 0, 0, 0]);
+        expect(await page.evaluate(() => state)).toBe('paused');
+    });
+
     test('the board, figures and sticks do not overlap, upright or sideways', async ({ page }) => {
         for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 320, height: 500 }, { width: 568, height: 320 }, { width: 768, height: 1024 }]) {
             await page.setViewportSize(size);

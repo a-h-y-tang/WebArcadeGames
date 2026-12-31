@@ -1,167 +1,113 @@
-# Robot Arena — Design
+# Dan's Rearguard — Design
 
 ## Concept
 
-A twin-stick arena shooter. The player is trapped in a sealed testing arena
-with waves of hostile machines. Movement and aiming are independent: you walk
-with **WASD** and fire with the **arrow keys**, so you can back away from a
-pack while shooting into it. Scientists wander the floor; touching one rescues
-them for a bonus that grows with each rescue inside the same wave. Clearing
-every robot advances to the next, larger wave. Three lives, then it's over.
-
-Everything is drawn on a single 640×480 canvas with no images or audio assets,
-so the game opens straight from `index.html` with no build step or server.
-
-## Files
-
-| File | Role |
-|---|---|
-| `index.html` | HUD markup, canvas, overlay, controls help |
-| `style.css` | Neon-on-dark arcade styling for the shell and overlay |
-| `game.js` | All game state, simulation and rendering (classic script) |
-| `tests/robot-arena.spec.js` | Playwright suite (61 tests) |
-
-## Architecture
-
-`game.js` is a single classic (non-module) script, matching Slime Volley,
-Kaboom and Tetris in this repo. Top-level `let`/`const` bindings and function
-declarations are reachable from `page.evaluate()` as plain globals, which is
-what the tests drive.
-
-The world advances exclusively through `step(dt)`:
-
-```
-step(dt)
-  ├─ updatePlayer(dt)        input vector → velocity → clamp to arena, tick invulnerability
-  ├─ updateFiring(dt)        cooldown timer → spawn bullet along the aim vector
-  ├─ updateBullets(dt)       move, kill at walls, collide with enemies (hitEnemy)
-  ├─ updateEnemies(dt)       per-type behaviour, separation, clamp, contact damage
-  ├─ updateEnemyBullets(dt)  move, kill at walls, contact damage
-  ├─ updateHumans(dt)        wander, bounce, rescue on touch
-  ├─ updateParticles(dt)     decay debris
-  └─ wave timer              all enemies dead for WAVE_DELAY → nextWave()
-```
-
-`step()` returns immediately unless `state === 'running'`, so idle, paused and
-game-over states all freeze the world with one guard. The real-time loop
-(`frame()`) only measures `dt`, calls `step()` and `draw()` — it holds no
-logic of its own, so a test simulating 60 fixed 1/60 s steps sees exactly what
-a player sees over one second.
-
-State machine: `idle → running ⇄ paused`, and `running → over → running`
-(restart). The overlay is shown for every state except `running`.
+A twin-stick arena game: walking and slinging are separate, so you can back away from a
+pack while driving it off. It was called Robot Arena, which is also the name of a
+commercial series of games, so it has a new name and a theme of its own. The rules are the
+same. Robots are now beasts of the wilderness, which run away and are not killed.
+Scientists are now stragglers on the march.
 
 ## Mechanics
 
-### Player
+The rules and points are in the [README](README.md). Sizes, speeds and times are the
+constants at the top of `places.js` and `game.js`.
 
-- Radius 10, speed 190 px/s, clamped inside the 16 px arena wall.
-- The movement vector is normalised, so diagonals are not faster.
-- Firing is on a 0.14 s cooldown; bullets travel 430 px/s and die at the wall.
-- Losing a life recentres the player, clears every enemy bullet and grants
-  `INVULN_TIME` (2 s) of invulnerability, drawn as a blinking shield ring.
+- He walks at 190 px/s, no faster on a slant, and slings a stone every 0.14 seconds.
+- Nothing starts within 110 px of him, and nothing can harm him for the first 1.5 seconds.
+- Beasts are a little faster at each place (`gain` in `KINDS`), and ease apart when they
+  overlap.
+- A place is over 1.5 seconds after its last beast has gone.
 
-### Enemies
+| Place | New |
+|---|---|
+| 1 Mount Sinai | Scorpions |
+| 2 Kibroth-hattaavah | Ostriches and an adder |
+| 3 Hazeroth | A wolf |
+| 4 Rithmah | More adders |
+| 5 Rimmon-parez | Nine ostriches |
+| 6 Libnah | Night |
+| 7 Rissah | All four |
+| 8 Mount Shapher | Wind |
+| 9 Ezion-gaber | Eight wolves |
+| 10 Kadesh | Night, with more adders |
+| 11 Mount Hor | Wind, with eight adders |
+| 12 The Plains of Moab | 24 beasts, six stragglers |
 
-| Type | Behaviour | Speed | HP | Points |
-|---|---|---|---|---|
-| Grunt | Walks straight at the player with a slight sway | 62 | 1 | 100 |
-| Sentry | Repositions slowly between anchors, fires every 2.2 s | 38 | 2 | 150 |
-| Drifter | Constant velocity, ricochets off the walls | 168 | 1 | 125 |
-| Hunter | Chases the player's position a quarter-second ahead | 128 | 1 | 200 |
+### High scores
 
-Each type's speed ramps by a per-type `ramp` value for every wave beyond the
-first. Grunts appear from wave 1, sentries and drifters from wave 2, hunters
-from wave 3; the mix tilts toward the nastier types as waves climb. A light
-separation force keeps a pack from collapsing into a single blob, and every
-enemy is clamped inside the arena each tick.
-
-### Humans
-
-Scientists wander with a random heading that changes every 0.8–2.2 s, bouncing
-off the walls. Touching one rescues them: the rescue chain increments (capped
-at 10) and awards `100 × chain`, so the first rescue in a wave is worth 100,
-the second 200, and so on. The chain resets at the start of every wave.
-
-### Waves
-
-`enemyCountForWave(w) = min(5 + 2w, 26)` robots and
-`humanCountForWave(w) = max(2, 5 - floor((w-1)/2))` scientists spawn at random
-free spots at least `SPAWN_CLEARANCE` (110 px) from the player. When the last
-robot dies, a 1.5 s pause runs before the next wave arrives; the new wave
-clears leftover enemy fire and grants 1.5 s of invulnerability so the player
-never spawns into a crossfire.
-
-### Scoring
-
-- Robot destroyed: 100–200 points by type.
-- Scientist rescued: `100 × rescue chain`.
-- The high score is persisted in `localStorage` under `robot-arena-high` and
-  written only when the run beats it.
+The list holds five scores, best first; between equals the older stays ahead. A score that
+makes it asks for a name. If the game is left, or the page closed, before one is given, it
+is kept under the last name used.
 
 ## Controls
 
-| Input | Action |
+See the [README](README.md). Held keys come before a thumb on a stick. The sticks belong to
+this game (`makeStick()`), because the shared touch pads give one direction to a thumb, and
+aiming needs more. The menus ignore presses for the first half second after a game ends, and
+ignore the repeats of a held key, so keys still held from play do nothing.
+
+## Screens
+
+`state` is `idle`, `running`, `paused`, `over` or `won`. One card (`showScreen()`) serves for
+all but `running`.
+
+`fitBoard()` makes the board as large as the window allows. On an upright phone the sticks
+have a strip below it. Sideways they are on either side, with the figures at the top right,
+and the verse is shown only on the pause screen. The canvas is drawn at the screen's own
+resolution, and the ground is painted once for each place and size.
+
+## Code layout
+
+| File | Contents |
 |---|---|
-| `W` `A` `S` `D` | Walk (8-way, normalised diagonals) |
-| `↑` `↓` `←` `→` | Fire (8-way, independent of movement) |
-| `Space` | Start / restart |
-| `P` | Pause / resume |
-| Start button | Start, restart, or resume from pause |
+| `places.js` | Sizes, the beasts, the twelve places |
+| `scores.js` | Everything saved in the browser, checked as it is read |
+| `game.js` | The state of a game and `step()` |
+| `draw.js` | Drawing only |
+| `ui.js` | Menus, keys, sticks, fitting the screen, the main loop |
+| `tests/rules.spec.js` | The rules, and a bot that must clear every place |
+| `tests/game.spec.js` | Menus, scores, saves, keys, window sizes |
+| `tests/game.touch.spec.js` | Play on an emulated phone |
 
-Window blur clears held keys, so alt-tabbing mid-run doesn't leave the player
-walking into a wall.
+The scripts share the global scope, as in the other games here, so that the tests can drive
+the engine directly. `step()` works in slices of at most 1/120 s, so that a stone does not
+jump over a beast when frames are slow. `seedRandom()` lets a test repeat a game exactly.
 
-## Testing
+### Saved in localStorage
 
-Written test-first with `@playwright/test`. The suite (61 tests) loads
-`index.html` over `file://` and drives the exposed globals:
+| Key | Contents |
+|---|---|
+| `dansrearguard-reached` | How many places are open |
+| `dansrearguard-scores` | The top five |
+| `dansrearguard-name` | The last name signed |
 
-- `step(dt)`, `startGame()`, `togglePause()`, `loseLife()`, `updateHud()`, `draw()`
-- `moveDir(dx, dy)`, `fireDir(dx, dy)`, `setPlayerPos(x, y)`
-- `spawnEnemy(type, x, y)`, `spawnHuman(x, y)`, `spawnEnemyBullet(x, y, vx, vy)`, `hitEnemy(e)`
-- state: `state`, `score`, `wave`, `lives`, `rescueChain`, `rescued`, `shotsFired`,
-  `player`, `enemies`, `bullets`, `enemyBullets`, `humans`
+If the browser refuses storage, all of this is kept in memory until the page closes.
 
-Coverage: idle state and HUD, starting and spawn placement, movement including
-diagonal normalisation and wall clamping, firing cadence and bullet lifetime,
-each enemy behaviour, damage and invulnerability, rescues and the bonus chain,
-wave progression, pausing, game over, high-score persistence, and that the
-canvas is actually painted.
+## Bugs fixed
 
-Two helpers keep the timing-sensitive tests honest: `s(n)` runs `n` fixed
-1/60 s steps, and `hold()` parks a motionless drifter in a corner so a long
-test isn't disturbed by a wave rolling over mid-simulation.
-
-Run just this game's tests with:
-
-```powershell
-npx playwright test RobotArena/tests/
-```
+1. On a phone a thumb could only walk or shoot in four directions, never on a slant.
+2. The game did not start in a browser that blocks storage.
+3. Leaving the window did not pause.
+4. Holding P flickered between paused and running.
+5. Ctrl+P paused the game, and Ctrl+A, S, D and W were taken from the browser.
+6. Space still held at the end started a new game before the result was seen.
+7. The best score was saved only at the end of a game.
+8. The board was a fixed 640 × 480: cut off in short windows and small on phones.
+9. The player flickered quickly while safe. A steady ring now shows the time left.
+10. Found in review: phones send no click for a second finger, so Pause did nothing while a
+    thumb was on a stick.
 
 ## Assumptions
 
-Decisions taken without further input, per the simpler-interpretation rule:
-
-- **Keyboard-only twin stick.** Robotron-style cabinets use two joysticks. The
-  keyboard equivalent chosen here is WASD to move and arrow keys to fire; no
-  mouse aiming is implemented, which keeps the input surface (and its tests)
-  small.
-- **Branch naming.** The task asked for a branch named after the game
-  (`robot-arena`), but this session is also required to develop and push on
-  its designated branch. The designated branch wins, since pushing elsewhere
-  is explicitly forbidden; the game folder and games.json id carry the
-  kebab-case name instead.
-- **Robots ignore the scientists.** In the arcade original, enemies can kill
-  the humans you're trying to save. Here scientists are purely a bonus
-  opportunity, which removes a whole class of AI and timing edge cases.
-- **Waves persist through death.** Losing a life recentres the player and
-  clears enemy fire but does not restart the wave, so a hard-won wave isn't
-  undone by one mistake.
-- **One hit, one life.** No shields or power-ups; damage is binary and every
-  enemy contact or enemy bullet costs a life.
-- **No extra lives.** Score awards no additional lives, so a long run is
-  limited by the three starting lives.
-- **Randomised spawns.** Wave composition and spawn positions are random
-  rather than seeded. Tests avoid depending on the randomness by clearing the
-  arrays and spawning exactly what they need.
+- The folder and catalogue id stay `RobotArena` and `robot-arena`, so links keep working.
+- Twelve places replace the endless waves, because more levels were asked for. Their beasts
+  are set by hand, in numbers close to the old waves. The old best score is not carried
+  over, because it was from an endless game. It is left in the browser untouched.
+- Night, wind and the points for lives left are new.
+- "Accessible from the home screen" is taken to mean this game's own menu.
+- Closing the page ends the game. Its score and the places it opened are kept.
+- Verses follow the King James Version, some shortened. The camps keep the order of
+  Numbers 33, with others left out.
+- Difficulty was checked with simple bots only. One that reacts at once usually finishes the
+  march; one that takes 0.4 seconds gets to places 4 to 10. No person has play-tested it.

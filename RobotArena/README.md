@@ -1,59 +1,61 @@
-# Robot Arena
+# Dan's Rearguard
 
-A twin-stick arena shooter on an HTML5 canvas. Walk with one hand, shoot with
-the other, clear every robot in the wave — and rescue the scientists while
-you're at it.
+> The standard of the camp of the children of Dan set forward, which was the rereward of
+> all the camps throughout their hosts.
+> — Numbers 10:25
 
-![Robot Arena](screenshot.png)
+When Israel marched through the wilderness, the tribe of Dan came last. You are a watchman
+of Dan. Walk and sling at once: drive off the beasts, and bring in those who have fallen
+behind. The march goes through twelve of the camps in Numbers 33, from Mount Sinai to the
+plains of Moab, each with a verse below the board.
 
-## Playing
+The camps are from Scripture. The beasts and stragglers at each are made up for the game.
+No beast is killed: a stone sends it running.
 
-Open `index.html` in any modern browser. No build step, no server.
+Open `index.html` in any browser. There is no build step and no server.
+
+![Dan's Rearguard](screenshot.png)
 
 ## Controls
 
 | Input | Action |
 |---|---|
-| `W` `A` `S` `D` | Move |
-| `↑` `↓` `←` `→` | Fire (independent of movement) |
-| `Space` | Start / restart |
-| `P` | Pause / resume |
+| W A S D | Walk, in eight directions |
+| ← ↑ ↓ → (hold) | Sling stones that way, in eight directions |
+| P | Pause or resume |
+| Space or Enter | Start, or the main button of a menu |
+| Left stick, right stick, ❚❚ | Walk, sling and pause on a phone or tablet, in any direction |
 
-## How it works
+## Rules
 
-- Every wave drops a fresh pack of robots and a few wandering scientists into
-  the arena.
-- Shoot every robot to clear the wave. A short breather, then the next wave
-  arrives — bigger, faster, and with meaner machines in the mix.
-- Touch a scientist to rescue them. The first rescue in a wave is worth 100,
-  the second 200, the third 300, and so on up to 1000. The chain resets each
-  wave, so sweeping them up in one run is worth far more than picking at them.
-- Any contact with a robot, or with a sentry's shot, costs one of your three
-  lives. You respawn in the centre with a couple of seconds of shield.
+- Drive off every beast and the camp moves on to the next place.
+- Touch a straggler to bring them in. The first at a place is worth **100**, the next 200,
+  then 300, and so on up to 1000. Beasts leave stragglers alone, and any you do not reach
+  come in by themselves once the way is clear, for no points.
+- A beast or its venom costs one of three **lives**. You get up in the middle, safe for two
+  seconds, and the beasts already driven off stay away.
+- Each life left at the end of the march gives **500**.
+- Any place you have reached can be started from the menu, with a score of 0.
 
-## The robots
+| Beast | What it does | Points |
+|---|---|---|
+| Scorpion | Comes straight for you | 100 |
+| Ostrich | Runs straight on, and back again from the edge | 125 |
+| Adder | Slow. Spits venom, and takes two stones | 150 |
+| Wolf | Fast, and heads for where you are going | 200 |
 
-| Robot | Look | Behaviour | Points |
-|---|---|---|---|
-| Grunt | Orange box | Marches straight at you | 100 |
-| Sentry | Purple sphere | Shoots back, takes two hits | 150 |
-| Drifter | Blue diamond | Ricochets off the walls at speed | 125 |
-| Hunter | Red triangle | Fast, and aims where you're heading | 200 |
+At night you see only what is near, and eyes in the dark. In the wind your stones bend to
+the right.
 
-Grunts show up from wave 1, sentries and drifters from wave 2, hunters from
-wave 3.
-
-## Scoring
-
-Points come from destroyed robots and rescued scientists. Your best run is
-saved in the browser's local storage and shown as **Best** in the HUD.
+The top five scores are kept in your browser with the names you give, and can be opened
+from the menu.
 
 ## Tests
 
-```powershell
+From the repository root:
+
+```
 npx playwright test RobotArena/tests/
 ```
 
-61 Playwright tests cover movement, shooting, each robot's behaviour, damage
-and invulnerability, rescues, wave progression, pausing, and game over. See
-[DESIGN.md](DESIGN.md) for how the code is put together.
+How it works is in [DESIGN.md](DESIGN.md).
