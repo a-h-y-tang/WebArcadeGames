@@ -125,7 +125,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Marble Spiral | [MarbleSpiral/](MarbleSpiral/) | Complete |
 | Barrel Climb | [BarrelClimb/](BarrelClimb/) | Complete |
 | Joseph's Storehouse | [BurgerTime/](BurgerTime/) | Complete |
-| Peg Pop | [PegPop/](PegPop/) | Complete |
+| Peg Pop | [PegPop/](PegPop/) | In Progress |
 | Nehemiah's Wall | [NehemiahsWall/](NehemiahsWall/) | Complete |
 | Shepherd's Sling | [ShepherdsSling/](ShepherdsSling/) | Complete |
 | Hezekiah's Tunnel | [CavernRaider/](CavernRaider/) | Complete |
