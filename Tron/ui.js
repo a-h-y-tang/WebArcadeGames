@@ -93,7 +93,7 @@ function goalText(name) {
         : `You won it by ${rounds.yours} rounds to ${rounds.theirs}.`;
 }
 
-/** The small print: what the next place brings, or how to begin. */
+/** The small print: what the next place brings, or how to begin. Once there are places to pick, showPick() writes the menu's. */
 function helpText(name) {
     if (name === 'cleared') return PLACES[level].note;
     return name === 'menu' ? 'Press Space to start' : '';
@@ -142,6 +142,7 @@ function showPick() {
     pick = clamp(pick, 1, reached);
     byId('pick-name').textContent = `${pick}. ${PLACES[pick - 1].name}`;
     byId('overlay-sub').textContent = reached > 1 ? quote(PLACES[pick - 1]) : '';
+    if (reached > 1) byId('overlay-help').textContent = PLACES[pick - 1].note;
     // Not `disabled`: that would drop the focus, and Space would start the game.
     btnPrev.setAttribute('aria-disabled', pick === 1);
     btnNext.setAttribute('aria-disabled', pick === reached);

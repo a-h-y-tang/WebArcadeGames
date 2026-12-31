@@ -38,8 +38,10 @@ test.describe('the menu', () => {
         await expect(page.locator('#pick-name')).toHaveText('3. Rehoboth');
         await page.locator('#btn-next').click({ force: true }); // greyed out: no more to choose
         await expect(page.locator('#pick-name')).toHaveText('3. Rehoboth');
+        await expect(page.locator('#overlay-help')).toContainText('the sides are open'); // not only on the card before it
         await page.keyboard.press('ArrowLeft');
         await expect(page.locator('#pick-name')).toHaveText('2. Elim');
+        await expect(page.locator('#overlay-help')).toContainText('Twelve wells');
         await expect(page.locator('#overlay-sub')).toContainText('Exodus\u00a015:27');
         await page.keyboard.press('Space');
         expect(await page.evaluate(() => [state, level])).toEqual(['playing', 2]);
