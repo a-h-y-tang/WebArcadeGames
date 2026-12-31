@@ -21,11 +21,13 @@ async function open(page, saved = {}) {
 /** Starts room `n`, laid out like this plan if one is given. */
 const start = (page, n, plan) => page.evaluate(([number, rows]) => {
     startGame(number);
-    if (!rows) return;
-    room = makeRoom(rows);
-    aim = solve(room, room.start)?.length ?? 1;
-    setPosition(room.start);
-    changed();
+    if (rows) {
+        room = makeRoom(rows);
+        aim = solve(room, room.start)?.length ?? 1;
+        setPosition(room.start);
+        changed();
+    }
+    maybeFit(); // the next frame would do it, but a test may click before then
 }, [n, plan]);
 
 /** The board as rows of text, with the marks of a plan. */

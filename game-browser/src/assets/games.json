@@ -47,7 +47,7 @@
   {
     "id": "ark-loading",
     "name": "Ark Loading",
-    "description": "Help Noah push every crate of food into the ark's storerooms before the rain begins",
+    "description": "Help Noah push every crate of food onto its mark, through twelve rooms of the ark",
     "category": "Puzzle",
     "dir": "ArkLoading",
     "path": "games/ArkLoading/index.html",

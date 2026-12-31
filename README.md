@@ -49,7 +49,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Light Cycles | [LightCycles/](LightCycles/) | Complete |
 | Zacchaeus Climb | [ZacchaeusClimb/](ZacchaeusClimb/) | Complete |
 | Breastplate Gems | [BreastplateGems/](BreastplateGems/) | Complete |
-| Ark Loading | [ArkLoading/](ArkLoading/) | In progress |
+| Ark Loading | [ArkLoading/](ArkLoading/) | Complete |
 | Pyramid Solitaire | [PyramidSolitaire/](PyramidSolitaire/) | Complete |
 | Bowling | [Bowling/](Bowling/) | Complete |
 | Flow | [Flow/](Flow/) | Complete |
