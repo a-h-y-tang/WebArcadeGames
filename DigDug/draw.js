@@ -8,7 +8,8 @@ const H = SKY + ROWS * CELL + BED; // 520
 const TURF = SKY + CELL;           // the line of the surface
 
 const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
+const screenCtx = canvas.getContext('2d');
+let ctx = screenCtx; // what the helpers below paint on
 const stillness = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const left = (c) => c * CELL;
@@ -137,6 +138,25 @@ function drawEarth(stage) {
     for (let i = 0; i < 40; i++) poly('#87a84b', [i * 10, TURF - 2], [i * 10 + 2 + grain(i, 7) * 4, TURF - 8 - grain(i, 8) * 4], [i * 10 + 6, TURF - 2]);
 }
 
+// The earth is some six hundred specks that never change on a ground, so it is painted
+// once for each size of board and kind of earth, and copied from then on.
+const earth = document.createElement('canvas');
+let earthKey = '';
+
+function copyEarth(stage) {
+    const key = [stage, canvas.width, canvas.height].join();
+    if (key !== earthKey) {
+        earthKey = key;
+        earth.width = canvas.width; // this also wipes it
+        earth.height = canvas.height;
+        ctx = earth.getContext('2d');
+        ctx.setTransform(earth.width / W, 0, 0, earth.height / H, 0, 0);
+        drawEarth(stage);
+        ctx = screenCtx;
+    }
+    ctx.drawImage(earth, 0, 0, W, H);
+}
+
 function drawTunnels() {
     const cells = [];
     for (let r = 1; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (grid[r][c]) cells.push([r, c]);
@@ -146,6 +166,7 @@ function drawTunnels() {
             // Joined to the next cell where that is open too.
             if (isDug(r, c + 1)) ctx.rect(midX(c), topY(r) + pad, CELL, CELL - pad * 2);
             if (isDug(r + 1, c)) ctx.rect(left(c) + pad, midY(r), CELL - pad * 2, CELL);
+            if (isDug(r, c + 1) && isDug(r + 1, c) && isDug(r + 1, c + 1)) ctx.rect(midX(c), midY(r), CELL, CELL);
             if (r === 1) ctx.rect(left(c) + pad, TURF - 4, CELL - pad * 2, CELL / 2);
         }
     });
@@ -223,11 +244,11 @@ function drawDigger(x, y, now, walkingNow) {
 
 function drawGust() {
     if (!gust || !gust.cells.length) return;
-    const { dr, dc } = DIRS[player.dir];
+    const { dr, dc } = DIRS[gust.dir];
     const reach = gust.cells.length * CELL;
     const t = (clock - gust.at) / GUST_MS;
-    const x = midX(player.c);
-    const y = midY(player.r);
+    const x = midX(gust.c);
+    const y = midY(gust.r);
     ctx.globalAlpha = 0.85 * (1 - t * 0.6);
     for (const off of [-5, 0, 5]) {
         const from = 14 + t * 6;
@@ -298,7 +319,7 @@ function draw(now) {
     const built = won ? GROUNDS.length : state === 'cleared' ? level : level - 1;
 
     drawSky(now, stage, won);
-    drawEarth(stage);
+    copyEarth(stage);
     drawHouse(built);
     drawTunnels();
 

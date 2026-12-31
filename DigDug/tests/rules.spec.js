@@ -74,6 +74,11 @@ test.describe('the bellows', () => {
         expect(await page.evaluate(() => [pump(), moles[0].puff])).toEqual([false, 0]);
     });
 
+    test('a puff stays where it was blown, though the digger turns away', async ({ page }) => {
+        await stage(page, { at: [5, 2], dir: 'right', dug: along(5, 2, 4) });
+        expect(await page.evaluate(() => { pump(); movePlayer('up'); return [gust.r, gust.c, gust.dir, gust.cells.length]; })).toEqual([5, 2, 'right', 2]);
+    });
+
     test('they do not blow through earth, or through a rock', async ({ page }) => {
         await stage(page, { at: [5, 2], dir: 'right', dug: [[5, 4]], moles: [[5, 4]] });
         expect(await page.evaluate(() => pump())).toBe(false);

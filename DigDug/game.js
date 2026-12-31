@@ -48,7 +48,7 @@ let queued = null;  // a direction pressed while the last step was still being t
 let moveIn = 0;     // ms until the digger may step again
 let pumping = false;
 let pumpIn = 0;
-let gust = null;    // the last puff: { cells, at }
+let gust = null;    // the last puff: { r, c, dir, cells, at }, from where it was blown
 let caught = 0;     // ms left of the moment after a life is lost
 let caughtBy = '';  // mole | rock
 let events = [];    // for the picture: { kind, r, c, text, at }
@@ -222,7 +222,7 @@ function pump() {
         cells.push(cell);
         mole = moles.filter((m) => isAt(m, cell)).sort((a, b) => b.puff - a.puff)[0];
     }
-    gust = { cells, at: clock };
+    gust = { r: player.r, c: player.c, dir: player.dir, cells, at: clock };
     if (!mole) return false;
     mole.puff += 1;
     mole.pumpedAt = clock;
