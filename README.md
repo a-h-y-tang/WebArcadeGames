@@ -16,7 +16,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Locust Swarm | [LocustSwarm/](LocustSwarm/) | Complete |
 | Fruit of the Spirit | [FruitOfTheSpirit/](FruitOfTheSpirit/) | Complete |
 | Noah's Dove | [NoahsDove/](NoahsDove/) | Complete |
-| 2048 | [2048/](2048/) | In Progress |
+| 2048 | [2048/](2048/) | Complete |
 | Temple Stones | [TempleStones/](TempleStones/) | Complete |
 | Walls of Jericho | [WallsOfJericho/](WallsOfJericho/) | Complete |
 | Connect Four | [ConnectFour/](ConnectFour/) | Complete |

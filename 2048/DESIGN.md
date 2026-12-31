@@ -92,7 +92,8 @@ arrow key. The game sizes itself, so the layer's own scaling is off.
 | `best-2048` | The old version's best score. Read once, to start the Classic list |
 
 If storage is blocked, everything is kept in memory until the page closes. If another tab
-changes the saved games, this one returns to the menu, so a game cannot be signed twice.
+plays on with the same game or signs it, this one returns to the menu, so a game cannot be
+signed twice.
 
 ## Bugs fixed
 

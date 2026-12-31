@@ -375,6 +375,42 @@ test.describe('what the browser remembers', () => {
     });
 });
 
+test.describe('found in review', () => {
+    test('a game given up and signed does not claim there were no moves left', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await setUp(page, NEARLY_WON, { score: 40 });
+        await page.locator('#btn-new').click();
+        await page.locator('#name-input').press('Enter');
+        await expect(page.locator('#overlay-title')).toHaveText('Score saved');
+    });
+
+    test('playing another board in another tab leaves this one alone', async ({ page, context }) => {
+        await open(page);
+        await begin(page);
+        const other = await context.newPage();
+        await other.goto(URL);
+        await quick(other);
+        await begin(other, 'open');
+        await other.keyboard.press('ArrowLeft');
+        await other.keyboard.press('ArrowUp');
+        await page.evaluate(() => new Promise((done) => { setTimeout(done, 200); }));
+        expect(await view(page)).toBe('play');
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('ArrowDown');
+        const saved = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('2048-games'))).sort());
+        expect(saved).toEqual(['classic', 'open']);
+    });
+
+    test('a key press with no key, as autofill sends, does no harm', async ({ page }) => {
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        await open(page);
+        await page.evaluate(() => document.body.dispatchEvent(new Event('keydown', { bubbles: true })));
+        expect(errors).toEqual([]);
+    });
+});
+
 test.describe('the screen', () => {
     for (const [width, height] of [[1280, 800], [1920, 1080], [320, 568], [390, 664], [664, 320], [844, 390], [1024, 768]]) {
         test(`every board fits ${width} by ${height}`, async ({ page }) => {
@@ -401,6 +437,17 @@ test.describe('the screen', () => {
             }
         });
     }
+
+    test('the whole menu shows on a phone held sideways', async ({ page }) => {
+        await page.setViewportSize({ width: 750, height: 342 });
+        await open(page);
+        for (let i = 0; i < 12; i++) {
+            const box = await page.locator('.card').boundingBox();
+            expect(box.y).toBeGreaterThanOrEqual(0);
+            expect(box.y + box.height).toBeLessThanOrEqual(342);
+            await page.locator('#btn-next').click();
+        }
+    });
 
     test('every number is easy to read and stays on its tile', async ({ page }) => {
         await open(page);

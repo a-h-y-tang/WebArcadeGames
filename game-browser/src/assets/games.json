@@ -2,7 +2,7 @@
   {
     "id": "2048",
     "name": "2048",
-    "description": "Slide tiles to combine numbers and reach 2048",
+    "description": "Slide and join tiles to reach 2048, on the classic board and eleven more shapes",
     "category": "Puzzle",
     "dir": "2048",
     "path": "games/2048/index.html",
