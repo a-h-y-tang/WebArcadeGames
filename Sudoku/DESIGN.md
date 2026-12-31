@@ -93,7 +93,8 @@ five score nobody signs is kept under the last name used.
   "hard" puzzle needed less than that, and the other "hard" one could not be finished
   by ordinary reasoning at all.
 - `Ctrl`+`1` to `9`, which change browser tab, also wrote a number.
-- Pressing a grade or New Game by mistake wiped the board. Nothing was saved.
+- Pressing a grade or New Game by mistake wiped the board, and nothing was
+  saved. Each puzzle now keeps its place, and New game asks for a second press.
 - The clock ran on while the page was hidden.
 - The solved board was covered at once by its own success panel.
 - The canvas was a fixed 504 pixels: blurred on phones, small on desktops.

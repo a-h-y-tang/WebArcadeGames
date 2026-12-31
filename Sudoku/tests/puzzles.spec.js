@@ -238,12 +238,19 @@ test.describe('saving', () => {
         await expect(page.locator('#left')).toHaveText('5');
     });
 
-    test('New game leaves the saved one for another', async ({ page }) => {
+    test('New game asks again before it leaves the saved one for another', async ({ page }) => {
         await open(page);
         await start(page);
         await solve(page, 5);
         await page.keyboard.press('Escape');
-        await page.locator('#btn-new').click();
+        const again = page.locator('#btn-new');
+        await again.click();
+        await expect(again).toHaveText('Lose this one?');
+        await page.getByRole('button', { name: 'Easy 1, begun' }).click(); // thinks better of it
+        await expect(again).toHaveText('New game');
+        expect(await page.evaluate(() => Object.keys(loadGames()))).toEqual(['1']);
+        await again.click();
+        await again.click();
         await expect(page.locator('#left')).toHaveText('39');
         expect(await page.evaluate(() => [written, hints, elapsed])).toEqual([0, 0, 0]);
     });

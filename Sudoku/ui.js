@@ -17,6 +17,7 @@ let screen = 'menu';
 let pick = loadLevel(); // the puzzle chosen on the menu
 let best = null;       // the most this puzzle has paid, read as it is begun
 let signing = false;   // a top five score is waiting for a name
+let losing = false;    // New game has been pressed once
 let heldOver = false;  // a key may still be down from before the screen opened
 
 const onTouch = () => document.documentElement.classList.contains('tc-touch');
@@ -112,6 +113,12 @@ byId('levels').append(...GRADES.map(({ name }, g) => {
     return row;
 }));
 
+/** A puzzle already begun is only given up at a second press. */
+function askToLose(asking) {
+    losing = asking;
+    btnNew.textContent = asking ? 'Lose this one?' : 'New game';
+}
+
 /** Shows how each puzzle stands, and what can be done with the one chosen. */
 function showPick() {
     const [bests, games] = [loadBests(), loadGames()];
@@ -125,6 +132,7 @@ function showPick() {
     byId('pick').textContent = `${levelName(pick)}: ${paid === null ? 'not solved yet' : `best ${paid}`}`;
     btnStart.textContent = games[pick] ? 'Continue' : 'Start';
     btnNew.hidden = !games[pick];
+    askToLose(false);
 }
 
 function paidText() {
@@ -231,7 +239,10 @@ function proceed() {
 }
 
 btnStart.addEventListener('click', proceed);
-btnNew.addEventListener('click', () => startLevel(pick));
+btnNew.addEventListener('click', () => {
+    if (losing) startLevel(pick);
+    else askToLose(true);
+});
 btnHome.addEventListener('click', goHome);
 btnScores.addEventListener('click', () => showScreen('scores'));
 
