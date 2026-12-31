@@ -39,6 +39,7 @@ test.describe('Count the Cost on a phone', () => {
 
     test('board and header fit upright and sideways', async ({ page }) => {
         await start(page);
+        await page.evaluate(() => { startRun(11); run.score = 3340; updateHud(); }); // the widest figures
         for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 667, height: 331 }, { width: 320, height: 500 }]) {
             await page.setViewportSize(size);
             await page.waitForTimeout(150);
@@ -50,6 +51,9 @@ test.describe('Count the Cost on a phone', () => {
             expect(board.height, at).toBeGreaterThan(size.height * 0.75);
             const hud = await page.locator('.hud').evaluate((el) => [el.scrollWidth, el.clientWidth]);
             expect(hud[0], at).toBeLessThanOrEqual(hud[1]);
+            const last = await page.locator('#courses').boundingBox();
+            const pause = await page.locator('#btn-pause').boundingBox();
+            expect(last.x + last.width, at).toBeLessThan(pause.x);
         }
     });
 
