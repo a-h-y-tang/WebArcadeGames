@@ -62,7 +62,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Ark Builder | [ArkBuilder/](ArkBuilder/) | Complete |
 | Hex | [Hex/](Hex/) | Complete |
 | Benaiah's Snowy Day | [Pengo/](Pengo/) | Complete |
-| Blob Drop | [BlobDrop/](BlobDrop/) | Complete |
+| Dew of Hermon | [BlobDrop/](BlobDrop/) | In Progress |
 | FreeCell | [FreeCell/](FreeCell/) | Complete |
 | Story Mosaic | [FifteenPuzzle/](FifteenPuzzle/) | Complete |
 | Bible Words | [BibleWords/](BibleWords/) | Complete |
