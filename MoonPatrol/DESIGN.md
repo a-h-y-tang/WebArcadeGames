@@ -8,7 +8,8 @@ journey.
 
 The game was Moon Patrol, a moon buggy with craters, rocks and flying saucers. That is
 the name of a 1982 arcade game, so the name, the words and the picture are new. What
-you do is the same: one key jumps, one key shoots ahead and overhead at once.
+you do is the same: one key jumps, one key shoots ahead and overhead at once. The stone thrown ahead still flies at the height of a rock even in
+mid-leap, as the buggy's shot did.
 
 Joseph, governor of Egypt, sent wagons to Canaan to fetch his father (Genesis 45:19-21).
 When Jacob saw them his spirit revived (45:27), and they carried him, the little ones
@@ -105,8 +106,8 @@ unsteady timing.
 
 ## Bugs fixed
 
-- The flying saucers almost never reached the buggy: they passed over it unless it
-  jumped. The kites that replace them stop above the wagon and dive.
+- As the game sped up, the flying saucers passed over a buggy on the ground without ever
+  coming low enough to touch it. The kites that replace them stop above and dive.
 - Hazards were spaced in distance, not time, so at full speed two could come closer
   together than one jump.
 - The board was a fixed 600 pixels wide.
