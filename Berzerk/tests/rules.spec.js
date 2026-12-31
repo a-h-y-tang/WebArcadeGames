@@ -149,18 +149,14 @@ test.describe('promises', () => {
     for (const [kind, points, hits] of [['fear', 50, 1], ['worry', 70, 1], ['murmur', 80, 1], ['old', 100, 2]]) {
         test(`a ${kind} takes ${hits} and gives ${points}`, async ({ page }) => {
             await arena(page);
-            const got = await page.evaluate(() => {
-                window.answer = () => {
-                    const d = doubts[0];
-                    shots.push({ x: d.x, y: d.y, vx: 0, vy: 0, owner: 'promise' });
-                    step(1 / 240);
-                };
-            });
-            expect(got).toBeUndefined();
             const trail = await page.evaluate(([k, n]) => {
                 spawnDoubt(k, CELL * 3, CELL * 3).fireIn = 99;
                 const out = [];
-                for (let i = 0; i < n; i++) { answer(); out.push([doubts.length, score]); }
+                for (let i = 0; i < n; i++) {
+                    shots.push({ x: doubts[0].x, y: doubts[0].y, vx: 0, vy: 0, owner: 'promise' });
+                    step(1 / 240);
+                    out.push([doubts.length, score]);
+                }
                 return out;
             }, [kind, hits]);
             expect(trail.at(-1)).toEqual([0, points]);
@@ -203,12 +199,21 @@ test.describe('doubts', () => {
         const got = await page.evaluate(() => Object.keys(DOUBTS).map((k) => {
             shots.length = 0;
             doubts.length = 0;
-            for (let i = 0; i < 6; i++) spawnDoubt(k, CELL * 1.5, CELL * (2 + i * 2)).fireIn = 0.01;
+            for (let i = 0; i < 6; i++) spawnDoubt(k, CELL * 1.5, CELL * (2 + i * 2)).fireIn /= 1000;
             grace = 5;
             step(0.05);
             return [k, shots.length];
         }));
         expect(Object.fromEntries(got)).toEqual({ fear: 4, worry: 0, murmur: 4, old: 4 });
+    });
+
+    test('a dart thrown on a slant does not hit its own thrower', async ({ page }) => {
+        await arena(page);
+        expect(await page.evaluate(() => {
+            spawnDoubt('murmur', player.x - 150, player.y - 150).fireIn = 0.01;
+            step(0.2);
+            return [doubts.length, shots.length];
+        })).toEqual([1, 1]);
     });
 
     test('a dart that meets another doubt ends it, for no points', async ({ page }) => {
@@ -317,6 +322,20 @@ test.describe('Giant Despair', () => {
         expect(got).toEqual([20, 5]);
     });
 
+    test('the last doubt gone, there are always five seconds left', async ({ page }) => {
+        await arena(page);
+        expect(await page.evaluate(() => {
+            const d = spawnDoubt('murmur', CELL * 2, CELL * 2);
+            d.fireIn = 99;
+            step(12);
+            doubts.length = 0;
+            step(4.9);
+            const early = giant;
+            step(0.2);
+            return [early, Boolean(giant)];
+        })).toEqual([null, true]);
+    });
+
     test('he never appears beside Christian', async ({ page }) => {
         await arena(page);
         const near = await page.evaluate(() => {
@@ -368,22 +387,25 @@ test('the state after a slow frame is the state after many quick ones', async ({
     expect(got[0]).toEqual(got[1]);
 });
 
-// A simple player: takes the shortest way to a doorway, steps out of the line of
-// a dart when it can, and speaks to any doubt it is in line with.
+// A simple player: takes the shortest way to one side of the chamber and speaks to
+// any doubt it is in line with. It dodges nothing, so it may need a few tries: at
+// each it makes for another side, or lets doubts come nearer before it speaks.
 test('every chamber can be left by a simple player', async ({ page }) => {
     test.setTimeout(60_000);
     const left = await page.evaluate(() => {
-        const route = () => {
+        const beyond = { right: ([c]) => c === COLS - 1, left: ([c]) => c === 0, top: ([, r]) => r === 0, bottom: ([, r]) => r === ROWS - 1 };
+        const out = { right: [1, 0], left: [-1, 0], top: [0, -1], bottom: [0, 1] };
+        const route = (side) => {
             const start = [Math.floor(player.x / CELL), Math.floor(player.y / CELL)];
             const from = new Map([[start.join(), null]]);
             const queue = [start];
-            const goals = new Set(exitCells().filter(([c]) => c === COLS - 1).map(String));
+            const goals = new Set(exitCells().filter(beyond[side]).map(String));
             while (queue.length) {
                 const at = queue.shift();
                 if (goals.has(at.join())) {
                     let here = at;
                     while (from.get(here.join()) && from.get(here.join()).join() !== start.join()) here = from.get(here.join());
-                    return here.join() === start.join() ? [here[0] + 1, here[1]] : here;
+                    return here.join() === start.join() ? [here[0] + out[side][0], here[1] + out[side][1]] : here;
                 }
                 for (const [dc, dr] of [[1, 0], [0, 1], [0, -1], [-1, 0]]) {
                     const next = [at[0] + dc, at[1] + dr];
@@ -397,11 +419,12 @@ test('every chamber can be left by a simple player', async ({ page }) => {
         const lead = (value) => (Math.abs(value) < 2 ? 0 : Math.sign(value));
         return CHAMBERS.map((_, i) => {
             let tries = 0;
-            for (; tries < 10; tries++) {
+            for (; tries < 20; tries++) {
+                const side = Object.keys(out)[tries % 4];
                 startGame(i);
                 lives = 1;
                 for (let t = 0; t < 60 * 40 && state === 'running' && room === i; t++) {
-                    const near = doubts.find((d) => Math.hypot(d.x - player.x, d.y - player.y) < CELL * (3 + (tries % 5))
+                    const near = doubts.find((d) => Math.hypot(d.x - player.x, d.y - player.y) < CELL * (3 + Math.floor(tries / 4))
                         && (Math.abs(d.x - player.x) < 10 || Math.abs(d.y - player.y) < 10));
                     if (near && !shots.some((s) => s.owner === 'promise')) {
                         const dx = near.x - player.x;
@@ -410,16 +433,16 @@ test('every chamber can be left by a simple player', async ({ page }) => {
                         else setDir(0, Math.sign(dy));
                         speak();
                     }
-                    const [c, r] = route();
+                    const [c, r] = route(side);
                     const dx = lead((c + 0.5) * CELL - player.x);
                     const dy = lead((r + 0.5) * CELL - player.y);
                     setDir(dx, dy);
                     step(1 / 60);
                 }
-                if (state === 'won' || room > i) return true;
+                if (state === 'won' || room > i) return tries;
             }
-            return false;
+            return 'never';
         });
     });
-    expect(left).toEqual(Array(12).fill(true));
+    expect(left).not.toContain('never');
 });

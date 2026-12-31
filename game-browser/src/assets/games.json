@@ -100,8 +100,8 @@
   },
   {
     "id": "berzerk",
-    "name": "Berzerk",
-    "description": "Maze shoot-'em-up - blast robots and escape Evil Otto",
+    "name": "Doubting Castle",
+    "description": "Answer doubts with promises and slip out of Giant Despair's castle, after The Pilgrim's Progress",
     "category": "Action",
     "dir": "Berzerk",
     "path": "games/Berzerk/index.html",
