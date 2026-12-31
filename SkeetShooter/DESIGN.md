@@ -1,73 +1,91 @@
-# Skeet Shooter — Design
+# A Hair's Breadth: design
 
 ## Concept
 
-A clay-pigeon shooting gallery. Clay targets are flung from the bottom corners
-of the range and arc across the sky under gravity. You swing a crosshair with
-the mouse and click to fire; hit the clays before they sail off-screen. Every
-clay you let escape is a miss — five misses and the round is over. It's a
-fast, mouse-driven test of aim and timing.
+Clay goes up from a corner of the field, arcs over, and comes down. Put a stone on
+it before it lands. Five that land end the run.
 
-It's a fresh genre for this repo: the only other mouse-aim game (Missile
-Command) is about *defending* against incoming threats with area explosions,
-whereas Skeet Shooter is a precision point-and-click shooting gallery with
-projectile-arc targets. Nothing else here is a shooting gallery.
+The game was Skeet Shooter: clay pigeons, one endless run, one saved score. What you
+do is the same. David's men practised the sling (1 Chronicles 12:2), and the
+Benjamites could "sling stones at an hair breadth, and not miss" (Judges 20:16), so
+the clays are a potter's cast-off plates, cups and jars. The ranges, the cups, jars,
+sparrows and pairs, the wind, the streak, the hair's breadth, aiming by key, the
+menus and the high scores are new. The folder and the `skeet-` storage keys keep the
+old name, so links and saved best scores still work.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `ranges.js` | the twelve ranges: name, verse, what goes up, pace, wind, light |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules: `step(dt)`, `fireAt(x, y)` and all state |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | HUD, menus, input, fitting the screen, the frame loop |
+
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `showScreen`, `hideOverlay` and `updateHud` in `ui.js`.
 
 ## Mechanics
 
-- **Clays.** Targets launch from either bottom corner with an upward velocity
-  and a horizontal velocity aimed toward mid-field. Gravity pulls them into a
-  parabolic arc. Launch parameters come from a seeded PRNG so the sequence is
-  deterministic.
-- **Aiming & firing.** The crosshair tracks the mouse. Clicking fires a single
-  shot at the crosshair. A shot **hits** the nearest live clay whose centre is
-  within `CLAY_R + HIT_SLOP` of the click; that clay shatters and scores a
-  point. Clicking empty sky simply misses — no penalty, but no point either.
-- **Escapes = misses.** A clay that leaves the screen on any edge without being
-  shot counts as a **miss**. Reaching `MAX_MISSES` (5) ends the round.
-- **Difficulty ramp.** The spawn interval shortens as your score climbs, so
-  clays come thicker and faster the better you do.
-- **Scoring.** One point per clay shattered. The best score persists in
-  `localStorage` under `skeet-best`.
-- **Game over.** At `MAX_MISSES` the overlay shows the final score and a replay
-  button.
+**World.** 700 by 500 units, as before. Clay is stored by its centre.
+
+**Clay** leaves a bottom corner towards the middle. Each range has a `pace`: speeds
+are multiplied by it and gravity by its square, so a quicker range has the same arcs
+in less time. In still air none leaves by the top or the sides.
+
+**Throwing.** `fireAt` hits the nearest clay whose edge is within `HIT_SLOP` of the
+point, at once. A finger is allowed at least `FINGER` CSS pixels from the centre,
+because on a phone a plate is only 18 pixels across. The inner three tenths of the
+reach is a hair's breadth and pays double. Throws are unlimited, as before; an empty
+one ends the streak.
+
+**Ranges.** Each has a fixed number of clays in a random order, some in pairs, one
+from each corner. It ends when the last has gone, broken or not.
+
+**Misses** run through the whole game, and `MAX_MISSES` (5) end it. Clearing a range
+takes one away.
+
+**Points.** `payHit` pays at the streak's present multiplier, then lengthens the
+streak. A jar's first stone pays nothing but counts towards the streak.
+
+**Chance.** Everything random goes through `random()`, so `seedRng(n)` replays a range.
+
+**States.** `idle`, `playing`, `paused`, `cleared` (the card between ranges) and
+`over`, with `won` after Hebron.
 
 ## Controls
 
-| Action        | Input                                   |
-|---------------|-----------------------------------------|
-| Aim           | Move the mouse over the range           |
-| Fire          | Left-click                              |
-| Pause / resume| `P`                                     |
-| Start / replay| Click the range, Space, Enter, or the button |
+| Input | Action |
+|---|---|
+| Mouse | aim; left button throws |
+| Touch | tap where the stone should go |
+| Arrow keys or WASD | move the aim, gathering speed |
+| `Space` or `Enter` | throw; also the main button of any menu |
+| `P` / `R` | pause / new game from this range, once play has stopped |
 
-Firing is mouse-only; there is deliberately no keyboard aiming.
+## Screen
 
-## Architecture notes
+The board always shows the full width. `fitBoard()` makes it as wide as fits, then
+gives spare height to the sky above and the grass below (`viewH`, 530 to 900), where
+nothing happens, so a tall phone and a wide monitor play the same game. The canvas
+uses real device pixels, up to three per CSS pixel.
 
-The code mirrors the repo's existing games (see `Pong/`, `MissileCommand/`): a
-single `game.js` exposes its state and a pure `update(dt)` physics step as
-module-level globals so Playwright tests can drive the simulation
-deterministically — freeze the loop with `state = 'paused'`, set up clays, call
-`update(dt)` or `fireAt(x, y)`, and assert. Neither `update` nor `fireAt` gates
-on `state`, so both are pure functions of the world.
+## Saves
 
-Coordinate convention: clays are stored by their **centre** (`x`, `y`) plus a
-radius `r`. Motion is time-based (pixels per second) integrated with `dt`.
+| Key | Value |
+|---|---|
+| `skeet-best` | best score, from before the list existed |
+| `skeet-scores` | the top five: `[{ name, score, range }]` |
+| `skeet-reached` | how many ranges are open |
+| `skeet-name` | the last name used |
 
-## Assumptions
+If the browser blocks storage they last as long as the page. A top five score nobody
+signs, or a game left halfway, is kept under the last name used.
 
-- **Ambiguity → simpler interpretation.** Real skeet/trap shooting has fixed
-  ammo per round and station rotation; this arcade version uses unlimited shots
-  and a miss-based life system, which is livelier and fully testable. The scope
-  is the core loop (launch → arc → shoot/escape → score/miss); power-ups and
-  multi-clay volleys can be layered on later without changing it.
-- **Determinism.** Clay launches use a fixed-seed `mulberry32` PRNG so the
-  opening sequence is identical every load; tests that need exact positions set
-  up clays directly rather than depending on the RNG.
-- **Empty shots aren't punished.** Only *escaped clays* cost you, not wasted
-  clicks — it keeps the failure condition unambiguous and easy to reason about.
-- **A shot hits at most one clay** (the nearest within tolerance), so a single
-  click can't clear a cluster.
-- **Canvas size** is a landscape `700 × 500`, matching the other action games
-  and giving clays room to arc.
+## Tests
+
+`rules.spec.js` has the rules of play, `ranges.spec.js` the twelve ranges,
+`menus.spec.js` menus, scores, keys, the mouse and window sizes, and
+`hairs-breadth.touch.spec.js` the phone. Tests turn `autoStep` off and call `step()`
+themselves. `playRange` in `helpers.js` plays a range with a slow, unsteady hand.
