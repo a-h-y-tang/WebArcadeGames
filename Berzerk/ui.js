@@ -106,9 +106,7 @@ function showPick() {
     // Not `disabled`: that would drop the focus, and Space would start the game.
     btnPrev.setAttribute('aria-disabled', pick === 0);
     btnNext.setAttribute('aria-disabled', pick === reached - 1);
-    if (state === 'idle') {
-        enterRoom(pick, null); // the chamber behind the menu
-    }
+    if (state === 'idle') enterRoom(pick, null); // the chamber behind the menu
 }
 
 function showScores(visible, mine = -1) {
@@ -230,12 +228,13 @@ document.addEventListener('keydown', (e) => {
         if (state === 'paused') resumeGame();
         else pauseGame();
     } else if (WALK_KEYS[key]) {
-        e.preventDefault();
         if (picker.contains(e.target)) {
+            e.preventDefault();
             const [by] = WALK_KEYS[key];
             if (by && !e.repeat) (by < 0 ? btnPrev : btnNext).click();
             return;
         }
+        if (state === 'running') e.preventDefault(); // otherwise arrows may scroll the card
         held.add(key);
         steer();
     }

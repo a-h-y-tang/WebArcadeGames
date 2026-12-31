@@ -223,6 +223,17 @@ test.describe('keys', () => {
         for (const k of ['a', 'd', 's', 'p']) expect(await press(k)).toEqual([false, 'running', 0]);
     });
 
+    test('arrows scroll a long card, and do not scroll the page in play', async ({ page }) => {
+        const taken = () => page.evaluate(() => {
+            const e = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+            document.body.dispatchEvent(e);
+            return e.defaultPrevented;
+        });
+        expect(await taken()).toBe(false);
+        await begin(page);
+        expect(await taken()).toBe(true);
+    });
+
     test('letting go of A with Shift down stops him', async ({ page }) => {
         await begin(page);
         await page.keyboard.down('a');
@@ -266,6 +277,16 @@ test('the board keeps its size from one chamber to the next', async ({ page }) =
     }
     expect(new Set(sizes).size).toBe(1);
     expect(sizes[0]).toContain('true');
+});
+
+test('every verse fits below the board on a narrow phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    const cut = await page.evaluate(() => CHAMBERS.filter((_, i) => {
+        enterRoom(i, null);
+        const line = document.getElementById('verse');
+        return line.scrollHeight > line.clientHeight;
+    }).map((c) => c.name));
+    expect(cut).toEqual([]);
 });
 
 test('the figures above the board follow the game', async ({ page }) => {
