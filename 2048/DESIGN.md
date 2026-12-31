@@ -51,8 +51,8 @@ The simulation is not in the repository. No person has play-tested the boards.
 
 Each board has its own top five, because a large board pays far more than a small one.
 A game that ends with a top five score asks for a name. Between equal scores the older
-one stays ahead. Leaving without pressing Save still keeps the score, under the name in
-the box.
+one stays ahead. Choosing New game without pressing Save still keeps the score, under the name
+in the box. Going to the menu keeps the game itself, so it can be signed later.
 
 ## Controls
 

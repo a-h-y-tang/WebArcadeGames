@@ -288,6 +288,11 @@ function cardKey(key) {
 document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const key = (e.key || '').toLowerCase(); // autofill sends a press with no key
+    // A key held since before the card opened must not press its buttons or type a name.
+    if (currentView !== 'play' && e.repeat && (key === 'enter' || key.length === 1)) {
+        e.preventDefault();
+        return;
+    }
     if (currentView === 'play' ? playKey(key) : cardKey(key)) e.preventDefault();
 });
 

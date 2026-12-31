@@ -402,6 +402,28 @@ test.describe('found in review', () => {
         expect(saved).toEqual(['classic', 'open']);
     });
 
+    test('holding Enter on New does not go on to give up the game', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await setUp(page, NEARLY_WON, { score: 40 });
+        await page.locator('#btn-new').focus();
+        for (let i = 0; i < 4; i++) await page.keyboard.down('Enter'); // the later ones are repeats
+        await page.keyboard.up('Enter');
+        await expect(page.locator('#overlay-title')).toHaveText('End this game?');
+        expect(await page.evaluate(() => game.score)).toBe(40);
+    });
+
+    test('a key still held from the last move does not type a name', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await setUp(page, LAST_MOVE, { score: 40 });
+        for (let i = 0; i < 4; i++) await page.keyboard.down('a');
+        await page.keyboard.up('a');
+        await expect(page.locator('#name-input')).toHaveValue('');
+        await page.keyboard.type('Anna');
+        await expect(page.locator('#name-input')).toHaveValue('Anna');
+    });
+
     test('a key press with no key, as autofill sends, does no harm', async ({ page }) => {
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
