@@ -246,6 +246,13 @@ test.describe('keys', () => {
 });
 
 test.describe('during play', () => {
+    test('what a screen reader is told is in whole sentences', async ({ page }) => {
+        await open(page);
+        await start(page, 3);
+        await finish(page, 40);
+        await expect(page.locator('#live')).toHaveText('Game Over. 40 pts. You reached Arnon, place 3 of 12.');
+    });
+
     test('the figures say whether she is ready to land, and not by colour alone', async ({ page }) => {
         await open(page);
         await start(page);

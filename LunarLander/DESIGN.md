@@ -4,7 +4,7 @@
 
 A landing game: something heavy, one push that follows the way you lean, little fuel,
 and a small place to set down. It was called Lunar Lander, the name of an Atari arcade
-game, and its README said it was a copy of that game. It has a new name and story. The
+game, and its README called it a recreation of that game. It has a new name and story. The
 rules and the controls are the same: thrust is beating her wings, and fuel is her
 strength.
 

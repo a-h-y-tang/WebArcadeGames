@@ -46,9 +46,9 @@ function updateHud() {
     updateBanner();
 }
 
-/** Tells a screen reader how a landing went. */
+/** Tells a screen reader what has happened, each part a sentence. */
 function say(...parts) {
-    byId('live').textContent = `${parts.join('. ')}.`;
+    byId('live').textContent = parts.map((part) => (/[.!?]$/.test(part) ? part : `${part}.`)).join(' ');
 }
 
 /** The word over the sky before a flight and after it. */

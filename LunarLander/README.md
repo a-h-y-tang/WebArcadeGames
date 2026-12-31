@@ -36,7 +36,7 @@ Look out for:
 - **Gusts**, which blow one way and then the other.
 - **Warm air**, the pale columns with rising lines. It bears some of her weight.
 
-Later places pull her down harder, and their nests are narrower.
+Later places pull her down harder, and most of their nests are narrower.
 
 ## Controls
 
