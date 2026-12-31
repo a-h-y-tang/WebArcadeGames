@@ -49,7 +49,8 @@ counts for 0.05 s at most.
 
 **Controls.** As in the README. Held keys repeat after 0.18 s, then every 0.05 s,
 on the game's clock and not the keyboard's. Space never repeats. Dragging follows
-the finger a column at a time, and a drag ends with the pair it began on.
+the finger a column at a time, and a drag ends with the pair it began on. One begun
+between two pairs takes up the next.
 
 **States.** `idle`, `playing`, `paused`, `cleared`, `lost` (a life, not the run),
 `over` and `won`.

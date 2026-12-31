@@ -136,7 +136,8 @@ function drawDrop(g, x, y, color) {
 function drawGroundPatch(x, y) {
     const half = CELL / 2 - 1;
     ctx.beginPath();
-    ctx.roundRect(x - half, y - half, 2 * half, 2 * half, [9, 7, 5, 8]);
+    if (ctx.roundRect) ctx.roundRect(x - half, y - half, 2 * half, 2 * half, [9, 7, 5, 8]);
+    else ctx.rect(x - half, y - half, 2 * half, 2 * half); // Safari before 16
     ctx.fillStyle = '#a37e52';
     ctx.fill();
     ctx.lineWidth = 1.5;

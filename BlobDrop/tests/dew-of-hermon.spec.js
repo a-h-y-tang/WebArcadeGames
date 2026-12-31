@@ -446,6 +446,43 @@ test.describe('a run', () => {
         expect(await get(page, 'state')).toBe('paused');
     });
 
+    test('so does hiding the tab', async ({ page }) => {
+        await begin(page);
+        await page.evaluate(() => {
+            Object.defineProperty(document, 'hidden', { get: () => true });
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        expect(await get(page, 'state')).toBe('paused');
+    });
+
+    test('the outline is drawn on the board', async ({ page }) => {
+        await begin(page);
+        const at = (r) => page.evaluate((row) => {
+            draw();
+            const size = canvas.width / COLS;
+            return [...ctx.getImageData(2.5 * size, (row + 0.5) * size, 1, 1).data];
+        }, r);
+        const before = await at(11);
+        await page.evaluate(() => { pair = null; });
+        expect(await at(11)).not.toEqual(before);
+    });
+
+    test('one frame that cannot be drawn does not stop the game', async ({ page }) => {
+        await begin(page);
+        await page.evaluate(() => {
+            const real = ctx.setTransform;
+            ctx.setTransform = () => { ctx.setTransform = real; throw new Error('one bad frame'); };
+            autoStep = true;
+        });
+        await expect.poll(() => get(page, 'pair.r')).toBeGreaterThan(1);
+        expect(page.errors.splice(0)).toEqual(['one bad frame']);
+    });
+
+    test('dry ground is drawn in browsers without roundRect', async ({ page }) => {
+        await page.evaluate(() => { delete CanvasRenderingContext2D.prototype.roundRect; startGame(4); draw(); });
+        expect(page.errors).toEqual([]);
+    });
+
     test('drawing every place, colour and effect throws nothing', async ({ page }) => {
         await page.evaluate(() => {
             for (let n = 1; n <= PLACES.length; n++) {
@@ -475,6 +512,63 @@ test.describe('the mouse', () => {
         await page.mouse.move(x - cell * 2.1, y, { steps: 10 });
         await page.mouse.up();
         expect(await page.evaluate(() => [pair.c, pair.orient])).toEqual([0, 1]);
+    });
+});
+
+test.describe('a finger or mouse held on the board', () => {
+    /** Sends the board a pointer event, x and y in cells from its middle. */
+    const point = (page, type, x = 0, y = 0, id = 1) => page.evaluate(([kind, dx, dy, pointerId]) => {
+        const box = canvas.getBoundingClientRect();
+        const cell = box.width / COLS;
+        canvas.setPointerCapture = () => {}; // refuses pointers that are not real
+        canvas.dispatchEvent(new PointerEvent(kind, {
+            pointerId, button: 0, bubbles: true,
+            clientX: box.x + box.width / 2 + dx * cell, clientY: box.y + box.height / 2 + dy * cell,
+        }));
+    }, [type, x, y, id]);
+
+    test.beforeEach(async ({ page }) => {
+        await begin(page);
+        await page.waitForTimeout(350);
+    });
+
+    test('put down between two pairs, it steers the one that comes in', async ({ page }) => {
+        await page.evaluate(() => hardDrop());
+        await point(page, 'pointerdown');
+        await settle(page);
+        await point(page, 'pointermove', 0.1);
+        await point(page, 'pointermove', 2.1);
+        expect(await get(page, 'pair.c')).toBe(4);
+        await point(page, 'pointerup', 2.1);
+        expect(await get(page, 'pair.orient')).toBe(0);
+    });
+
+    test('it does not undo what the keys have done', async ({ page }) => {
+        await point(page, 'pointerdown');
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('ArrowRight');
+        await point(page, 'pointermove', 0.02);
+        expect(await get(page, 'pair.c')).toBe(4);
+        await point(page, 'pointermove', -1);
+        expect(await get(page, 'pair.c')).toBe(3);
+    });
+
+    test('drawn past the wall, the pair waits there for it to come back', async ({ page }) => {
+        await point(page, 'pointerdown');
+        await point(page, 'pointermove', -5);
+        expect(await get(page, 'pair.c')).toBe(0);
+        await point(page, 'pointermove', -3);
+        expect(await get(page, 'pair.c')).toBe(0);
+        await point(page, 'pointermove', -1);
+        expect(await get(page, 'pair.c')).toBe(1);
+    });
+
+    test('a second finger changes nothing', async ({ page }) => {
+        await point(page, 'pointerdown');
+        await point(page, 'pointerdown', 1, 0, 2);
+        await point(page, 'pointermove', 3, 2, 2);
+        await point(page, 'pointerup', 3, 2, 2);
+        expect(await page.evaluate(() => [pair.r, pair.c, pair.orient])).toEqual([1, 2, 0]);
     });
 });
 
@@ -574,6 +668,14 @@ test.describe('high scores', () => {
         await expect(page.locator('#name-input')).toHaveValue('Ruth');
     });
 
+    test('saving with the box emptied signs as Friend, not as whoever was last', async ({ page }) => {
+        await page.evaluate(() => localStorage.setItem('dewofhermon-name', 'Ruth'));
+        await end(page, 640);
+        await page.locator('#name-input').fill('');
+        await page.locator('#name-form button').click();
+        expect((await saved(page))[0].name).toBe('Friend');
+    });
+
     test('closing the page with a score unsigned keeps it', async ({ page }) => {
         await end(page, 640);
         await page.reload();
@@ -653,6 +755,17 @@ test.describe('high scores', () => {
 });
 
 test.describe('any window', () => {
+    test('the next pair is still shown after the window changes size', async ({ page }) => {
+        await begin(page);
+        const shown = () => page.evaluate(() => {
+            draw();
+            return nextCtx.getImageData(0, 0, nextCanvas.width, nextCanvas.height).data.some(Boolean);
+        });
+        expect(await shown()).toBe(true);
+        await page.evaluate(() => fitBoard()); // sizing a canvas wipes it, even to the size it had
+        expect(await shown()).toBe(true);
+    });
+
     for (const [width, height] of [[1920, 1080], [1280, 720], [1024, 600], [600, 900], [360, 640], [360, 280], [420, 240]]) {
         test(`fits ${width}×${height} without scrolling`, async ({ page }) => {
             await page.setViewportSize({ width, height });

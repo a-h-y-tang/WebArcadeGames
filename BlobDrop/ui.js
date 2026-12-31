@@ -221,7 +221,7 @@ byId('btn-pause').addEventListener('click', togglePause);
 nameForm.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!signing || justStopped()) return;
-    showScores(true, signScore(nameInput.value));
+    showScores(true, signScore(nameInput.value.trim() || DEFAULT_NAME));
     btnStart.focus();
 });
 
@@ -245,7 +245,7 @@ nameInput.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.target === nameInput) return;
+    if (!e.key || e.ctrlKey || e.metaKey || e.altKey || e.target === nameInput) return;
     const key = e.key.toLowerCase(); // A and a are the same key, with Shift or without
     if (key === ' ' || key === 'enter') {
         if (e.repeat) { // a held Enter would press whatever button comes up next
@@ -282,6 +282,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
+    if (!e.key) return; // autofill can send these
     const key = e.key.toLowerCase();
     if (DOWN.includes(key)) keys.down = false;
     if (!heldSideways.includes(key)) return;
@@ -308,29 +309,37 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) lookA
 const TAP_MS = 400;
 const GUARD_MS = 300; // the second half of a double-click on Start is not for the board
 
-// { id, colors, x, y, col, rows, moved, at } while a pointer is down. Each new
-// pair has its own colors array, which tells whether it is still the same pair:
-// a drag ends with the one it began on.
+// { id, colors, x, y, col, last, rows, moved, since } while a pointer is down. Each
+// new pair has its own colors array, which tells whether it is still the same
+// pair: a drag ends with the one it began on. Begun between two pairs, it has no
+// colors yet and takes up the next one.
 let drag = null;
 
+/** Ties the drag to the falling pair, measured from where the pointer is now. */
+function takeUp(e) {
+    Object.assign(drag, { colors: pair.colors, x: e.clientX, y: e.clientY, col: pair.c, last: pair.c, rows: 0 });
+}
+
 canvas.addEventListener('pointerdown', (e) => {
-    if (drag || e.button !== 0 || e.ctrlKey || !canSteer()) return; // Ctrl-click is a Mac's right-click
+    if (drag || e.button !== 0 || e.ctrlKey || state !== 'playing') return; // Ctrl-click is a Mac's right-click
     if (performance.now() - closedAt < GUARD_MS) return;
     canvas.setPointerCapture(e.pointerId);
-    drag = {
-        id: e.pointerId, colors: pair.colors, x: e.clientX, y: e.clientY,
-        col: pair.c, rows: 0, moved: false, at: performance.now(),
-    };
+    drag = { id: e.pointerId, colors: null, moved: false, since: performance.now() };
+    if (canSteer()) takeUp(e);
 });
 
 canvas.addEventListener('pointermove', (e) => {
-    if (!drag || drag.id !== e.pointerId) return;
+    if (!drag || drag.id !== e.pointerId || !canSteer()) return;
+    if (!drag.colors) takeUp(e);
+    const mine = () => canSteer() && pair.colors === drag.colors;
+    if (!mine()) return;
+    drag.col += pair.c - drag.last; // the keys, or a turn, have moved it meanwhile
     const cell = canvas.clientWidth / COLS;
     const cols = Math.round((e.clientX - drag.x) / cell);
     const down = Math.floor((e.clientY - drag.y) / cell);
     if (cols || down > 0) drag.moved = true;
-    const mine = () => drag && canSteer() && pair.colors === drag.colors;
-    while (mine() && pair.c !== drag.col + cols && move(Math.sign(drag.col + cols - pair.c))) { /* one column at a time */ }
+    while (pair.c !== drag.col + cols && move(Math.sign(drag.col + cols - pair.c))) { /* one column at a time */ }
+    drag.last = pair.c;
     while (mine() && drag.rows < down) {
         drag.rows++;
         lower();
@@ -339,7 +348,7 @@ canvas.addEventListener('pointermove', (e) => {
 
 canvas.addEventListener('pointerup', (e) => {
     if (!drag || drag.id !== e.pointerId) return;
-    const tapped = !drag.moved && performance.now() - drag.at < TAP_MS && canSteer() && pair.colors === drag.colors;
+    const tapped = !drag.moved && performance.now() - drag.since < TAP_MS && canSteer() && pair.colors === drag.colors;
     drag = null;
     if (tapped) rotate(1);
 });
@@ -396,6 +405,7 @@ function fitBoard() {
     canvas.height = canvas.width * 2;
     nextCanvas.width = Math.round(nextCanvas.clientWidth * density);
     nextCanvas.height = nextCanvas.width * 2;
+    nextDrawn = ''; // sizing a canvas wipes it, even to the size it had
 }
 
 // The touch buttons appear, and a phone's address bar slides away, without a
@@ -416,13 +426,13 @@ function maybeFit() {
 let lastTime = 0;
 
 function frame(now) {
+    requestAnimationFrame(frame); // first, so that one bad frame cannot stop the game
     const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0;
     lastTime = now;
     if (autoStep) step(dt);
     if (state !== 'paused') updateEffects(dt);
     maybeFit();
     draw();
-    requestAnimationFrame(frame);
 }
 
 setSeed(Date.now());
