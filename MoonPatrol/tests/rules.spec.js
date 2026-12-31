@@ -130,6 +130,16 @@ test.describe('the sling', () => {
         expect(r).toEqual([0, 1]);
     });
 
+    test('a stone thrown up is not lost before the top of the tallest sky', async ({ page }) => {
+        const highest = await page.evaluate(() => {
+            let top = 0;
+            sling();
+            for (let i = 0; i < 80; i++) { step(1 / 60); for (const s of stones) top = Math.min(top, s.y); }
+            return [top, -(MAX_VIEW_H - VIEW_H) * 0.7];
+        });
+        expect(highest[0]).toBeLessThan(highest[1]);
+    });
+
     test('nothing is thrown or leapt unless in play', async ({ page }) => {
         const r = await page.evaluate(() => { pauseGame(); sling(); jump(); return [stones.length, wagon.onGround]; });
         expect(r).toEqual([0, true]);

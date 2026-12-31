@@ -11,7 +11,7 @@ test.describe('Wagons to Goshen on a phone', () => {
     test('fits the screen with leap, sling and pause buttons and touch wording', async ({ page }) => {
         await T.expectPhoneReady(page);
         for (const k of BUTTONS) await expect(T.control(page, k)).toBeVisible();
-        await expect(page.getByText(/click|Press |Space/i)).toHaveCount(0);
+        await expect(page.getByText(/click|Press |Space/i).filter({ visible: true })).toHaveCount(0);
     });
 
     test('leap, sling, pause and go on by touch', async ({ page }) => {

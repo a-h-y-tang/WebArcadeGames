@@ -783,9 +783,9 @@
     "thumbnail": "games/MiniGolf/screenshot.png"
   },
   {
-    "id": "moon-patrol",
-    "name": "Moon Patrol",
-    "description": "Arcade action game - navigate the moon's surface",
+    "id": "wagons-to-goshen",
+    "name": "Wagons to Goshen",
+    "description": "Drive the wagons Joseph sent for his father - leap pits, break rocks and send off kites on twelve roads, with a top five to sign",
     "category": "Action",
     "dir": "MoonPatrol",
     "path": "games/MoonPatrol/index.html",

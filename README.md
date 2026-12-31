@@ -56,7 +56,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Words of Life | [WordsOfLife/](WordsOfLife/) | Complete |
 | Untangle | [Untangle/](Untangle/) | Complete |
 | Tempest | [Tempest/](Tempest/) | Complete |
-| Wagons to Goshen | [MoonPatrol/](MoonPatrol/) | In Progress |
+| Wagons to Goshen | [MoonPatrol/](MoonPatrol/) | Complete |
 | Set | [SetGame/](SetGame/) | Complete |
 | Gopher Wood | [GopherWood/](GopherWood/) | Complete |
 | Ark Builder | [ArkBuilder/](ArkBuilder/) | Complete |

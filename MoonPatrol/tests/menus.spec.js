@@ -166,6 +166,14 @@ test.describe('keys', () => {
         expect(await stateOf(page)).toBe('playing');
     });
 
+    test('Enter does nothing in play', async ({ page }) => {
+        await open(page);
+        await start(page, 2);
+        await page.evaluate(() => step(1));
+        await page.keyboard.press('Enter');
+        expect(await page.evaluate(() => [state, level, distance > 0])).toEqual(['playing', 2, true]);
+    });
+
     test('P does nothing on the menu', async ({ page }) => {
         await open(page);
         await page.keyboard.press('p');

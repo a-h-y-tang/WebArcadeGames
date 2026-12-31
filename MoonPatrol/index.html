@@ -2,47 +2,72 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Moon Patrol</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Wagons to Goshen</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="game">
         <header class="hud">
-            <h1>MOON&nbsp;PATROL</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Buggies</span><span id="lives">3</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-            </div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Road</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Wheels</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
         </header>
-
-        <div class="board-wrap">
-            <canvas id="canvas" width="600" height="260"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">MOON PATROL</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Enter to start · Space to jump, F to fire</p>
-                <button id="btn-start">Start Game</button>
-            </div>
+        <div id="board-wrap">
+            <canvas id="canvas" width="600" height="260" role="img" aria-label="An ox wagon on a desert road"></canvas>
         </div>
+        <p id="controls-hint"><kbd>Space</kbd> or <kbd>↑</kbd> leap &nbsp; <kbd>F</kbd> or <kbd>↓</kbd> sling &nbsp; <kbd>P</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
 
-        <div class="help">
-            <p><kbd>Space</kbd> / <kbd>↑</kbd> jump</p>
-            <p><kbd>F</kbd> / <kbd>↓</kbd> fire</p>
-            <p><kbd>Enter</kbd> start</p>
-            <p><kbd>P</kbd> pause</p>
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Wagons to Goshen</h1>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub"></p>
+                <p id="overlay-goal"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Road</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous road">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next road">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start Game</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
+            </div>
         </div>
     </main>
 
+    <script src="roads.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            help: '.help',
-            buttons: [{ label: 'Jump', key: ' ', side: 'left' }, { label: 'Fire', key: 'f' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Jump over craters · Fire at rocks and ships · ❚❚ pause',
-            say: [['Press Enter to start · Space to jump, F to fire', 'Tap Start · then Jump and Fire'], [/Press Enter/g, 'Tap Start'], [/Press Space/g, 'Tap Jump'], [/Press P/g, 'Tap ❚❚']],
+            fit: false, // the game sizes its own board: see fitBoard()
+            buttons: [
+                { label: 'Leap', key: ' ', side: 'left' },
+                { label: 'Sling', key: 'f' },
+                { label: '❚❚', key: 'p', aria: 'Pause', small: true },
+            ],
+            hide: '#controls-hint',
+            say: [['Press P to resume', 'Tap Resume to go on'], ['Press Space to leap and F to sling', 'Leap and Sling are at the foot of the screen']],
         });
     </script>
 </body>

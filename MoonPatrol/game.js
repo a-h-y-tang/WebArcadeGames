@@ -1,520 +1,400 @@
-// ---------------------------------------------------------------------------
-// Moon Patrol — drive a moon buggy across the lunar surface, jumping craters
-// and rocks while blasting rocks ahead and UFOs above.
+// Wagons to Goshen: the rules. Everything that moves is advanced by step(dt), in
+// seconds; nothing here draws or reads the page.
 //
-// Written as a single classic (non-module) script so the game state and logic
-// are reachable from the Playwright tests as plain globals, mirroring the
-// Dino Run and Snake games in this repo. All motion is expressed per-second
-// and advanced through `step(dt)`, so the tests can simulate frames
-// deterministically without depending on requestAnimationFrame wall-clock
-// timing. Integration runs in small fixed sub-steps so fast bullets and the
-// scrolling world never tunnel through collisions.
-// ---------------------------------------------------------------------------
+// The wagon keeps its place and the road runs under it. Leap the pits, break the
+// rocks, drive off the kites. Three broken wheels end the journey.
 
-// --- World geometry ---
-const CANVAS_W = 600;
-const CANVAS_H = 260;
-const GROUND_Y = 210;          // top surface of the ground; the buggy's wheels rest here
+// --- The road, in units; draw.js scales them to the screen ---
+const WIDTH = 600;
+const HEIGHT = 260;
+const GROUND_Y = 210;               // the top of the road
+const OFFSTAGE = WIDTH + 10;        // where hazards come in
 
-// --- Buggy ---
-const BUGGY_X = 90;            // fixed horizontal position (the world scrolls, not the buggy)
-const BUGGY_W = 54;
-const BUGGY_H = 30;
+// --- The wagon ---
+const WAGON_X = 90;
+const WAGON_W = 54;
+const WAGON_H = 30;
+const WHEEL_IN = 10;                // the wheels are this far in from either end
+const GRAVITY = 2600;               // units/s²
+const JUMP_V = -820;                // units/s
+const JUMP_BUFFER = 0.12;           // seconds before landing that a press still counts
 
-// --- Physics (units per second) ---
-const GRAVITY = 2600;
-const JUMP_V = -820;
-
-// --- Scrolling ---
-const BASE_SPEED = 260;
-const MAX_SPEED = 460;
-const SPEED_RAMP = 0.015;       // speed gained per pixel travelled
+// --- Stones ---
+const STONE_AHEAD = 560;            // units/s
+const STONE_UP = 520;
+const STONE_R = 3;
+const SLING_X = WAGON_X + WAGON_W - 8; // where the upward one leaves
 
 // --- Hazards ---
-const ROCK_W = 26;
-const ROCK_H = 26;
-const CRATER_W = 62;
-const UFO_W = 34;
-const UFO_H = 16;
+const ROCK = { w: 26, h: 26, hits: 1, points: 50 };
+const BOULDER = { w: 42, h: 38, hits: 2, points: 150 };
+const AHEAD_Y = GROUND_Y - ROCK.h / 2; // the height of a stone thrown ahead
+const BIRD_W = 34;
+const BIRD_H = 16;
+const BIRD_POINTS = 100;
+const BIRD_SPEED = 330;
+const BIRD_DIVE = 900;              // units/s²
+const BIRD_SWAY = 22;               // how far to either side a hovering kite drifts
+const SKY_TOP = -300;               // above the tallest sky draw.js shows
 
-// --- Bullets ---
-const BULLET_FWD_SPEED = 560;
-const BULLET_UP_SPEED = 520;
-const FWD_BULLET_Y = GROUND_Y - ROCK_H / 2;
+// --- The game ---
+const MAX_LIVES = 3;
+const INVULN_TIME = 1.4;            // seconds of grace after a crash
+const SPEED_RAMP = 0.015;           // units/s gained for each unit of road
+const CLEAN_POINTS = 200;           // for a road with no crash
+const WHEEL_POINTS = 300;           // for each wheel left at the very end
+const FIRST_HAZARD = 260;           // units
+const LAST_STRETCH = 900;           // from the last hazard to the end of the road
+const MAX_SLICE = 1 / 240;          // seconds; small enough that nothing passes through anything
 
-// --- Rules ---
-const START_LIVES = 3;
-const INVULN_TIME = 1.4;        // seconds of grace after a crash
-const ROCK_POINTS = 50;
-const UFO_POINTS = 100;
+let state = 'idle';                 // idle, playing, paused, cleared or over
+let won = false;
+let level = 1;                      // the road, from 1
+let reached = loadReached();
+let best = loadBest();
+let score = 0;
+let bonus = 0;                      // points for anything but distance
+let travelled = 0;                  // units, over the whole journey
+let lives = MAX_LIVES;
+let crashedHere = 0;                // on this road
+let mended = false;                 // a wheel was mended when the last road ended
+let lastCrash = '';                 // rock, pit or bird
 
-// --- Auto spawner ---
-const FIRST_SPAWN = 260;        // grace distance before the first hazard
-const MIN_GAP = 220;
-const RAND_GAP = 240;
+let distance = 0;                   // units, on this road
+let roadLength = 0;
+let speed = 0;
+let ahead = [];                     // hazards still out of sight, nearest first: { kind, at, w }
 
-// --- DOM ---
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const livesEl = document.getElementById('lives');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const wagon = { y: GROUND_Y, vy: 0, onGround: true, invuln: 0, wish: 0 }; // wish: a press waiting for the landing
+let rocks = [];
+let pits = [];
+let birds = [];                     // phase: in, hover, dive or off
+let stones = [];                    // dir: fwd or up
 
-// --- State ---
-// state: 'idle' | 'running' | 'paused' | 'over'
-let state, score, best, lives, distance, speed, bonus, nextSpawnDist;
-let autoSpawn;                  // tests flip this off to isolate manual hazards
-const buggy = { y: GROUND_Y, vy: 0, onGround: true, invuln: 0 };
-const rocks = [];
-const craters = [];
-const ufos = [];
-const bullets = [];
-const stars = [];
+let shards = [];                    // broken rock; only a picture
+let notes = [];                     // points, written in the air; only a picture
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+const road = () => ROADS[level - 1];
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
-function aabb(a, b) {
-    return a.x < b.x + b.w && a.x + a.w > b.x &&
-           a.y < b.y + b.h && a.y + a.h > b.y;
+// Everything random goes through here (mulberry32), so a test can replay a road.
+let seed = Date.now() >>> 0;
+function seedRng(n) { seed = n >>> 0; }
+function random() {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
+const between = (lo, hi) => lo + random() * (hi - lo);
 
-function buggyBox() {
-    return { x: BUGGY_X, y: buggy.y - BUGGY_H, w: BUGGY_W, h: BUGGY_H };
-}
-
-function rockBox(r) {
-    return { x: r.x, y: GROUND_Y - ROCK_H, w: ROCK_W, h: ROCK_H };
-}
-
-// ---------------------------------------------------------------------------
-// Hazards
-// ---------------------------------------------------------------------------
-
-function spawnRock(opts) {
-    opts = opts || {};
-    const r = { x: opts.x != null ? opts.x : CANVAS_W };
-    rocks.push(r);
-    return r;
-}
-
-function spawnCrater(opts) {
-    opts = opts || {};
-    const c = { x: opts.x != null ? opts.x : CANVAS_W, w: opts.w != null ? opts.w : CRATER_W };
-    craters.push(c);
-    return c;
-}
-
-function spawnUfo(opts) {
-    opts = opts || {};
-    const u = {
-        x: opts.x != null ? opts.x : CANVAS_W,
-        y: opts.y != null ? opts.y : 50,
-        vx: opts.vx != null ? opts.vx : -220,
-        vy: opts.vy != null ? opts.vy : 40,
-    };
-    ufos.push(u);
-    return u;
-}
-
-// ---------------------------------------------------------------------------
-// Player actions
-// ---------------------------------------------------------------------------
-
-function jump() {
-    if (state !== 'running') return;
-    if (buggy.onGround) {
-        buggy.vy = JUMP_V;
-        buggy.onGround = false;
+function shuffle(list) {
+    for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
     }
-}
-
-function fire() {
-    if (state !== 'running') return;
-    // Forward bullet, at rock height, clears rocks ahead.
-    bullets.push({ dir: 'fwd', x: BUGGY_X + BUGGY_W, y: FWD_BULLET_Y, vx: BULLET_FWD_SPEED, vy: 0 });
-    // Up bullet, from the buggy, knocks down UFOs.
-    bullets.push({ dir: 'up', x: BUGGY_X + BUGGY_W - 8, y: buggy.y - BUGGY_H, vx: 0, vy: -BULLET_UP_SPEED });
+    return list;
 }
 
 // ---------------------------------------------------------------------------
-// Crashing
+// Beginning and ending
 // ---------------------------------------------------------------------------
 
-function crash() {
-    if (buggy.invuln > 0) return;
-    lives--;
-    // Clear the screen of immediate threats so the player can recover.
-    rocks.length = 0;
-    craters.length = 0;
-    ufos.length = 0;
-    // Bounce the buggy back to the ground.
-    buggy.y = GROUND_Y;
-    buggy.vy = 0;
-    buggy.onGround = true;
-    if (lives <= 0) {
-        lives = 0;
-        endGame();
-    } else {
-        buggy.invuln = INVULN_TIME;
-    }
+/** How fast the wagon goes this far along the road. */
+function roadSpeed(at) {
+    const [slowest, fastest] = road().speed;
+    return Math.min(fastest, slowest + at * SPEED_RAMP);
 }
 
-// ---------------------------------------------------------------------------
-// Simulation
-// ---------------------------------------------------------------------------
+/** A road's hazards in a random order, each far enough from the one before. */
+function planRoad({ hazards, gap, pitWidth }) {
+    const kinds = shuffle(Object.entries(hazards).flatMap(([kind, n]) => Array(n).fill(kind)));
+    // A kite needs time to come over and dive, so the road does not end with one.
+    const last = kinds.length - 1;
+    const other = kinds.findLastIndex((kind) => kind !== 'bird');
+    [kinds[last], kinds[other]] = [kinds[other], kinds[last]];
 
-function substep(h) {
-    if (buggy.invuln > 0) buggy.invuln = Math.max(0, buggy.invuln - h);
-
-    // Buggy vertical physics.
-    buggy.vy += GRAVITY * h;
-    buggy.y += buggy.vy * h;
-    if (buggy.y >= GROUND_Y) {
-        buggy.y = GROUND_Y;
-        buggy.vy = 0;
-        buggy.onGround = true;
-    }
-
-    // Advance the world.
-    distance += speed * h;
-    speed = Math.min(MAX_SPEED, BASE_SPEED + distance * SPEED_RAMP);
-
-    for (const r of rocks) r.x -= speed * h;
-    for (const c of craters) c.x -= speed * h;
-    for (const u of ufos) { u.x += u.vx * h; u.y += u.vy * h; }
-    for (const b of bullets) { b.x += b.vx * h; b.y += b.vy * h; }
-
-    // Bullets vs hazards.
-    for (let i = bullets.length - 1; i >= 0; i--) {
-        const b = bullets[i];
-        const bb = { x: b.x - 3, y: b.y - 3, w: 6, h: 6 };
-        let hit = false;
-        if (b.dir === 'fwd') {
-            for (let j = rocks.length - 1; j >= 0; j--) {
-                if (aabb(bb, rockBox(rocks[j]))) {
-                    rocks.splice(j, 1);
-                    bonus += ROCK_POINTS;
-                    hit = true;
-                    break;
-                }
-            }
-        } else {
-            for (let j = ufos.length - 1; j >= 0; j--) {
-                const u = ufos[j];
-                if (aabb(bb, { x: u.x, y: u.y, w: UFO_W, h: UFO_H })) {
-                    ufos.splice(j, 1);
-                    bonus += UFO_POINTS;
-                    hit = true;
-                    break;
-                }
-            }
-        }
-        if (hit || b.x > CANVAS_W + 20 || b.x < -20 || b.y < -20 || b.y > CANVAS_H + 20) {
-            bullets.splice(i, 1);
-        }
-    }
-
-    // Cull off-screen hazards.
-    for (let i = rocks.length - 1; i >= 0; i--) if (rocks[i].x + ROCK_W < 0) rocks.splice(i, 1);
-    for (let i = craters.length - 1; i >= 0; i--) if (craters[i].x + craters[i].w < 0) craters.splice(i, 1);
-    for (let i = ufos.length - 1; i >= 0; i--) {
-        const u = ufos[i];
-        if (u.x + UFO_W < 0 || u.y > CANVAS_H + 40) ufos.splice(i, 1);
-    }
-
-    // Collisions with the buggy.
-    if (buggy.invuln <= 0 && state === 'running') {
-        const box = buggyBox();
-        // Craters: a crash only if we are on the ground over the pit.
-        if (buggy.onGround) {
-            for (const c of craters) {
-                if (box.x < c.x + c.w && box.x + box.w > c.x) { crash(); break; }
-            }
-        }
-        if (state === 'running' && buggy.invuln <= 0) {
-            for (const r of rocks) {
-                if (aabb(box, rockBox(r))) { crash(); break; }
-            }
-        }
-        if (state === 'running' && buggy.invuln <= 0) {
-            for (const u of ufos) {
-                if (aabb(box, { x: u.x, y: u.y, w: UFO_W, h: UFO_H })) { crash(); break; }
-            }
-        }
-    }
-
-    // Auto spawner.
-    if (autoSpawn && distance >= nextSpawnDist) {
-        autoSpawnHazard();
-        nextSpawnDist = distance + MIN_GAP + pseudoRand() * RAND_GAP;
-    }
-
-    score = Math.floor(distance / 10) + bonus;
+    let at = FIRST_HAZARD;
+    return kinds.map((kind) => {
+        const hazard = { kind, at, w: kind === 'pit' ? between(...pitWidth) : 0 };
+        at += hazard.w;
+        at += between(...gap) * roadSpeed(at + 100); // a little faster by then
+        return hazard;
+    });
 }
 
-// A tiny deterministic-enough source of variety for the live spawner. (The
-// tests never rely on it; they drive spawning explicitly.)
-let seed = 20250718;
-function pseudoRand() {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    return seed / 0x7fffffff;
-}
-
-function autoSpawnHazard() {
-    const roll = pseudoRand();
-    if (roll < 0.45) {
-        spawnRock({ x: CANVAS_W + 10 });
-    } else if (roll < 0.75) {
-        spawnCrater({ x: CANVAS_W + 10 });
-    } else {
-        spawnUfo({ x: CANVAS_W + 10, y: 40 + pseudoRand() * 40, vx: -(speed + 60), vy: 55 });
-    }
-}
-
-// Advance the simulation by `dt` seconds in small fixed sub-steps.
-function step(dt) {
-    if (state !== 'running') return;
-    const SUB = 1 / 480;
-    let remaining = dt;
-    while (remaining > 1e-6) {
-        const h = Math.min(SUB, remaining);
-        substep(h);
-        remaining -= h;
-        if (state !== 'running') break;
-    }
-    updateHud();
-}
-
-// ---------------------------------------------------------------------------
-// Game flow
-// ---------------------------------------------------------------------------
-
-function startGame() {
-    state = 'running';
-    score = 0;
-    bonus = 0;
-    lives = START_LIVES;
+/** Lays out a road with nothing in sight yet. */
+function layRoad(n) {
+    level = n;
     distance = 0;
-    speed = BASE_SPEED;
-    autoSpawn = true;
-    nextSpawnDist = FIRST_SPAWN;
-    rocks.length = 0;
-    craters.length = 0;
-    ufos.length = 0;
-    bullets.length = 0;
-    buggy.y = GROUND_Y;
-    buggy.vy = 0;
-    buggy.onGround = true;
-    buggy.invuln = 0;
-    if (stars.length === 0) seedStars();
+    speed = roadSpeed(0);
+    ahead = planRoad(road());
+    roadLength = ahead[ahead.length - 1].at + LAST_STRETCH;
+    crashedHere = 0;
+    rocks = [];
+    pits = [];
+    birds = [];
+    stones = [];
+    shards = [];
+    notes = [];
+    Object.assign(wagon, { y: GROUND_Y, vy: 0, onGround: true, invuln: 0, wish: 0 });
+}
+
+function play() {
+    state = 'playing';
     hideOverlay();
     updateHud();
 }
 
-function endGame() {
-    if (state === 'over') return;
-    state = 'over';
-    if (score > best) {
-        best = score;
-        try { localStorage.setItem('moonpatrol-best', String(best)); } catch (e) { /* ignore */ }
-    }
-    showOverlay('Game Over', 'Score ' + score, 'Press Enter to patrol again', 'Play Again');
+function startGame(n = 1) {
+    score = 0;
+    bonus = 0;
+    travelled = 0;
+    lives = MAX_LIVES;
+    won = false;
+    layRoad(n);
+    play();
+}
+
+function nextRoad() {
+    layRoad(level + 1);
+    play();
+}
+
+function pauseGame() {
+    if (state !== 'playing') return;
+    state = 'paused';
+    showScreen('paused');
+}
+
+function resumeGame() {
+    if (state !== 'paused') return;
+    state = 'playing';
+    hideOverlay();
+}
+
+const tally = () => { score = Math.floor(travelled / 10) + bonus; };
+
+function keepBest() {
+    if (score <= best) return;
+    best = score;
+    store.set(BEST_KEY, best);
+}
+
+function clearRoad() {
+    won = level === ROADS.length;
+    if (!crashedHere) bonus += CLEAN_POINTS;
+    if (won) bonus += lives * WHEEL_POINTS;
+    mended = !won && lives < MAX_LIVES;
+    if (mended) lives++;
+    tally();
+    reached = Math.max(reached, Math.min(level + 1, ROADS.length));
+    store.set(REACHED_KEY, reached);
+    keepBest();
+    state = won ? 'over' : 'cleared';
+    showScreen(won ? 'won' : 'cleared');
     updateHud();
 }
 
-function togglePause() {
-    if (state === 'running') {
-        state = 'paused';
-        showOverlay('Paused', '', 'Press P to resume', 'Resume');
-    } else if (state === 'paused') {
-        state = 'running';
-        hideOverlay();
+function endGame() {
+    state = 'over';
+    keepBest();
+    showScreen('over');
+    updateHud();
+}
+
+// ---------------------------------------------------------------------------
+// Things that happen
+// ---------------------------------------------------------------------------
+
+function addRock({ x = OFFSTAGE, big = false } = {}) {
+    rocks.push({ ...(big ? BOULDER : ROCK), x, big });
+}
+
+function addPit({ x = OFFSTAGE, w = 50 } = {}) {
+    pits.push({ x, w });
+}
+
+function addBird() {
+    birds.push({ x: OFFSTAGE, y: between(40, 72), vx: -BIRD_SPEED, vy: 0, phase: 'in', t: 0 });
+}
+
+function bringIn({ kind, w }) {
+    if (kind === 'pit') addPit({ w });
+    else if (kind === 'bird') addBird();
+    else addRock({ big: kind === 'boulder' });
+}
+
+function leap() {
+    wagon.vy = JUMP_V;
+    wagon.onGround = false;
+    wagon.wish = 0;
+}
+
+function jump() {
+    if (state !== 'playing') return;
+    if (wagon.onGround) leap();
+    else wagon.wish = JUMP_BUFFER;
+}
+
+/** Two stones at one throw: one ahead at the height of a rock, one straight up. */
+function sling() {
+    if (state !== 'playing') return;
+    const top = wagon.y - WAGON_H;
+    stones.push({ dir: 'fwd', x: WAGON_X + WAGON_W, y: AHEAD_Y, vx: STONE_AHEAD, vy: 0 });
+    stones.push({ dir: 'up', x: SLING_X, y: top, vx: 0, vy: -STONE_UP });
+}
+
+function sendOff(bird) {
+    Object.assign(bird, { phase: 'off', vx: 110, vy: -260 });
+}
+
+function crash(kind) {
+    if (wagon.invuln > 0) return;
+    lives--;
+    crashedHere++;
+    lastCrash = kind;
+    breakUp(WAGON_X + WAGON_W / 2, GROUND_Y - 10, 12, 'wood');
+    // Nothing in sight may hurt while the wheel is mended.
+    rocks = [];
+    pits = [];
+    birds.forEach(sendOff);
+    Object.assign(wagon, { y: GROUND_Y, vy: 0, onGround: true, invuln: INVULN_TIME, wish: 0 });
+    if (lives <= 0) endGame();
+}
+
+function pay(points, x, y) {
+    bonus += points;
+    notes.push({ x, y, text: `+${points}`, age: 0 });
+}
+
+function breakUp(x, y, n, stuff = 'rock') {
+    for (let i = 0; i < n; i++) {
+        const a = random() * Math.PI * 2;
+        const v = between(40, 180);
+        shards.push({ stuff, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 90, size: between(3, 7), age: 0 });
     }
 }
 
 // ---------------------------------------------------------------------------
-// HUD & overlay
+// One step
 // ---------------------------------------------------------------------------
 
-function updateHud() {
-    scoreEl.textContent = String(score);
-    livesEl.textContent = String(lives);
-    bestEl.textContent = String(best);
+function step(dt) {
+    let left = dt;
+    while (left > 1e-9 && state === 'playing') {
+        const slice = Math.min(MAX_SLICE, left);
+        left -= slice;
+        stepSlice(slice);
+    }
+    if (dt > 0) updateHud();
 }
 
-function showOverlay(title, scoreText, sub, buttonText) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreText;
-    overlaySub.textContent = sub;
-    btnStart.textContent = buttonText;
-    overlay.classList.add('visible');
+function stepSlice(dt) {
+    stepRoad(dt);
+    stepWagon(dt);
+    birds.forEach((b) => stepBird(b, dt));
+    birds = birds.filter((b) => b.y > SKY_TOP);
+    stepStones(dt);
+    stepPicture(dt);
+    tally();
+    collide();
+    if (state === 'playing' && distance >= roadLength) clearRoad();
 }
 
-function hideOverlay() {
-    overlay.classList.remove('visible');
+function stepRoad(dt) {
+    speed = roadSpeed(distance);
+    const by = speed * dt;
+    distance += by;
+    travelled += by;
+    for (const list of [rocks, pits]) for (const h of list) h.x -= by;
+    rocks = rocks.filter((r) => r.x + r.w > 0);
+    pits = pits.filter((p) => p.x + p.w > 0);
+    while (ahead.length && distance >= ahead[0].at) bringIn(ahead.shift());
 }
 
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
-
-function seedStars() {
-    stars.length = 0;
-    for (let i = 0; i < 40; i++) {
-        stars.push({ x: pseudoRand() * CANVAS_W, y: pseudoRand() * (GROUND_Y - 40), r: pseudoRand() < 0.2 ? 2 : 1 });
-    }
+function stepWagon(dt) {
+    wagon.invuln = Math.max(0, wagon.invuln - dt);
+    wagon.wish = Math.max(0, wagon.wish - dt);
+    if (wagon.onGround) return;
+    wagon.vy += GRAVITY * dt;
+    wagon.y += wagon.vy * dt;
+    if (wagon.y < GROUND_Y) return;
+    const again = wagon.wish > 0;
+    Object.assign(wagon, { y: GROUND_Y, vy: 0, onGround: true });
+    if (again) leap();
 }
 
-function draw() {
-    // Sky.
-    ctx.fillStyle = '#05060f';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    // Stars.
-    ctx.fillStyle = '#cbd5e1';
-    for (const s of stars) ctx.fillRect(s.x, s.y, s.r, s.r);
-
-    // Distant mountains (parallax).
-    ctx.fillStyle = '#1b1030';
-    const off = (distance * 0.2) % 120;
-    ctx.beginPath();
-    ctx.moveTo(-off, GROUND_Y);
-    for (let x = -off; x < CANVAS_W + 120; x += 120) {
-        ctx.lineTo(x + 60, GROUND_Y - 46);
-        ctx.lineTo(x + 120, GROUND_Y);
-    }
-    ctx.lineTo(CANVAS_W, GROUND_Y);
-    ctx.fill();
-
-    // Ground.
-    ctx.fillStyle = '#2a2038';
-    ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
-
-    // Craters (holes cut out of the ground surface).
-    ctx.fillStyle = '#05060f';
-    for (const c of craters) {
-        ctx.fillRect(c.x, GROUND_Y, c.w, CANVAS_H - GROUND_Y);
-        ctx.beginPath();
-        ctx.ellipse(c.x + c.w / 2, GROUND_Y + 3, c.w / 2, 7, 0, 0, Math.PI);
-        ctx.fill();
-    }
-
-    // Rocks.
-    ctx.fillStyle = '#8b8090';
-    for (const r of rocks) {
-        const b = rockBox(r);
-        ctx.beginPath();
-        ctx.moveTo(b.x, b.y + b.h);
-        ctx.lineTo(b.x + b.w * 0.25, b.y + b.h * 0.3);
-        ctx.lineTo(b.x + b.w * 0.6, b.y);
-        ctx.lineTo(b.x + b.w, b.y + b.h * 0.5);
-        ctx.lineTo(b.x + b.w, b.y + b.h);
-        ctx.closePath();
-        ctx.fill();
-    }
-
-    // UFOs.
-    for (const u of ufos) {
-        ctx.fillStyle = '#f43f5e';
-        ctx.beginPath();
-        ctx.ellipse(u.x + UFO_W / 2, u.y + UFO_H / 2, UFO_W / 2, UFO_H / 2, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#fda4af';
-        ctx.beginPath();
-        ctx.ellipse(u.x + UFO_W / 2, u.y + UFO_H * 0.35, UFO_W / 4, UFO_H / 3, 0, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // Bullets.
-    for (const b of bullets) {
-        ctx.fillStyle = b.dir === 'up' ? '#38bdf8' : '#fbbf24';
-        ctx.fillRect(b.x - 2, b.y - 2, 4, 4);
-    }
-
-    // Buggy.
-    const box = buggyBox();
-    const blink = buggy.invuln > 0 && Math.floor(buggy.invuln * 12) % 2 === 0;
-    if (!blink) {
-        ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(box.x + 6, box.y, box.w - 12, box.h - 12);        // cabin
-        ctx.fillRect(box.x, box.y + box.h - 16, box.w, 8);             // chassis
-        ctx.fillStyle = '#0f172a';
-        // wheels
-        ctx.beginPath(); ctx.arc(box.x + 12, box.y + box.h - 4, 6, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(box.x + box.w - 12, box.y + box.h - 4, 6, 0, Math.PI * 2); ctx.fill();
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Main loop (real-time). Physics runs through the same `step()` the tests use.
-// ---------------------------------------------------------------------------
-
-let lastTime = null;
-function frame(t) {
-    if (lastTime === null) lastTime = t;
-    let dt = (t - lastTime) / 1000;
-    lastTime = t;
-    if (dt > 0.05) dt = 0.05; // clamp after tab switches / long frames
-    if (state === 'running') step(dt);
-    draw();
-    requestAnimationFrame(frame);
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-
-const JUMP_KEYS = new Set([' ', 'Spacebar', 'ArrowUp', 'w', 'W']);
-const FIRE_KEYS = new Set(['f', 'F', 'ArrowDown', 's', 'S']);
-const START_KEYS = new Set(['Enter']);
-
-window.addEventListener('keydown', (e) => {
-    if (e.key === 'p' || e.key === 'P') {
-        if (state === 'running' || state === 'paused') { togglePause(); e.preventDefault(); }
+function stepBird(b, dt) {
+    b.t += dt;
+    if (b.phase === 'hover') {
+        b.x = SLING_X - BIRD_W / 2 - Math.sin(b.t * 4) * BIRD_SWAY;
+        if (b.t >= road().hover) Object.assign(b, { phase: 'dive', vx: 0, vy: 0 });
         return;
     }
-    if (START_KEYS.has(e.key)) {
-        if (state === 'idle' || state === 'over') startGame();
-        e.preventDefault();
-        return;
-    }
-    if (JUMP_KEYS.has(e.key)) {
-        if (state === 'idle' || state === 'over') startGame();
-        else jump();
-        e.preventDefault();
-        return;
-    }
-    if (FIRE_KEYS.has(e.key)) {
-        if (state === 'running') fire();
-        e.preventDefault();
-    }
-});
+    if (b.phase === 'dive') b.vy += BIRD_DIVE * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    if (b.phase === 'in' && b.x + BIRD_W / 2 <= SLING_X) Object.assign(b, { phase: 'hover', t: 0 });
+    if (b.phase === 'dive' && b.y + BIRD_H >= GROUND_Y) sendOff(b); // it missed
+}
 
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') togglePause();
-    else startGame();
-});
+const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+const wagonBox = () => ({ x: WAGON_X, y: wagon.y - WAGON_H, w: WAGON_W, h: WAGON_H });
+const rockBox = ({ x, w, h }) => ({ x, y: GROUND_Y - h, w, h });
+const birdBox = ({ x, y }) => ({ x, y, w: BIRD_W, h: BIRD_H });
+const stoneBox = ({ x, y }) => ({ x: x - STONE_R, y: y - STONE_R, w: 2 * STONE_R, h: 2 * STONE_R });
 
-// ---------------------------------------------------------------------------
-// Init
-// ---------------------------------------------------------------------------
+function stepStones(dt) {
+    stones = stones.filter((s) => {
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        if (s.x > WIDTH || s.y < SKY_TOP) return false;
+        return s.dir === 'fwd' ? !strikeRock(s) : !strikeBird(s);
+    });
+}
 
-best = parseInt(localStorage.getItem('moonpatrol-best') || '0', 10) || 0;
-state = 'idle';
-score = 0;
-bonus = 0;
-lives = START_LIVES;
-distance = 0;
-speed = BASE_SPEED;
-autoSpawn = true;
-nextSpawnDist = FIRST_SPAWN;
-seedStars();
-updateHud();
-requestAnimationFrame(frame);
+function strikeRock(stone) {
+    const rock = rocks.find((r) => overlaps(stoneBox(stone), rockBox(r)));
+    if (!rock) return false;
+    rock.hits--;
+    breakUp(rock.x + 4, stone.y, rock.hits ? 4 : 9);
+    if (!rock.hits) {
+        rocks.splice(rocks.indexOf(rock), 1);
+        pay(rock.points, rock.x + rock.w / 2, GROUND_Y - rock.h - 8);
+    }
+    return true;
+}
+
+function strikeBird(stone) {
+    const bird = birds.find((b) => b.phase !== 'off' && overlaps(stoneBox(stone), birdBox(b)));
+    if (!bird) return false;
+    sendOff(bird);
+    pay(BIRD_POINTS, bird.x + BIRD_W + 14, bird.y);
+    return true;
+}
+
+/** Whatever the wagon has run into. */
+function collide() {
+    if (wagon.invuln > 0) return;
+    const box = wagonBox();
+    const wheels = [box.x + WHEEL_IN, box.x + box.w - WHEEL_IN];
+    if (wagon.onGround && pits.some((p) => wheels[1] > p.x && wheels[0] < p.x + p.w)) crash('pit');
+    else if (rocks.some((r) => overlaps(box, rockBox(r)))) crash('rock');
+    else if (birds.some((b) => b.phase !== 'off' && overlaps(box, birdBox(b)))) crash('bird');
+}
+
+const SHARD_LIFE = 0.7;
+const NOTE_LIFE = 0.9;
+
+function stepPicture(dt) {
+    for (const s of shards) {
+        s.vy += 700 * dt;
+        s.x += (s.vx - speed * 0.5) * dt;
+        s.y += s.vy * dt;
+    }
+    for (const list of [shards, notes]) for (const p of list) p.age += dt;
+    shards = shards.filter((s) => s.age < SHARD_LIFE);
+    notes = notes.filter((n) => n.age < NOTE_LIFE);
+}

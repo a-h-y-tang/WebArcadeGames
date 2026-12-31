@@ -33,7 +33,7 @@ async function finish(page, points) {
  * middle of the chance it has, give or take `wobble` seconds, and slings no more than
  * once every `rest` seconds. Runs in the page: page.evaluate(playRoad, { n, seed }).
  */
-function playRoad({ n, seed, rest = 0.28, wobble = 0.09 }) {
+function playRoad({ n, seed, rest = 0.28, wobble = 0.17 }) {
     let s = seed;
     const chance = () => { s = (s * 48271) % 2147483647; return s / 2147483647; };
     seedRng(seed);
