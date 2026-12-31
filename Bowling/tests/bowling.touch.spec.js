@@ -27,6 +27,17 @@ test.describe('Bowling on a phone', () => {
         expect(await page.evaluate(() => rolls.length)).toBe(1);
     });
 
+    test('a finger down when a card comes up does not block the next one', async ({ page }) => {
+        await page.locator('#btn-start').tap();
+        await T.touchDown(page, page.locator('#canvas'));
+        await page.evaluate(() => pause());
+        expect(await page.evaluate(() => finger)).toBe(null);
+        await T.touchUp(page); // which may itself press the card's button
+        await page.evaluate(() => { if (screen) proceed(); });
+        await page.locator('#canvas').tap();
+        expect(await page.evaluate(() => state)).toBe('rolling');
+    });
+
     test('the buttons: hold to slide, then bowl', async ({ page }) => {
         await page.locator('#btn-start').tap();
         await page.evaluate(() => { aim = 0; });
@@ -48,7 +59,7 @@ test.describe('Bowling on a phone', () => {
             await T.expectPhoneReady(page);
             const where = `${size.width}×${size.height}`;
             const boxes = [];
-            for (const id of ['#canvas', '.hud', '#lane-about', '#scorecard table', '#message', '#btn-left', '#btn-bowl', '#btn-right', '#btn-menu']) boxes.push([id, await page.locator(id).boundingBox()]);
+            for (const id of ['#canvas', '#lane-no', '#target', '#lane-about', '#scorecard table', '#message', '#btn-left', '#btn-bowl', '#btn-right', '#btn-menu']) boxes.push([id, await page.locator(id).boundingBox()]);
             for (const [i, [id, a]] of boxes.entries()) {
                 expect(a.x >= -0.5 && a.y >= -0.5 && a.x + a.width <= size.width + 0.5 && a.y + a.height <= size.height + 0.5, `${id} is on the screen at ${where}: ${JSON.stringify(a)}`).toBe(true);
                 for (const [other, b] of boxes.slice(i + 1)) expect(apart(a, b), `${id} and ${other} at ${where}`).toBe(true);

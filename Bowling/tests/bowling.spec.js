@@ -40,13 +40,16 @@ test.describe('aiming', () => {
     test.beforeEach(async ({ page }) => { await open(page); await start(page); });
 
     test('the ball is never set down where it would strike', async ({ page }) => {
-        const spots = await page.evaluate(() => {
-            const seen = [];
-            for (let i = 0; i < 20; i++) { seen.push(startAim()); roll(0); }
-            return seen;
-        });
-        for (const a of spots) expect(Math.abs(a * 1.9)).toBeGreaterThan(0.62);
-        expect(spots.some((a) => a < 0) && spots.some((a) => a > 0)).toBe(true);
+        const spots = await page.evaluate(() => LANES.flatMap((_, n) => {
+            startGame(n + 1);
+            return Array.from({ length: 20 }, () => {
+                const x = landing(aim * AIM_RANGE);
+                roll(0);
+                nextBall();
+                return x;
+            });
+        }));
+        for (const x of spots) expect(Math.abs(x)).toBeGreaterThan(0.62);
     });
 
     test('a tap of an arrow key nudges the ball, holding it slides it at one speed', async ({ page }) => {
@@ -88,6 +91,20 @@ test.describe('aiming', () => {
         expect(await page.evaluate(() => [state, rolls[0]])).toEqual(['rolling', 10]);
     });
 
+    test('the next ball waits under a resting mouse, until the keys take over', async ({ page }) => {
+        const box = await page.locator('#canvas').boundingBox();
+        await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.8);
+        const there = await page.evaluate(() => aim);
+        await page.mouse.down();
+        await page.mouse.up();
+        await step(page, BALL_MS);
+        expect(await page.evaluate(() => [state, aim])).toEqual(['aiming', there]);
+        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('Space');
+        await step(page, BALL_MS);
+        expect(await page.evaluate(() => aim === startAim())).toBe(true);
+    });
+
     test('the buttons aim and bowl too', async ({ page }) => {
         await page.evaluate(() => { aim = 0; });
         await page.locator('#btn-left').click();
@@ -97,6 +114,21 @@ test.describe('aiming', () => {
         expect(await page.evaluate(() => aim)).toBeCloseTo(0, 5);
         await page.locator('#btn-bowl').click();
         expect(await page.evaluate(() => state)).toBe('rolling');
+    });
+
+    test('Enter held on the Bowl button bowls once', async ({ page }) => {
+        await page.locator('#btn-bowl').focus();
+        await page.keyboard.down('Enter');
+        await step(page, BALL_MS);
+        await page.keyboard.down('Enter');
+        expect(await page.evaluate(() => [state, rolls.length])).toEqual(['aiming', 1]);
+    });
+
+    test('a key event without a key, as autofill sends, does no harm', async ({ page }) => {
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        await page.evaluate(() => { for (const type of ['keydown', 'keyup']) document.dispatchEvent(new Event(type)); });
+        expect(errors).toEqual([]);
     });
 
     test('browser shortcuts are left alone', async ({ page }) => {
@@ -109,19 +141,19 @@ test.describe('the rolling ball', () => {
     test.beforeEach(async ({ page }) => { await open(page); await start(page); });
 
     test('pins and score wait until the ball gets there', async ({ page }) => {
-        await page.evaluate(() => { aim = 0.37; throwBall(); }); // six pins
+        await page.evaluate(() => { aim = 0.37; throwBall(); }); // eight pins
         await step(page, 300);
         expect(await page.evaluate(() => shownPins().length)).toBe(10);
         await expect(page.locator('#scorecard .balls td').first()).toHaveText('');
         await step(page, 1400);
-        expect(await page.evaluate(() => shownPins().length)).toBe(4);
-        await expect(page.locator('#scorecard .balls td').first()).toHaveText('6');
-        await expect(page.locator('#message')).toContainText('6 pins');
+        expect(await page.evaluate(() => shownPins().length)).toBe(2);
+        await expect(page.locator('#scorecard .balls td').first()).toHaveText('8');
+        await expect(page.locator('#message')).toContainText('8 pins');
     });
 
     test('a strike is called, and the rack is not set again before it is seen', async ({ page }) => {
         await page.evaluate(() => { aim = 0; throwBall(); });
-        await step(page, 1500);
+        await step(page, 1700);
         await expect(page.locator('#message')).toContainText('Strike');
         expect(await page.evaluate(() => shownPins().length)).toBe(0);
         await step(page, BALL_MS);
@@ -183,7 +215,7 @@ test.describe('pausing and leaving', () => {
         await page.keyboard.press('Escape');
         await expect(page.locator('#overlay')).toBeHidden();
         await step(page, BALL_MS);
-        expect(await page.evaluate(() => [state, rolls])).toEqual(['aiming', [6]]);
+        expect(await page.evaluate(() => [state, rolls])).toEqual(['aiming', [8]]);
     });
 
     test('Menu then Carry on keeps the game, Home gives it up', async ({ page }) => {
@@ -225,7 +257,7 @@ test.describe('the lanes', () => {
         await expect(page.locator('#pick-name')).toContainText('2.');
         await page.keyboard.press('ArrowLeft');
         await expect(page.locator('#pick-name')).toContainText('1.');
-        await page.locator('#btn-prev').click(); // there is none before
+        await page.locator('#btn-prev').click({ force: true }); // there is none before
         await page.locator('#btn-start').click();
         expect(await page.evaluate(() => lane)).toBe(1);
     });
@@ -259,10 +291,10 @@ test.describe('the lanes', () => {
             const l = await page.evaluate(() => LANES[lane - 1]);
             await expect(page.locator('#target')).toHaveText(String(l.target));
             const about = page.locator('#lane-about');
-            if (l.slope) await expect(about).toContainText(l.slope > 0 ? 'right' : 'left');
+            if (l.slope) await expect(about).toContainText(l.slope > 0 ? 'Slopes right' : 'Slopes left');
             if (l.turns) {
                 await page.evaluate(() => { roll(10); nextBall(); });
-                await expect(about).toContainText(l.slope > 0 ? 'left' : 'right');
+                await expect(about).toContainText(l.slope > 0 ? 'Slopes left' : 'Slopes right');
             }
         }
     });
@@ -328,7 +360,7 @@ test.describe('high scores', () => {
         await open(page);
         await page.evaluate(() => {
             startGame(1);
-            for (let i = 0; i < 19; i++) roll(i % 2 ? 0 : 9);
+            for (let i = 0; i < 19; i++) roll(i % 2 ? 0 : 8);
             aim = 1;
             throwBall();
             window.dispatchEvent(new Event('pagehide'));

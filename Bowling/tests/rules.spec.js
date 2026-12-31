@@ -126,8 +126,8 @@ test.describe('the pins', () => {
     });
 
     test('pins fall away from the bowler, never back', async ({ page }) => {
-        expect(await fall(page, 0.7)).toEqual([3, 5, 6, 8, 9, 10]);
-        expect(await fall(page, -0.7)).toEqual([2, 4, 5, 7, 8, 9]);
+        expect(await fall(page, 0.7)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
+        expect(await fall(page, -0.7)).toEqual([2, 4, 5, 6, 7, 8, 9, 10]);
         expect(await fall(page, -1.5, [1, 7])).toEqual([7]);
     });
 
@@ -228,8 +228,8 @@ test.describe('the twelve lanes', () => {
     }, miss);
 
     test('a careful player passes every lane, and later lanes are harder', async ({ page }) => {
-        const lanes = await play(page, 0.2);
-        for (const [i, l] of lanes.entries()) expect(l.passed, `lane ${i + 1}: ${JSON.stringify(l)}`).toBeGreaterThan(0.6);
+        const lanes = await play(page, 0.3);
+        for (const [i, l] of lanes.entries()) expect(l.passed, `lane ${i + 1}: ${JSON.stringify(l)}`).toBeGreaterThan(0.8);
         expect(lanes[11].mean).toBeLessThan(lanes[0].mean - 40);
     });
 
