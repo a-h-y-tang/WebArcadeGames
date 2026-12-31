@@ -66,7 +66,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | FreeCell | [FreeCell/](FreeCell/) | Complete |
 | Story Mosaic | [FifteenPuzzle/](FifteenPuzzle/) | Complete |
 | Bible Words | [BibleWords/](BibleWords/) | Complete |
-| Klondike Solitaire | [Solitaire/](Solitaire/) | Complete |
+| Klondike Solitaire | [Solitaire/](Solitaire/) | In Progress |
 | Rush Hour | [RushHour/](RushHour/) | Complete |
 | Harvest Heaps | [SameGame/](SameGame/) | Complete |
 | Yahtzee | [Yahtzee/](Yahtzee/) | Complete |
