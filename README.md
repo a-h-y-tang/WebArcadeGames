@@ -39,7 +39,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Air Hockey | [AirHockey/](AirHockey/) | Complete |
 | Battleship | [Battleship/](Battleship/) | Complete |
 | Sliding Puzzle | [SlidingPuzzle/](SlidingPuzzle/) | Complete |
-| A Hair's Breadth | [SkeetShooter/](SkeetShooter/) | In Progress |
+| A Hair's Breadth | [SkeetShooter/](SkeetShooter/) | Complete |
 | Fruit Slice | [FruitSlice/](FruitSlice/) | Complete |
 | Artillery Duel | [ArtilleryDuel/](ArtilleryDuel/) | Complete |
 | Noah's Ark Pairs | [NoahsArkPairs/](NoahsArkPairs/) | Complete |

@@ -89,3 +89,26 @@ signs, or a game left halfway, is kept under the last name used.
 `menus.spec.js` menus, scores, keys, the mouse and window sizes, and
 `hairs-breadth.touch.spec.js` the phone. Tests turn `autoStep` off and call `step()`
 themselves. `playRange` in `helpers.js` plays a range with a slow, unsteady hand.
+
+## Bugs fixed
+
+- The board was a fixed 700 pixels wide, and off the edge of a small window.
+- Switching window left the game running, and clays were lost unseen.
+- A key pressed as the run ended skipped the result.
+- Clays on a phone were hard to hit: a finger was allowed no more than a mouse.
+- A damaged saved best score showed as `NaN`.
+- Every run sent up the same clays in the same order.
+
+## Assumptions
+
+1. **The name changed for the theme, not for a trademark.** "Skeet Shooter" is a plain
+   description, but the site's rules ask for a Bible theme when a game is reworked.
+2. **The clay practice is made up.** The Bible names the slingers and the places, not
+   this. Judges 20:16 is quoted for the skill only.
+3. **Twelve ranges replace the endless run,** so a game can be finished. The old best
+   score is kept, though a clay was worth one point then.
+4. **Empty throws still cost nothing but the streak,** as before.
+5. **Sparrows are startled, not hurt.** They fly off the top of the sky.
+6. **Starting from a later range is allowed to reach the high scores.** It means fewer
+   ranges to score in, so it is no advantage.
+7. **Verses are from the King James Version,** which can be quoted freely.

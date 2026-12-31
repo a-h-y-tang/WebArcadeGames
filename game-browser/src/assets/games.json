@@ -1089,9 +1089,9 @@
     "thumbnail": "games/ShieldOfFaith/screenshot.png"
   },
   {
-    "id": "skeet-shooter",
-    "name": "Skeet Shooter",
-    "description": "Shooting game - hit flying targets",
+    "id": "hairs-breadth",
+    "name": "A Hair's Breadth",
+    "description": "Break flying clay with David's slingers - twelve ranges from Bethlehem to Hebron and a top five to sign",
     "category": "Action",
     "dir": "SkeetShooter",
     "path": "games/SkeetShooter/index.html",
