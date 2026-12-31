@@ -21,7 +21,7 @@ test.describe('Marble Shooter on a phone', () => {
     test('drag to aim, lift to fire', async ({ page }) => {
         await start(page);
         const before = await now(page);
-        await T.drag(page, page.locator('#canvas'), [0.5, 0.2], [0.9, 0.5]);
+        await T.drag(page, page.locator('#canvas'), [0.5, 0.2], [0.2, 0.7]);
         const after = await now(page);
         expect(after.aim).not.toBe(before.aim);
         expect(after.shots).toBe(1);

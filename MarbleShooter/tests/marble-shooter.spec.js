@@ -49,7 +49,7 @@ test.describe('menu', () => {
     test('starts from any stage that has been reached, and no other', async ({ page }) => {
         await open(page, { [KEYS.reached]: '3' });
         await expect(page.locator('#pick-name')).toContainText('3.');
-        await page.locator('#btn-forward').click();
+        await page.locator('#btn-forward').click({ force: true }); // aria-disabled, not disabled
         await expect(page.locator('#pick-name')).toContainText('3.');
         await page.locator('#btn-back').click();
         await page.locator('#btn-start').click();

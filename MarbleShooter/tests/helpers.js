@@ -13,18 +13,19 @@ const KEYS = {
 
 const five = [9000, 8000, 7000, 6000, 5000].map((score, i) => ({ name: `Player ${i + 1}`, score, stage: i + 1 }));
 
-/** Opens the game, with `stored` put in localStorage before its scripts run (first load only). */
+/** Opens the game, as it is when the browser already holds `stored`. */
 async function open(page, stored = {}) {
     page.gameErrors = [];
     page.on('pageerror', (e) => page.gameErrors.push(e.message));
-    await page.addInitScript((entries) => {
-        if (sessionStorage.getItem('seeded')) return;
-        sessionStorage.setItem('seeded', '1');
-        for (const [key, value] of Object.entries(entries)) {
-            localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
-        }
-    }, stored);
     await page.goto(GAME_URL);
+    if (Object.keys(stored).length) {
+        await page.evaluate((entries) => {
+            for (const [key, value] of Object.entries(entries)) {
+                localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+            }
+        }, stored);
+        await page.reload();
+    }
     await page.evaluate(installHelpers);
 }
 
@@ -91,13 +92,21 @@ function installHelpers() {
             if (end) return { end, seconds, score: r.score };
             wait -= DT;
             if (wait > 0 || !r.line.length || r.shots.length) continue;
+            // Of all the ways to make the best shot, the middle of the widest: nobody aims at the edge.
+            const RAYS = 180;
+            const sights = Array.from({ length: RAYS }, (_, i) => lookAlong(r, (i / RAYS) * Math.PI * 2));
             let best = { value: -1 };
-            for (let i = 0; i < 90; i++) {
-                const aim = (i / 90) * Math.PI * 2;
-                const sight = lookAlong(r, aim);
-                for (const other of [false, true]) {
-                    const value = worth(other ? r.next : r.loaded, sight);
-                    if (value > best.value) best = { value, aim, other };
+            for (const other of [false, true]) {
+                const values = sights.map((sight) => worth(other ? r.next : r.loaded, sight));
+                for (let i = 0; i < RAYS;) {
+                    let end = i + 1;
+                    while (end < RAYS && values[end] === values[i] && sights[end].at === sights[i].at) end++;
+                    const value = values[i];
+                    const width = end - i;
+                    if (value > best.value || (value === best.value && width > best.width)) {
+                        best = { value, width, aim: ((i + end - 1) / 2 / RAYS) * Math.PI * 2, other };
+                    }
+                    i = end;
                 }
             }
             if (best.value < 0) continue;

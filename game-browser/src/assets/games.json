@@ -740,7 +740,7 @@
   {
     "id": "marble-shooter",
     "name": "Marble Shooter",
-    "description": "Fire marbles into the chain crawling along a spiral track - pop three of a colour before it reaches the pit",
+    "description": "Gather King David's marbles for the temple - fire into the rolling line and pop three of a colour at twelve stages before it reaches the pit",
     "category": "Puzzle",
     "dir": "MarbleShooter",
     "path": "games/MarbleShooter/index.html",
