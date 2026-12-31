@@ -49,7 +49,7 @@ test.describe('Count the Cost', () => {
             await open(page, { [KEYS.reached]: '3' });
             await expect(page.locator('#pick-name')).toHaveText('3. The Storeroom');
             await expect(page.locator('#btn-forward')).toHaveAttribute('aria-disabled', 'true');
-            await page.locator('#btn-forward').click();
+            await page.locator('#btn-forward').click({ force: true }); // it is off, and does nothing
             await page.locator('#btn-back').click();
             await expect(page.locator('#pick-name')).toHaveText('2. The Door');
             await page.locator('#btn-start').click();
@@ -198,6 +198,28 @@ test.describe('Count the Cost', () => {
             await screenIs(page, 'over');
             await expect(page.locator('#name-form')).toBeVisible();
             await expect(page.locator('#name-input')).toHaveValue('');
+        });
+
+        test('a key still held long after the end does not sign', async ({ page }) => {
+            await open(page);
+            await begin(page);
+            await page.evaluate(() => { run.score = 50; });
+            await lose(page);
+            await page.keyboard.down('Enter');
+            await settle(page);
+            await page.keyboard.down('Enter'); // the same press, repeating
+            await expect(page.locator('#name-form')).toBeVisible();
+        });
+
+        test('a name typed but not saved still signs when the player moves on', async ({ page }) => {
+            await open(page);
+            await begin(page);
+            await page.evaluate(() => { run.score = 50; });
+            await lose(page);
+            await settle(page);
+            await page.keyboard.type('Ruth');
+            await page.locator('#btn-start').click();
+            expect((await stored(page, KEYS.scores))[0].name).toBe('Ruth');
         });
 
         test('an unsigned score is kept, and the last name is offered', async ({ page }) => {

@@ -1,86 +1,68 @@
-# Stacker
+# Count the Cost
 
-The classic arcade tower-builder, on an HTML5 canvas. A block slides back and
-forth at the top of your tower — tap to drop it. Whatever hangs over the block
-below gets sliced off, so the tower narrows with every imperfect drop. Miss the
-stack completely and the block is lost, along with one of your three lives.
+> “For which of you, intending to build a tower, sitteth not down first, and
+> counteth the cost, whether he have sufficient to finish it?” Luke 14:28
 
-The climb is divided into **twelve named storeys**. Each one is a fixed number
-of blocks tall and slides faster than the last. Finish the twelfth and the tower
-is complete.
+A block of stone swings to and fro above your tower. Drop it, and whatever hangs
+over the course below is cut away, so careless work leaves less and less to
+build on. Raise the tower through twelve storeys, from the foundation to the
+watchtower, and finish what you began.
 
-![Stacker screenshot](screenshot.png)
+![Count the Cost](screenshot.png)
 
 ## How to play
 
-- A block slides left and right at the top of the tower.
-- **Drop** it with **Space**, **↓**, **Enter**, or by **clicking or tapping** the
-  tower.
-- The part of the block that overhangs the one below is trimmed away — so line
-  it up! A near-perfect drop keeps its width (and regrows a little), letting you
-  recover from earlier trims. Stack perfect drops back to back and the tower
-  tells you about the streak.
-- Drop with **no overlap at all** and the block falls away: that costs one of
-  your **three lives**. Lose all three and the run is over.
-- Each block you place slides a little faster than the last, and every new
-  storey starts faster again.
-- Clearing a storey hands some width back as a reward, so a bad patch early on
-  need not sink the whole climb.
-- Your score is the number of blocks stacked. Your **Best** is saved between
-  sessions.
-
-### The twelve storeys
-
-| # | Storey | Blocks |
-|---|---|---|
-| 1 | Foundation | 4 |
-| 2 | Ground Floor | 4 |
-| 3 | The Colonnade | 5 |
-| 4 | Second Storey | 5 |
-| 5 | The Gallery | 5 |
-| 6 | The Terrace | 6 |
-| 7 | The Balcony | 6 |
-| 8 | The Clock Face | 6 |
-| 9 | The Belfry | 6 |
-| 10 | The Lantern | 7 |
-| 11 | The Crown | 7 |
-| 12 | The Spire | 8 |
-
-Sixty-nine blocks in all.
-
-### Controls
+- **Drop** the block when it is over the tower. The overhang is cut off, and the
+  next block is only as wide as what is left.
+- A **true** drop, right in line, loses nothing: the block grows a little wider.
+- Miss the tower altogether and you lose one of your **three lives**.
+- Each course slides a little faster, and each storey faster still. Finishing a
+  storey gives some width back.
+- Any storey you have reached can be started from on the menu.
 
 | Input | Action |
 |---|---|
-| Space / ↓ / Enter | Drop the block (and start / restart) |
-| Click or tap the tower | Drop the block |
-| P, or the ❚❚ button | Pause / resume |
-| Start / Play Again button | Start or restart |
+| Space, Enter, ↓, click or tap | Drop the block |
+| P, Esc or the ❚❚ button | Pause and resume |
 
-There is no left/right control on purpose: the block moves on its own, and the
-only thing that matters is *when* you drop it.
+The game pauses when you look away, and an unfinished tower is there to
+continue the next time you open the page.
 
-## On a phone
+## Scoring
 
-The tower is sized to whatever screen it is opened on, so it fills a phone
-portrait screen without the page having to be zoomed out. One tap anywhere on
-the tower drops the block, and a ❚❚ button in the corner pauses.
+| For | Points |
+|---|---|
+| Each course laid | 10 |
+| A true drop | 5 more, then 10, 15, 20 and 25 for true drops in a row |
+| Finishing a storey | 50 |
+| Each life left when the tower is finished | 100 |
 
-## Running it
+The five best scores are kept in the browser with the names of their builders,
+under **High scores** on the menu.
 
-Open `index.html` directly in any modern browser — no build step or server
-needed.
+## The twelve storeys
 
-## Tests
+| # | Storey | Courses | Verse |
+|---|---|---|---|
+| 1 | The Foundation | 4 | Luke 6:48 |
+| 2 | The Door | 4 | Psalm 84:10 |
+| 3 | The Storeroom | 5 | Proverbs 3:10 |
+| 4 | The Winding Stair | 5 | 1 Kings 6:8 |
+| 5 | The Little Chamber | 5 | 2 Kings 4:10 |
+| 6 | The Open Window | 6 | Daniel 6:10 |
+| 7 | The Candlestick | 6 | Matthew 5:15 |
+| 8 | The Upper Room | 6 | Mark 14:15 |
+| 9 | The Shelter | 6 | Psalm 61:3 |
+| 10 | The Watchmen’s Post | 7 | Isaiah 62:6 |
+| 11 | The Battlement | 7 | Deuteronomy 22:8 |
+| 12 | The Watchtower | 8 | Habakkuk 2:1 |
 
-Playwright tests live in `tests/`. From the repo root:
+## Running and testing
 
-```powershell
+Open `index.html` in a browser; there is nothing to build. From the repo root:
+
+```
 npx playwright test Stacker/tests/
 ```
 
-`stacker.spec.js` runs on a desktop browser; `stacker.touch.spec.js` runs on an
-emulated phone with touch only.
-
-See [DESIGN.md](DESIGN.md) for the design, mechanics, the bugs fixed in the last
-polishing pass, and how the code is structured for deterministic testing.
+See [DESIGN.md](DESIGN.md) for how it works.

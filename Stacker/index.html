@@ -2,51 +2,71 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Stacker</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Count the Cost</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main id="container">
-        <h1>Stacker</h1>
-
-        <div id="hud">
-            <div class="stat"><span class="label">Blocks</span><strong id="score">0</strong></div>
+    <main id="game" inert>
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
             <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
             <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
-            <div class="stat"><span class="label">Storey</span><strong id="stage">1</strong></div>
+            <div class="stat"><span class="label">Storey</span><strong id="storey">1/12</strong></div>
+            <div class="stat"><span class="label">Courses</span><strong id="courses">0/4</strong></div>
+            <p id="storey-name"></p>
+            <button id="btn-pause" type="button" aria-label="Pause">❚❚</button>
+        </header>
+        <div id="board">
+            <canvas id="canvas" role="img" aria-label="A stone tower, with a block sliding to and fro above it"></canvas>
         </div>
+        <p id="controls-hint"><kbd>Space</kbd> or click to drop &nbsp; <kbd>P</kbd> pause</p>
+    </main>
+    <p id="live" class="sr-only" role="status"></p>
 
-        <p id="stage-name">Foundation</p>
-
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="360" height="480"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Stacker</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Twelve storeys &middot; three lives &middot; Press Space to drop a block</p>
-                <button id="btn-start">Start Game</button>
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <div class="card">
+            <h1 id="overlay-title">Count the Cost</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Builder" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Storey</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div class="actions">
+                <button id="btn-continue" type="button" hidden>Continue</button>
+                <button id="btn-start" type="button">Start building</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+            <div id="picker" hidden>
+                <button id="btn-back" type="button" aria-label="Previous storey">◀</button>
+                <span>Start from <strong id="pick-name" aria-live="polite"></strong></span>
+                <button id="btn-forward" type="button" aria-label="Next storey">▶</button>
             </div>
         </div>
+    </div>
 
-        <p id="controls-hint">Space / &darr; / click to drop &nbsp;&middot;&nbsp; 12 storeys, 3 lives &nbsp;&middot;&nbsp; P to pause</p>
-    </main>
-
+    <script src="storeys.js"></script>
     <script src="game.js"></script>
+    <script src="scores.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
+        // The game is played with one tap and sizes itself: see draw.js.
         TouchControls.init({
-            buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Tap the tower to drop the block · 12 storeys, 3 lives · ❚❚ pauses',
-            say: [
-                [/Press Space to drop a block/g, 'Tap the tower to drop a block'],
-                [/Press Space to play again/g, 'Tap Play Again'],
-                [/Press Space to climb again/g, 'Tap Play Again'],
-                [/Press P to resume/g, 'Tap ❚❚ to resume'],
-                [/Tap or press Space/g, 'Tap'],
-                [/Press Space/g, 'Tap Start'],
-                [/Press P/g, 'Tap ❚❚'],
-            ],
+            fit: false,
+            hide: '#controls-hint',
+            say: [['Press Space, click or tap', 'Tap']],
         });
     </script>
 </body>
