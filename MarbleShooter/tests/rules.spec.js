@@ -290,6 +290,33 @@ test.describe('the shooter', () => {
         expect(more).toEqual([2, 2]); // others of that colour may yet come
     });
 
+    test('nor is it kept if the last marbles come in without that colour', async ({ page }) => {
+        expect(await page.evaluate(() => {
+            const r = lineRun([1, 0, 1, 0], 700);
+            r.queue = 1;
+            r.loaded = 2;
+            r.next = 2;
+            r.seed = 1;
+            while (r.queue || r.line.at(-1).color === 2) { // bring in one that is not of that colour
+                if (!r.queue) { r.line.pop(); r.queue = 1; }
+                step(r);
+            }
+            step(r);
+            return [r.loaded, r.next].every((c) => r.line.some((x) => x.color === c));
+        })).toBe(true);
+    });
+
+    test('a colour on its way through the air is still of use', async ({ page }) => {
+        expect(await page.evaluate(() => {
+            const r = lineRun([1, 0, 1, 0], 700);
+            r.loaded = 2;
+            r.next = 2;
+            fire(r);
+            step(r);
+            return r.loaded;
+        })).toBe(2);
+    });
+
     test('the sight line ends where the marble would land', async ({ page }) => {
         const wrong = await page.evaluate(() => {
             let bad = 0;

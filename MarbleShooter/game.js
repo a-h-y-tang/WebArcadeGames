@@ -139,13 +139,12 @@ function popAt(run, i, chain, out) {
     else if (from === 0) run.head -= count * D;       // the new first marble stays where it is
     if (from > 0 && from < run.line.length) run.line[from].link = place + 1;
     if (from === 0 && run.line.length) run.line[0].link = 0;
-    replaceUseless(run);
 }
 
-/** Once no more are to come, a colour that has gone from the track is no use in hand. */
+/** Once no more are to come, a colour that is not on the track, or on its way there, is no use in hand. */
 function replaceUseless(run) {
     if (run.queue || !run.line.length) return;
-    const useful = (color) => run.line.some((m) => m.color === color);
+    const useful = (color) => [...run.line, ...run.shots].some((m) => m.color === color);
     if (!useful(run.loaded)) run.loaded = usefulColor(run);
     if (!useful(run.next)) run.next = usefulColor(run);
 }
@@ -194,6 +193,7 @@ function step(run) {
     moveLine(run);
     closeGaps(run, out);
     moveShots(run, out);
+    replaceUseless(run);
     if (!marblesLeft(run)) out.end = 'cleared';
     else if (run.head >= trackOf(run).length) out.end = 'over';
     return out;
