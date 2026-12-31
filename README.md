@@ -63,8 +63,8 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Hex | [Hex/](Hex/) | Complete |
 | Benaiah's Snowy Day | [Pengo/](Pengo/) | Complete |
 | Blob Drop | [BlobDrop/](BlobDrop/) | Complete |
-| Lost Coin | [LostCoin/](LostCoin/) | Complete |
 | FreeCell | [FreeCell/](FreeCell/) | Complete |
+| Lost Coin | [LostCoin/](LostCoin/) | Complete |
 | Story Mosaic | [FifteenPuzzle/](FifteenPuzzle/) | Complete |
 | Bible Words | [BibleWords/](BibleWords/) | Complete |
 | Klondike Solitaire | [Solitaire/](Solitaire/) | Complete |
