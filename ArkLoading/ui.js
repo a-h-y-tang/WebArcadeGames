@@ -251,11 +251,13 @@ const ARROWS = {
     ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down', ArrowLeft: 'left', w: 'up', d: 'right', s: 'down', a: 'left',
 };
 const togglePause = () => (state === 'paused' ? resumeGame() : pauseGame());
+/** A room just loaded is done again only from its card, not by a press meant for play. */
+const pressReset = () => { if (state !== 'cleared' || (cardIsUp() && !settling())) resetRoom(); };
 const ACTIONS = {
     h: askHint,
     u: undo,
     z: undo,
-    r: () => { if (state !== 'cleared' || (cardIsUp() && !settling())) resetRoom(); },
+    r: pressReset,
     n: () => { if (level < ROOMS.length) pauseGame('skip'); },
     p: togglePause,
     Escape: togglePause,
@@ -286,7 +288,7 @@ document.addEventListener('keydown', (e) => {
     }
 });
 
-for (const [id, act] of [['btn-hint', askHint], ['btn-undo', undo], ['btn-reset', resetRoom], ['btn-pause', () => pauseGame()]]) {
+for (const [id, act] of [['btn-hint', askHint], ['btn-undo', undo], ['btn-reset', pressReset], ['btn-pause', () => pauseGame()]]) {
     byId(id).addEventListener('click', (e) => {
         if (e.detail > 0) e.currentTarget.blur(); // a real click, not a key: keys go back to the game
         act();

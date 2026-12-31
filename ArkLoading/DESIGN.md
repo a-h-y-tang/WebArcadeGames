@@ -110,6 +110,9 @@ phone.
   page was shrunk to fit.
 - Closing the page lost the game.
 
+Found in review of the new version, and fixed: a press on Reset in the moment between the last
+push and the card threw the loaded room away.
+
 ## Assumptions
 
 1. **The name stays.** It is not a trademark. Another game's title was in the code and in the
@@ -126,4 +129,6 @@ phone.
    score nobody signed, even if the page closes first.
 8. **Verses are from the King James Version,** some shortened. The Bible does not describe
    these rooms; they are named for the verses shown.
-9. **No person has play-tested the difficulty.** It goes by the fewest moves and pushes.
+9. **A room can be loaded again from its card,** as `R` always allowed. Its points are taken off
+   first, so it pays once, and a worse second try pays less.
+10. **No person has play-tested the difficulty.** It goes by the fewest moves and pushes.

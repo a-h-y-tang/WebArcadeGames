@@ -78,6 +78,15 @@ test.describe('From room to room', () => {
         expect(await get(page, '[level, score, state]')).toEqual([2, 0, 'playing']);
     });
 
+    test('a late press on Reset does not throw away a room just loaded', async ({ page }) => {
+        await open(page);
+        await start(page, 2);
+        await finishRoom(page);
+        await page.evaluate(() => byId('btn-reset').click());
+        await page.keyboard.press('r');
+        expect(await get(page, '[level, score, state]')).toEqual([2, 200, 'cleared']);
+    });
+
     test('N asks before it leaves a room for the next, which then pays nothing', async ({ page }) => {
         await open(page);
         await start(page, 3);
