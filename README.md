@@ -43,7 +43,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Fruit Slice | [FruitSlice/](FruitSlice/) | Complete |
 | Artillery Duel | [ArtilleryDuel/](ArtilleryDuel/) | Complete |
 | Noah's Ark Pairs | [NoahsArkPairs/](NoahsArkPairs/) | Complete |
-| Stacker | [Stacker/](Stacker/) | Complete |
+| Count the Cost | [Stacker/](Stacker/) | In Progress |
 | Road Rush | [RoadRush/](RoadRush/) | Complete |
 | Place of Sapphires | [BoulderDash/](BoulderDash/) | Complete |
 | Light Cycles | [LightCycles/](LightCycles/) | Complete |
