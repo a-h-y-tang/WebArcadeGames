@@ -1,55 +1,75 @@
-# Lunar Lander
+# Stork in the Heaven
 
-A physics recreation of the 1979 Atari arcade classic, built on an HTML5 canvas
-with no dependencies. Ride gravity down and feather the thruster to set your
-module gently onto the landing pad.
+> Yea, the stork in the heaven knoweth her appointed times.
+> — Jeremiah 8:7
+
+Every spring the storks fly north over the land of the Bible. Bring one home, from the
+palms of Elim to the fir trees of Lebanon, where Psalm 104:17 says she has her house.
+There are twelve places on the way, each with its own nests and its own verse.
+
+The places are real. Their layouts, and the nests, are made up for the game.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Stork in the Heaven](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any modern browser — no build step or server required.
+The stork is always falling. **Beating her wings** lifts her and pushes her the way she
+**leans**, but it uses her strength, and with none left she can only fall.
 
-### Controls
+Bring her down on a nest. It counts if, as her feet touch it, the three figures at the
+top all show ✓:
 
-| Input | Action |
+| Figure | At most |
 |---|---|
-| ↑ / W / Space | Fire the main thruster |
-| ← / → or A / D | Rotate left / right |
-| P | Pause / resume |
-| ↑ / Space / arrow | Start / restart |
+| Down | 60 |
+| Across | 30 |
+| Lean | 14° |
 
-### Goal
+You have three tries for the whole game. A bad landing, or touching rock, a tree or the
+ground, uses one. She is not hurt, and starts the same place again with all her strength.
 
-- Gravity constantly pulls the lander down. Thrust — stronger than gravity —
-  slows the fall, but every burn drains the **fuel** gauge. At empty, the engine
-  dies.
-- Because thrust follows the lander's nose, **rotate** to cancel any sideways
-  drift, then straighten up before you touch down.
-- Land on the flat green **pad** to succeed. A touchdown counts only if you are:
-  - **over the pad**,
-  - descending **slower** than the safe vertical and horizontal speed limits, and
-  - **within ~14° of upright**.
-- A clean landing banks a bonus — bigger for a softer touchdown with more fuel to
-  spare — and advances you to the next **level**, where the pad is narrower and
-  gravity a little stronger.
+Look out for:
 
-### Lives
+- **Wind**, shown by white streaks and leaves. Lean into it to stay where you are.
+- **Gusts**, which blow one way and then the other.
+- **Warm air**, the pale columns with rising lines. It bears some of her weight.
 
-You start with **3** landers. A crash (too fast, too steep, or off the pad)
-costs one and re-drops a fresh lander to retry the level. Run out and it's game
-over. Your best score is saved in the browser's `localStorage` and shown as
-**Best**.
+Later places pull her down harder, and their nests are narrower.
 
-## How it works
+## Controls
 
-See [DESIGN.md](DESIGN.md) for the concept, mechanics and code structure. In
-short, all motion is measured in pixels-per-millisecond and advanced by a pure
-`step(dt)` function, which keeps the simulation frame-rate independent and makes
-the whole game deterministically testable.
+| Key | Touch | Action |
+|---|---|---|
+| `←` `→` or `A` `D` | ◀ ▶ | lean |
+| `↑`, `W` or `Space` | Beat wings | beat her wings |
+| `P` | ❚❚ | pause |
+| `Space` or `Enter` | the button on the card | start, or go on |
+| `R` | | when play has stopped: a new game from this place |
+
+It plays on a phone, upright or sideways, and on any size of window.
+
+## Scoring
+
+| For a landing | Points |
+|---|---|
+| The place | 60 for the first, and 10 more for each after it |
+| Strength left | up to 50 |
+| A soft landing | up to 50 |
+
+A nest marked **×2** or **×3** multiplies all of that. It is smaller, or harder to
+reach. When she is home in Lebanon, each try left is worth 100.
+
+Any place you have reached can be started from the menu.
+
+The best five scores are kept in the browser with the names you give them. Open them
+with **High scores** on the menu.
 
 ## Tests
-
-Playwright tests live in `tests/` and are run from the repo root:
 
 ```powershell
 npx playwright test LunarLander/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how it works.

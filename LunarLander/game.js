@@ -1,370 +1,298 @@
-// --- Field & object dimensions ---
+// Stork in the Heaven: the rules. She falls unless she beats her wings, and beating
+// pushes her the way she leans. Each place has nests to choose from: she must come
+// down on one gently and upright, before her strength is gone.
+//
+// Nothing here draws. ui.js calls step(ms); this calls showScreen, hideOverlay,
+// updateHud and say, which are in ui.js. Distances are in units of a sky 600 by 500,
+// speeds in units per ms, and the axis y goes down.
+
 const WIDTH = 600;
 const HEIGHT = 500;
-const groundY = HEIGHT - 40;   // y of the lunar surface
 
-const LANDER_W = 22;
-const LANDER_H = 24;
+const GRAVITY = 0.00004;   // in the first place
+const THRUST = 0.00013;    // what beating her wings gives
+const LEAN_SPEED = 0.0026; // radians per ms
+const MAX_TILT = Math.PI / 2;
+const STRENGTH = 1000;
+const TIRING = 0.14;       // strength used in each ms of beating
 
-// Motion is expressed in pixels-per-millisecond so play is frame-rate
-// independent. Accelerations are px / ms².
-const GRAVITY_BASE = 0.00004;  // downward pull at level 1
-const THRUST = 0.00013;        // main-engine acceleration (must beat gravity)
-const ROT_SPEED = 0.0026;      // radians per ms
-const FUEL_START = 1000;
-const FUEL_BURN = 0.14;        // fuel units per ms while thrusting
+// The most she may do as she lands.
+const MAX_DOWN = 0.06;
+const MAX_ACROSS = 0.03;
+const MAX_LEAN = 0.25;     // radians: about 14°
 
-// Touchdown tolerances — exceed any of them and the module is wrecked.
-const MAX_LAND_VX = 0.03;
-const MAX_LAND_VY = 0.06;
-const MAX_LAND_ANGLE = 0.25;   // radians from upright (~14°)
+// Where she can touch things, from her middle.
+const FOOT = 12;
+const HEAD = 10;
+const SIDE = 11;
+const BODY = [[-SIDE, 0], [SIDE, 0], [0, -HEAD], [0, FOOT]];
+const NEST_DEPTH = 8;      // how far into a nest her feet can go in one tick and still be landing
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const livesEl = document.getElementById('lives');
-const levelEl = document.getElementById('level');
-const fuelEl = document.getElementById('fuel');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const TRIES = 3;
+const TRY_POINTS = 100;    // for each try left at the end
+const READY_MS = 800;      // the count before she flies
+const HOME_MS = 1000;      // the look at a landing
+const TUMBLE_MS = 1300;    // and at a mishap
+const TICK_MS = 10;        // the longest step taken at once
 
-// --- State ---
-let lander, pad, score, best, lives, level, state, lastTime, animId;
-let rotInput = 0;              // -1 / 0 / 1, set from the keyboard each frame
-const keys = {};
+let state = 'idle';  // idle, playing, paused, cleared or over
+let phase = 'ready'; // in play: ready, fly, home or tumble
+let won = false;     // she is home in the last place
+let level = 1;
+let score = 0;
+let tries = TRIES;
+let best = loadBest();
+let reached = loadReached();
+const oldBest = loadOldBest();
+let field = null;    // this place, as it is laid out now
+let stork = null;
+let leaning = 0;     // -1, 0 or 1: the way she is being asked to lean
+let landing = null;  // what the last landing was worth
+let mishap = '';     // what went wrong last: fast, drift, lean, missed or brushed
+let clock = 0;       // ms into this phase
+let hold = 0;        // ms still to count after a pause, before play goes on
+let airTime = 0;     // ms, for the gusts
 
-// A fixed star field, generated once so the backdrop is stable (no per-frame RNG).
-const stars = [];
-(function seedStars() {
-    let s = 1234567;
-    const rnd = () => {
-        s = (s * 1103515245 + 12345) & 0x7fffffff;
-        return s / 0x7fffffff;
-    };
-    for (let i = 0; i < 70; i++) {
-        stars.push({ x: rnd() * WIDTH, y: rnd() * (groundY - 20), r: rnd() * 1.2 + 0.2 });
+const place = () => PLACES[level - 1];
+const pull = () => GRAVITY * place().pull;
+const windNow = () => field.wind + field.gust * Math.sin(airTime / 900);
+
+// Chance, from a seed, so that a game can be played again exactly.
+let seed = 1;
+function seedRng(n) { seed = (n % 2147483646) + 1; }
+function random() {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+}
+seedRng(Date.now());
+
+// ---------------------------------------------------------------------------
+// The place
+// ---------------------------------------------------------------------------
+
+/** The height of a line of points at x, or `none` outside it. */
+function heightAt(points, x, none) {
+    for (let i = 1; i < points.length; i++) {
+        const [x0, y0] = points[i - 1];
+        const [x1, y1] = points[i];
+        if (x >= x0 && x <= x1) return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
     }
-})();
-
-// -----------------------------------------------------------------------
-// Setup helpers
-// -----------------------------------------------------------------------
-function gravityForLevel(lvl) {
-    return GRAVITY_BASE * (1 + (lvl - 1) * 0.12);
+    return none;
 }
 
-function resetLander() {
-    lander = {
-        x: WIDTH / 2,
-        y: 60,
-        vx: 0,
-        vy: 0,
-        angle: 0,
-        fuel: FUEL_START,
-        thrusting: false,
+const landAt = (x) => heightAt(field.land, x, HEIGHT);
+const roofAt = (x) => heightAt(field.roof, x, 0);
+
+/** Lays out a place, turned left for right if `flip` is true. */
+function layOut({ start, land, roof = [], water = [], stands, wind = 0, gust = 0, warm = [] }, flip) {
+    const at = (x) => (flip ? WIDTH - x : x);
+    const line = (points) => {
+        const turned = points.map(([x, y]) => [at(x), y]);
+        return flip ? turned.reverse() : turned;
+    };
+    const ground = line(land);
+    return {
+        start: { x: at(start[0]), y: start[1] },
+        land: ground,
+        roof: line(roof),
+        water: water.map(([from, to]) => (flip ? [at(to), at(from)] : [from, to])),
+        stands: stands.map(([kind, x, w, worth, y]) => ({ kind, x: at(x), w, worth, y: y ?? heightAt(ground, at(x)) })),
+        wind: (flip ? -wind : wind) / 1e6,
+        gust: gust / 1e6,
+        warm: warm.map(([x, w, part]) => ({ x: at(x), w, lift: part * pull() })),
     };
 }
 
-function placePad() {
-    const w = Math.max(50, 110 - (level - 1) * 12);
-    const x = 20 + Math.random() * (WIDTH - w - 40);
-    pad = { x, w, y: groundY };
+/** How far a stand reaches either side of its middle, this far below its top. The picture uses it too. */
+function reachAt({ kind, w }, below) {
+    switch (kind) {
+    case 'palm': return below < 24 ? w / 2 : 5;
+    case 'oak': return below < 44 ? w / 2 : 6;
+    case 'cedar': return below < 60 ? w / 2 : 7;
+    case 'fir': return w / 2 + below * 0.12;
+    case 'rock': return w / 2 + below * 0.1;
+    case 'tower': return w / 2;
+    default: return 0; // a ledge is the land itself
+    }
 }
 
-function normalizeAngle(a) {
-    a %= Math.PI * 2;
-    if (a > Math.PI) a -= Math.PI * 2;
-    if (a < -Math.PI) a += Math.PI * 2;
-    return a;
+function solidAt(x, y) {
+    if (y >= landAt(x) || y <= roofAt(x)) return true;
+    return field.stands.some((s) => y >= s.y && Math.abs(x - s.x) < reachAt(s, y - s.y));
 }
 
-function updateFuelHud() {
-    fuelEl.textContent = Math.max(0, Math.ceil((lander.fuel / FUEL_START) * 100));
+function resetStork() {
+    stork = { ...field.start, vx: 0, vy: 0, angle: 0, strength: STRENGTH, beating: false };
+    phase = 'ready';
+    clock = 0;
+    hold = 0;
+    airTime = 0;
 }
 
-// -----------------------------------------------------------------------
-// Game lifecycle
-// -----------------------------------------------------------------------
-function startGame() {
+function openPlace(n, flip = random() < 0.5) {
+    level = n;
+    field = layOut(place(), flip);
+    resetStork();
+}
+
+// ---------------------------------------------------------------------------
+// The game
+// ---------------------------------------------------------------------------
+
+function startGame(n = 1) {
     score = 0;
-    lives = 3;
-    level = 1;
-    placePad();
-    resetLander();
-    state = 'running';
-
-    scoreEl.textContent = score;
-    livesEl.textContent = lives;
-    levelEl.textContent = level;
-    updateFuelHud();
-    overlay.classList.remove('visible');
-
-    lastTime = null;
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
+    tries = TRIES;
+    won = false;
+    fly(n);
 }
 
-function landSuccess() {
-    const bonus = 50 + level * 10 + Math.floor(lander.fuel / 20);
-    score += bonus;
-    scoreEl.textContent = score;
-    level++;
-    levelEl.textContent = level;
-    placePad();
-    resetLander();
-    updateFuelHud();
+function nextPlace() {
+    fly(level + 1);
 }
 
-function crash() {
-    lives--;
-    livesEl.textContent = Math.max(0, lives);
-    if (lives <= 0) {
-        endGame();
-        return;
-    }
-    resetLander();  // retry the same level
-    updateFuelHud();
+function fly(n) {
+    openPlace(n);
+    state = 'playing';
+    hideOverlay();
+    updateHud();
 }
 
-function endGame() {
+function endGame(didWin) {
     state = 'over';
-    if (score > best) {
-        best = score;
-        bestEl.textContent = best;
-        localStorage.setItem('lunar-lander-best', best);
-    }
-    overlayTitle.textContent = 'Game Over';
-    overlayScore.textContent = `${score} pts`;
-    overlaySub.textContent = 'Press Space to play again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
+    won = didWin;
+    updateHud();
+    showScreen(didWin ? 'won' : 'over');
 }
 
 function pauseGame() {
+    if (state !== 'playing') return;
     state = 'paused';
-    overlayTitle.textContent = 'Paused';
-    overlayScore.textContent = '';
-    overlaySub.textContent = 'Press P to resume';
-    btnStart.textContent = 'Resume';
-    overlay.classList.add('visible');
+    showScreen('paused');
 }
 
 function resumeGame() {
-    state = 'running';
-    overlay.classList.remove('visible');
-    lastTime = null;
-    animId = requestAnimationFrame(loop);
+    if (state !== 'paused') return;
+    state = 'playing';
+    if (phase === 'ready') clock = 0;
+    else if (phase === 'fly') hold = READY_MS;
+    hideOverlay();
+    updateHud();
 }
 
-// -----------------------------------------------------------------------
-// Physics — advance the world by dt milliseconds
-// -----------------------------------------------------------------------
-function resolveTouchdown() {
-    lander.y = groundY - LANDER_H / 2;
-    const overPad = lander.x >= pad.x && lander.x <= pad.x + pad.w;
-    const angle = normalizeAngle(lander.angle);
-    const safe =
-        Math.abs(lander.vx) <= MAX_LAND_VX &&
-        lander.vy <= MAX_LAND_VY &&
-        Math.abs(angle) <= MAX_LAND_ANGLE;
-
-    if (overPad && safe) {
-        landSuccess();
+/** She is home. It counts at once, in case the page is closed before the card. */
+function land(nest) {
+    const gentle = Math.round(50 * (1 - stork.vy / MAX_DOWN));
+    const strength = Math.floor(stork.strength / 20);
+    const base = 50 + level * 10;
+    landing = { place: base, strength, gentle, worth: nest.worth, points: (base + strength + gentle) * nest.worth };
+    score += landing.points;
+    if (level < PLACES.length) {
+        reached = Math.max(loadReached(), level + 1);
+        store.set(REACHED_KEY, reached);
     } else {
-        crash();
+        won = true;
+        score += tries * TRY_POINTS;
+    }
+    Object.assign(stork, { y: nest.y - FOOT, vx: 0, vy: 0, beating: false });
+    phase = 'home';
+    clock = 0;
+    say('Home!');
+}
+
+const MISHAPS = {
+    fast: 'Too fast coming down',
+    drift: 'Drifting too fast',
+    lean: 'Leaning too far',
+    missed: 'Not on a nest',
+    brushed: 'Too close to the side',
+};
+
+function comeToGrief(why) {
+    mishap = why;
+    tries -= 1;
+    stork.beating = false;
+    phase = 'tumble';
+    clock = 0;
+    const left = tries === 1 ? '1 try left' : `${tries || 'No'} tries left`;
+    say(MISHAPS[why], left);
+}
+
+/** What she has touched, and what comes of it. */
+function touch() {
+    const foot = stork.y + FOOT;
+    const nest = field.stands.find((s) => stork.vy >= 0 && Math.abs(stork.x - s.x) <= s.w / 2
+        && foot >= s.y && foot <= s.y + NEST_DEPTH);
+    if (nest) {
+        if (stork.vy > MAX_DOWN) comeToGrief('fast');
+        else if (Math.abs(stork.vx) > MAX_ACROSS) comeToGrief('drift');
+        else if (Math.abs(stork.angle) > MAX_LEAN) comeToGrief('lean');
+        else land(nest);
+    } else if (foot >= landAt(stork.x)) {
+        comeToGrief('missed');
+    } else if (BODY.some(([dx, dy]) => solidAt(stork.x + dx, stork.y + dy))) {
+        comeToGrief('brushed');
     }
 }
 
-function step(dt) {
-    if (state !== 'running') return;
+function flyFor(ms) {
+    airTime += ms;
+    stork.angle = Math.min(MAX_TILT, Math.max(-MAX_TILT, stork.angle + leaning * LEAN_SPEED * ms));
 
-    // Rotation
-    lander.angle += rotInput * ROT_SPEED * dt;
-
-    // Thrust (only with fuel)
-    if (lander.thrusting && lander.fuel > 0) {
-        lander.vx += Math.sin(lander.angle) * THRUST * dt;
-        lander.vy += -Math.cos(lander.angle) * THRUST * dt;
-        lander.fuel = Math.max(0, lander.fuel - FUEL_BURN * dt);
+    let ax = windNow();
+    let ay = pull();
+    for (const { x, w, lift } of field.warm) {
+        if (Math.abs(stork.x - x) <= w / 2) ay -= lift;
     }
-
-    // Gravity
-    lander.vy += gravityForLevel(level) * dt;
-
-    // Integrate
-    lander.x += lander.vx * dt;
-    lander.y += lander.vy * dt;
-
-    // Side walls — clamp, don't wrap
-    if (lander.x < 0) { lander.x = 0; lander.vx = 0; }
-    if (lander.x > WIDTH) { lander.x = WIDTH; lander.vx = 0; }
-
-    // Ceiling
-    if (lander.y < LANDER_H / 2) {
-        lander.y = LANDER_H / 2;
-        if (lander.vy < 0) lander.vy = 0;
+    if (stork.beating && stork.strength > 0) {
+        ax += Math.sin(stork.angle) * THRUST;
+        ay -= Math.cos(stork.angle) * THRUST;
+        stork.strength = Math.max(0, stork.strength - TIRING * ms);
     }
+    // Half the change before the move and half after, so that the length of a tick makes no odds.
+    stork.x += (stork.vx + (ax * ms) / 2) * ms;
+    stork.y += (stork.vy + (ay * ms) / 2) * ms;
+    stork.vx += ax * ms;
+    stork.vy += ay * ms;
 
-    // Ground
-    if (lander.y + LANDER_H / 2 >= groundY) {
-        resolveTouchdown();
+    if (stork.x < SIDE || stork.x > WIDTH - SIDE) {
+        stork.x = Math.min(WIDTH - SIDE, Math.max(SIDE, stork.x));
+        stork.vx = 0;
     }
-
-    updateFuelHud();
+    if (stork.y < HEAD + 1) {
+        stork.y = HEAD + 1;
+        stork.vy = Math.max(0, stork.vy);
+    }
+    touch();
 }
 
-// -----------------------------------------------------------------------
-// Main loop
-// -----------------------------------------------------------------------
-function readInput() {
-    lander.thrusting = !!(keys['ArrowUp'] || keys['w'] || keys['W'] || keys[' ']);
-    rotInput = 0;
-    if (keys['ArrowLeft'] || keys['a'] || keys['A']) rotInput -= 1;
-    if (keys['ArrowRight'] || keys['d'] || keys['D']) rotInput += 1;
-}
-
-function loop(timestamp) {
-    if (!lastTime) lastTime = timestamp;
-    const elapsed = Math.min(50, timestamp - lastTime); // clamp big frame gaps
-    lastTime = timestamp;
-
-    if (state === 'running') {
-        readInput();
-        step(elapsed);
-    }
-
-    draw();
-
-    if (state === 'running') {
-        animId = requestAnimationFrame(loop);
-    }
-}
-
-// -----------------------------------------------------------------------
-// Rendering
-// -----------------------------------------------------------------------
-function draw() {
-    ctx.fillStyle = '#05060a';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    // Stars
-    ctx.fillStyle = '#8ea3bd';
-    for (const s of stars) {
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // Surface
-    ctx.strokeStyle = '#3b4a5a';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, groundY);
-    ctx.lineTo(WIDTH, groundY);
-    ctx.stroke();
-
-    // Landing pad
-    ctx.fillStyle = '#38f28d';
-    ctx.shadowColor = '#38f28daa';
-    ctx.shadowBlur = 10;
-    ctx.fillRect(pad.x, pad.y - 3, pad.w, 6);
-    ctx.shadowBlur = 0;
-
-    drawLander();
-}
-
-function drawLander() {
-    const flying = state === 'running' || state === 'paused' || state === 'over';
-    if (!flying && state !== 'idle') return;
-
-    ctx.save();
-    ctx.translate(lander.x, lander.y);
-    ctx.rotate(lander.angle);
-
-    // Flame
-    if (lander.thrusting && lander.fuel > 0 && state === 'running') {
-        ctx.fillStyle = '#ffb347';
-        ctx.beginPath();
-        ctx.moveTo(-5, LANDER_H / 2);
-        ctx.lineTo(5, LANDER_H / 2);
-        ctx.lineTo(0, LANDER_H / 2 + 12);
-        ctx.closePath();
-        ctx.fill();
-    }
-
-    // Body (capsule triangle)
-    ctx.fillStyle = '#d6e2f0';
-    ctx.beginPath();
-    ctx.moveTo(0, -LANDER_H / 2);
-    ctx.lineTo(LANDER_W / 2, LANDER_H / 4);
-    ctx.lineTo(-LANDER_W / 2, LANDER_H / 4);
-    ctx.closePath();
-    ctx.fill();
-
-    // Legs
-    ctx.strokeStyle = '#8ab4f8';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-LANDER_W / 2 + 2, LANDER_H / 4);
-    ctx.lineTo(-LANDER_W / 2 - 3, LANDER_H / 2);
-    ctx.moveTo(LANDER_W / 2 - 2, LANDER_H / 4);
-    ctx.lineTo(LANDER_W / 2 + 3, LANDER_H / 2);
-    ctx.stroke();
-
-    ctx.restore();
-}
-
-// -----------------------------------------------------------------------
-// Input
-// -----------------------------------------------------------------------
-const START_KEYS = [' ', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'w', 'W', 'a', 'A', 'd', 'D'];
-const CONTROL_KEYS = [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-    'w', 'W', 's', 'S', 'a', 'A', 'd', 'D'];
-
-document.addEventListener('keydown', e => {
-    const k = e.key;
-
-    if (k === 'p' || k === 'P') {
-        if (state === 'running') pauseGame();
-        else if (state === 'paused') resumeGame();
+function tick(ms) {
+    if (hold > 0) {
+        hold -= ms;
         return;
     }
-
-    if (state !== 'running' && state !== 'paused' && START_KEYS.includes(k)) {
-        startGame();
-        e.preventDefault();
+    if (phase === 'fly') {
+        flyFor(ms);
         return;
     }
-
-    if (state === 'running' && CONTROL_KEYS.includes(k)) {
-        keys[k] = true;
-        e.preventDefault();
+    clock += ms;
+    if (phase === 'ready' && clock >= READY_MS) {
+        phase = 'fly';
+    } else if (phase === 'home' && clock >= HOME_MS) {
+        if (won) {
+            endGame(true);
+        } else {
+            state = 'cleared';
+            showScreen('cleared');
+        }
+    } else if (phase === 'tumble' && clock >= TUMBLE_MS) {
+        if (tries > 0) resetStork();
+        else endGame(false);
     }
-});
+}
 
-document.addEventListener('keyup', e => {
-    keys[e.key] = false;
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') resumeGame();
-    else startGame();
-});
-
-// -----------------------------------------------------------------------
-// Init (idle screen)
-// -----------------------------------------------------------------------
-best = parseInt(localStorage.getItem('lunar-lander-best') || '0', 10);
-bestEl.textContent = best;
-score = 0;
-lives = 3;
-level = 1;
-state = 'idle';
-placePad();
-resetLander();
-updateFuelHud();
-draw();
+/** Moves the game on by this many ms, in ticks short enough that nothing is flown through. */
+function step(ms) {
+    if (state !== 'playing') return;
+    for (let left = ms; left > 0 && state === 'playing'; left -= TICK_MS) tick(Math.min(left, TICK_MS));
+    updateHud();
+}

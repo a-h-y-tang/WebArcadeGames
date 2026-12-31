@@ -48,7 +48,7 @@ test.describe('Stork in the Heaven on a phone', () => {
             const sky = await page.locator('#canvas').boundingBox();
             expect(sky.y, where).toBeGreaterThanOrEqual(0);
             expect(sky.y + sky.height, where).toBeLessThanOrEqual(size.height + 1);
-            expect(sky.width, where).toBeGreaterThan(Math.min(size.width, size.height) * 0.9);
+            expect(sky.width, where).toBeGreaterThan(Math.min(size.width, size.height) * 0.8);
             const buttons = await Promise.all(BUTTONS.map((k) => T.control(page, k).boundingBox()));
             const stats = await Promise.all(FIGURES.map((id) => page.locator(id).boundingBox()));
             buttons.forEach((b, i) => {

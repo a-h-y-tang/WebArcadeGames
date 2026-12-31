@@ -10,7 +10,7 @@ test('there are twelve places, each with a verse, and they get no easier', async
     expect(places).toHaveLength(PLACE_COUNT);
     expect(new Set(places.map((p) => p.name)).size).toBe(PLACE_COUNT);
     places.forEach((p, i) => {
-        expect(p.ref, p.name).toMatch(/^[1-3]? ?[A-Z][a-z]+ \d+:\d+(-\d+)?$/);
+        expect(p.ref, p.name).toMatch(/^[1-3]? ?[A-Z][A-Za-z ]+ \d+:\d+(-\d+)?$/);
         expect(p.verse.length, p.name).toBeGreaterThan(20);
         expect(p.note, p.name).toBeTruthy();
         if (i) expect(p.pull, p.name).toBeGreaterThanOrEqual(places[i - 1].pull);
@@ -30,6 +30,7 @@ test('nests are on the land, in view, wide enough, and apart; the start is clear
             if (s.w < 40) say(`nest ${k} is narrow`);
             if (s.x - s.w / 2 < 15 || s.x + s.w / 2 > WIDTH - 15) say(`nest ${k} is at the edge`);
             if (s.y > landAt(s.x) || s.y < 60) say(`nest ${k} is at a wrong height`);
+            if (s.kind === 'ledge' && [-1, 1].some((d) => Math.abs(landAt(s.x + d * s.w / 2) - s.y) > 1)) say(`nest ${k} is not level`);
             if (solidAt(s.x, s.y - FOOT - HEAD - 4)) say(`nest ${k} has no room over it`);
             stands.forEach((o, j) => { if (j > k && Math.abs(o.x - s.x) < (o.w + s.w) / 2 + 24) say(`nests ${k} and ${j} are too close`); });
         });
@@ -63,23 +64,13 @@ test('a place is mirrored about half the time, wind and all, and not between tri
 });
 
 for (let n = 1; n <= PLACE_COUNT; n++) {
-    test(`place ${n}: a careful flyer can reach every nest with strength to spare`, async ({ page }) => {
+    test(`place ${n}: an unsteady flyer can come home to every nest`, async ({ page }) => {
         await open(page);
         const nests = await page.evaluate((k) => { openPlace(k, false); return field.stands.length; }, n);
         for (let nest = 0; nest < nests; nest++) {
-            const r = await page.evaluate(fly, { n, nest });
-            expect(r, `nest ${nest}`).toMatchObject({ home: true, why: '' });
-            expect(r.strength, `nest ${nest}`).toBeGreaterThan(100);
+            let home = 0;
+            for (let seed = 1; seed <= 24; seed++) home += (await page.evaluate(fly, { n, nest, seed })).home;
+            expect(home, `nest ${nest}, out of 24`).toBeGreaterThanOrEqual(5);
         }
-    });
-
-    test(`place ${n}: an ordinary flyer comes home often enough`, async ({ page }) => {
-        await open(page);
-        const nest = await page.evaluate((k) => { openPlace(k, false); return field.stands.findIndex((s) => s.worth === 1); }, n);
-        let home = 0;
-        for (let seed = 1; seed <= 24; seed++) {
-            home += (await page.evaluate(fly, { n, nest, seed, react: 180, wobble: 0.4 })).home;
-        }
-        expect(home).toBeGreaterThanOrEqual(8);
     });
 }

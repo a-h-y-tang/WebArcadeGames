@@ -47,7 +47,7 @@ async function finish(page, points) {
  * nothing but the two things a player has: leaning and beating. Runs in the page:
  * page.evaluate(fly, { n, nest, seed, react, wobble }).
  */
-function fly({ n, nest, seed = 1, react = 40, wobble = 0 }) {
+function fly({ n, nest, seed = 1, react = 280, wobble = 0.9 }) {
     let s = seed * 7919 + 1;
     const chance = () => { s = (s * 48271) % 2147483647; return (s / 2147483647) * 2 - 1; };
     startGame(n);
@@ -96,7 +96,6 @@ function fly({ n, nest, seed = 1, react = 40, wobble = 0 }) {
     let time = 0;
     let wait = 0;
     let want = 0;
-    const tries = window.tries;
     while (state === 'playing' && phase === 'fly' && time < 90000) {
         wait -= 10;
         if (wait <= 0) {
@@ -106,8 +105,11 @@ function fly({ n, nest, seed = 1, react = 40, wobble = 0 }) {
             const cap = (v, m) => Math.max(-m, Math.min(m, v));
             const vx = stork.vx * (1 + chance() * wobble) + chance() * wobble * 0.02;
             const vy = stork.vy * (1 + chance() * wobble) + chance() * wobble * 0.02;
-            const down = nearHome ? 0.035 : cap((ty - stork.y) * 0.002, 0.08);
-            const across = cap((tx - stork.x) * 0.0016, 0.07);
+            // No faster than she could stop in the distance that is left.
+            const toGo = nearHome ? 0 : SQ * (far.get([Math.floor(stork.x / SQ), Math.floor(stork.y / SQ)].join()) ?? 6);
+            const across = cap((tx - stork.x) * 0.0016, Math.min(0.07, 0.01 + Math.sqrt(toGo * 1.4e-5)));
+            // She can only push sideways while she beats, so near the nest she comes down more slowly until she is on her line.
+            const down = (nearHome ? 0.035 : cap((ty - stork.y) * 0.002, 0.08)) - (toGo < 140 ? Math.min(0.06, Math.abs(across - vx)) : 0);
             const lean = (across - vx) * 7 - windNow() / pull();
             want = cap(lean, nearHome && stork.y > goal.y - 40 ? 0.22 : 0.6) + chance() * wobble * 0.1;
             stork.beating = vy > down;
