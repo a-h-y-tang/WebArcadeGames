@@ -132,7 +132,7 @@ test.describe('playing', () => {
         await expect(page.locator('#live')).not.toBeEmpty();
         await yourTurn(page);
         for (let n = 0; n < 20; n++) await page.keyboard.press('ArrowLeft');
-        expect(await page.evaluate(() => cursor)).toBe(90); // stops at the edge
+        expect(await page.evaluate(() => marked)).toBe(90); // stops at the edge
     });
 
     test('browser shortcuts such as Ctrl+R are left alone', async ({ page }) => {
@@ -243,6 +243,8 @@ test.describe('the journey', () => {
         await setUp(page, WINNING);
         await click(page, 112);
         expect(await page.evaluate(() => [game.line.length, overlay.hidden])).toEqual([5, true]);
+        await expect(tip(page)).toHaveText('You have five in a row!');
+        await expect(page.locator('#turn')).toHaveText('–');
         await page.locator('#btn-menu').click(); // no need to wait for it
         await expect(title(page)).toHaveText('Bethlehem is yours');
     });

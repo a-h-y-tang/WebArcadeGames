@@ -47,6 +47,7 @@ test.describe('Gomoku on a phone', () => {
         await begin(page);
         await T.drag(page, page.locator('#canvas'), [0.1, 0.1], [(3 + 0.5) / 15, (5 + 0.5) / 15]);
         expect(await moves(page)).toEqual([]);
+        await page.waitForTimeout(400); // Chromium drops a click that comes at once after a drag
         await page.locator('#btn-place').tap();
         await expect.poll(async () => (await moves(page))[0]).toBe(5 * 15 + 3);
     });

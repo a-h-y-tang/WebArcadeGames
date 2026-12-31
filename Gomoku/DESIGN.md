@@ -1,83 +1,126 @@
-# Gomoku (Five in a Row) — Design
+# Gomoku — Design
 
 ## Concept
 
-Gomoku is the classic two-player abstract strategy game played on the
-intersections of a **15 × 15** Go-style board. You play **Black** and move
-first; the computer plays **White**. Players alternate placing a stone on any
-empty intersection. The first to line up **five of their stones in an unbroken
-row** — horizontally, vertically, or diagonally — wins. If the board fills with
-no such line, the game is a draw.
-
-This build is single-player: a human (Black) against a deterministic heuristic
-AI (White).
+Five in a row on a lined board, against the computer, in twelve places from the life of
+David, who chose five smooth stones out of the brook. Gomoku is the game's traditional
+name and nobody's trademark, so it stays.
 
 ## Mechanics
 
-- **Board.** A `BOARD_SIZE × BOARD_SIZE` grid (15 × 15 = 225 intersections),
-  stored as `board[row][col]` with `0` = empty, `1` = Black, `2` = White.
-- **Turns.** Black moves first. `placeStone(r, c)` places a stone for the
-  current player on an empty, in-bounds intersection, then either ends the game
-  (win/draw) or passes the turn. Placing on an occupied or out-of-bounds cell is
-  rejected and changes nothing.
-- **Win detection.** After a stone is placed at `(r, c)` for player *p*, the
-  four axes (horizontal, vertical, and both diagonals) are scanned outward from
-  `(r, c)` in both directions. Five or more contiguous *p* stones is a win. Only
-  the just-placed stone is examined — the rest of the board can't have changed.
-- **Draw.** When all 225 intersections are filled with no winner, the game ends
-  in a draw (`winner === 0`).
-- **The AI (White).** On its turn the AI scores every empty cell and plays the
-  highest-scoring one (ties broken by scan order, so it is fully deterministic):
-  1. If it can complete five-in-a-row, it plays that winning cell.
-  2. Otherwise, if the opponent has a line that would make five next turn, it
-     blocks it.
-  3. Otherwise it maximises a positional score — the length and openness of the
-     runs the move creates for White minus the threat it leaves for Black,
-     nudged toward the centre.
-- **Wins counter.** The number of games the human has won is persisted to
-  `localStorage` under `gomoku.wins` and shown in the HUD (the repo's
-  "best score" convention, adapted to a turn-based game).
+The rules are unchanged: take turns, and five or more in an unbroken row wins. There are
+no opening restrictions.
+
+A draw used to need all 225 points filled. It is now called as soon as no five can be
+made by either side, which cannot change who wins.
+
+### The twelve places
+
+`places.js` holds each place's board size, opening side, verse, tip and the strength of
+the computer. Eight places use the usual 15 lines; the others have 11 or 13. White opens
+in three of them, which is harder, because the first side to play has the advantage.
+
+### Journey, tries and score
+
+- A win pays `winPoints()`, then the next place opens. A loss takes one of three tries.
+  A draw takes nothing and is played again.
+- Hints, undos and restarts cost points, never tries.
+- The journey ends at the last try, after place twelve, or by choice from the menu.
+
+## The computer
+
+A *five* here is any run of five points in a line; the big board has 572. `Table` keeps
+the number of each side's stones in every five, and sums built from them. A stone changes
+at most 20 fives, so moves are cheap to try and to take back.
+
+`bestPoint()` works in this order:
+
+1. Make five, or else block one. It never misses either.
+2. For the share of moves given by `slip`, play a loose move from its list.
+3. Look for a win made only of fours (`fourWin()`). Each four has one answer, so this
+   can look a long way ahead for little work.
+4. Otherwise search with alpha-beta, one move deeper each time, until it has looked at
+   `nodes` positions. Each line ends with a short look for a win by fours.
+
+Counting positions rather than time makes its strength the same on every device. Near
+ties are settled by chance, so games differ.
+
+The strengths were tuned with simulated games (the script is not in the repository).
+Players of four strengths met each place's computer 10 to 60 times. The three weaker
+players did worse from first place to last, with small bumps along the way. The strongest
+won most games up to place nine, and was held at place ten in a run of only ten games.
+The slowest reply in simulated games was 108 ms on a desktop machine, and the slowest
+hint 138 ms. No person has play-tested the places.
 
 ## Controls
 
-- **Click** an empty intersection to place your (Black) stone. The AI replies
-  automatically after a brief pause.
-- **Enter / Space**, or the **Start / Play Again** button, begins or restarts a
-  game.
-- The board snaps your click to the nearest intersection within half a cell.
+Listed in [README.md](README.md). The game's own buttons are used on every device, so
+the shared touch layer adds no bar and only hides the keyboard help.
 
-## State exposed for tests
+On an iPhone 13 the points of the big board are 25 pixels apart, too close to tap
+reliably. When points are under 40 pixels apart on a touch screen, a tap only marks one
+(`marksFirst()`), with lines across the board that show past the finger. **Place stone**
+or a second tap plays it. Letting go off the board cancels, with a finger or a mouse.
 
-Following the repo convention, state lives in the page's global scope so the
-Playwright suite can drive and inspect it directly:
+Turns, hints and marked points are read out through a live region, with columns a to o
+and rows counted from the bottom.
 
-- `state` — `'idle' | 'playing' | 'over'`
-- `board` — `board[r][c] ∈ {0, 1, 2}`
-- `currentPlayer` — `1` (Black / human) or `2` (White / AI)
-- `winner` — `0` (none/draw), `1` (Black), `2` (White)
-- `moveCount`, `wins`
-- `BOARD_SIZE` (15)
-- `placeStone(r, c)` — pure move logic (no AI side-effect); returns `true` on a
-  legal move
-- `checkWin(r, c, player)` — five-in-a-row test around `(r, c)`
-- `aiMove()` — have White choose and play a move
-- `startGame()` — begin / restart
+## Code shape
 
-`placeStone` deliberately does **not** trigger the AI, so tests can drive both
-colours directly; in normal play a canvas click places Black and then schedules
-`aiMove()`.
+| File | Holds |
+|---|---|
+| `rules.js` | The board, the rules and the computer. Never touches the page |
+| `places.js` | The twelve places |
+| `scores.js` | Everything saved, and the checks on reading it back |
+| `game.js` | The game, turns, help and the journey |
+| `draw.js` | The board |
+| `ui.js` | Words, menus, input and fitting the screen |
+
+- The list of moves is the whole state of a game. Undo shortens it, saving writes it
+  down, and a `Table` is rebuilt from it.
+- The computer thinks on its own copy of the table.
+- There is one timer, for White's reply or the coming result. Anything that changes the
+  turn clears it first.
+- `fitBoard()` makes the board the largest square the window has room for, and puts
+  everything else beside it in a short, wide window.
+
+### Storage
+
+| Key | Holds |
+|---|---|
+| `gomoku.scores` | Top five: name, score, place |
+| `gomoku.name` | The last name signed |
+| `gomoku.reached` | The last place that may be started from |
+| `gomoku.journey` | The journey, with the moves so far |
+| `gomoku.wins` | Games won, carried on from the first version |
+
+A finished journey stays saved, marked `ended`, until it is signed. If the page closes
+first, the next visit puts the score in the list under the last name used. With storage
+blocked, everything is kept in memory until the page closes.
+
+## Bugs and gaps fixed
+
+1. **The fixed 540 pixel board** was cut off in short windows, blurry on sharp screens,
+   and on a phone a tap could land on the wrong point with no way to take it back.
+2. **The computer looked one move ahead** and played the same game every time.
+3. **The result covered the board at once**, before the winning five could be seen. The
+   five is now ringed, and there is a pause.
+4. **No way to restart, leave or undo** a game under way.
+5. **A refused click said nothing.**
+6. **No keyboard play**, and nothing for screen readers.
+7. **One opponent and no score**, and a game was lost if the page closed.
 
 ## Assumptions
 
-- **Standard (free-style) Gomoku.** No opening restrictions, no "exactly five"
-  rule, no swap/renju handicaps. Five *or more* in a row wins. Simpler
-  interpretation, per the task guidance; noted here.
-- **Human is Black and moves first**; the AI is White. Fixed, not selectable.
-- **Deterministic AI.** The opponent uses a fixed heuristic with scan-order
-  tie-breaking (no randomness) so behaviour is reproducible for tests. It is a
-  competent blocker/finisher, not a deep search — it looks one move ahead for
-  wins and immediate threats.
-- **No pause.** A turn-based board game has no real-time loop to pause, so P is
-  omitted (unlike the action games in this repo).
-- **Canvas size** is fixed at 540 × 540 (15 intersections at a 34 px pitch with
-  a 32 px margin); no responsive scaling, matching the other games here.
+This pass ran unattended, so each ambiguity was settled the simpler way.
+
+- **"Levels" are places with a stronger computer**, and in some of them a smaller board
+  or White to open. The rules of a win are the same everywhere.
+- **The setting is light**: names, verses and tips. A classic board game does not need
+  more.
+- **The top five is for journeys**, not single games.
+- **R clears the board**, costs points like an undo, and can itself be undone until your
+  next stone or until the page is reloaded.
+- **Quotations are from the King James Version**, some shortened.
+- **The branch is `gomoku-polish`**, because `gomoku` was used by the pull request that
+  first added the game.
