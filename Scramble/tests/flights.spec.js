@@ -325,6 +325,24 @@ test.describe('keys', () => {
         expect(await page.evaluate(() => state)).toBe('paused');
     });
 
+    test('Space between ravens, or Enter in the air, does not start the game again', async ({ page }) => {
+        await start(page, 3);
+        await page.evaluate(() => { score = 300; });
+        await page.keyboard.press('Enter');
+        await page.evaluate(() => fall());
+        await page.keyboard.press('Space');
+        await page.keyboard.press('Enter');
+        expect(await page.evaluate(() => [state, level, score, lives])).toEqual(['down', 3, 300, 2]);
+    });
+
+    test('Space pressed between ravens and held calls once the next is in the air', async ({ page }) => {
+        await start(page);
+        await page.evaluate(() => fall());
+        await page.keyboard.down('Space');
+        await advance(page, 76);
+        expect(await page.evaluate(() => [state, keys.call, calls.length > 0])).toEqual(['playing', true, true]);
+    });
+
     test('Space held from play does not skip the card', async ({ page }) => {
         await start(page);
         await page.keyboard.down('Space');

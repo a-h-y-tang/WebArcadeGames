@@ -167,7 +167,7 @@ function goHome() {
 
 /** The main button of whichever screen is up; Space does the same. */
 function proceed() {
-    if (settling()) return;
+    if (settling() || flying()) return;
     keepUnsignedScore();
     if (state === 'paused') resumeGame();
     else if (state === 'cleared') nextFlight();
@@ -213,6 +213,7 @@ const MOVES = {
     ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', a: 'left', d: 'right', w: 'up', s: 'down',
 };
 const ACTS = { ' ': 'call', b: 'drop', x: 'drop' };
+const flying = () => state === 'playing' || state === 'down';
 const held = new Set(); // two keys can mean the same thing, so each is counted
 
 function letGo() {
@@ -225,7 +226,7 @@ const keyName = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
 document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target === nameInput) return;
     const key = keyName(e);
-    if (state === 'playing' && ACTS[key]) {
+    if (flying() && ACTS[key]) {
         e.preventDefault();
         if (e.repeat) return; // held from before, or already at it
         held.add(key);

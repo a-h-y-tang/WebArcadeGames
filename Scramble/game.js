@@ -134,14 +134,21 @@ function heightAt(side, x) {
 const roofAt = (x) => heightAt(ravine.roof, x);
 const floorAt = (x) => VIEW_H - heightAt(ravine.floor, x);
 
-function hitsRock(x, y, w, h) {
-    const touches = (at) => y < roofAt(at) || y + h > floorAt(at);
-    if (touches(x) || touches(x + w)) return true;
-    // Between its two sides the rock can only be nearest at a column.
+/** The lowest roof and the highest floor over a width. */
+function openingAt(x, w) {
+    let top = Math.max(roofAt(x), roofAt(x + w));
+    let bottom = Math.min(floorAt(x), floorAt(x + w));
+    // Between the two sides the rock can only be nearest at a column.
     for (let i = Math.ceil(x / COL_W); i * COL_W < x + w; i++) {
-        if (touches(i * COL_W)) return true;
+        top = Math.max(top, roofAt(i * COL_W));
+        bottom = Math.min(bottom, floorAt(i * COL_W));
     }
-    return false;
+    return { top, bottom };
+}
+
+function hitsRock(x, y, w, h) {
+    const { top, bottom } = openingAt(x, w);
+    return y < top || y + h > bottom;
 }
 
 /** Adds something to the ravine at x: on the ground, unless a height is given. */
@@ -325,18 +332,10 @@ function moveRaven(dt) {
     raven.y = clamp(raven.y + (keys.down - keys.up) * RAVEN_SPEED * dt, 0, VIEW_H - RAVEN_H);
     if (raven.safe > 0) {
         raven.safe = Math.max(0, raven.safe - dt);
-        keepOffRock();
+        const { top, bottom } = openingAt(raven.x, RAVEN_W); // it keeps off the rock by itself
+        raven.y = clamp(raven.y, top, bottom - RAVEN_H);
     }
     ledge = Math.max(ledge, Math.floor(raven.x / LEDGE_W));
-}
-
-/** The nearest height to the raven's own at which it touches no rock. */
-function keepOffRock() {
-    const columns = [raven.x, raven.x + RAVEN_W / 3, raven.x + (RAVEN_W * 2) / 3, raven.x + RAVEN_W];
-    for (let i = Math.ceil(raven.x / COL_W); i * COL_W < raven.x + RAVEN_W; i++) columns.push(i * COL_W);
-    const top = Math.max(...columns.map(roofAt));
-    const bottom = Math.min(...columns.map(floorAt)) - RAVEN_H;
-    raven.y = clamp(raven.y, top, bottom);
 }
 
 function meetTrouble() {
@@ -355,10 +354,8 @@ function moveThings(dt) {
         } else if (t.type === 'hawk') {
             t.x -= HAWK_SPEED * dt;
             t.phase += dt * 2.2;
-            const middle = t.x + t.w / 2;
-            const lowest = Math.min(floorAt(t.x), floorAt(middle), floorAt(t.x + t.w)) - t.h - 4;
-            const highest = Math.max(roofAt(t.x), roofAt(middle), roofAt(t.x + t.w)) + 4;
-            t.y = clamp(t.base + Math.sin(t.phase) * 26, highest, lowest);
+            const { top, bottom } = openingAt(t.x, t.w);
+            t.y = clamp(t.base + Math.sin(t.phase) * 26, top + 4, bottom - t.h - 4);
             t.gone = t.x + t.w < camX - 60;
         }
     }

@@ -11,8 +11,9 @@ is always running down, and one meal is never enough for the way. Drop pebbles o
 fig trees to shake down a meal, and call to move other birds out of the way.
 
 The game was Scramble, which is the name of a 1981 arcade game: a jet with a laser and
-bombs, one cave, one saved score. The rules, numbers and controls are the same. The
-name, the theme, eleven more ravines, the menus and the high scores are new. The folder
+bombs, one cave, one saved score. The rules, points and controls are the same; how
+fast each flight goes and how quickly strength runs down now differ from flight to
+flight. The name, the theme, the twelve ravines, the menus and the high scores are new. The folder
 and the `scramble-` storage keys keep the old name, so links and saved best scores
 still work.
 
