@@ -35,9 +35,9 @@ test.describe('the menu', () => {
 
     test('any place reached can be chosen, by button or arrow key', async ({ page }) => {
         await open(page, { 'tron-reached': '3' });
-        await expect(page.locator('#pick-name')).toHaveText('3. The Plain of Mamre');
+        await expect(page.locator('#pick-name')).toHaveText('3. Rehoboth');
         await page.locator('#btn-next').click({ force: true }); // greyed out: no more to choose
-        await expect(page.locator('#pick-name')).toHaveText('3. The Plain of Mamre');
+        await expect(page.locator('#pick-name')).toHaveText('3. Rehoboth');
         await page.keyboard.press('ArrowLeft');
         await expect(page.locator('#pick-name')).toHaveText('2. Elim');
         await expect(page.locator('#overlay-sub')).toContainText('Exodus\u00a015:27');
