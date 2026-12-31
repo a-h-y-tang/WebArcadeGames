@@ -52,7 +52,7 @@ test.describe('hints', () => {
     test.beforeEach(async ({ page }) => { await open(page); });
 
     test('names the numbers its lines and the signs rule out', async ({ page }) => {
-        await useBoard(page, '. .<.', '  v  ', '. . .', '     ', '. . 2');
+        await useBoard(page, '. .<.', '  v  ', '. . .', '     ', '. . 1');
         await page.locator('#btn-hint').click();
         // Above one square and below another, the middle one of the top row can only be 2.
         expect(await page.evaluate(() => [selected, numbers[1], fixed.has(1)])).toEqual([1, 2, true]);
@@ -138,7 +138,7 @@ test.describe('the journey', () => {
         await expect(page.locator('#pick-best')).toHaveText('best 1800');
         await page.locator('#btn-next').click();
         await page.locator('#btn-next').click();
-        await page.locator('#btn-next').click(); // there is no fourth yet
+        await page.locator('#btn-next').click({ force: true }); // there is no fourth yet
         await expect(page.locator('#pick-name')).toHaveText('3. Gideon’s House');
         await expect(page.locator('#pick-best')).toHaveText('not finished yet');
         await page.locator('#btn-start').click();

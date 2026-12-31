@@ -96,7 +96,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Hitori | [Hitori/](Hitori/) | Complete |
 | Golf Solitaire | [GolfSolitaire/](GolfSolitaire/) | Complete |
 | Chain Reaction | [ChainReaction/](ChainReaction/) | Complete |
-| Futoshiki | [Futoshiki/](Futoshiki/) | In Progress |
+| Futoshiki | [Futoshiki/](Futoshiki/) | Complete |
 | Jonathan's Arrows | [Darts/](Darts/) | Complete |
 | Light Up (Akari) | [LightUp/](LightUp/) | Complete |
 | Jacob's Ladder | [JacobsLadder/](JacobsLadder/) | Complete |

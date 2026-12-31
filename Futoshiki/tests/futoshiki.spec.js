@@ -270,6 +270,23 @@ test.describe('Futoshiki', () => {
             expect((await board(page))[2]).toBe(0);
         });
 
+        test('Enter after a click on a button, or held on one, does not press it again', async ({ page }) => {
+            await start(page);
+            await page.locator('#btn-hint').click();
+            await expect(page.locator('#canvas')).toBeFocused();
+            await page.keyboard.press('Enter');
+            expect(await page.evaluate(() => hints)).toBe(1);
+            await page.locator('#btn-hint').focus();
+            for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
+            expect(await page.evaluate(() => hints)).toBe(2);
+        });
+
+        test('a number from the pad is read out too', async ({ page }) => {
+            await start(page);
+            await page.locator('#pad button').nth(2).click();
+            await expect(page.locator('#live')).toContainText('Row 1, column 3: 3');
+        });
+
         test('a key held or pressed early does nothing to the card that opens', async ({ page }) => {
             await start(page, 12);
             await solve(page, 1);
