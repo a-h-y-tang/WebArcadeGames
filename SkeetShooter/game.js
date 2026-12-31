@@ -2,7 +2,7 @@
 // seconds; nothing here draws or reads the page.
 //
 // Cast-off clay goes up from the corners of the field and comes down again. A stone
-// put on it breaks it. Five that come down whole end the game.
+// put on it breaks it. Five misses end the game.
 
 // --- The sky, in units; draw.js scales them to the screen ---
 const WIDTH = 700;
@@ -51,6 +51,7 @@ let best = loadBest();
 let score = 0;
 let misses = 0;
 let missedHere = 0;                 // in this range
+let forgiven = false;               // a miss was taken away when the last range ended
 let streak = 0;
 let clock = 0;                      // seconds in this range, for the picture
 
@@ -158,8 +159,9 @@ function keepBest() {
 function clearRange() {
     if (missedHere === 0) score += CLEAN_POINTS;
     won = level === RANGES.length;
+    forgiven = !won && misses > 0;
     if (won) score += (MAX_MISSES - misses) * SPARE_POINTS;
-    else misses = Math.max(0, misses - 1);
+    else if (forgiven) misses--;
     reached = Math.max(reached, Math.min(level + 1, RANGES.length));
     store.set(REACHED_KEY, reached);
     keepBest();

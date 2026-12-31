@@ -38,7 +38,7 @@ in less time. In still air none leaves by the top or the sides.
 point, at once. A finger is allowed at least `FINGER` CSS pixels from the centre,
 because on a phone a plate is only 18 pixels across. The inner three tenths of the
 reach is a hair's breadth and pays double. Throws are unlimited, as before; an empty
-one ends the streak.
+one ends the streak, and each range starts a new one.
 
 **Ranges.** Each has a fixed number of clays in a random order, some in pairs, one
 from each corner. It ends when the last has gone, broken or not.

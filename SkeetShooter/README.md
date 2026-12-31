@@ -5,9 +5,8 @@
 > — Judges 20:16
 
 David's men practise with the sling. A potter's cast-off clay flies up from the
-corners of the field, and you break it in the air. If five pieces come down whole,
-the day is over. Twelve ranges follow David from Bethlehem to Hebron, each with a
-verse of its own.
+corners of the field, and you break it in the air. Five misses, and the day is over.
+Twelve ranges follow David from Bethlehem to Hebron, each with a verse of its own.
 
 The practice is made up for the game; the places and the slingers are not.
 
@@ -53,7 +52,7 @@ It plays on a phone, upright or sideways, and on any size of window.
 | Each miss left unused after the last range | 200 |
 
 Every five hits in a row pay more, up to four times as much. An empty throw or a
-missed clay ends the streak.
+missed clay ends the streak, and each range starts a new one.
 
 Five misses end the game. Each range you finish takes one away. Any range you have
 reached can be started from the menu.

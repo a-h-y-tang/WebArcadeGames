@@ -159,6 +159,7 @@ test.describe('misses', () => {
         });
         expect(r).toEqual([['over', 5], 'over']);
         await expect(page.locator('#overlay-title')).toHaveText('Game Over');
+        await expect(page.locator('#overlay-sub')).toHaveText('That was your fifth miss, at Bethlehem, range 1 of 12.');
         await expect(page.locator('#misses')).toHaveText('5/5');
     });
 });

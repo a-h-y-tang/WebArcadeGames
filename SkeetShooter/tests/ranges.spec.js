@@ -85,8 +85,10 @@ test('a clean range pays a bonus; any escape does not', async ({ page }) => {
 test('each range cleared takes one miss away, never below none', async ({ page }) => {
     await start(page);
     expect((await clear(page, 3))[2]).toBe(2);
+    await expect(page.locator('#overlay-goal')).toHaveText('3 missed. One is taken away, which leaves you 2 of 5.');
     await start(page);
     expect((await clear(page, 0))[2]).toBe(0);
+    await expect(page.locator('#overlay-goal')).toHaveText('Nothing missed: 300 points.');
 });
 
 test('Space goes on to the next range with the points and misses kept, and it stays open', async ({ page }) => {

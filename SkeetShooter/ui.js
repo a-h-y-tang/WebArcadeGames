@@ -46,7 +46,7 @@ const settling = () => performance.now() - shownAt < SETTLE_MS;
 
 const quote = ({ verse, ref }) => `“${verse}” ${ref.replace(/ /g, '\u00a0')}`; // the reference on one line
 
-const GOAL = 'David’s men practise with the sling, to throw “at an hair breadth, and not miss.” Break the potter’s cast-off clay in the air. If five pieces come down whole, the day is over.';
+const GOAL = 'David’s men practise with the sling, to throw “at an hair breadth, and not miss.” Break the potter’s cast-off clay in the air. Five misses, and the day is over.';
 
 function screenText(name) {
     const here = range();
@@ -55,7 +55,7 @@ function screenText(name) {
     case 'scores': return ['High Scores', '', loadScores().length ? '' : 'No scores yet. Yours could be the first!', ''];
     case 'paused': return ['Paused', `${level}. ${here.name}`, 'Press P to resume', 'Resume'];
     case 'cleared': return [`${here.name} is done`, total, quote(here), `On to ${RANGES[level].name}`];
-    case 'over': return ['Game Over', total, `Five came down whole, the last at ${here.name}, range ${level} of ${RANGES.length}.`, 'Try Again'];
+    case 'over': return ['Game Over', total, `That was your fifth miss, at ${here.name}, range ${level} of ${RANGES.length}.`, 'Try Again'];
     case 'won': return ['And not miss!', total, quote(here), 'Play Again'];
     default: return ['A Hair\'s Breadth', '', '', 'Start Game'];
     }
@@ -65,7 +65,7 @@ function screenText(name) {
 function rangeNote() {
     const clean = missedHere ? `${missedHere} missed.` : `Nothing missed: ${CLEAN_POINTS} points.`;
     if (won) return `${clean} ${(MAX_MISSES - misses) * SPARE_POINTS} more for the misses you had left.`;
-    return `${clean} You start the next with ${misses} of ${MAX_MISSES} misses.`;
+    return forgiven ? `${clean} One is taken away, which leaves you ${misses} of ${MAX_MISSES}.` : clean;
 }
 
 /** The small print: what the next range brings, or how to begin. */
