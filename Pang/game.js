@@ -53,10 +53,10 @@ function layField(run) {
 /**
  * Moves everything on by DT. `input` is { move: -1 | 0 | 1, fire }.
  * Returns what happened: thistles popped, brushwood cut, whether the hand was
- * stung, and `end`: null, 'cleared' or 'over'.
+ * stung, whether a life was given, and `end`: null, 'cleared' or 'over'.
  */
 function step(run, input) {
-    const now = { popped: [], cut: [], stung: false, end: null };
+    const now = { popped: [], cut: [], stung: false, gained: false, end: null };
     if (run.stung > 0) {
         run.stung -= DT;
         if (run.stung <= 0) layField(run);
@@ -73,7 +73,7 @@ function step(run, input) {
     if (input.fire && !run.cord) run.cord = { x: run.hand.x, top: H - HAND_H };
     if (run.cord) raiseCord(run, now);
     if (now.popped.length && !run.thistles.length) {
-        clearField(run);
+        now.gained = clearField(run);
         now.end = 'cleared';
     } else if (run.thistles.some((t) => touchesHand(t, run.hand))) {
         now.stung = true;
@@ -162,8 +162,11 @@ function touchesHand(t, hand) {
 const isLast = (field) => field === FIELDS.length - 1;
 const lightPoints = (run) => Math.ceil(run.light) * LIGHT_POINTS;
 
+/** Pays for a cleared field. Returns whether it also gave a life. */
 function clearField(run) {
     run.score += CLEAR_POINTS + lightPoints(run);
     if (isLast(run.field)) run.score += run.lives * LIFE_POINTS;
-    else if ((run.field + 1) % LIFE_EVERY === 0) run.lives = Math.min(MAX_LIVES, run.lives + 1);
+    const gained = !isLast(run.field) && (run.field + 1) % LIFE_EVERY === 0 && run.lives < MAX_LIVES;
+    if (gained) run.lives += 1;
+    return gained;
 }

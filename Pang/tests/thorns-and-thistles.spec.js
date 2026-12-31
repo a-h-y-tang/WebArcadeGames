@@ -139,6 +139,7 @@ test.describe('a journey', () => {
     test('a cleared field shows its verse and leads to the next', async ({ page }) => {
         await clearField(page);
         await expect(page.locator('h1')).toContainText('Gerar');
+        await expect(page.locator('#overlay-sub')).not.toContainText('one more life');
         await expect(page.locator('#overlay-verse')).toContainText('Genesis 26:12');
         const score = await get(page, () => run.score);
         await page.keyboard.press('Space'); // left over from play
@@ -147,6 +148,15 @@ test.describe('a journey', () => {
         await page.keyboard.press('Space');
         expect(await get(page, () => [screen, run.field, run.score])).toEqual(['playing', 1, score]);
         expect(await stored(page, KEYS.reached)).toBe(2);
+    });
+
+    test('a life that is given is told of, and is there in the next field', async ({ page }) => {
+        await begin(page, 3);
+        await clearField(page);
+        await expect(page.locator('#overlay-sub')).toContainText('one more life');
+        await settle(page);
+        await page.locator('#btn-start').click();
+        await expect(page.locator('#lives')).toHaveText('4');
     });
 
     test('the last field ends it, and it is kept', async ({ page }) => {
@@ -251,6 +261,20 @@ test.describe('high scores', () => {
 });
 
 test.describe('the window', () => {
+    test('play does not keep going back to storage', async ({ page }) => {
+        await open(page, { [KEYS.scores]: five });
+        await begin(page);
+        const reads = await page.evaluate(() => {
+            let n = 0;
+            const read = Storage.prototype.getItem;
+            Storage.prototype.getItem = function (key) { n++; return read.call(this, key); };
+            for (let i = 0; i < 60; i++) tick();
+            return n;
+        });
+        expect(reads).toBe(0);
+        await expect(page.locator('#best')).toHaveText('9000');
+    });
+
     test('the whole game fits, sharp and undistorted, whatever its size', async ({ page }) => {
         await open(page);
         await begin(page, 11);

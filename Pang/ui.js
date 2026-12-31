@@ -15,6 +15,8 @@ let run = newRun(0);          // the journey on show
 let screen = 'menu';          // 'menu' | 'scores' | 'playing' | 'paused' | 'cleared' | 'won' | 'over'
 let pick = loadReached() - 1; // the field chosen on the menu, from 0
 let following = null;         // the run that waits behind the card of a cleared field
+let gained = false;           // whether the field just cleared gave a life
+let best = 0;                 // of the scores in the list; read when a card is shown, not at every step
 let signing = null;           // { rank, score }: a new top five score waiting for its name
 let mine = -1;                // the row of the high score list this run has just taken
 let autoRun = true;           // the tests turn this off to move the clock themselves
@@ -27,7 +29,7 @@ function setText(id, value) {
 
 function updateHud() {
     setText('score', run.score);
-    setText('best', Math.max(loadScores()[0]?.score ?? 0, run.score));
+    setText('best', Math.max(best, run.score));
     setText('field', `${run.field + 1}/${FIELDS.length}`);
     setText('lives', run.lives);
     setText('light', Math.ceil(run.light));
@@ -55,7 +57,6 @@ function reward() {
     const parts = [`${CLEAR_POINTS} for the field`];
     if (run.light > 0) parts.push(`${lightPoints(run)} for the daylight left`);
     if (isLast(run.field)) parts.push(`${run.lives * LIFE_POINTS} for your lives`);
-    const gained = !isLast(run.field) && following.lives > run.livesBefore;
     return `${parts.join(', ')}.${gained ? ' You have one more life!' : ''}`;
 }
 
@@ -87,6 +88,7 @@ function cardText() {
 function showCard(name) {
     screen = name;
     letGo();
+    best = loadScores()[0]?.score ?? 0;
     const saved = name === 'menu' && loadRun();
     if (name === 'menu') showPick();
     const { title, verse = '', score = '', sub, action = '' } = cardText();
@@ -177,11 +179,10 @@ function startRun(field) {
 
 /** One step of the clock, and whatever comes of it. */
 function tick() {
-    const livesBefore = run.lives;
     const now = step(run, readInput());
     showStep(now, performance.now());
     if (now.end) {
-        run.livesBefore = livesBefore;
+        gained = now.gained;
         finish(now.end);
         return;
     }

@@ -312,6 +312,7 @@ function write(text, x, y, size, colour) {
 const BANNER_MS = 1800;
 
 function drawBanner(run, time) {
+    if (run.lives === 0) return; // the card says it
     if (run.stung > 0) {
         write(run.lives === 1 ? 'Stung! One life left' : `Stung! ${run.lives} lives left`, W / 2, 352, 30, '#ffd9c2');
         return;
