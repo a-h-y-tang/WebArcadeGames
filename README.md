@@ -51,7 +51,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Breastplate Gems | [BreastplateGems/](BreastplateGems/) | Complete |
 | Ark Loading | [ArkLoading/](ArkLoading/) | Complete |
 | Pyramid Solitaire | [PyramidSolitaire/](PyramidSolitaire/) | Complete |
-| Bowling | [Bowling/](Bowling/) | Complete |
+| Bowling | [Bowling/](Bowling/) | In Progress |
 | Flow | [Flow/](Flow/) | Complete |
 | Words of Life | [WordsOfLife/](WordsOfLife/) | Complete |
 | Untangle | [Untangle/](Untangle/) | Complete |
