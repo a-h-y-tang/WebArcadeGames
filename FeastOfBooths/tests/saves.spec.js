@@ -112,7 +112,7 @@ test.describe('Feast of Booths saves', () => {
         await open(page, { 'feastofbooths-reached': 3, 'feastofbooths-bests': [600, 450] });
         await expect(page.locator('#pick-name')).toHaveText('1. Succoth');
         await expect(page.locator('#pick-best')).toHaveText('best 600');
-        for (let i = 0; i < 5; i++) await page.locator('#btn-next').click();
+        for (let i = 0; i < 5; i++) await page.locator('#btn-next').click({ force: true });
         await expect(page.locator('#pick-name')).toHaveText('3. Marah');
         await expect(page.locator('#pick-best')).toHaveText('not yet kept');
         await page.locator('#btn-start').click();

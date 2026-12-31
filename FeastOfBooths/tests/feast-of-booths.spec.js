@@ -271,7 +271,8 @@ test.describe('Feast of Booths', () => {
 
         test('take away what is wrong before giving anything', async ({ page }) => {
             await useBoard(page, ...SMALL);
-            await page.evaluate(() => { cycleCell(0, 1); cycleCell(1, 3); cycleCell(3, 2, true); giveHint(); });
+            await page.evaluate(() => { cycleCell(0, 1); cycleCell(1, 3); cycleCell(3, 2, true); });
+            await page.locator('#btn-hint').click();
             expect([await booths(page), await sand(page)]).toEqual([[[0, 1]], []]);
             await expect(page.locator('#status')).toHaveText('Something was not right, and has been taken away.');
             await expect(page.locator('#btn-undo')).toHaveAttribute('aria-disabled', 'true');

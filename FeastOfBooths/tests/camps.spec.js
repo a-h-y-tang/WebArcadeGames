@@ -24,7 +24,7 @@ test.describe('Feast of Booths camps', () => {
     });
 
     for (let n = 1; n <= 12; n++) {
-        test(`camp ${n} is sound: one answer, and no guess needed`, async ({ page }) => {
+        test(`camp ${n} is sound: one answer and no guess needed`, async ({ page }) => {
             const found = await page.evaluate((i) => {
                 const p = readCamp(CAMPS[i]);
                 return {
