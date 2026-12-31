@@ -5,6 +5,7 @@ const BEST_KEY = 'barrel-climb-best';
 const REACHED_KEY = 'barrel-climb-reached';
 const SCORES_KEY = 'barrel-climb-scores';
 const NAME_KEY = 'barrel-climb-name';
+const HIDDEN_KEY = 'barrel-climb-hidden'; // an unfinished game whose page is hidden
 
 const TOP = 5;
 const NAME_LENGTH = 12;
@@ -63,6 +64,25 @@ function addScore(name, points, towerNumber) {
     list.splice(rank, 0, { name: cleanName(name), score: points, tower: towerNumber });
     store.set(SCORES_KEY, JSON.stringify(list.slice(0, TOP)));
     return rank;
+}
+
+/** Notes an unfinished game, since a phone may drop a hidden page without warning. */
+function noteHiddenGame(points, towerNumber) {
+    store.set(HIDDEN_KEY, JSON.stringify({ score: points, tower: towerNumber }));
+}
+
+function forgetHiddenGame() {
+    if (store.get(HIDDEN_KEY)) store.set(HIDDEN_KEY, '');
+}
+
+/** Lists a game whose page was dropped, under the last name used. */
+function keepHiddenGame() {
+    let game = null;
+    try { game = JSON.parse(store.get(HIDDEN_KEY) || 'null'); } catch (_) { /* damaged */ }
+    forgetHiddenGame();
+    if (game && isCount(game.score) && isCount(game.tower) && game.tower >= 1 && game.tower <= TOWERS.length) {
+        addScore(store.get(NAME_KEY), game.score, game.tower);
+    }
 }
 
 function loadBest() {

@@ -81,6 +81,10 @@ the page is closed.
 | `barrel-climb-scores` | `[{ name, score, tower }]`, best first |
 | `barrel-climb-reached` | How many towers are open, from 1 |
 | `barrel-climb-name` | Last name used |
+| `barrel-climb-hidden` | `{ score, tower }` of an unfinished game while its page is hidden |
+
+A phone may drop a hidden page without telling it. So hiding the page notes the score,
+coming back forgets the note, and a note still there at the next visit goes in the list.
 
 Everything read back is checked. If the browser refuses storage, the page keeps it
 in memory until it is closed.
@@ -154,4 +158,6 @@ and does not know when the next one comes.
   tower. Before, the next level began at once.
 - **Play Again** starts at the tower where the game ended, with the score at zero.
 - **Quotations are from the King James Version**, shortened and in the public domain.
+- **Two tabs at once.** Towers and the best score only ever go up. Opening a second tab
+  during a game lists that game as it stands, and it is listed again when it ends.
 - **No hammer and flat floors**, as before.

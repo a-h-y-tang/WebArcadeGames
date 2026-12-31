@@ -118,6 +118,11 @@ test.describe('the twelve towers', () => {
         expect(await page.evaluate(() => [state, level])).toEqual(['running', 2]);
     });
 
+    test('the red of the last hit does not stay on the menu', async ({ page }) => {
+        await page.evaluate(() => { startGame(); lives = 1; loseLife(); });
+        expect(await page.evaluate(() => [state, hitFlash])).toEqual(['over', 0]);
+    });
+
     test('Play Again takes up the tower where the game ended', async ({ page }) => {
         await page.evaluate(() => { startGame(3); endGame(); });
         await page.waitForTimeout(SETTLE);
@@ -373,6 +378,50 @@ test.describe('high scores', () => {
             await expect(page.locator('#best')).toHaveText('900');
         });
     }
+
+    /** Phones often drop a hidden page without another word to it. */
+    const hide = (page, hidden) => page.evaluate((h) => {
+        Object.defineProperty(document, 'hidden', { value: h, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    const saves = (page) => page.evaluate(() => ({ ...localStorage }));
+
+    test('a game whose page is dropped while hidden keeps its score, once', async ({ page }) => {
+        await open(page, { 'barrel-climb-name': 'Joel' });
+        await page.evaluate(() => { startGame(1); score = 900; });
+        await hide(page, true);
+        const left = await saves(page); // what the phone still has afterwards
+        await page.evaluate(() => { startGame(); }); // so that closing this page saves nothing
+        await open(page, left);
+        expect(await page.evaluate(() => loadScores())).toEqual([{ name: 'Joel', score: 900, tower: 2 }]);
+        await expect(page.locator('#best')).toHaveText('900');
+        await page.reload();
+        expect(await page.evaluate(() => loadScores())).toHaveLength(1);
+    });
+
+    test('coming back to a hidden game and finishing it does not list it twice', async ({ page }) => {
+        await open(page);
+        await page.evaluate(() => { startGame(); score = 900; });
+        await hide(page, true);
+        await hide(page, false);
+        await page.evaluate(() => { resumeGame(); score = 1000; endGame(); });
+        await page.waitForTimeout(SETTLE);
+        await page.locator('#name-form button').click();
+        await page.reload();
+        expect(await page.evaluate(() => loadScores())).toEqual([{ name: 'Watchman', score: 1000, tower: 1 }]);
+    });
+
+    test('a game open in another tab does not take back towers or the best score', async ({ page }) => {
+        await open(page);
+        await page.evaluate(() => { // saved by the other tab since this one was opened
+            localStorage.setItem('barrel-climb-reached', '6');
+            localStorage.setItem('barrel-climb-best', '99999');
+            startGame();
+            placePlayerOnFloor(TOP_FLOOR, GOAL.x);
+            step(0.016);
+        });
+        expect(await saves(page)).toMatchObject({ 'barrel-climb-reached': '6', 'barrel-climb-best': '99999' });
+    });
 
     test('damaged saves are ignored', async ({ page }) => {
         await open(page, {

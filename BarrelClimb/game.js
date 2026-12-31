@@ -336,6 +336,7 @@ function nextTower() {
 }
 
 function keepBest() {
+    best = Math.max(best, loadBest()); // another tab may have beaten it
     if (score <= best) return;
     best = score;
     store.set(BEST_KEY, String(best));
@@ -355,6 +356,7 @@ function loseLife() {
 
 function finish(how) {
     state = how;
+    hitFlash = 0; // nothing fades it once play stops
     keepBest();
     updateHud();
     showScreen(how);
@@ -368,10 +370,8 @@ function completeTower() {
         finish('won');
         return;
     }
-    if (level + 1 > reached) {
-        reached = level + 1;
-        store.set(REACHED_KEY, String(reached));
-    }
+    reached = Math.max(level + 1, loadReached()); // another tab may be further on
+    store.set(REACHED_KEY, String(reached));
     finish('cleared');
 }
 
@@ -434,6 +434,7 @@ function advance(dt) {
     for (let i = 0; i < n; i++) step(dt / n);
 }
 
+keepHiddenGame();
 reached = loadReached();
 best = loadBest();
 enterTower(1);

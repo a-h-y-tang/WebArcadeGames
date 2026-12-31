@@ -124,6 +124,7 @@ function showScores(visible, mine = -1) {
 function signScore(name) {
     signing = false;
     nameForm.hidden = true;
+    forgetHiddenGame();
     if (name && name.trim()) store.set(NAME_KEY, cleanName(name));
     return addScore(name, score, level);
 }
@@ -135,7 +136,7 @@ function keepUnsignedScore() {
 
 function goHome() {
     keepUnsignedScore();
-    if (['running', 'paused', 'cleared'].includes(state)) { // a game left before its end
+    if (unfinished()) { // a game left before its end
         keepBest();
         signScore(store.get(NAME_KEY));
     }
@@ -238,12 +239,21 @@ document.addEventListener('keyup', (e) => {
     if (heldKeys.delete(keyName(e))) refreshKeys();
 });
 
+const unfinished = () => ['running', 'paused', 'cleared'].includes(state);
+
 function leave() {
     letGo();
     pauseGame();
 }
 window.addEventListener('blur', leave);
-document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+        forgetHiddenGame();
+        return;
+    }
+    leave();
+    if (unfinished() || signing) noteHiddenGame(score, level);
+});
 
 // ---------------------------------------------------------------------------
 // Fitting the screen
