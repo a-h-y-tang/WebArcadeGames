@@ -52,6 +52,16 @@ test.describe('Peg Pop on a phone', () => {
         expect(await page.evaluate(() => run.balls)).toBe(9);
     });
 
+    test('a touch the phone takes back does not fire', async ({ page }) => {
+        await start(page);
+        const s = await page.context().newCDPSession(page);
+        await s.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 100, y: 400, id: 1 }] });
+        await s.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+        await expect(page.locator('#balls')).toHaveText('10');
+        await T.tapAt(page, page.locator('#canvas')); // and the next one does
+        await expect(page.locator('#balls')).toHaveText('9');
+    });
+
     test('the pause button pauses without firing', async ({ page }) => {
         await start(page);
         await page.locator('#btn-pause').tap();

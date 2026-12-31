@@ -63,10 +63,11 @@ function cardText() {
         return { title: 'Paused', verse: quote(camp), sub: `Camp ${run.camp + 1}, ${camp.name}`, action: 'Resume' };
     case 'cleared':
         return {
-            title: `${camp.name} is packed up`,
+            title: `Camp ${run.camp + 1} cleared!`,
             verse: quote(camp),
             score: points,
-            sub: run.balls ? `${CLEAR_BONUS * run.balls} of them for balls still in hand.` : 'And with the very last ball!',
+            sub: `Every brass peg is in at ${camp.name}`
+                + (run.balls ? `, with ${CLEAR_BONUS * run.balls} points for the balls in hand.` : ', and with the very last ball!'),
             action: `On to ${CAMPS[run.camp + 1].name}`,
         };
     case 'over': {

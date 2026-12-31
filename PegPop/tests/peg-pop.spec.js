@@ -107,6 +107,19 @@ test.describe('playing', () => {
         await expect(page.locator('#balls')).toHaveText('9');
     });
 
+    test('browser shortcuts such as Ctrl+D do not turn the launcher', async ({ page }) => {
+        await page.keyboard.press('Control+d');
+        expect(await aim(page)).toBe(0);
+    });
+
+    test('changing direction without letting go first turns the new way', async ({ page }) => {
+        await page.keyboard.down('ArrowRight');
+        await page.keyboard.down('ArrowLeft');
+        await page.keyboard.up('ArrowRight');
+        await expect.poll(() => aim(page)).toBeLessThan(-0.2);
+        await page.keyboard.up('ArrowLeft');
+    });
+
     test('hits show in the header at once', async ({ page }) => {
         await page.evaluate(() => {
             const brass = run.pegs.find((p) => p.type === 'brass');
@@ -158,8 +171,9 @@ test.describe('the end of a camp', () => {
         await open(page);
         await begin(page);
         await clearCamp(page, 4);
-        await expect(title(page)).toContainText('Rameses');
-        await expect(page.locator('#overlay-score')).toContainText('1000');
+        await expect(title(page)).toHaveText('Camp 1 cleared!');
+        await expect(page.locator('#overlay-score')).toHaveText('1000 points');
+        await expect(page.locator('#overlay-sub')).toContainText('Rameses, with 1000 points');
         expect(await page.evaluate(() => loadReached())).toBe(2);
         await page.keyboard.press('Space'); // left over from play
         await expect(overlay(page)).toBeVisible();
