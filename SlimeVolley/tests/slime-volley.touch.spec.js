@@ -141,6 +141,7 @@ test.describe('Slime Volley on a phone', () => {
             await page.locator('#btn-back').tap();
             await page.evaluate(() => { unlocked = 11; selectRival(11); });
             await finish(page);
+            await expect(page.locator('#overlay')).not.toHaveClass(/settling/);
             expect(await wrong()).toEqual([]);
             await page.locator('#name-form button').tap();
             expect(await wrong()).toEqual([]);
@@ -152,6 +153,18 @@ test.describe('Slime Volley on a phone', () => {
             expect(await wrong()).toEqual([]);
         });
     }
+
+    test('a jump tapped on the court as the match ends does not skip the result', async ({ page }) => {
+        await finish(page);
+        const b = await page.locator('#btn-start').boundingBox();
+        await page.evaluate(() => startGame());
+        await finish(page);
+        await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+        await expect(page.locator('#name-form')).toBeVisible();
+        expect(await page.evaluate(() => state)).toBe('over');
+        await page.locator('#btn-start').tap();                 // a moment later it works
+        expect(await page.evaluate(() => state)).toBe('running');
+    });
 
     test('the keyboard sliding up does not reshape the court', async ({ page }) => {
         await finish(page);

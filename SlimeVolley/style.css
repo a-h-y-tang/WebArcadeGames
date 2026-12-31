@@ -109,6 +109,8 @@ canvas {
 
 .overlay.visible { display: flex; }
 
+.overlay.settling .panel { pointer-events: none; }
+
 /* On the smallest phones the menus cover the touch buttons too (z-index 9999). */
 .overlay.full {
     position: fixed;

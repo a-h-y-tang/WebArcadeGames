@@ -62,7 +62,7 @@ Jumping into the ball adds pace, and walking into it adds sideways drift.
 | `WIN_SCORE` | 7 | points needed to take the match |
 | `TOUCH_GAP` | 0.15 | contacts closer together than this (s) are one hit |
 | `TIRE` | 1.2 | px of extra misreading per hit in the rally |
-| `RESULT_GRACE_MS` | 500 | keys are ignored this long after a match ends |
+| `RESULT_GRACE_MS` | 500 | keys and taps are ignored this long after a match ends |
 
 ## Controls
 
@@ -156,8 +156,8 @@ smallest phones the overlay gets the class `full` and takes the whole screen.
 
 ## Code structure
 
-The game is two classic (non-module) scripts, `scores.js` and `game.js`. Everything lives as plain globals so the Playwright
-tests can reach state and helpers directly.
+The game is two classic (non-module) scripts, `scores.js` and `game.js`. Everything
+lives as plain globals so the Playwright tests can reach state and helpers directly.
 
 | Area | Functions |
 |---|---|
@@ -252,7 +252,10 @@ Each has a regression test that failed on the old code.
    screen now has *Leave Match*.
 4. **The menus and scoreboard spilled out of the court on a small phone** held
    sideways.
-5. The rival's score was always pink, whatever the rival's colour.
+5. **A tap on the court meant as a jump could land on *Next Rival*** the moment the
+   result appeared. The menu now ignores taps for its first half second, as it
+   already did keys.
+6. The rival's score was always pink, whatever the rival's colour.
 
 ## Assumptions
 

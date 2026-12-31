@@ -51,7 +51,7 @@ const SERVE_DELAY = 0.7;            // seconds the ball hangs before a serve dro
 const TOUCH_GAP = 0.15;             // contacts closer together than this are one hit
 const TIRE = 1.2;                   // px a computer slime's misreading grows by, per hit in the rally
 const POINT_VALUE = 10;             // a point won earns this times the round, plus its rally
-const RESULT_GRACE_MS = 500;        // keys are ignored this long after a match ends
+const RESULT_GRACE_MS = 500;        // keys and taps are ignored this long after a match ends
 
 // --- The ladder ---
 // speed  walking speed, px/s
@@ -535,6 +535,9 @@ function endGame(winner) {
     } else {
         showOverlay(winner ? 'You Lose!' : 'Match Ended', score, 'Press Space to try again', 'Try Again');
     }
+    // A tap meant as a jump must not land on a button that has just appeared.
+    overlay.classList.add('settling');
+    setTimeout(() => overlay.classList.remove('settling'), RESULT_GRACE_MS);
     liveEl.textContent = overlayTitle.textContent + ' ' + score;
     updateHud();
 }
