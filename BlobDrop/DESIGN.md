@@ -1,123 +1,111 @@
-# Blob Drop — Design
+# Dew of Hermon: design
 
-> Note on file naming: the repo convention (and the root README) is a lowercase
-> `design.md` per game. This file is named `DESIGN.md` to match the project
-> brief, and a lowercase `design.md` in the same folder points here. It covers
-> every required section: concept, mechanics, controls, and assumptions.
+## Concept
 
-## Game concept
+A falling-pair puzzle: join four alike, and let what falls join up again. Psalm
+133 likens brethren dwelling together in unity to the dew of Hermon, which suits
+a game about drops that run together.
 
-**Blob Drop** is a falling-piece action-puzzle game in the lineage of *Puyo
-Puyo*. Coloured **blobs** fall from the top of a narrow well in joined **pairs**.
-You slide and rotate each pair and drop it onto the growing pile. Whenever
-**four or more blobs of the same colour become connected** (orthogonally), they
-pop and vanish. Blobs above a pop fall into the gap, which can trigger *more*
-pops — a **chain reaction** that is where the big scores come from. The well
-gradually fills; when a fresh pair has no room to appear, the game is over.
+It was Blob Drop: one endless board at one speed, with one saved score. The board
+(6 by 12), the four colours, the groups of four, the speed at the start and the
+points for a chain are unchanged.
 
-The core hook is distinct from the other stacking games in this repo: Tetris and
-Columns clear full **lines**, and match-3 games clear **rows/columns of a run**,
-whereas Blob Drop clears **connected blobs of one colour** via flood-fill and
-rewards cascading chains.
+## Files
+
+| File | What it holds |
+|---|---|
+| `places.js` | the twelve places: goal, pace, dry ground, colours, verse |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules: `step(seconds)` and all state |
+| `draw.js` | the picture and the effects; never changes the rules' state |
+| `ui.js` | HUD, menus, input, fitting the screen, the frame loop |
+
+They are classic scripts loaded in that order, so the tests reach every name.
 
 ## Mechanics
 
-### The well
+**Grid.** `grid[row][col]`, row 0 at the top: 0 empty, 1 to 4 a drop, 5 dry ground.
 
-The playfield is a grid of `COLS × ROWS` cells (6 × 12). Each cell is empty (`0`)
-or holds a blob of one of `COLORS` (4) colours (`1..4`). Row `0` is the top; row
-`ROWS-1` is the floor. Gravity pulls blobs toward higher row indices.
+**The pair.** It turns about its first drop. With no room to turn, a standing pair
+steps aside and a lying one steps up or down; failing that, the two drops change
+places, so a pair can always be turned over, even in a slot one column wide.
 
-### The falling pair
+**Landing.** The pair lands when either drop touches; the other then falls on by
+itself. `landingCells()` works that out for the outlines.
 
-Each falling piece is a **pair**: a *pivot* blob and a *satellite* blob in an
-adjacent cell. The pair is described by the pivot's `{r, c}`, an `orientation`
-(`0 = satellite up, 1 = right, 2 = down, 3 = left`), and the two colours. Pairs
-spawn near the top in the spawn column, satellite above the pivot.
+**Phases.** `falling`, then `settling` (everything loose falls a row at a time) and
+`gathering` (the group glows) by turns until nothing joins. Then the place is
+cleared if the goal is met, or the next pair comes in. A chain under way is always
+played out first.
 
-- **Move**: shift the pair one column left/right if both target cells are in
-  bounds and empty.
-- **Rotate**: cycle the orientation clockwise / counter-clockwise. If the
-  satellite's new cell is blocked (wall or blob), a simple **wall kick** nudges
-  the pivot one column the other way; if that is also blocked the rotation is
-  rejected.
-- **Soft drop / gravity tick**: move the pair down one row. If it cannot move
-  down, it **locks**.
-- **Hard drop**: move the pair straight down until it cannot, then lock.
+**Dry ground.** It never joins and falls like a drop. Gathering a drop beside it
+removes it. It scores, but does not count towards the goal.
 
-### Locking and resolution
+**Score.** A chain is worth all its cells × 10 × its length. Points are added at
+each step, so a later step also raises the worth of those before it.
 
-When a pair locks, both blobs are written into the grid and the board is
-**resolved** by a pure routine, `resolveBoard(grid)`:
+**Clock.** `step()` takes seconds, so the pace is the same on every screen. A frame
+counts for 0.05 s at most.
 
-1. **Settle** — every column's blobs fall to rest on the floor or the blob below
-   (`settleGravity`), so a satellite left hanging over a gap drops in.
-2. **Find groups** — flood-fill each colour; any connected group of size
-   `≥ CLEAR_THRESHOLD` (4) is a match (`findGroups`).
-3. If there are no matches, stop. Otherwise **clear** every matched cell, count
-   this as one **chain step**, settle again, and repeat from step 2.
+**Controls.** As in the README. Held keys repeat after 0.18 s, then every 0.05 s,
+on the game's clock and not the keyboard's. Space never repeats. Dragging follows
+the finger a column at a time, and a drag ends with the pair it began on.
 
-`resolveBoard` returns the final grid, the number of **chains**, and the total
-blobs **cleared**. Because it is a pure function of its input grid — no reliance
-on timers, rendering, or module state — the whole clearing engine is fully
-deterministic and directly unit-testable.
+**States.** `idle`, `playing`, `paused`, `cleared`, `lost` (a life, not the run),
+`over` and `won`.
 
-### Scoring
+## Levels
 
-Each resolution awards `cleared × 10 × chains`, so a two-step chain is worth far
-more than clearing the same blobs in two separate drops. The score and the
-longest chain of the last drop are shown in the HUD.
+| | Place | To gather | Seconds a row | Dry ground |
+|---|---|---|---|---|
+| 1 | Mount Hermon | 24 | 0.65 | |
+| 2 | Dan | 28 | 0.60 | |
+| 3 | Hazor | 32 | 0.55 | |
+| 4 | The Lake of Gennesaret | 34 | 0.51 | 2 |
+| 5 | Mount Tabor | 36 | 0.47 | 4 |
+| 6 | Ophrah | 38 | 0.43 | 4 |
+| 7 | Jezreel | 40 | 0.40 | 5 |
+| 8 | Mount Gilboa | 40 | 0.37 | 12 |
+| 9 | Shechem | 42 | 0.34 | 6 |
+| 10 | Shiloh | 44 | 0.31 | 10 |
+| 11 | Beth-el | 46 | 0.28 | 11 |
+| 12 | Mount Zion | 48 | 0.25 | 14 |
 
-### Spawning and game over
+A simple player in `tests/places.spec.js`, which looks one pair ahead and has all
+the time it wants, must clear each place in at least four games of five. That
+shows the boards are fair. The pace has not been measured with people.
 
-After a lock resolves, the **next** pair is spawned into the spawn cells. If
-either spawn cell is already occupied, no pair fits and the game ends.
+## Saved in the browser
 
-### Determinism
+| Key | What |
+|---|---|
+| `dewofhermon-scores` | the top five: name, score, place |
+| `dewofhermon-reached` | the furthest place open |
+| `dewofhermon-name` | the last name signed |
+| `blob-drop-best` | the best score, under the game's first key so old bests count |
 
-Blob colours come from a **seeded** generator (`mulberry32`), so `newGame(seed)`
-produces a repeatable sequence of pairs. Tests can also install an exact board
-with `loadGrid` and drive an exact pair with `setCurrentPiece`, making every
-assertion deterministic.
+If storage is refused, the page keeps them in memory until it is closed.
 
-## Controls
+## Bugs fixed
 
-| Input                     | Action                              |
-|---------------------------|-------------------------------------|
-| **← / →** or **A / D**    | Move the pair left / right          |
-| **↑ / X** or **W**        | Rotate clockwise                    |
-| **Z**                     | Rotate counter-clockwise            |
-| **↓** or **S**            | Soft drop (one row)                 |
-| **Space**                 | Hard drop (slam to the bottom)      |
-| **P**                     | Pause / resume                      |
-| **R**                     | Restart                             |
-
-## Testable API (exposed on `window`)
-
-- Pure engine: `settleGravity(grid)`, `findGroups(grid)`, `resolveBoard(grid)`.
-- Lifecycle: `newGame(seed)`, `getState()`, `getGrid()`, `loadGrid(rows)`,
-  `spawn()`, `isGameOver()`.
-- Piece control: `moveLeft()`, `moveRight()`, `rotateCW()`, `rotateCCW()`,
-  `softDrop()`, `hardDrop()`, `tick()`, `setCurrentPiece(spec)`.
-- `setAutoFall(bool)` — pause the gravity timer for deterministic testing.
+- A chain was worked out in an instant, so nobody could see one happen.
+- The outline kept the pair's shape, and showed a drop hanging in the air where in
+  fact it would fall further.
+- Holding Space slammed down pair after pair.
+- Back from another tab, the game caught up on all the time away at once and
+  could fill the board. It now pauses.
+- A pair in a slot one column wide, or lying on the floor, would not turn.
+- The colours could be told apart only by colour.
+- A run given up with R or by closing the page lost its score.
 
 ## Assumptions
 
-These choices resolve ambiguities in the brief; per the instructions the simpler
-interpretation was taken and recorded here.
-
-1. **Single-player, endless survival.** There is no versus mode or "garbage"
-   blobs sent to an opponent — just one well, played until it tops out. This
-   keeps the scope focused and the logic self-contained.
-2. **Fixed gravity speed.** The pair falls at a constant interval rather than
-   accelerating with score/level. Difficulty comes from the filling well, not
-   from ramping speed. (A level curve would be an easy future addition.)
-3. **Clear threshold of 4 and 4 colours**, the classic *Puyo* values, chosen so
-   chains are achievable but not trivial.
-4. **Simple one-cell wall kick** on rotation rather than a full SRS-style kick
-   table — enough to make rotation feel fair without added complexity.
-5. **Pieces are always two blobs** (no single blobs or larger shapes) and only
-   one pair is in play at a time, which keeps collision and locking trivial.
-6. **Scoring is `cleared × 10 × chains`** — a deliberately simple formula that
-   still rewards chains, rather than reproducing any specific commercial scoring
-   table.
+- Twelve places replace the endless board, so that a run has an end to reach.
+- A lost place starts again with the score kept. Throwing lives away does not pay:
+  each is worth 1000 at the end, more than a place usually gives.
+- R restarts from the place where the run began, not from the first.
+- A top five score that nobody signs is kept under the last name used, or "Friend".
+- The folder and the catalogue id stay `BlobDrop` and `blob-drop`, so links still work.
+- The places run roughly north to south. Where Ophrah was is not known for certain.
+- The colours and signs stand for nothing in Scripture.
+- No sound, like most games here.

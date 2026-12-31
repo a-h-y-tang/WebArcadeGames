@@ -355,6 +355,7 @@ test.describe('a run', () => {
         expect(await get(page, 'score')).toBe(40 + 250);
         await expect(page.locator('#left')).toHaveText('0');
         await expect(page.locator('#overlay-sub')).toContainText('Psalm 133:1');
+        await expect(page.locator('#home-verse')).toBeHidden(); // one verse at a time
         await page.waitForTimeout(550);
         await page.keyboard.press('Space');
         await expect(page.locator('#level')).toHaveText('2/12');

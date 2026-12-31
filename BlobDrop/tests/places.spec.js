@@ -10,7 +10,7 @@ test.describe('the twelve places', () => {
         expect(places[0].name).toBe('Mount Hermon');
         expect(places[11].name).toBe('Mount Zion');
         for (const key of ['name', 'verse']) expect(new Set(places.map((p) => p[key])).size).toBe(12);
-        for (const p of places) expect(p.ref).toMatch(/^(2 )?[A-Z][a-z]+ \d+:\d+$/);
+        for (const p of places) expect(p.ref).toMatch(/^([12] )?[A-Z][a-z]+ \d+:\d+$/);
     });
 
     test('they grow faster and longer, and never easier', async ({ page }) => {
