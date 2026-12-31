@@ -32,7 +32,7 @@ barrels come out, `goal` where the trumpet hangs and `start` where he begins.
 | 4 | Tower in Jezreel | A hole to jump |
 | 5 | Tower in the Desert | Two holes |
 | 6 | Tower at the Corner Gate | A shaft that barrels fall down |
-| 7 | Tower in the Forest | Ladders everywhere |
+| 7 | Tower in the Forest | Two ladders from every floor |
 | 8 | Tower of the Furnaces | Two holes in one floor |
 | 9 | Tower of Meah | The store is in the middle: barrels go both ways |
 | 10 | Tower of Hananeel | Shafts on both sides |

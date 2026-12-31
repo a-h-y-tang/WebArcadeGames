@@ -83,7 +83,7 @@
   {
     "id": "barrel-climb",
     "name": "Barrel Climb",
-    "description": "Climb girders and ladders to the prize while dodging rolling barrels",
+    "description": "Climb twelve towers of the Bible to the watchman's trumpet, jumping the barrels that roll down",
     "category": "Action",
     "dir": "BarrelClimb",
     "path": "games/BarrelClimb/index.html",

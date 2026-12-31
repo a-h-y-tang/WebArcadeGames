@@ -10,8 +10,9 @@ function climbTower(page, tower, seed) {
         const THINK = 6;        // steps between decisions
         const LOOK = 66;        // steps a plan looks ahead
         const PLANS = [];
-        const moves = [{ d: 1 }, { d: -1 }, { d: 0 }, { d: 0, c: 1 }, { d: 0, c: -1 }, { d: 1, j: 1 }, { d: -1, j: 1 }, { d: 0, j: 1 }];
-        for (const a of moves) for (const b of moves) for (const at of [6, 20]) PLANS.push([a, b, at]);
+        // Running with Up held takes the first ladder he comes to.
+        const moves = [{ d: 1, c: 1 }, { d: -1, c: 1 }, { d: 1 }, { d: -1 }, { d: 0 }, { d: 0, c: 1 }, { d: 0, c: -1 }, { d: 1, j: 1 }, { d: -1, j: 1 }, { d: 0, j: 1 }];
+        for (const a of moves) for (const b of moves) for (const at of [6, 20, 40]) PLANS.push([a, b, at]);
 
         const take = (o) => ({ ...o });
         const put = (o, from) => Object.assign(o, from);
@@ -19,20 +20,22 @@ function climbTower(page, tower, seed) {
 
         /** How far there is still to go, in pixels of running and climbing. */
         function toGo() {
+            const away = (x, to) => Math.max(0, Math.abs(x - to) - LADDER_GRAB); // near enough is there
             const from = (floor, x) => {
-                if (floor === TOP_FLOOR) return Math.abs(x - GOAL.x);
+                if (floor === TOP_FLOOR) return away(x, GOAL.x);
                 return Math.min(...ladders.filter((l) => l.floor === floor)
-                    .map((l) => Math.abs(x - l.x) + 150 + from(floor + 1, l.x)));
+                    .map((l) => away(x, l.x) + 150 + from(floor + 1, l.x)));
             };
             if (player.climbing) {
                 const l = player.ladder;
                 return from(l.floor + 1, l.x) + ((player.y - platforms[l.floor + 1].y) * 150) / 90;
             }
-            const floor = platforms.findIndex((p) => player.y > p.y - 60);
+            const floor = platforms.filter((p) => p.y > player.y - 0.01).length - 1; // the highest not above his feet
             return from(floor, player.x);
         }
 
         function imagine([a, b, at]) {
+            let soon = 0; // getting on now is better than getting on later
             use(a);
             for (let i = 0; i < LOOK; i++) {
                 if (i === at) use(b);
@@ -40,8 +43,9 @@ function climbTower(page, tower, seed) {
                 updateBarrels(DT);
                 if (barrels.some(hitsPlayer)) return -1e6 + i * 100 - toGo();
                 if (atGoal()) return 1e6 - i;
+                if (i % 11 === 0) soon += toGo() * 0.5;
             }
-            return -toGo();
+            return -toGo() - soon;
         }
 
         startGame(n - 1);

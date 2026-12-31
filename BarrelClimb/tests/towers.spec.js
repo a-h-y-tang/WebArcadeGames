@@ -108,9 +108,11 @@ test.describe('the twelve towers', () => {
         await expect(page.locator('#picker')).toBeHidden();
         await page.evaluate(() => { startGame(); placePlayerOnFloor(TOP_FLOOR, GOAL.x); step(0.016); });
         await page.reload();
+        await expect(page.locator('#pick-name')).toHaveText('2. Tower of Edar'); // the furthest so far
+        await page.locator('#btn-prev').click();
         await expect(page.locator('#pick-name')).toHaveText('1. Tower in the Vineyard');
+        await expect(page.locator('#btn-prev')).toHaveAttribute('aria-disabled', 'true');
         await page.locator('#btn-next').click();
-        await expect(page.locator('#pick-name')).toHaveText('2. Tower of Edar');
         await expect(page.locator('#btn-next')).toHaveAttribute('aria-disabled', 'true');
         await page.locator('#btn-start').click();
         expect(await page.evaluate(() => [state, level])).toEqual(['running', 2]);
