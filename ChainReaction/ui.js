@@ -174,11 +174,17 @@ function showScores(visible, mine = -1) {
     }));
 }
 
-/** A top five score left without signing is kept under the last name used. */
-function keepUnsignedScore() {
-    if (!signing) return;
+/** Signs with the name in the box and remembers it, or if it is blank with `otherwise`. Returns the rank. */
+function sign(otherwise) {
     signing = false;
-    signScore(nameInput.value.trim() || store.get(NAME_KEY));
+    const name = nameInput.value.trim();
+    if (name) store.set(NAME_KEY, cleanName(name));
+    return signScore(name || otherwise);
+}
+
+/** A top five score left without signing is kept, under the last name used if none was typed. */
+function keepUnsignedScore() {
+    if (signing) sign(store.get(NAME_KEY));
 }
 
 function showMenu() {
@@ -196,7 +202,7 @@ const canResume = () => game.state === 'playing' && paused;
 /** Closes the menu over a game still being played. */
 function resume() {
     hideOverlay();
-    awaitBlue();
+    awaitBlue(motionLeft());
     render();
 }
 
@@ -226,10 +232,7 @@ byId('btn-next').addEventListener('click', () => choosePick(pick + 1));
 nameForm.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!signing) return;
-    signing = false;
-    const name = nameInput.value.trim();
-    if (name) store.set(NAME_KEY, cleanName(name));
-    const rank = signScore(name);
+    const rank = sign('');
     nameForm.hidden = true;
     showScores(true, rank);
     btnStart.focus();

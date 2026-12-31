@@ -37,7 +37,7 @@ A lighter brown plot is one flower away from bursting.
 
 ### The journey
 
-- Win a field to go on to the next. Blue plays better in each one.
+- Win a field to go on to the next. Blue plays better as you go on.
 - You have three tries. Losing uses one.
 - A win pays 100 points, 20 for each field number and 5 for each turn fewer than the
   field has plots, less 30 for each hint, undo or restart, but never under 50.

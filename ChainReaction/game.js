@@ -125,8 +125,14 @@ function countHelp() {
     if (!game.pair) journey.helps++;
 }
 
-/** Which past position undo goes back to: the last one in which you could plant. Or -1. */
-const undoPoint = () => (game.pair ? game.past.length - 1 : game.past.findLastIndex((pos) => sideToMove(pos) === RED));
+/**
+ * Which past position undo goes back to, or -1: the last one in which you could
+ * plant, or after a restart (an empty field with a past) the one it wiped.
+ */
+function undoPoint() {
+    if (game.pair || isFresh()) return game.past.length - 1;
+    return game.past.findLastIndex((pos) => sideToMove(pos) === RED);
+}
 
 const canUndo = () => game.state === 'playing' && !paused && undoPoint() >= 0;
 const canRestart = () => game.state === 'playing' && !paused && !isFresh();
@@ -175,6 +181,7 @@ function winPoints(field, turnsSaved, helps) {
 function showBoard(field, pos) {
     const { board, gap = 'stone' } = field ? FIELDS[field - 1] : { board: PAIR_BOARD };
     Object.assign(game, { pair: !field, board, gap, state: 'idle' });
+    cursor = -1; // it belonged to the last board
     goTo(pos || newPosition(board));
 }
 
@@ -247,8 +254,10 @@ function endJourney() {
     showScreen('result');
 }
 
-/** Puts an ended journey in the list, if it belongs there, and forgets it. */
+/** Puts an ended journey in the list, if it belongs there, and forgets it. Returns its rank, or -1. */
 function signScore(name) {
+    const saved = loadJourney();
+    if (!saved || !saved.ended) return -1; // another tab has already signed it
     const rank = addScore(name, result.score, result.field);
     saveJourney(null);
     return rank;

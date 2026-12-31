@@ -41,6 +41,12 @@ function animate(before, i, waves) {
     return ms * waves.length;
 }
 
+/** How many ms of bursts are still to be shown. */
+function motionLeft() {
+    if (!motion) return 0;
+    return Math.max(0, motion.start + motion.ms * motion.waves.length - performance.now());
+}
+
 function stopMotion() {
     motion = null;
 }
