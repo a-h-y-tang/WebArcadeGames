@@ -42,10 +42,11 @@ test.describe('Peg Pop on a phone', () => {
         await start(page);
         const s = await page.context().newCDPSession(page);
         const one = { x: 100, y: 400, id: 1 };
+        const two = { x: 300, y: 400, id: 2 };
         await s.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [one] });
         const aim = await page.evaluate(() => run.aim);
-        await s.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [one, { x: 300, y: 400, id: 2 }] });
-        await s.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [one] });
+        await s.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [one, two] });
+        await s.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [two] }); // the one lifted
         expect(await page.evaluate(() => [run.aim, run.balls])).toEqual([aim, 10]);
         await s.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         expect(await page.evaluate(() => run.balls)).toBe(9);

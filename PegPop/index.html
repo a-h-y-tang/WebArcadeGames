@@ -2,50 +2,71 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Peg Pop</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="game" inert>
         <header class="hud">
-            <h1>PEG POP</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Level</span><span id="level">1</span></div>
-                <div class="stat"><span class="label">Balls</span><span id="balls">10</span></div>
-                <div class="stat"><span class="label">Orange</span><span id="pegs">0</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-            </div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+            <div class="stat"><span class="label">Balls</span><strong id="balls">10</strong></div>
+            <div class="stat"><span class="label">Brass</span><strong id="brass">0</strong></div>
+            <div class="stat"><span class="label">Camp</span><strong id="camp">1/12</strong></div>
+            <p id="camp-name"></p>
+            <button id="btn-pause" type="button" aria-label="Pause">❚❚</button>
         </header>
+        <div id="board">
+            <canvas id="canvas" role="img" aria-label="A launcher above a field of wooden and brass pegs, with a basket moving to and fro below"></canvas>
+        </div>
+        <p id="controls-hint">Mouse or <kbd>←</kbd> <kbd>→</kbd> aim &nbsp; click or <kbd>Space</kbd> fire &nbsp; <kbd>P</kbd> pause</p>
+    </main>
+    <p id="live" class="sr-only" role="status"></p>
 
-        <div class="board-wrap">
-            <canvas id="canvas" width="480" height="640"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">PEG POP</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Game</button>
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <div class="card">
+            <h1 id="overlay-title">Peg Pop</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Camper" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Camp</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div class="actions">
+                <button id="btn-continue" type="button" hidden>Continue</button>
+                <button id="btn-start" type="button">Start</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+            <div id="picker" hidden>
+                <button id="btn-back" type="button" aria-label="Previous camp">◀</button>
+                <span>Start from <strong id="pick-name" aria-live="polite"></strong></span>
+                <button id="btn-forward" type="button" aria-label="Next camp">▶</button>
             </div>
         </div>
+    </div>
 
-        <div class="help">
-            <p><kbd>&larr;</kbd> <kbd>&rarr;</kbd> / <kbd>A</kbd> <kbd>D</kbd> / mouse aim</p>
-            <p><kbd>Space</kbd> or click to fire</p>
-            <p><kbd>P</kbd> pause</p>
-            <p>Clear every orange peg &mdash; the bucket hands a ball back.</p>
-        </div>
-    </main>
-
+    <script src="camps.js"></script>
     <script src="game.js"></script>
+    <script src="scores.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
+        // The game takes touches itself and sizes itself: see ui.js and draw.js.
         TouchControls.init({
-            drag: { target: '#canvas', releaseClick: true },
-            buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Touch and drag to aim, lift to fire · ❚❚ pause',
-            help: '.help',
-            say: [['Press Space or click Start to play', 'Tap Start to play'], [/Press Space/g, 'Tap'], [/Press P/g, 'Tap ❚❚']],
+            fit: false,
+            hide: '#controls-hint',
+            say: [['Point and click to send a ball down', 'Drag to aim and lift to send a ball down']],
         });
     </script>
 </body>
