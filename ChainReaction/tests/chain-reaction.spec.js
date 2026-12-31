@@ -198,7 +198,7 @@ test.describe('the journey', () => {
         await begin(page);
         await setUp(page, WINNING);
         await click(page, 0);
-        await expect(title(page)).toHaveText('The Garden Plot is all red');
+        await expect(title(page)).toHaveText('The Garden Plot: all red');
         await expect(page.locator('#overlay-text')).toContainText('235 points'); // 100 + 20 + 5 x (25 plots - 2 turns)
         await expect(page.locator('#score')).toHaveText('235');
         await start(page).click();
@@ -249,7 +249,7 @@ test.describe('the journey', () => {
         await setUp(page, WINNING);
         await click(page, 0);
         await expect(overlay(page)).toBeHidden();
-        await expect(title(page)).toHaveText('The Garden Plot is all red');
+        await expect(title(page)).toHaveText('The Garden Plot: all red');
     });
 
     test('a journey is picked up again after closing the page', async ({ page }) => {

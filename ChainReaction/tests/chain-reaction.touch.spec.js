@@ -28,7 +28,7 @@ test.describe('Chain Reaction on a phone', () => {
         expect((await position(page))[12]).toBe(1);
         await setUp(page, WINNING);
         await tap(page, 0);
-        await expect(page.locator('#overlay-title')).toHaveText('The Garden Plot is all red');
+        await expect(page.locator('#overlay-title')).toHaveText('The Garden Plot: all red');
     });
 
     test('plots and buttons are big enough for a finger on every field, either way up', async ({ page }) => {
