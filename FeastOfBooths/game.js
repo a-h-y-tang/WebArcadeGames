@@ -34,6 +34,7 @@ const squareId = (r, c) => r * size + c;
 const boothTotal = () => cellsWith(puzzle.solution, BOOTH).length;
 
 function layOut(p) {
+    won = false;
     puzzle = p;
     size = p.size;
     marks = blankGrid(size, EMPTY);
@@ -118,7 +119,7 @@ function undo() {
 function restartCamp() {
     if (state !== 'playing' || marks.flat().filter((m) => m !== EMPTY).length === fixed.size) return false;
     remember();
-    countTrying();
+    trying = -1; // taken straight back
     marks = marks.map((row, r) => row.map((_, c) => (fixed.has(squareId(r, c)) ? BOOTH : EMPTY)));
     return settle();
 }
@@ -156,7 +157,6 @@ function startJourney(n) {
     mode = 'journey';
     loadCamp(n);
     score = 0;
-    won = false;
     earned = null;
     underway = true;
     resumePlay();

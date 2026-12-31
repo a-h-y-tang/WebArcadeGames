@@ -147,6 +147,13 @@ test.describe('Feast of Booths', () => {
             expect(await page.evaluate(() => score)).toBe(200);
         });
 
+        test('a restart straight after a booth is free too', async ({ page }) => {
+            await useBoard(page, ...SMALL);
+            await page.evaluate(() => { cycleCell(1, 1); restartCamp(); });
+            await solve(page);
+            expect(await page.evaluate(() => score)).toBe(200);
+        });
+
         test('a booth left standing when the player goes on costs 10, and half is always paid', async ({ page }) => {
             const pay = async (extra) => {
                 await useBoard(page, ...SMALL);
@@ -315,6 +322,19 @@ test.describe('Feast of Booths', () => {
             await page.locator('#btn-start').click();
             expect(await page.evaluate(() => [camp, score, JSON.stringify(marks)])).toEqual(was);
             expect(await page.evaluate(() => [loadScores(), reached])).toEqual([[], 2]);
+        });
+
+        test('are not drawn as finished after a journey has been won', async ({ page }) => {
+            const frame = () => page.evaluate(() => {
+                draw(null, null);
+                return [...ctx.getImageData(Math.round((STRIP + size / 2) * cellWidth()), Math.round(STRIP * cellWidth()), 1, 1).data];
+            });
+            await page.evaluate(() => startFresh(0));
+            const plain = await frame();
+            await start(page, 12);
+            await solve(page);
+            await page.evaluate(() => { goHome(); startFresh(0); });
+            expect(await frame()).toEqual(plain);
         });
 
         test('with no journey, the menu still starts one', async ({ page }) => {
