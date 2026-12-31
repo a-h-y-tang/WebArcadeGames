@@ -2,6 +2,8 @@ const { test, expect } = require('@playwright/test');
 const T = require('../../shared/test-helpers/touch');
 const { at, start } = require('./helpers');
 
+const LONG_HINT = 'In the bottom middle box, 9 can only go in column 6. In the bottom right box, two squares share 3 and 8. So row 8, column 9 is 7: it is the only place left for 7 in the bottom right box.';
+
 test.describe('Sudoku on a phone', () => {
     test.beforeEach(async ({ page }) => {
         await T.openGame(page, 'Sudoku');
@@ -40,7 +42,8 @@ test.describe('Sudoku on a phone', () => {
 
     test('squares, pad and tools are big enough and apart, upright or sideways', async ({ page }) => {
         await start(page, 12);
-        for (const [width, height, square] of [[390, 664, 38], [750, 342, 33], [320, 500, 28], [568, 320, 30]]) {
+        await page.evaluate((text) => { note = text; refresh(); }, LONG_HINT);
+        for (const [width, height, square] of [[390, 664, 38], [750, 342, 33], [320, 500, 27], [568, 320, 30]]) {
             await page.setViewportSize({ width, height });
             await page.waitForTimeout(150);
             await T.expectPhoneReady(page);
@@ -55,6 +58,15 @@ test.describe('Sudoku on a phone', () => {
                 expect(b.x >= 0 && b.y >= 0 && b.x + b.width <= width + 1 && b.y + b.height <= height + 1, where).toBe(true);
                 expect(b.x >= board.x + board.width || b.y >= board.y + board.height, where).toBe(true);
             }
+        }
+    });
+
+    test('the menu can be started from without scrolling, upright or sideways', async ({ page }) => {
+        await page.locator('#btn-menu').tap();
+        for (const [width, height] of [[390, 664], [750, 342], [320, 500], [568, 320]]) {
+            await page.setViewportSize({ width, height });
+            await page.waitForTimeout(150);
+            for (const id of ['#btn-start', '#btn-scores']) await expect(page.locator(id), `${id} at ${width}×${height}`).toBeInViewport({ ratio: 1 });
         }
     });
 
