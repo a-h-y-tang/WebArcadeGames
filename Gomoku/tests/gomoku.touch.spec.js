@@ -60,6 +60,17 @@ test.describe('Gomoku on a phone', () => {
         await expect(page.locator('#btn-place')).toBeDisabled();
     });
 
+    test('a hint is explained even if a point was marked, and can then be tapped', async ({ page }) => {
+        await begin(page);
+        await setUp(page, WINNING);
+        await tap(page, 40);
+        await page.locator('#btn-hint').tap();
+        await expect(page.locator('#tip')).toContainText('makes five');
+        await expect(page.locator('#btn-place')).toBeDisabled();
+        await tap(page, await page.evaluate(() => game.hint.at));
+        await expect(page.locator('#btn-place')).toBeEnabled();
+    });
+
     test('buttons are big enough for a finger', async ({ page }) => {
         await begin(page);
         const heights = await page.evaluate(() => [...document.querySelectorAll('.tools button')].map((b) => b.getBoundingClientRect().height));

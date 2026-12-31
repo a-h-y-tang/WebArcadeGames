@@ -46,9 +46,9 @@ Counting positions rather than time makes its strength the same on every device.
 ties are settled by chance, so games differ.
 
 The strengths were tuned with simulated games (the script is not in the repository).
-Players of four strengths met each place's computer 10 to 60 times. The three weaker
-players did worse from first place to last, with small bumps along the way. The strongest
-won most games up to place nine, and was held at place ten in a run of only ten games.
+Players of four strengths met each place's computer 14 to 60 times. All did worse
+towards the end, with bumps along the way: place six, where White first opens, is harder
+than the one or two after it. The strongest won about half its games at the last three.
 The slowest reply in simulated games was 108 ms on a desktop machine, and the slowest
 hint 138 ms. No person has play-tested the places.
 

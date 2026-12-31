@@ -1,6 +1,7 @@
 // Gomoku: the game being played, and the journey it belongs to. The rules are
 // in rules.js. What this file needs from the page it calls from ui.js and
-// draw.js: render(), drop(), say(), showScreen(), hideOverlay() and unmark().
+// draw.js: render(), drop(), say(), showScreen(), hideOverlay(), marksFirst()
+// and unmark().
 
 const POINTS = { win: 100, place: 20, stone: 3, stones: 40, help: -30, least: 50 };
 const HINT_SKILL = { nodes: 1500 };
@@ -138,6 +139,7 @@ function showHint() {
     const at = bestPoint(table.size, table.first, table.moves, HINT_SKILL);
     game.hint = { at, why: reasonFor(new Table(table.size, table.first, table.moves), at) };
     game.notice = '';
+    if (marksFirst()) unmark(); // or the words about the mark would hide the hint's
     journey.helps++;
     say(`Hint: ${pointName(at)}. ${HINTS[game.hint.why]}`);
     keepMoves();
