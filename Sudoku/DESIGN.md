@@ -1,88 +1,114 @@
-# Sudoku — Design
+# Sudoku: design
 
 ## Concept
 
-**Sudoku** is the classic 9×9 number-placement puzzle. The board is divided into
-nine 3×3 boxes and seeded with some fixed **given** digits. The player fills the
-empty cells so that every **row**, every **column**, and every **3×3 box**
-contains each of the digits 1–9 exactly once. The puzzle is solved when the whole
-board is filled with no rule violations.
+The classic number puzzle on a 9×9 board: every row, every column and every 3×3 box
+holds each of the numbers 1 to 9 once.
 
-This game joins the repo's logic-puzzle set (Minesweeper, Nonogram, Sokoban,
-Lights Out, Flood It) but is mechanically its own: constraint satisfaction over a
-9×9 grid with live conflict feedback, rather than mine-marking, line-clue
-deduction, or crate-pushing.
+The rules, the three grades, the clock, the red marks on repeated numbers and the
+original keys are kept. What is new is twelve puzzles graded by the reasoning they
+need, pencil notes, undo, hints that explain, saving, scoring and a named top five.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `puzzles.js` | the grades, and the twelve puzzles with their verses |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `solver.js` | the reasoning behind hints; is never told the answer |
+| `game.js` | the rules, the moves and the scoring |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | figures, menus, number pad, clock, pointer and keyboard |
+
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `refresh`, `showScreen` and `hideOverlay` in `ui.js`.
+
+## Puzzles
+
+| Puzzles | Given | Reasoning needed |
+|---|---|---|
+| Easy 1–4 | 42, 40, 38, 36 | the last place for a number, or the last number for a square |
+| Medium 1–4 | 32, 30, 30, 28 | also numbers *locked* into the line where two groups cross |
+| Hard 1–4 | 28, 26, 26, 25 | also *sets*: two or three squares that share as many numbers |
+
+A throwaway script made them. It filled a board at random, then rubbed out numbers in
+opposite pairs for as long as `solver.js` could finish at the wanted grade. As
+`solver.js` never guesses, a puzzle it finishes has one answer; `countAnswers` in
+`tests/helpers.js` confirms that another way. To add a puzzle, add it to
+`puzzles.js`; the tests say whether it is sound and belongs to its grade.
+
+**Every new game is laid out afresh.** `rearrange` swaps the numbers with each other,
+the rows and columns within their bands, and the bands themselves, and may turn the
+board on its side. None of this changes the reasoning needed or the number of answers,
+so a puzzle can be played again without its answer being remembered.
 
 ## Mechanics
 
-### Board
+**Rules.** The puzzle is won when the board is full and nothing is repeated. Only a
+mistake that can already be seen, a repeated number, is marked.
 
-- A 9×9 grid (`N = 9`) rendered at `CELL = 56` px → a 504 × 504 canvas, with
-  thicker rules every three cells to mark the 3×3 boxes.
-- `board[r][c]` holds a digit `1–9`, or `0` for an empty cell.
-- `given[r][c]` is `true` for the puzzle's fixed clues; those cells can never be
-  edited.
+**Notes.** Small numbers a player is thinking of. Writing a number rubs it out of the
+notes in its row, column and box.
 
-### Puzzles
+**Hints.** Wrong numbers are taken away first, all together. If there are none,
+`findNumber` reasons to one more number, trying the last place, then the last number,
+then locked numbers, then sets. It remembers which narrowing struck out which number,
+so the hint names those the last deduction rests on, up to two of them. The number is
+set for good, in purple. Undo cannot go back past a hint.
 
-- Three difficulties — **easy**, **medium**, **hard** — each with a small bank of
-  hand-verified puzzles. Every embedded puzzle was checked (with a backtracking
-  solver) to be internally consistent and to have exactly **one** solution.
-- **New Game** loads a random puzzle of the currently selected difficulty.
+**Clock.** One tick a second while a puzzle is played and the page can be seen.
 
-### Playing
+**Scoring.** A grade is worth 1000, 2000 or 3000. Speed adds up to half as much
+again, falling evenly to nothing at 20, 40 or 60 minutes. Each number written over the
+fewest takes 10, and each hint a tenth of the grade. A puzzle never pays less than 0,
+which is what hints alone pay.
 
-- **Click** a cell (or move the selection with the **arrow keys**) to select it.
-- Type **1–9** to place a digit in the selected non-given cell.
-- **0**, **Backspace**, or **Delete** clears the selected cell.
-- Given cells are locked and ignore input.
-- A running **timer** shows elapsed time; on solve, the finish time is shown.
+**States.** `menu`, `playing` and `solved`.
 
-### Conflicts
+## Screen
 
-- After every placement the board is scanned for **conflicts**: any cell whose
-  digit is duplicated elsewhere in its row, column, or box. Conflicting cells are
-  drawn in red so mistakes are visible immediately.
-- The puzzle is **solved** when the board is completely filled **and** has no
-  conflicts (which, for these unique-solution puzzles, means the one solution was
-  reached). A win overlay is then shown with the elapsed time.
+The board is the largest square its grid row leaves free (`container-type: size`), so
+no script sizes it. In a short, wide window everything else moves beside it. A
+`ResizeObserver` gives the canvas real device pixels. Mistakes are told by shape as
+well as colour. The card after a puzzle waits a moment, so that the finished board is
+seen, and cannot be pressed until it shows.
 
-## Architecture
+## Saves
 
-Plain HTML/CSS/JS, no build step, matching the other games. `index.html` holds
-the canvas, HUD (difficulty · timer), and controls; `game.js` holds all logic and
-rendering; `style.css` provides the dark look.
+| Key | Value |
+|---|---|
+| `sudoku-games` | for each puzzle begun, `{ givens, numbers, notes, fixed, written, hints, elapsed }` |
+| `sudoku-level` | the puzzle last played |
+| `sudoku-bests` | the most each puzzle has paid |
+| `sudoku-scores` | the top five: `[{ name, score, level, time }]` |
+| `sudoku-name` | the last name used |
 
-Logic is written as small functions over module-level globals so the Playwright
-suite can drive and inspect the game via `page.evaluate` — the same testing seam
-the other games use.
+If the browser blocks storage they last as long as the page. A saved layout that
+`solver.js` cannot finish is refused, and numbers it cannot hold are dropped. A top
+five score nobody signs is kept under the last name used.
 
-- **State globals**: `board`, `given`, `selected` (`{r, c}` or `null`), `state`
-  (`'playing' | 'won'`), `difficulty`, `startTime`, `elapsed`.
-- **Constants**: `N`, `CELL`, `PUZZLES` (the puzzle bank).
-- **Functions**: `newGame(difficulty)`, `selectCell(r, c)`, `moveSelection(dr, dc)`,
-  `enterDigit(n)`, `clearCell()`, `isGiven(r, c)`, `hasConflict(r, c)`,
-  `findConflicts()` (array of `{r, c}`), `isComplete()`, `isSolved()`, `checkWin()`.
+## Bugs fixed
 
-Rendering is redrawn on every change (the board is static between inputs, so no
-animation loop is needed; a light `requestAnimationFrame` tick updates only the
-timer text while playing).
+- The grades were not what they said. One "easy" puzzle needed locked numbers, one
+  "hard" puzzle needed less than that, and the other "hard" one could not be finished
+  by ordinary reasoning at all.
+- `Ctrl`+`1` to `9`, which change browser tab, also wrote a number.
+- Pressing a grade or New Game by mistake wiped the board. Nothing was saved.
+- The clock ran on while the page was hidden.
+- The solved board was covered at once by its own success panel.
+- The canvas was a fixed 504 pixels: blurred on phones, small on desktops.
+- Nothing on the board could be read by a screen reader.
 
 ## Assumptions
 
-Chosen to keep the first version simple and unambiguous:
-
-1. **Fixed puzzle bank, not a generator.** Generating a puzzle with a guaranteed
-   unique solution is involved; a vetted bank of embedded puzzles is simpler and
-   fully deterministic. Each was verified for validity and uniqueness offline.
-2. **Solved = filled with no conflicts.** Because every embedded puzzle has a
-   unique solution, "full board + zero conflicts" is equivalent to "correct",
-   without needing to store the answer key.
-3. **Live conflict highlighting is on.** This is an assist some purists disable,
-   but it makes the game approachable and gives immediate feedback; it is kept
-   simple (row/column/box duplicate check) and always on.
-4. **No pencil marks / candidates.** A convenience feature omitted for the
-   simpler first version; the HUD leaves room to add it later.
-5. **No best-time persistence.** Solve time is shown on the win screen, but not
-   saved, to avoid a timing-dependent feature in the first version.
-6. **Difficulty is chosen via buttons**, defaulting to easy on load.
+1. **The name stays.** "Sudoku" is the ordinary name of this puzzle in English. (It is
+   a trademark in Japan only.)
+2. **The six old puzzles are replaced.** At least two were well-known published grids:
+   the example in Wikipedia's article, and one by Arto Inkala. The source of the
+   others is not recorded, so none is kept.
+3. **The puzzle itself is not themed.** The site allows this for logic puzzles. A
+   finished puzzle shows a verse from the King James Version, some shortened.
+4. **All twelve puzzles are open from the start,** as all three grades were before.
+5. **One high score list serves all the grades.** Harder puzzles pay more.
+6. **The branch is `sudoku-polish`.** `sudoku` was taken by the merged branch that
+   first added the game.
