@@ -2,107 +2,49 @@
 
 ## Concept
 
-Chain Reaction is a two-player turn-based strategy game played on a grid. Each
-player drops "orbs" into cells; when a cell holds as many orbs as it has
-orthogonal neighbours it becomes unstable and **explodes**, pushing one orb into
-each neighbour and **capturing** those cells for the exploding player. Explosions
-can trigger further explosions, producing spectacular chain reactions that flip
-large swathes of the board from one colour to the other. A player wins when they
-capture every orb on the board.
+A strategy game for a grid. Players take turns planting flowers. A plot with as many
+flowers as it has neighbours bursts, sending one into each and taking over what is
+there, which can set off the next. Take every flower to win.
 
-This is a two-player **hotseat** game (Red vs Blue on the same keyboard/mouse),
-so it is fully deterministic with no AI or randomness — a good fit for the
-repo's other two-player board games (Connect Four, Reversi, Dots and Boxes).
-
-The game runs on a single HTML5 `<canvas>` with no external assets or build
-step — open `index.html` and play.
-
-## Board & critical mass
-
-- The board is a `ROWS × COLS` grid (default **6 × 6**).
-- Every cell has a **critical mass** equal to its number of orthogonal
-  neighbours:
-  - **Corner** cells → 2
-  - **Edge** cells → 3
-  - **Interior** cells → 4
-- Each cell tracks an orb `count` and an `owner` (`null`, `0` = Red, `1` = Blue).
+It began as a game of plain orbs for two people at one screen. The orbs are now
+flowers, red poppies against blue cornflowers, in twelve fields with a verse each: the
+goodness of creation fits a game about growing and scattering. The rules are the same.
+"Chain Reaction" describes the game and has long been used for it by many makers, so
+the name stays.
 
 ## Mechanics
 
-### Placing an orb
+- Red plays first. You may plant in an empty plot or one of your own colour.
+- A plot bursts when it holds one flower for each plot beside it (up, down, left and
+  right): 2 in a corner, 3 on an edge, 4 inside. Stones are not plots, so they lower the
+  number beside them.
+- Bursts go in rounds: every plot that is full bursts together, then every plot that
+  filled.
+- Once both have played, a side with no flowers has lost. There are no draws: each turn
+  adds a flower and none is ever removed, so sooner or later the field is too full to
+  settle, and the bursting then takes everything.
 
-- On their turn a player clicks a cell that is **empty** or **already owned by
-  them**. Placing adds one orb to the cell and sets its owner to that player.
-- A player may **not** place into a cell owned by the opponent.
+### The twelve fields
 
-### Explosions & chain reactions
+`fields.js` holds each field's shape, verse, tip and the strength of Blue there. Every
+field is joined up, has at least two neighbours for each plot, and is at most eight
+plots wide or tall so that a finger can hit them on a phone.
 
-- After a placement, any cell whose `count >= criticalMass` is unstable and
-  explodes:
-  - Its count is reduced by its critical mass.
-  - Each orthogonal neighbour gains **one** orb and is **captured** by the
-    exploding player (its owner becomes the exploding player).
-- Explosions cascade: neighbours pushed to their own critical mass explode in
-  turn. The cascade repeats until the board is stable (no cell over critical
-  mass) or the game is decided.
-- Because the stable configuration is independent of the order in which
-  simultaneous unstable cells are processed, the outcome is deterministic.
+### Journey, tries and score
 
-### Winning
+- A win pays `winPoints()` and opens the next field. A loss takes one of three tries.
+- Hints, undos and restarts each cost points, never tries.
+- The journey ends at the last try, after field twelve, or by choice from the menu.
 
-- A player wins when, **after both players have made at least one move**, the
-  opponent owns zero cells. The first-move guard prevents a false win on the
-  opening move (when the second player naturally has no orbs yet).
-- On a win the game enters the `over` state and shows the winner; the board can
-  be reset for a new game.
+### Two players
 
-## Controls
-
-| Input | Action |
-|-------|--------|
-| Mouse click | Place an orb in the clicked cell (current player) |
-| `R` | New game / reset the board |
-| New Game button | Reset the board |
-
-The current player is shown in the header and by the board's glowing border
-colour.
-
-## State machine
-
-The global `state` variable is one of:
-
-- `playing` — a game is in progress; the current player places orbs.
-- `over` — a player has won; clicks are ignored until reset.
-
-## Testable surface
-
-To support TDD with Playwright, the game exposes its state and pure logic on
-`window` so tests can drive and inspect it deterministically:
-
-- `state` — `'playing'` or `'over'`.
-- `current` — the player to move (`0` or `1`).
-- `winner` — `null`, `0`, or `1`.
-- `moveCount` — number of valid moves played this game.
-- `grid` — `ROWS × COLS` array of `{ count, owner }`.
-- Constants: `ROWS`, `COLS`, `CELL`.
-- Functions: `newGame()`, `applyMove(r, c)` (returns whether the move was
-  legal and applied), `criticalMass(r, c)`, `canPlace(r, c, player)`,
-  `cellsOwnedBy(player)`.
-
-`applyMove` performs the whole placement + full cascade + win check
-synchronously, so tests never depend on timers or animation frames.
+The original game, on its original six by six board. It has its own save, so a journey
+can be left and gone back to. Undo and hints are free, and nothing is scored.
 
 ## Assumptions
 
-- **Hotseat, no AI.** The task asked for the simpler interpretation where
-  ambiguous; a two-player local game avoids AI heuristics and keeps every rule
-  deterministic and testable. (Chose the simpler interpretation.)
-- **Instant settle, no explosion animation.** The cascade resolves to its final
-  stable state immediately and the board is redrawn once. This keeps the
-  simulation free of wall-clock timing (and therefore test flakiness); a
-  time-based animation was deliberately left out for simplicity.
-- **Cascade safety cap.** A generous iteration cap guards against a theoretical
-  infinite cascade once the game is already decided; in practice the win check
-  stops the cascade as soon as one player owns everything.
-- **Fixed 6×6 board**, `CELL = 68`px → a 408×408 canvas, consistent with the
-  fixed-size boards used by the other games in this repo.
+This pass ran unattended, so each ambiguity was settled the simpler way.
+
+- **"Levels" are fields of different shapes with a stronger computer.** The rules are
+  not altered.
+- **You are always Red, and Red always begins**, as before.
