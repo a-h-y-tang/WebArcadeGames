@@ -1022,6 +1022,46 @@ test.describe('Slime Volley', () => {
             expect(settled).toBe(true);
         });
 
+        // Every way of pinching the ball between a slime and the net or a wall.
+        test('a slime cannot squeeze the ball through the net or a wall', async ({ page }) => {
+            const bad = await page.evaluate(() => {
+                const out = [];
+                for (const [who, side] of [[player, 'left'], [ai, 'right']]) {
+                    const flip = (x) => (side === 'left' ? x : CANVAS_W - x);
+                    for (const edge of [NET_X - NET_W / 2, 0]) {
+                        for (let up = 0; up <= 90; up += 6) {
+                            for (let dy = 2; dy <= 40; dy += 2) {
+                                for (const vy of [-JUMP_V, 0, 400]) {
+                                    startGame();
+                                    ai.x = 560;
+                                    player.x = 40;
+                                    who.x = flip(edge ? edge - SLIME_R : SLIME_R);
+                                    who.y = GROUND_Y - up;
+                                    who.vy = vy;
+                                    const y = who.y - dy;
+                                    if (y > GROUND_Y - BALL_R - 1) continue;
+                                    setBall(flip(edge ? edge - BALL_R : BALL_R), y, 0, 100);
+                                    substep(1 / 240);
+                                    substep(1 / 240);
+                                    const x = flip(ball.x);
+                                    const through = edge ? x > NET_X && ball.y > netTop : x < 0;
+                                    if (through) out.push([side, edge, up, dy, vy]);
+                                }
+                            }
+                        }
+                    }
+                }
+                return out;
+            });
+            expect(bad).toEqual([]);
+        });
+
+        test('choosing another rival clears the old result off the scoreboard', async ({ page }) => {
+            await page.evaluate(() => { unlocked = 3; startGame(); scoreP1 = 2; scoreP2 = 6; endGame('p2'); selectRival(3); });
+            await expect(page.locator('#score-p1')).toHaveText('0');
+            await expect(page.locator('#score-p2')).toHaveText('0');
+        });
+
         test('the game still loads when storage is blocked', async ({ page }) => {
             const errors = [];
             page.on('pageerror', (e) => errors.push(e.message));

@@ -86,6 +86,55 @@ test.describe('Slime Volley on a phone', () => {
         expect(await page.evaluate(() => level)).toBe(2);
     });
 
+    // Ends a match with something to sign.
+    const finish = (page) => page.evaluate(() => {
+        startGame();
+        scoreP1 = WIN_SCORE - 1;
+        ai.x = 340;
+        setBall(560, GROUND_Y - 20, 0, 400);
+        for (let i = 0; i < 20; i++) step(0.016);
+    });
+
+    for (const [name, size] of [['upright', null], ['sideways', { width: 750, height: 342 }]]) {
+        test(`signing the top five and reading it back, ${name}`, async ({ page }) => {
+            if (size) { await page.setViewportSize(size); await page.waitForTimeout(500); }
+            await finish(page);
+            const box = page.locator('#name-input');
+            expect(await box.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16); // or iOS zooms in
+            await box.tap();
+            await box.fill('Ruth');
+            await page.locator('#name-form button').tap();
+            await page.locator('#btn-scores').tap();
+            await expect(page.locator('#scores tbody tr')).toContainText('Ruth');
+            for (const id of ['#btn-back', '#scores tbody tr']) {
+                const b = await page.locator(id).boundingBox();
+                const o = await page.locator('#overlay').boundingBox();
+                expect(b.y).toBeGreaterThanOrEqual(o.y - 1);
+                expect(b.y + b.height).toBeLessThanOrEqual(o.y + o.height + 1);
+            }
+            await page.locator('#btn-back').tap();
+            await page.locator('#btn-start').tap();
+            expect(await page.evaluate(() => state)).toBe('running');
+        });
+    }
+
+    test('the keyboard sliding up does not reshape the court', async ({ page }) => {
+        await finish(page);
+        await page.locator('#name-input').tap();
+        const before = await page.evaluate(() => canvas.width);
+        await page.setViewportSize({ width: 390, height: 330 });    // what Android does
+        await page.waitForTimeout(300);
+        expect(await page.evaluate(() => canvas.width)).toBe(before);
+        await expect(page.locator('#name-input')).toBeInViewport();
+    });
+
+    test('leaving a paused match by touch', async ({ page }) => {
+        await page.locator('#btn-start').tap();
+        await T.tapControl(page, 'p');
+        await page.locator('#btn-leave').tap();
+        await expect(page.locator('#btn-start')).toHaveText('Try Again');
+    });
+
     test('no message mentions a key', async ({ page }) => {
         const seen = [];
         const look = async () => { await page.waitForTimeout(50); seen.push(await page.locator('.game').innerText()); };
@@ -93,6 +142,8 @@ test.describe('Slime Volley on a phone', () => {
         await page.evaluate(() => { startGame(); togglePause(); }); await look();
         await page.evaluate(() => { togglePause(); endGame('p1'); }); await look();
         await page.evaluate(() => { startGame(); endGame('p2'); }); await look();
+        await finish(page); await look();
+        await page.locator('#btn-scores').tap(); await look();
         expect(seen.join('\n')).not.toMatch(/press|space|arrow/i);
     });
 });
