@@ -210,6 +210,24 @@ test.describe('popping', () => {
         expect(s).toEqual({ first: [30], line: 7, then: [[2, 60], [3, 90]], left: 1, score: 180 });
     });
 
+    test('marbles still to come carry the chain on when the end of the line pops', async ({ page }) => {
+        const { first, saved, then } = await page.evaluate(() => {
+            // Seeds differ in the colour that comes in next; take one that matches.
+            for (let seed = 1; ; seed++) {
+                const r = lineRun([3, 1, 1, 2, 2], 100); // the last is just off the track, the next not yet in the line
+                r.seed = seed;
+                r.queue = 1;
+                const { pops } = land(r, 2, 3);
+                saveRun(r);
+                const back = loadRun();
+                step(back);
+                if (back.line.at(-1).color === 1) return { first: pops[0].chain, saved: r.line.length, then: runFor(back, 2).pops.map((p) => [p.chain, p.points]) };
+            }
+        });
+        expect([first, saved]).toEqual([1, 3]);
+        expect(then).toEqual([[2, 60]]);
+    });
+
     test('ends that meet alike but make only two stay', async ({ page }) => {
         expect(await page.evaluate(() => {
             const r = lineRun([1, 2, 2, 1], 900);
@@ -393,6 +411,16 @@ test.describe('what is stored', () => {
         expect([a, b]).toEqual([true, true]);
     });
 
+    test('a run whose only marble has yet to roll in is no damaged one', async ({ page }) => {
+        expect(await page.evaluate(() => {
+            const r = lineRun([2, 2, 1], 40);
+            r.score = 500;
+            land(r, 2, 0);
+            saveRun(r);
+            return [r.head < 0, loadRun()?.score];
+        })).toEqual([true, 530]);
+    });
+
     test('a saved run that breaks the rules is ignored', async ({ page }) => {
         const got = await page.evaluate((key) => {
             const r = newRun(1, 100, 4);
@@ -401,12 +429,12 @@ test.describe('what is stored', () => {
             const broken = [
                 { stage: 12 }, { stage: -1 }, { score: -5 }, { score: 'a' }, { queue: 9999 }, { head: null }, { head: 1e9 }, { line: 3 },
                 { line: [{ color: 9, d: 5, link: 0 }] }, { line: [{ color: 1, d: 'x', link: 0 }] }, { line: [null] }, { loaded: 7 }, { next: null },
-                { aim: 'up' }, { shots: [{}] }, { seed: null }, { line: [], queue: 0 },
+                { aim: 'up' }, { shots: [{}] }, { seed: null }, { link: 'x' }, { line: [], queue: 0 },
             ];
             const load = (v) => { localStorage.setItem(key, JSON.stringify(v)); return loadRun(); };
             return [!!load(good), broken.map((b) => load({ ...good, ...b })), load(null), load([])];
         }, KEYS.save);
         expect(got[0]).toBe(true);
-        expect(got.slice(1).flat()).toEqual(Array(19).fill(null));
+        expect(got.slice(1).flat()).toEqual(Array(20).fill(null));
     });
 });

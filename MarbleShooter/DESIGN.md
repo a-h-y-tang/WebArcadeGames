@@ -34,7 +34,7 @@ Classic scripts, loaded in this order, so the tests reach every name.
   from. Those ahead move on one place.
 - **Popping.** `popAt` clears a run of three or more. If the front goes, `head` moves back
   to the new first marble, so that ground is won. The marble behind a gap carries a `link`,
-  the number of the next pop in the chain. When the gap has closed and the ends match, that
+  the number of the next pop in the chain. If the end of the line went, the next to come does. When the gap has closed and the ends match, that
   pop is tried.
 - **Coming in.** Marbles still to come wait in `queue`. The line hurries over the first fifth
   of the track, so nobody waits for it.
@@ -45,7 +45,7 @@ Classic scripts, loaded in this order, so the tests reach every name.
 **Difficulty** was measured, not guessed. `playStage` in the test helpers plays as a careful
 person might: one decision at a time, the middle of the widest gap, an aim a little out. It
 clears every stage when it fires every 0.8 seconds. At 1.2 seconds it still clears most
-games up to stage 10 and about half at the last two. Firing without looking loses.
+games, but only a little over half at stage 12. Firing without looking loses.
 
 ## Screens
 

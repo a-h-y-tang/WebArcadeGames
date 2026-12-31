@@ -106,11 +106,12 @@ const isColor = (c) => isCount(c) && c < COLORS;
 const isMarble = (m) => m && isColor(m.color) && within(m.d, -1e5, 1e5) && isCount(m.link);
 const isShot = (s) => s && isColor(s.color) && [s.x, s.y, s.vx, s.vy].every(Number.isFinite);
 
+// `head` is a little below 0 while the only marble in the line has yet to roll in.
 /** The run in progress when the page was last closed, or null. */
 function loadRun() {
     const s = store.getJSON(SAVE_KEY);
-    if (!s || !isCount(s.stage) || s.stage >= STAGES.length || !isCount(s.score) || !isCount(s.seed)) return null;
-    if (!isCount(s.queue) || s.queue > STAGES[s.stage].marbles || !within(s.head, 0, trackFor(s.stage).length)) return null;
+    if (!s || !isCount(s.stage) || s.stage >= STAGES.length || !isCount(s.score) || !isCount(s.seed) || !isCount(s.link)) return null;
+    if (!isCount(s.queue) || s.queue > STAGES[s.stage].marbles || !within(s.head, -D, trackFor(s.stage).length)) return null;
     if (!isColor(s.loaded) || !isColor(s.next) || !Number.isFinite(s.aim)) return null;
     if (!Array.isArray(s.line) || !s.line.every(isMarble) || !Array.isArray(s.shots) || !s.shots.every(isShot)) return null;
     if (s.queue + s.line.length === 0) return null; // already over

@@ -14,10 +14,12 @@ const OPENING = 0.2;         // ... until it has covered this much of the track
 /**
  * stage: from 0. queue: marbles still to come. head: where the first marble belongs.
  * line: { color, d, link }, first marble first; d is where it is on the track.
+ * link, of a marble or of the next to come: the place in the chain of the pop it may set off when it
+ * catches up with the marble ahead, or 0.
  * shots: { x, y, vx, vy, color }. seed: the state of the random numbers.
  */
 function newRun(stage, score = 0, seed = Math.floor(Math.random() * 2 ** 32)) {
-    const run = { stage, score, queue: STAGES[stage].marbles, head: 0, line: [], shots: [], loaded: 0, next: 0, aim: -Math.PI / 2, seed };
+    const run = { stage, score, queue: STAGES[stage].marbles, head: 0, line: [], link: 0, shots: [], loaded: 0, next: 0, aim: -Math.PI / 2, seed };
     run.loaded = anyColor(run);
     run.next = anyColor(run);
     return run;
@@ -110,7 +112,8 @@ function moveLine(run) {
     while (run.queue > 0 && placeOf(run, run.line.length) > -D) {
         const last = run.line.at(-1);
         const entrance = Math.min(0, last ? last.d - D : 0);
-        run.line.push({ color: anyColor(run), d: Math.min(entrance, placeOf(run, run.line.length)), link: 0 });
+        run.line.push({ color: anyColor(run), d: Math.min(entrance, placeOf(run, run.line.length)), link: run.link });
+        run.link = 0;
         run.queue--;
     }
 
@@ -137,8 +140,8 @@ function popAt(run, i, chain, out) {
 
     if (!run.line.length) run.head = 0;               // the rest come in from the entrance
     else if (from === 0) run.head -= count * D;       // the new first marble stays where it is
-    if (from > 0 && from < run.line.length) run.line[from].link = place + 1;
-    if (from === 0 && run.line.length) run.line[0].link = 0;
+    const behind = run.line[from] ?? run; // if the end of the line went, the next to come
+    behind.link = from > 0 ? place + 1 : 0;
 }
 
 /** Once no more are to come, a colour that is not on the track, or on its way there, is no use in hand. */
