@@ -97,6 +97,25 @@ and a tap on the court also jumps.
 - Winning lines up the next rival. Losing lines up the same one again. Beating
   the twelfth shows the champion screen and lines up the first.
 
+## Points and the top five
+
+- `points` belongs to one match. `scorePoint()` adds `POINT_VALUE × round + rally`
+  for each point the player wins, and `POINT_VALUE × round × margin` on winning
+  the match. Points lost earn nothing.
+- `scores.js` holds everything read from or written to `localStorage`: the longest
+  rally, the furthest rival, the last name used (`slime-volley-name`) and the list
+  (`slime-volley-scores`, an array of `{ name, score, round }`). Rows that make no
+  sense are dropped on reading. If storage is blocked, the values live in memory
+  until the page closes.
+- `endGame()` puts the entry in the list **at once**, under the last name used, and
+  `sign()` only renames it. Closing the page, or going straight on to the next
+  match, therefore never loses a score.
+- `unsigned` is the entry whose name is still being asked for. While it is set the
+  form stands in for the picker, the arrow keys do nothing, and Space goes to the
+  name box instead of starting the next match, so mashing jump cannot skip it.
+- Keys typed in the name box never reach the game, and the court is not refitted
+  while a phone's keyboard shortens the window.
+
 ## Opponent AI
 
 `think(slime, side, skill, mind)` decides for any computer-run slime:
@@ -132,18 +151,21 @@ when upright, the two lower corners, with the court between them, when sideways.
 `maybeFit()` compares a small key every frame, because the buttons appearing and a
 phone's address bar sliding away do not reliably send a resize event.
 
+A court narrower than `MENU_MIN_W` (340 px) cannot hold the menus, so on the
+smallest phones the overlay gets the class `full` and takes the whole screen.
+
 ## Code structure
 
-The game is a single classic (non-module) script, matching the rest of this repo
-(Kaboom, Dino Run, Tetris). Everything lives as plain globals so the Playwright
+The game is two classic (non-module) scripts, `scores.js` and `game.js`. Everything lives as plain globals so the Playwright
 tests can reach state and helpers directly.
 
 | Area | Functions |
 |---|---|
 | Controls | `movePlayer(dir)`, `jump()`, `togglePause()` |
 | Match flow | `startGame()`, `endGame(winner)`, `serve(who)`, `scorePoint()` |
-| Physics | `step(dt)`, `substep(h)`, `integrateSlime()`, `collideBounds()`, `collideNet()`, `collideSlime(slime, aimDir)` |
+| Physics | `step(dt)`, `substep(h)`, `integrateSlime()`, `collideBounds()`, `collideNet()`, `ballRoom(aimDir)`, `collideSlime(slime, aimDir)` |
 | Ladder | `RIVALS`, `selectRival(i)`, `setCourt(i)`, `updatePicker()` |
+| Scores | `addScore()`, `renameScore()`, `loadScores()`, `sign()`, `openScores()`, `updateMenu()` |
 | AI | `think()`, `predictLanding(side)`, `updateAi(h)` |
 | Screen size | `fitCourt()`, `maybeFit()` |
 | Presentation | `draw()`, `drawSlime()`, `drawShadow()`, `updateHud()`, `showOverlay()` |
@@ -170,7 +192,8 @@ server needed — and covers the initial state, starting, movement and jumping
 limits, ball/wall/ceiling physics, all three net cases, dome-contact angles and
 speed clamping, scoring and serve rotation, match end, the best-rally record, the
 AI's behaviour, pause/restart, the ladder and its difficulty curve, fitting the
-window, and a regression test for each bug below. `tests/slime-volley.touch.spec.js`
+window, and a regression test for each bug below. `tests/scores.spec.js` covers the
+points, signing, the list and leaving a match. `tests/slime-volley.touch.spec.js`
 plays the game by touch on an emulated phone, upright and sideways.
 
 Two behaviours came out of writing tests and simulating matches rather than from
@@ -217,12 +240,33 @@ Each has a regression test that failed on the old code.
    rally was read without a guard.
 8. **The court was a fixed 600×400**, shrunk and blurry on a phone.
 
+## Bugs found and fixed in the high score pass
+
+1. **A slime could squeeze the ball through the net.** Contact lifts the ball clear
+   along the normal, and when it was pinched low between a slime and the net that
+   put its centre past the post, so the net then pushed it out on the *far* side.
+   `ballRoom()` now keeps it on its own side and it rides up the dome.
+2. **Choosing another rival on the result screen kept the old score** and showed it
+   against the new rival's name.
+3. **There was no way out of a match** except finishing it or reloading. The pause
+   screen now has *Leave Match*.
+4. **The menus and scoreboard spilled out of the court on a small phone** held
+   sideways.
+5. The rival's score was always pink, whatever the rival's colour.
+
 ## Assumptions
 
 The task description left some things open. Where it did, the simpler reading was
 taken and recorded here.
 
-- **Branch name.** The ladder pass was made on `slime-volley`, as its task asked.
+- **Branch name.** The ladder pass was made on `slime-volley`, which is merged, so
+  the high score pass is on `slime-volley-polish`.
+- **The name stays.** "Slime Volley" describes the game and is not an arcade
+  trademark that we know of.
+- **A score is one match, not a run up the ladder.** Losing costs nothing here, so
+  there is no natural end to a run. Later rounds are worth more, which gives the
+  ladder its pull. A lost match counts for the points it won.
+- **One list for all rivals**, five long, rather than one each.
 - **No Bible theme.** This is a sport, and names from Scripture on the rivals would
   only be decoration, which `CLAUDE.md` says is a reason to leave a game plain.
 - **"More levels" means rivals.** Twelve matches in a row, like the twelve stages

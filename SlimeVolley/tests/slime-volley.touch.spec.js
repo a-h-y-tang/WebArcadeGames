@@ -118,6 +118,41 @@ test.describe('Slime Volley on a phone', () => {
         });
     }
 
+    for (const [w, h] of [[320, 568], [568, 320], [667, 375]]) {
+        test(`every menu is readable and reachable on a ${w}x${h} phone`, async ({ page }) => {
+            await page.setViewportSize({ width: w, height: h });
+            await page.evaluate(() => localStorage.setItem('slime-volley-scores',
+                JSON.stringify([1, 2, 3, 4].map((i) => ({ name: 'WWWWWWWWWWWW', score: 12345 + i, round: 12 })))));
+            await page.waitForTimeout(500);
+            // Everything shown is inside both the overlay and the screen, and nothing lies on top of a button.
+            const wrong = () => page.evaluate(() => {
+                const o = overlay.getBoundingClientRect();
+                const l = Math.max(0, o.left), t = Math.max(0, o.top);
+                const r = Math.min(innerWidth, o.right), b = Math.min(innerHeight, o.bottom);
+                return [...overlay.querySelectorAll('h2, p, button, input, td')].filter((e) => e.offsetParent).filter((e) => {
+                    const q = e.getBoundingClientRect();
+                    if (q.left < l - 1 || q.right > r + 1 || q.top < t - 1 || q.bottom > b + 1) return true;
+                    return e.matches('button') && !e.contains(document.elementFromPoint((q.left + q.right) / 2, (q.top + q.bottom) / 2));
+                }).map((e) => e.id || e.textContent);
+            });
+            expect(await wrong()).toEqual([]);
+            await page.locator('#btn-scores').tap();
+            expect(await wrong()).toEqual([]);
+            await page.locator('#btn-back').tap();
+            await page.evaluate(() => { unlocked = 11; selectRival(11); });
+            await finish(page);
+            expect(await wrong()).toEqual([]);
+            await page.locator('#name-form button').tap();
+            expect(await wrong()).toEqual([]);
+            await page.locator('#btn-start').tap();
+            const hud = await page.locator('.stats').boundingBox();
+            expect(hud.x).toBeGreaterThanOrEqual(0);
+            expect(hud.x + hud.width).toBeLessThanOrEqual(w);
+            await T.tapControl(page, 'p');
+            expect(await wrong()).toEqual([]);
+        });
+    }
+
     test('the keyboard sliding up does not reshape the court', async ({ page }) => {
         await finish(page);
         await page.locator('#name-input').tap();
@@ -143,6 +178,7 @@ test.describe('Slime Volley on a phone', () => {
         await page.evaluate(() => { togglePause(); endGame('p1'); }); await look();
         await page.evaluate(() => { startGame(); endGame('p2'); }); await look();
         await finish(page); await look();
+        await page.locator('#name-form button').tap(); await look();
         await page.locator('#btn-scores').tap(); await look();
         expect(seen.join('\n')).not.toMatch(/press|space|arrow/i);
     });

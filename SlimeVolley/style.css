@@ -97,10 +97,7 @@ canvas {
     position: absolute;
     inset: 0;
     display: none;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45em;
+    overflow-y: auto;           /* only a very small window ever needs it */
     padding: 0 4%;
     text-align: center;
     background: rgba(5, 10, 20, 0.78);
@@ -111,6 +108,28 @@ canvas {
 }
 
 .overlay.visible { display: flex; }
+
+/* On the smallest phones the menus cover the touch buttons too (z-index 9999). */
+.overlay.full {
+    position: fixed;
+    z-index: 10000;
+    padding: 0 max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+    border-radius: 0;
+    background: rgba(5, 10, 20, 0.93);
+    font-size: 13px;
+}
+
+[hidden] { display: none !important; }
+
+.panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.45em;
+    margin: auto;               /* centred, but never pushed off the top */
+}
+
+.row { display: flex; justify-content: center; gap: 0.6em; }
 
 .overlay h2 {
     margin: 0;
@@ -124,6 +143,10 @@ canvas {
 #overlay-score { color: var(--ink); font-size: 1.1em; font-weight: 600; }
 
 .overlay button {
+    min-height: 40px;
+    padding: 0.4em 1.1em;
+    color: var(--ink);
+    background: #22314f;
     font: inherit;
     font-weight: 700;
     border: none;
@@ -137,21 +160,16 @@ canvas {
 .overlay button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 
 #btn-start {
-    min-height: 40px;
-    padding: 0.5em 1.5em;
     color: #04261a;
     background: var(--accent);
 }
 
 .picker { display: flex; align-items: center; gap: 0.6em; }
-.picker[hidden] { display: none; }
 
 .picker button {
     width: 44px;
     height: 44px;
     padding: 0;
-    color: var(--ink);
-    background: #22314f;
 }
 
 .picker button:disabled { opacity: 0.3; cursor: default; filter: none; }
@@ -159,6 +177,41 @@ canvas {
 .pick { display: flex; flex-direction: column; width: 15em; }
 .pick strong { font-size: 1.15em; }
 .pick span { color: #a9b6d0; }
+
+#name-form label { display: block; margin-bottom: 0.35em; color: var(--accent); font-weight: 600; }
+
+#name-input {
+    width: 11em;
+    min-height: 40px;
+    padding: 0 0.6em;
+    color: var(--ink);
+    background: #0b1424;
+    border: 1px solid #4a5f8c;
+    border-radius: 8px;
+    font: inherit;
+    font-size: max(16px, 1em);  /* any smaller and an iPhone zooms in on it */
+}
+
+#name-input:focus { outline: 3px solid var(--accent); outline-offset: 1px; }
+
+#scores { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#scores th, #scores td { padding: 0.12em 0.5em; text-align: left; white-space: nowrap; }
+#scores th { color: #a9b6d0; font-size: 0.85em; }
+#scores th:nth-child(3), #scores td:nth-child(3) { text-align: right; }
+#scores td:nth-child(2) { max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; }
+#scores tr.new td { color: var(--accent); font-weight: 700; }
+
+.typing #tc-bar { visibility: hidden; }
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
 
 .help {
     display: flex;
@@ -190,13 +243,17 @@ kbd {
     .game { padding: 6px; border-radius: 12px; }
     .hud { margin-bottom: 6px; justify-content: center; }
     .hud h1 { font-size: 17px; letter-spacing: 3px; }
+    .stats { gap: 12px; }
+    .stat .label { letter-spacing: 0.5px; }
     .stat span:last-child { font-size: 17px; }
     .help { margin-top: 8px; }
 }
 
 @media (max-height: 480px) {
+    /* The scores may be wider than the court: no box for them to spill out of. */
+    .game { padding: 0; border: 0; background: none; box-shadow: none; }
     .hud h1, .help { display: none; }
     .hud { margin-bottom: 4px; }
-    .stats { gap: 22px; }
+    .stats { gap: 14px; }
     .stat { flex-direction: row; align-items: baseline; gap: 6px; }
 }

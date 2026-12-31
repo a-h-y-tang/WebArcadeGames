@@ -8,6 +8,8 @@
 // WIN_SCORE points takes the match. Twelve rivals make a ladder: each match won
 // unlocks the next court.
 //
+// Every match earns points; the best five are kept with a name (scores.js).
+//
 // All logic is in a fixed 600 x 400 world. `fitCourt()` picks the size on
 // screen and `draw()` applies it as one transform.
 //
@@ -48,6 +50,7 @@ const WIN_SCORE = 7;
 const SERVE_DELAY = 0.7;            // seconds the ball hangs before a serve drops
 const TOUCH_GAP = 0.15;             // contacts closer together than this are one hit
 const TIRE = 1.2;                   // px a computer slime's misreading grows by, per hit in the rally
+const POINT_VALUE = 10;             // a point won earns this times the round, plus its rally
 const RESULT_GRACE_MS = 500;        // keys are ignored this long after a match ends
 
 // --- The ladder ---
@@ -74,6 +77,7 @@ const RIVALS = [
 // --- Size on screen ---
 const MIN_VIEW_W = 200;
 const MAX_VIEW_W = 900;
+const MENU_MIN_W = 340;             // a narrower court cannot hold the menus: they take the whole screen
 
 // --- DOM ---
 const canvas = document.getElementById('canvas');
@@ -82,6 +86,8 @@ const scoreP1El = document.getElementById('score-p1');
 const scoreP2El = document.getElementById('score-p2');
 const rallyEl = document.getElementById('rally');
 const bestEl = document.getElementById('best');
+const pointsEl = document.getElementById('points');
+const liveEl = document.getElementById('live');
 const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
@@ -89,6 +95,15 @@ const overlaySub = document.getElementById('overlay-sub');
 const btnStart = document.getElementById('btn-start');
 const btnPrev = document.getElementById('btn-prev');
 const btnNext = document.getElementById('btn-next');
+const btnScores = document.getElementById('btn-scores');
+const btnLeave = document.getElementById('btn-leave');
+const btnBack = document.getElementById('btn-back');
+const menuPanel = document.getElementById('menu-panel');
+const scoresPanel = document.getElementById('scores-panel');
+const scoresTable = document.getElementById('scores');
+const scoresEmpty = document.getElementById('scores-empty');
+const nameForm = document.getElementById('name-form');
+const nameInput = document.getElementById('name-input');
 const picker = document.getElementById('picker');
 const pickName = document.getElementById('pick-name');
 const pickNote = document.getElementById('pick-note');
@@ -99,7 +114,7 @@ const boardWrap = document.querySelector('.board-wrap');
 
 // --- State ---
 // state: 'idle' | 'running' | 'paused' | 'over'
-let state, scoreP1, scoreP2, rally, bestRally, server, serveTimer;
+let state, scoreP1, scoreP2, points, rally, bestRally, server, serveTimer;
 let level = 0;                      // the rival on court (index into RIVALS)
 let chosen = 0;                     // the rival the next match will be against
 let unlocked = 0;                   // the furthest rival reached so far
@@ -108,6 +123,8 @@ let clock = 0;                      // seconds of play simulated this match
 let flight = 0;                     // goes up whenever the ball is sent somewhere new
 let overAt = -Infinity;             // when the last match ended (performance.now)
 let rngState = 1;
+let unsigned = null;                // a top five entry still waiting for its name
+let latest = null;                  // the last entry made, marked in the list
 const player = { x: NET_X / 2, y: GROUND_Y, vx: 0, vy: 0, dir: 0, touchedAt: -1 };
 const ai = { x: AI_REST_X, y: GROUND_Y, vx: 0, vy: 0, touchedAt: -1 };
 const ball = { x: NET_X / 2, y: 120, vx: 0, vy: 0 };
@@ -170,38 +187,46 @@ function serve(who) {
 // The ball touched the sand: the side it landed on concedes the point.
 function scorePoint() {
     const winner = ball.x < NET_X ? 'p2' : 'p1';
+    const worth = POINT_VALUE * (level + 1);
     spawnSparks(ball.x, GROUND_Y);
     if (rally > bestRally) saveBest(rally);
+    if (winner === 'p1') {
+        scoreP1 += 1;
+        points += worth + rally;
+        if (scoreP1 >= WIN_SCORE) points += worth * (scoreP1 - scoreP2);    // the margin
+    } else {
+        scoreP2 += 1;
+    }
     rally = 0;
-    if (winner === 'p1') scoreP1 += 1; else scoreP2 += 1;
+    liveEl.textContent = 'You ' + scoreP1 + ', ' + RIVALS[level].name + ' ' + scoreP2;
     serve(winner);
     if (scoreP1 >= WIN_SCORE || scoreP2 >= WIN_SCORE) endGame(winner);
 }
 
-// Storage can be blocked (private windows, strict settings): play on without it.
-function store(key, value) {
-    try { localStorage.setItem(key, String(value)); } catch (e) { /* ignore */ }
-}
-
-function load(key) {
-    try { return parseInt(localStorage.getItem(key), 10) || 0; } catch (e) { return 0; }
-}
-
 function saveBest(value) {
     bestRally = value;
-    store('slime-volley-best', value);
+    store(RALLY_KEY, value);
 }
 
 // ---------------------------------------------------------------------------
 // The ladder
 // ---------------------------------------------------------------------------
 
-// Line up a rival. Its court is shown straight away behind the overlay.
+// Line up a rival. Its court is shown straight away behind the overlay, and the
+// last match, which was against someone else, leaves the scoreboard.
 function selectRival(i) {
     chosen = clamp(i, 0, unlocked);
+    clearScoreboard();
     setCourt(chosen);
     updateHud();
     updatePicker();
+}
+
+function clearScoreboard() {
+    scoreP1 = 0;
+    scoreP2 = 0;
+    points = 0;
+    rally = 0;
 }
 
 function setCourt(i) {
@@ -258,6 +283,15 @@ function collideNet(b) {
     if (Math.abs(b.vx) < 15) b.vx = (server === 'p1' ? 1 : -1) * 40;
 }
 
+// How far left and right the ball's centre can go on the side that aims `aimDir`.
+// Below the tape the net is in the way.
+function ballRoom(aimDir) {
+    const low = ball.y > netTop;
+    return aimDir > 0
+        ? [BALL_R, low ? NET_X - NET_W / 2 - BALL_R : CANVAS_W - BALL_R]
+        : [low ? NET_X + NET_W / 2 + BALL_R : BALL_R, CANVAS_W - BALL_R];
+}
+
 // Ball against a slime's dome. Only the upper half of the disc is solid — a
 // ball level with the sand can never be scooped from underneath. `aimDir` is
 // the direction of the opponent's court (+1 for the left slime, -1 for the
@@ -277,6 +311,14 @@ function collideSlime(slime, aimDir) {
     // Lift the ball clear so it can never be left inside the dome.
     ball.x = slime.x + nx * (reach + 0.01);
     ball.y = slime.y + ny * (reach + 0.01);
+    // ...but not into the wall, nor through the net. A ball pinched against
+    // either rides up the dome instead.
+    const [lo, hi] = ballRoom(aimDir);
+    if (ball.x < lo || ball.x > hi) {
+        ball.x = clamp(ball.x, lo, hi);
+        const across = ball.x - slime.x;
+        ball.y = slime.y - Math.sqrt(Math.max(0, reach * reach - across * across)) - 0.01;
+    }
 
     // The ball leaves along the contact normal — angled toward the far court
     // when the contact is nearly vertical — keeping its pace (within limits)
@@ -436,14 +478,13 @@ function step(dt) {
 // ---------------------------------------------------------------------------
 
 function startGame() {
+    sign();                         // going on without saving still signs the list
     state = 'running';
     setCourt(chosen);
     clock = 0;
     rngState = (Math.random() * 4294967296) >>> 0;
     aiMind = newMind();
-    scoreP1 = 0;
-    scoreP2 = 0;
-    rally = 0;
+    clearScoreboard();
     player.x = NET_X / 2;
     player.y = GROUND_Y;
     player.vx = 0;
@@ -461,6 +502,7 @@ function startGame() {
     updateHud();
 }
 
+// `winner` is 'p1', 'p2', or null when the player leaves the match.
 function endGame(winner) {
     if (state === 'over') return;
     state = 'over';
@@ -472,20 +514,43 @@ function endGame(winner) {
         chosen = level + 1;
         if (chosen > unlocked) {
             unlocked = chosen;
-            store('slime-volley-unlocked', unlocked);
+            store(UNLOCKED_KEY, unlocked);
         }
     } else {
         chosen = won ? 0 : level;
     }
-    const score = scoreP1 + ' – ' + scoreP2 + ' against ' + RIVALS[level].name;
+
+    // The entry goes in the list at once, under the last name used, so closing
+    // the page here loses nothing. Signing only changes the name.
+    const name = load(NAME_KEY) || '';
+    unsigned = addScore(name, points, level + 1);
+    latest = unsigned;
+    nameInput.value = name && cleanName(name);
+
+    const score = scoreP1 + ' – ' + scoreP2 + ' against ' + RIVALS[level].name + ' · ' + points + ' points';
     if (won && last) {
         showOverlay('Beach Champion!', score, 'All twelve rivals beaten. Press Space to play again', 'Play Again');
     } else if (won) {
         showOverlay('You Win!', score, 'Press Space to meet ' + RIVALS[chosen].name, 'Next Rival');
     } else {
-        showOverlay('You Lose!', score, 'Press Space to try again', 'Try Again');
+        showOverlay(winner ? 'You Lose!' : 'Match Ended', score, 'Press Space to try again', 'Try Again');
     }
+    liveEl.textContent = overlayTitle.textContent + ' ' + score;
     updateHud();
+}
+
+function leaveMatch() {
+    if (state === 'paused') endGame(null);
+}
+
+// Put the name in the box to the waiting entry.
+function sign() {
+    if (!unsigned) return;
+    if (nameInput.value.trim()) store(NAME_KEY, cleanName(nameInput.value));
+    latest = renameScore(unsigned, nameInput.value);
+    unsigned = null;
+    nameInput.blur();               // at once: a hidden box can hold the keyboard for a moment
+    updateMenu();
 }
 
 function togglePause() {
@@ -505,10 +570,12 @@ function togglePause() {
 function updateHud() {
     scoreP1El.textContent = String(scoreP1);
     scoreP2El.textContent = String(scoreP2);
+    pointsEl.textContent = String(points);
     rallyEl.textContent = String(rally);
     bestEl.textContent = String(bestRally);
     roundEl.textContent = (level + 1) + '/' + RIVALS.length;
     rivalNameEl.textContent = RIVALS[level].name;
+    gameEl.style.setProperty('--rival', RIVALS[level].body);
 }
 
 function updatePicker() {
@@ -527,9 +594,46 @@ function showOverlay(title, scoreText, sub, buttonText) {
     overlayScore.textContent = scoreText;
     overlaySub.textContent = sub;
     btnStart.textContent = buttonText;
-    picker.hidden = state === 'paused';
     updatePicker();
+    updateMenu();
+    closeScores();
     overlay.classList.add('visible');
+}
+
+// Which parts of the menu belong to the moment. While a name is being asked
+// for, the form stands in for the rest.
+function updateMenu() {
+    const paused = state === 'paused';
+    nameForm.hidden = !unsigned;
+    overlaySub.hidden = !!unsigned;
+    picker.hidden = paused || !!unsigned;
+    btnScores.hidden = paused || !!unsigned;
+    btnLeave.hidden = !paused;
+}
+
+const scoresOpen = () => !scoresPanel.hidden;
+
+function openScores() {
+    const list = loadScores();
+    const mark = indexOfEntry(list, latest);
+    scoresTable.tBodies[0].replaceChildren(...list.map((s, i) => {
+        const row = document.createElement('tr');
+        if (i === mark) row.className = 'new';
+        for (const text of [i + 1, s.name, s.score, RIVALS[s.round - 1].name]) {
+            row.insertCell().textContent = String(text);
+        }
+        return row;
+    }));
+    scoresTable.hidden = list.length === 0;
+    scoresEmpty.hidden = list.length > 0;
+    menuPanel.hidden = true;
+    scoresPanel.hidden = false;
+    btnBack.focus();
+}
+
+function closeScores() {
+    scoresPanel.hidden = true;
+    menuPanel.hidden = false;
 }
 
 function hideOverlay() {
@@ -770,6 +874,7 @@ function fitCourt() {
     }
     viewScale = w / CANVAS_W;
     boardWrap.style.setProperty('--view-w', w + 'px');
+    overlay.classList.toggle('full', w < MENU_MIN_W);
 
     // Back the canvas with real device pixels so it stays sharp.
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -782,10 +887,15 @@ function fitCourt() {
 // The touch buttons appear, and a phone's address bar slides away, without a
 // resize event. Compare a cheap key each frame and refit when it changes.
 let fitKey = '';
+let fitWidth = 0;
 function maybeFit() {
     const bar = document.getElementById('tc-bar');
     const key = [window.innerWidth, window.innerHeight, window.devicePixelRatio, bar ? bar.offsetHeight : 0].join();
     if (key === fitKey) return;
+    // A phone's keyboard shortens the window (and can shift its width by a pixel).
+    // Hold still while a name is typed, unless the phone is turned.
+    if (document.activeElement === nameInput && Math.abs(window.innerWidth - fitWidth) < 40) return;
+    fitWidth = window.innerWidth;
     fitKey = key;
     fitCourt();
 }
@@ -837,17 +947,24 @@ function menuReady(e) {
 
 window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target instanceof Element ? e.target : document.body;
+    if (target === nameInput) return;           // typing a name, not playing
     const key = keyName(e);
+    if (scoresOpen()) {
+        if (key === 'Escape') { closeScores(); btnScores.focus(); }
+        return;
+    }
     if (key === 'p') {
         if (e.repeat) return;
         if (state === 'running' || state === 'paused') { togglePause(); e.preventDefault(); }
         return;
     }
     if (key === ' ' || key === 'Spacebar') {
-        // A picker arrow reached with Tab keeps its own Space.
-        if (state !== 'running' && picker.contains(e.target)) return;
-        if (menuReady(e)) startGame();
-        else jump();
+        // Any other button reached with Tab keeps its own Space.
+        if (state !== 'running' && target !== btnStart && target.closest('#overlay button')) return;
+        if (!menuReady(e)) jump();
+        else if (unsigned) nameInput.select();  // the name first, then the next match
+        else startGame();
         e.preventDefault();
         return;
     }
@@ -857,7 +974,7 @@ window.addEventListener('keydown', (e) => {
         return;
     }
     if (['ArrowLeft', 'ArrowRight', 'a', 'd'].includes(key)) {
-        if (menuReady(e)) selectRival(chosen + (key === 'ArrowLeft' || key === 'a' ? -1 : 1));
+        if (menuReady(e) && !unsigned) selectRival(chosen + (key === 'ArrowLeft' || key === 'a' ? -1 : 1));
         heldKeys.add(key);
         refreshKeyDir();
         e.preventDefault();
@@ -890,17 +1007,30 @@ for (const [btn, by] of [[btnPrev, -1], [btnNext, 1]]) {
     });
 }
 
+btnLeave.addEventListener('click', leaveMatch);
+btnScores.addEventListener('click', openScores);
+btnBack.addEventListener('click', (e) => {
+    closeScores();
+    if (e.detail === 0) btnScores.focus();  // pressed, not clicked: keep the keyboard's place
+});
+
+nameForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    sign();
+});
+// The touch buttons would sit on top of the box once a phone's keyboard is up.
+nameInput.addEventListener('focus', () => document.body.classList.add('typing'));
+nameInput.addEventListener('blur', () => document.body.classList.remove('typing'));
+
 // ---------------------------------------------------------------------------
 // Init
 // ---------------------------------------------------------------------------
 
-bestRally = load('slime-volley-best');
-unlocked = clamp(load('slime-volley-unlocked'), 0, RIVALS.length - 1);
+bestRally = loadCount(RALLY_KEY);
+unlocked = clamp(loadCount(UNLOCKED_KEY), 0, RIVALS.length - 1);
 state = 'idle';
-scoreP1 = 0;
-scoreP2 = 0;
-rally = 0;
 server = 'p1';
 serveTimer = 0;
 selectRival(unlocked);
+updateMenu();
 requestAnimationFrame(frame);
