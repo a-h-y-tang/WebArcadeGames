@@ -298,8 +298,8 @@
   },
   {
     "id": "dig-dug",
-    "name": "Dig Dug",
-    "description": "Dig tunnels and defeat underground creatures",
+    "name": "Founded upon a Rock",
+    "description": "Dig deep through twelve grounds, puff the moles away with your bellows, and build a house that stands (Luke 6:48)",
     "category": "Action",
     "dir": "DigDug",
     "path": "games/DigDug/index.html",

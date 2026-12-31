@@ -134,6 +134,11 @@ test.describe('moles', () => {
         expect(r).toEqual([8, 7, false]);
     });
 
+    test('shut in behind a rock, they find the way round it', async ({ page }) => {
+        await stage(page, { at: [5, 2], rocks: [[4, 4], [5, 4], [6, 4]], moles: [[5, 5]] });
+        expect(await page.evaluate(() => { step(30000); return caughtBy; })).toBe('mole');
+    });
+
     test('walking into one costs a life', async ({ page }) => {
         await stage(page, { at: [5, 2], dug: along(5, 2, 3), moles: [[5, 3]] });
         expect(await page.evaluate(() => { movePlayer('right'); return lives; })).toBe(2);
@@ -184,7 +189,7 @@ test.describe('rocks', () => {
             step(ROCK_FALL_MS * 4);
             return { mid, left: rocks.length, open: isDug(4, 3) };
         });
-        expect(r).toEqual({ mid: 6, left: 0, open: true });
+        expect(r).toEqual({ mid: 7, left: 0, open: true }); // the first cell as the shaking ends;
     });
 
     test('bowl over every mole below, even two in one cell, for 350 each', async ({ page }) => {

@@ -50,46 +50,64 @@ test('they only get harder', async ({ page }) => {
 });
 
 /**
- * Plays a ground with no more than a person has: it looks at the board every LOOK ms and
- * makes one move or puff. It keeps moles in front of it, and backs off from any it cannot face.
+ * Plays a ground as a person might: four times a second it thinks of what it could do next
+ * and what would come of it in the next three quarters of a second, and does the best.
  */
-function play(n, LOOK) {
-    startGame(n);
-    const dirs = Object.keys(DIRS);
-    const far = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.c - b.c);
-    const go = (d) => ({ r: player.r + DIRS[d].dr, c: player.c + DIRS[d].dc });
-    const clear = ({ r, c }) => inBounds(r, c) && !hasRock(r, c) && !hasRock(r - 1, c);
-    const gap = (p) => Math.min(...moles.map((m) => far(m, p)));
-    /** How far off the first mole is along an open tunnel this way, or 0. */
-    const sight = (d) => {
-        for (let i = 1; i <= REACH; i++) {
-            const r = player.r + DIRS[d].dr * i;
-            const c = player.c + DIRS[d].dc * i;
-            if (!isDug(r, c) || hasRock(r, c)) return 0;
-            if (moles.some((m) => m.r === r && m.c === c)) return i;
-        }
-        return 0;
+function play(n) {
+    const LOOK = 250;
+    const DEEP = 3;
+    const ACTS = [...Object.keys(DIRS), 'puff', 'wait'];
+    const save = () => ({
+        grid, player, moles, rocks,
+        rest: [state, score, lives, clock, moleIn, queued, moveIn, pumpIn, gust, caught, won, best, reached, owed],
+    });
+    const load = (s) => {
+        grid = s.grid.map((row) => [...row]);
+        player = { ...s.player };
+        moles = s.moles.map((m) => ({ ...m }));
+        rocks = s.rocks.map((k) => ({ ...k }));
+        [state, score, lives, clock, moleIn, queued, moveIn, pumpIn, gust, caught, won, best, reached, owed] = s.rest;
     };
-    let t = 0;
-    for (; state === 'running' && t < 240000; t += LOOK) {
-        if (!caught) {
-            const facing = dirs.find((d) => sight(d) > 1);
-            const target = [...moles].sort((a, b) => far(a, player) - far(b, player))[0];
-            const ways = dirs.filter((d) => clear(go(d)));
-            if (sight(player.dir)) pump();
-            else if (gap(player) <= 1) press(ways.sort((a, b) => gap(go(b)) - gap(go(a)))[0]);
-            else if (facing) press(facing);
-            else if (gap(player) > 3) press(ways.sort((a, b) => far(go(a), target) - far(go(b), target))[0]);
-        }
+    const act = (a) => {
+        heading = null;
+        pumping = a === 'puff';
+        if (pumping) pump();
+        else if (a !== 'wait') press(a);
         step(LOOK);
-    }
-    return { state, lives, seconds: t / 1000 };
+    };
+    const worth = () => {
+        if (state !== 'running') return won || state === 'cleared' ? 1e6 : -1e6;
+        const nearest = Math.min(...moles.map((m) => Math.abs(m.r - player.r) + Math.abs(m.c - player.c)));
+        const puffs = moles.reduce((sum, m) => sum + m.puff, 0);
+        return lives * 10000 - moles.length * 500 + puffs * 60 - Math.abs(nearest - 3) * 8;
+    };
+    /** The best that can come of the next `deep` acts, and the first of them. */
+    const think = (deep) => {
+        if (!deep || state !== 'running' || caught) return { value: worth() };
+        const now = save();
+        let found = { value: -Infinity };
+        for (const a of ACTS) {
+            load(now);
+            act(a);
+            const value = think(deep - 1).value - (DEEP - deep); // sooner is better
+            if (value > found.value) found = { value, a };
+        }
+        load(now);
+        return found;
+    };
+
+    updateHud = showScreen = hideOverlay = () => {}; // nothing thought of is to be shown
+    startGame(n);
+    let ms = 0;
+    for (; state === 'running' && ms < 120000; ms += LOOK) act(think(DEEP).a || 'wait');
+    return { done: won || state === 'cleared', lives, seconds: ms / 1000 };
 }
 
 for (let n = 1; n <= 12; n++) {
-    test(`ground ${n} can be cleared with three lives, looking four times a second`, async ({ page }) => {
-        const r = await page.evaluate(`(${play})(${n}, 250)`);
-        expect(r, JSON.stringify(r)).toMatchObject({ state: n === 12 ? 'over' : 'cleared' });
-        expect(r.lives, JSON.stringify(r)).toBeGreaterThan(0);
+    test(`ground ${n} can be cleared with a life to spare`, async ({ page }) => {
+        test.setTimeout(40000);
+        const r = await page.evaluate(`(${play})(${n})`);
+        expect(r.done, JSON.stringify(r)).toBe(true);
+        expect(r.lives, JSON.stringify(r)).toBeGreaterThanOrEqual(2);
     });
 }

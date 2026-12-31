@@ -72,7 +72,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Yahtzee | [Yahtzee/](Yahtzee/) | Complete |
 | Living Water | [LivingWater/](LivingWater/) | Complete |
 | Nine Men's Morris | [NineMensMorris/](NineMensMorris/) | Complete |
-| Founded upon a Rock | [DigDug/](DigDug/) | In Progress |
+| Founded upon a Rock | [DigDug/](DigDug/) | Complete |
 | Tower of Hanoi | [TowerOfHanoi/](TowerOfHanoi/) | Complete |
 | Ultimate Tic-Tac-Toe | [UltimateTicTacToe/](UltimateTicTacToe/) | Complete |
 | Mancala | [Mancala/](Mancala/) | Complete |
