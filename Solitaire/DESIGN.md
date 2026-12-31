@@ -53,6 +53,9 @@ kept, and so on. Searching the best looking position first, whatever its depth, 
 fewer deals for the same work, as it dwelt on one part of the tree. Four passes are made,
 narrow and then wide, with two ways of judging a position.
 
+More than half the moves of a win only turn the stock. A hint therefore names the card to
+turn to, and is charged once however many turns that takes.
+
 If no position was ever left out and none is a win, there is certainly no way. That is how
 a hint can say so, and how the status line sees a game that is plainly lost.
 

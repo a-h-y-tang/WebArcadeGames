@@ -288,7 +288,28 @@ test.describe('help', () => {
             return { state, n, hints: game.hints };
         });
         expect(result.state).toBe('won');
-        expect(result.hints).toBe(result.n);
+        expect(result.hints).toBeLessThan(result.n); // turning the stock to a card is all one hint
+    });
+
+    test('a hint to turn the stock names the card, and is charged once until it comes up', async ({ page }) => {
+        await start(page, 1);
+        // On to a place where the way to win turns the stock at least three times.
+        await page.evaluate(() => {
+            const all = findWay(at);
+            const from = all.findIndex((_, i) => all.slice(i, i + 3).every(([place]) => place === STOCK));
+            for (const move of all.slice(0, from)) makeMoves([move]);
+            way = all.slice(from);
+        });
+        await page.locator('#btn-hint').click();
+        await expect(status(page)).toHaveText(/^Turn the stock until the .+ comes up\.$/);
+        const named = (await status(page).textContent()).match(/until (.+) comes/)[1];
+        for (let i = 0; i < 30 && /^Turn/.test(await status(page).textContent()); i++) await page.keyboard.press('d');
+        await expect(status(page)).toContainText(`Move ${named}`);
+        await expect(page.locator('.hinted')).toHaveCount(2);
+        expect(await page.evaluate(() => game.hints)).toBe(1);
+        await page.locator('#btn-undo').click();
+        await page.locator('#btn-hint').click();
+        expect(await page.evaluate(() => game.hints)).toBe(2);
     });
 
     test('a hint owns up when there is no way left, and the status does too', async ({ page }) => {

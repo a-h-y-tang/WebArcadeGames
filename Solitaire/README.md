@@ -49,7 +49,7 @@ It plays on a phone, upright or sideways, and on any size of window.
 | Each hint | −50 |
 
 A win never pays less than 100. Turning a card counts as a move, and so do an undo and
-each move Auto makes. Time is shown but does not count.
+each move Auto makes. A hint that says which card to turn to holds until it comes up. Time is shown but does not count.
 
 Winning a deal opens the next. The game is saved after every move, so you can close the
 page and go on later. The best five scores are kept in the browser with the names you

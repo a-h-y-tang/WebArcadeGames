@@ -126,13 +126,17 @@ function makeMoves(moves) {
     if (state !== 'playing' || !moves.length) return false;
     const next = moves.reduce((position, move) => position && play(position, move), at);
     if (!next) return false;
-    way = String(way.slice(0, moves.length)) === String(moves) ? way.slice(moves.length) : [];
+    const onTheWay = String(way.slice(0, moves.length)) === String(moves);
+    way = onTheWay ? way.slice(moves.length) : [];
+    // A hint to turn the stock to some card holds until that card comes up.
+    const holds = game.hinted && onTheWay && String(moves) === String([TURN]);
     at = next;
     game.turns.push(moves);
     game.moves += moves.length;
-    game.hinted = false;
+    game.hinted = holds;
     game.shelved = null;
     settle();
+    if (holds) showWay();
     if (isWon(at)) winGame();
     else saveGame();
     refresh();
@@ -213,6 +217,8 @@ function goBack() {
     refresh();
 }
 
+const showWay = () => { advice = { move: way[0], text: wayText(way) }; };
+
 /** Shows the next move of a way to win. Asking again before moving is free. */
 function giveHint() {
     if (state !== 'playing' || advice) return;
@@ -226,7 +232,7 @@ function giveHint() {
                 : 'No way to win was found from here, but there may be one. Undoing a few moves may help.' };
         }
     }
-    if (!advice) advice = { move: way[0], text: moveText(way[0]) };
+    if (!advice) showWay();
     if (!game.hinted) game.hints++;
     game.hinted = true;
     saveGame();

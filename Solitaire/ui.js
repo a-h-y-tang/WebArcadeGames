@@ -32,9 +32,14 @@ const cardName = (card) => `${RANKS[rankOf(card)]} of ${SUITS[suitOf(card)][1]}`
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 const quote = ({ verse, ref }) => `“${verse}” ${ref.replaceAll(' ', '\u00a0')}`;
 
-function moveText([from, to, count]) {
-    if (from === STOCK) return at.stock.length ? 'Turn the next card of the stock.' : 'Turn the waste back over.';
-    const [card] = lifted(at, from, count);
+/** The first move of a way to win or, if it turns the stock, the card to turn to. */
+function wayText(moves) {
+    let position = at;
+    let i = 0;
+    while (moves[i][0] === STOCK) position = play(position, moves[i++]);
+    const [from, to, count] = moves[i];
+    const [card] = lifted(position, from, count);
+    if (i) return `Turn the stock until the ${cardName(card)} comes up.`;
     const what = `Move the ${cardName(card)}${count > 1 ? ' and the cards on it' : ''}`;
     if (isHome(to)) return `${what} home.`;
     const under = at.cols[to].at(-1);
