@@ -65,12 +65,18 @@ function flyFlight({ n, slow = 12, pebbles: drops = true }) {
                     const room = Math.min(at - roofAt(x), floorAt(x) - at - RAVEN_H);
                     if (room < 22) cost += (22 - room) * (d < 90 ? 8 : 3);
                 }
+                // Where each thing will be on the way there, going by how it was moving.
                 for (const o of seen) {
-                    const when = (o.x - raven.x) / (speed + (o.type === 'hawk' ? HAWK_SPEED : 0));
-                    if (when < -0.4 || when > 1.6) continue;
-                    const rise = o.type === 'partridge' ? RISE_SPEED * Math.max(0, when) : 0;
-                    const reach = 16 + (o.type === 'fig' ? 0 : 12);
-                    if (y + RAVEN_H > o.y - rise - reach && y < o.y + o.h + reach) cost += when < 0.8 ? 160 : 60;
+                    for (let when = 0.05; when < 2; when += 0.1) {
+                        const later = when + slow / 60;
+                        const x = o.x - (o.type === 'hawk' ? HAWK_SPEED * later : 0) - raven.x - speed * when;
+                        if (x > RAVEN_W + 6 || x + o.w < -6) continue;
+                        const at = raven.y + Math.sign(y - raven.y) * Math.min(Math.abs(y - raven.y), when * RAVEN_SPEED);
+                        const wakes = o.up ? 0 : Math.max(0, (o.x - raven.x - TRIGGER) / speed);
+                        const top = o.y - (o.type === 'partridge' ? RISE_SPEED * Math.max(0, later - wakes) : 0);
+                        const near = o.type === 'hawk' ? 16 : 9;
+                        if (at + RAVEN_H > top - near && at < top + o.h + near) { cost += 250 - when * 90; break; }
+                    }
                 }
                 // Low enough to aim, high enough to be safe.
                 cost += Math.abs(y - (floorAt(raven.x + 60) - 110)) * 0.12;

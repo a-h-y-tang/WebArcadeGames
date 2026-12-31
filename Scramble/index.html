@@ -2,56 +2,71 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Scramble</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Ravens of Cherith</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="game">
         <header class="hud">
-            <h1>SCRAMBLE</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-                <div class="stat"><span class="label">Ships</span><span id="lives">3</span></div>
-                <div class="stat"><span class="label">Zone</span><span id="zone">CAVERNS</span></div>
-            </div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Way</span><strong id="way">0%</strong></div>
+            <div class="stat"><span class="label">Flight</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Ravens</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
         </header>
-
-        <div class="fuel-gauge">
-            <span class="label">Fuel</span>
-            <div class="fuel-track"><div id="fuel-bar" class="fuel-fill" style="width: 100%"></div></div>
-            <span id="fuel">100</span>
+        <div id="strength" role="meter" aria-label="Strength" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span>Strength</span></div>
+        <div id="board-wrap">
+            <canvas id="canvas" width="640" height="400" role="img" aria-label="A ravine seen from the side, with a raven flying down it carrying bread"></canvas>
         </div>
+        <p id="controls-hint"><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> fly &nbsp; <kbd>Space</kbd> call &nbsp; <kbd>B</kbd> drop a pebble &nbsp; <kbd>P</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
 
-        <div class="board-wrap">
-            <canvas id="canvas" width="640" height="400"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">SCRAMBLE</h2>
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Ravens of Cherith</h1>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Start to fly</p>
-                <button id="btn-start">Start Mission</button>
+                <p id="overlay-sub"></p>
+                <p id="overlay-goal"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Flight</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous flight">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next flight">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start Game</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
             </div>
-        </div>
-
-        <div class="help">
-            <p><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> fly</p>
-            <p><kbd>Space</kbd> laser</p>
-            <p><kbd>B</kbd> bomb</p>
-            <p><kbd>P</kbd> pause</p>
-            <p>Bomb fuel tanks before you run dry</p>
         </div>
     </main>
 
+    <script src="flights.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false, // the game sizes its own board: see fitBoard()
             pad: 'dpad',
-            buttons: [{ label: 'Fire', key: ' ' }, { label: 'Bomb', key: 'b' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Pad flies · Fire shoots the laser · Bomb drops a bomb · ❚❚ pause',
-            help: '.help',
-            say: [[/Press Space or click Start/g, 'Tap Start'], [/Press Space/g, 'Tap Fire'], [/Press P/g, 'Tap ❚❚']],
+            buttons: [{ label: 'Call', key: ' ' }, { label: 'Drop', key: 'b' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
+            hide: '#controls-hint',
+            say: [['Press P to resume', 'Tap Resume to go on'], ['Press Space to start', 'Pad flies · Call moves birds · Drop lets a pebble fall']],
         });
     </script>
 </body>

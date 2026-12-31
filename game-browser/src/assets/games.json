@@ -1054,8 +1054,8 @@
   },
   {
     "id": "scramble",
-    "name": "Scramble",
-    "description": "Fly a cavern, bomb fuel dumps and reach the base before you run dry",
+    "name": "Ravens of Cherith",
+    "description": "Fly a raven down twelve ravines with bread for Elijah, and shake down figs to keep up your strength",
     "category": "Action",
     "dir": "Scramble",
     "path": "games/Scramble/index.html",

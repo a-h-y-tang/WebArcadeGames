@@ -114,6 +114,7 @@ test.describe('the twelve flights', () => {
     });
 
     test('the twelfth finishes the game', async ({ page }) => {
+        await open(page, { 'scramble-reached': '12' });
         await start(page, 12);
         await page.evaluate(() => { score = 9000; finishFlight(); });
         expect(await page.evaluate(() => [state, won, reached])).toEqual(['over', true, 12]);

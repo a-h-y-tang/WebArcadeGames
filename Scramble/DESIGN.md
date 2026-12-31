@@ -54,7 +54,7 @@ than the flight's `gap`.
 flight takes more than 100. Only a pebble on a fig tree gives any back. Calling at a
 tree is worth the same 80 points but the figs are lost in the brook. That choice is the
 heart of the game: the call is the safe way to clear the path, and the wrong one for a
-hungry raven. There is a fig tree at least every 22 columns.
+hungry raven. There is a fig tree at least every 26 columns.
 
 **Calls and pebbles.** A call flies level: four in the air at most, 0.16 s apart. A
 pebble falls in a curve a little behind the raven: three at most, 0.3 s apart. Holding

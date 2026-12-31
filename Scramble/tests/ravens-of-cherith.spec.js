@@ -223,8 +223,8 @@ test.describe('strength', () => {
             const o = addThing('fig', raven.x + 20);
             raven.y = o.y - RAVEN_H - 20;
             dropPebble();
-            const burnt = 12 * flight().burn / 60;
-            for (let i = 0; i < 12; i++) step(1 / 60);
+            const burnt = 20 * flight().burn / 60;
+            for (let i = 0; i < 20; i++) step(1 / 60);
             return [score, o.gone, Math.round((strength + burnt) * 100) / 100];
         });
         expect(r).toEqual([80, true, 72]);
