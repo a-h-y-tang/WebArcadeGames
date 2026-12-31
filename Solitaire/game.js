@@ -1,618 +1,234 @@
-// ---------------------------------------------------------------------------
-// Klondike Solitaire — build all four foundations from Ace to King. The rules
-// engine is a set of pure functions over plain card objects, all exposed on
-// `window` so the Playwright suite can install exact boards and drive moves
-// without touching pixels. Rendering and mouse handling sit on top and hold no
-// rules of their own.
+// Klondike: one game from the deal to the win, and its score.
 //
-// Card: { rank: 1..13, suit: 'S'|'H'|'D'|'C', faceUp: bool }
-// ---------------------------------------------------------------------------
+// A game is kept as the list of moves made, and the position is always what the rules
+// make of that list. Undo, restart and loading a save all rest on that.
 
-const SUITS = ['S', 'H', 'D', 'C'];
-const RANK_LABEL = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
-const SUIT_GLYPH = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const PAY = { win: 2000, deal: 100, random: 500, move: 5, hint: 50, least: 100 };
 
-// --- DOM ---
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const movesEl = document.getElementById('moves');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-const btnNew = document.getElementById('btn-new');
+let state = 'menu';   // menu, playing or won
+let at = null;        // the position now
+let selection = null; // what is picked up: { from, count, since }
+let advice = null;    // the hint in view: { move, text }
+let refused = '';     // why the last thing tried could not be done
+let way = [];         // what is left of the way to win the last hint found
 
-// --- Canonical state (kept on window; array refs stay stable for tests) ---
-window.stock = [];
-window.waste = [];
-window.foundations = [[], [], [], []];
-window.tableau = [[], [], [], [], [], [], []];
-window.state = 'idle';        // 'idle' | 'playing' | 'won'
-window.moves = 0;
+/*
+ * The game in hand, just as it is saved:
+ *   deal     1 to 12, or 0 for a random deal
+ *   number   which game was dealt
+ *   turns    lists of moves; each list was made at one stroke, and is undone at one
+ *   moves    the count shown, which undoing adds to
+ *   hints    how many hints have been charged for
+ *   hinted   whether one of them was for this position
+ *   seconds  time played
+ *   shelved  { turns, moves } as they were before a restart, until the next move
+ */
+let game = null;
 
-let selected = null;          // { type:'waste' } | { type:'foundation', idx } | { type:'tableau', col, index }
+const saveGame = () => save(GAME_KEY, game);
+const isUnderway = () => game !== null && !isWon(at);
 
-// ---------------------------------------------------------------------------
-// Card helpers
-// ---------------------------------------------------------------------------
-function makeCard(rank, suit, faceUp = true) {
-    return { rank, suit, faceUp };
+function score() {
+    const pay = PAY.win + (game.deal ? PAY.deal * game.deal : PAY.random);
+    return Math.max(PAY.least, pay - PAY.move * game.moves - PAY.hint * game.hints);
 }
 
-function color(card) {
-    return card.suit === 'H' || card.suit === 'D' ? 'red' : 'black';
+// ---------------------------------------------------------------------------
+// Dealing, saving and winning
+// ---------------------------------------------------------------------------
+
+function settle() {
+    selection = null;
+    advice = null;
+    refused = '';
 }
 
-function isValidRun(cards) {
-    for (let i = 0; i < cards.length; i++) {
-        if (!cards[i].faceUp) return false;
-        if (i > 0) {
-            const prev = cards[i - 1];
-            const cur = cards[i];
-            if (cur.rank !== prev.rank - 1) return false;
-            if (color(cur) === color(prev)) return false;
-        }
+/** Deals one of the twelve, or a random game if `deal` is 0. */
+function newGame(deal, number = deal ? DEALS[deal - 1].number : randomNumber()) {
+    game = { deal, number, turns: [], moves: 0, hints: 0, hinted: false, seconds: 0, shelved: null };
+    at = dealCards(number);
+    way = [];
+    settle();
+    saveGame();
+    resumeGame();
+}
+
+function resumeGame() {
+    state = 'playing';
+    showBoard();
+}
+
+const isMove = (move) => Array.isArray(move) && move.length === 3 && move.every(Number.isInteger);
+
+/** Plays saved turns from the deal, as far as they can be played. */
+function replay(number, turns) {
+    let position = dealCards(number);
+    const sound = [];
+    for (const turn of Array.isArray(turns) ? turns : []) {
+        let next = position;
+        for (const move of Array.isArray(turn) ? turn : []) next = next && isMove(move) ? play(next, move) : null;
+        if (!next || next === position) break;
+        position = next;
+        sound.push(turn);
     }
-    return true;
+    return { position, turns: sound };
 }
+const countMoves = (turns) => turns.reduce((sum, turn) => sum + turn.length, 0);
 
-// ---------------------------------------------------------------------------
-// Rule predicates
-// ---------------------------------------------------------------------------
-function canMoveToFoundation(card, fIdx) {
-    const pile = window.foundations[fIdx];
-    if (!pile) return false;
-    if (pile.length === 0) return card.rank === 1;
-    const top = pile[pile.length - 1];
-    return top.suit === card.suit && card.rank === top.rank + 1;
-}
+/** Takes up the saved game, if there is a sound one. */
+function restoreGame() {
+    settle();
+    way = [];
+    game = null;
+    at = dealCards(DEALS[0].number); // something to show behind the menu
+    const saved = load(GAME_KEY);
+    if (!saved || !isDeal(saved.deal) || !isCount(saved.number)) return;
+    if (saved.deal ? saved.number !== DEALS[saved.deal - 1].number : saved.number < 1 || saved.number > LAST_NUMBER) return;
 
-function canMoveToTableau(card, col) {
-    const pile = window.tableau[col];
-    if (!pile) return false;
-    if (pile.length === 0) return card.rank === 13;
-    const top = pile[pile.length - 1];
-    if (!top.faceUp) return false;
-    return color(top) !== color(card) && card.rank === top.rank - 1;
-}
-
-// ---------------------------------------------------------------------------
-// Dealing
-// ---------------------------------------------------------------------------
-function buildDeck() {
-    const deck = [];
-    for (const suit of SUITS) {
-        for (let rank = 1; rank <= 13; rank++) deck.push(makeCard(rank, suit, false));
+    // Undoing only ever adds to the count, so it cannot be less than the moves in view.
+    const read = (from) => {
+        const { position, turns } = replay(saved.number, from.turns);
+        return { position, turns, moves: Math.max(isCount(from.moves) ? from.moves : 0, countMoves(turns)) };
+    };
+    const { position, turns, moves } = read(saved);
+    if (isWon(position)) return;
+    let shelved = null;
+    if (saved.shelved && !turns.length) {
+        const old = read(saved.shelved);
+        if (old.turns.length && !isWon(old.position)) shelved = { turns: old.turns, moves: old.moves };
     }
-    return deck;
-}
-
-// Deterministic PRNG (mulberry32) so a seed always deals the same game.
-function mulberry32(seed) {
-    let a = seed >>> 0;
-    return function () {
-        a |= 0;
-        a = (a + 0x6d2b79f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    at = position;
+    game = {
+        deal: saved.deal,
+        number: saved.number,
+        turns,
+        moves,
+        hints: isCount(saved.hints) ? saved.hints : 0,
+        hinted: saved.hinted === true,
+        seconds: isCount(saved.seconds) ? saved.seconds : 0,
+        shelved,
     };
 }
 
-function shuffle(deck, rng) {
-    for (let i = deck.length - 1; i > 0; i--) {
-        const j = Math.floor(rng() * (i + 1));
-        const tmp = deck[i];
-        deck[i] = deck[j];
-        deck[j] = tmp;
-    }
-}
-
-function newGame(seed) {
-    const s = seed === undefined ? Math.floor(Math.random() * 0xffffffff) : seed;
-    const rng = mulberry32(s);
-    const deck = buildDeck();
-    shuffle(deck, rng);
-
-    window.tableau = [[], [], [], [], [], [], []];
-    for (let col = 0; col < 7; col++) {
-        for (let k = 0; k <= col; k++) {
-            const card = deck.pop();
-            card.faceUp = k === col;
-            window.tableau[col].push(card);
-        }
-    }
-    // Remaining cards form the stock, all face down.
-    window.stock = deck.map((c) => {
-        c.faceUp = false;
-        return c;
-    });
-    window.waste = [];
-    window.foundations = [[], [], [], []];
-    window.moves = 0;
-    window.state = 'playing';
-    selected = null;
-    hideOverlay();
-    updateHud();
-    draw();
-    return true;
-}
-
-// Install an exact board (used by tests). Missing piles default to empty.
-function loadState(board = {}) {
-    const norm = (card, defFaceUp) => ({
-        rank: card.rank,
-        suit: card.suit,
-        faceUp: card.faceUp === undefined ? defFaceUp : card.faceUp,
-    });
-    window.stock = (board.stock || []).map((c) => norm(c, false));
-    window.stock.forEach((c) => { c.faceUp = false; });
-    window.waste = (board.waste || []).map((c) => norm(c, true));
-
-    window.foundations = [[], [], [], []];
-    (board.foundations || []).forEach((pile, i) => {
-        if (i < 4) window.foundations[i] = pile.map((c) => norm(c, true));
-    });
-
-    window.tableau = [[], [], [], [], [], [], []];
-    (board.tableau || []).forEach((pile, i) => {
-        if (i < 7) window.tableau[i] = pile.map((c) => norm(c, true));
-    });
-
-    window.moves = 0;
-    window.state = 'playing';
-    selected = null;
-    hideOverlay();
-    updateHud();
-    draw();
-    return true;
+function winGame() {
+    addWin(game.deal, game.moves);
+    save(GAME_KEY, null);
+    state = 'won';
+    showScreen('won');
 }
 
 // ---------------------------------------------------------------------------
-// Moves — each returns true when the move was legal and applied.
+// What the player does
 // ---------------------------------------------------------------------------
-function afterMove() {
-    window.moves += 1;
-    updateHud();
-    if (isWon()) handleWin();
-    draw();
-}
 
-function flipExposed(col) {
-    const pile = window.tableau[col];
-    if (pile.length && !pile[pile.length - 1].faceUp) {
-        pile[pile.length - 1].faceUp = true;
-    }
-}
-
-function drawFromStock() {
-    if (window.state !== 'playing') return false;
-    if (window.stock.length) {
-        const card = window.stock.pop();
-        card.faceUp = true;
-        window.waste.push(card);
-    } else if (window.waste.length) {
-        // Recycle: waste returns to the stock, face down, order preserved.
-        while (window.waste.length) {
-            const card = window.waste.pop();
-            card.faceUp = false;
-            window.stock.push(card);
-        }
-    } else {
-        return false;
-    }
-    window.moves += 1;
-    updateHud();
-    draw();
+/** Makes some moves at one stroke. Returns whether the rules allow them. */
+function makeMoves(moves) {
+    if (state !== 'playing' || !moves.length) return false;
+    const next = moves.reduce((position, move) => position && play(position, move), at);
+    if (!next) return false;
+    way = String(way.slice(0, moves.length)) === String(moves) ? way.slice(moves.length) : [];
+    at = next;
+    game.turns.push(moves);
+    game.moves += moves.length;
+    game.hinted = false;
+    game.shelved = null;
+    settle();
+    if (isWon(at)) winGame();
+    else saveGame();
+    refresh();
     return true;
 }
 
-function moveWasteToFoundation(fIdx) {
-    if (window.state !== 'playing' || !window.waste.length) return false;
-    const card = window.waste[window.waste.length - 1];
-    if (!canMoveToFoundation(card, fIdx)) return false;
-    window.foundations[fIdx].push(window.waste.pop());
-    afterMove();
-    return true;
+/** Puts down what is being moved, and says why something could not be done. */
+function refuse(why) {
+    settle();
+    refused = why;
+    refresh();
 }
 
-function moveWasteToTableau(col) {
-    if (window.state !== 'playing' || !window.waste.length) return false;
-    const card = window.waste[window.waste.length - 1];
-    if (!canMoveToTableau(card, col)) return false;
-    window.tableau[col].push(window.waste.pop());
-    afterMove();
-    return true;
-}
-
-function moveTableauToFoundation(col, fIdx) {
-    if (window.state !== 'playing') return false;
-    const pile = window.tableau[col];
-    if (!pile || !pile.length) return false;
-    const card = pile[pile.length - 1];
-    if (!card.faceUp || !canMoveToFoundation(card, fIdx)) return false;
-    window.foundations[fIdx].push(pile.pop());
-    flipExposed(col);
-    afterMove();
-    return true;
-}
-
-function moveTableauToTableau(fromCol, count, toCol) {
-    if (window.state !== 'playing') return false;
-    const from = window.tableau[fromCol];
-    const to = window.tableau[toCol];
-    if (!from || !to || fromCol === toCol) return false;
-    if (count <= 0 || count > from.length) return false;
-    const moving = from.slice(from.length - count);
-    if (!isValidRun(moving)) return false;
-    if (!canMoveToTableau(moving[0], toCol)) return false;
-    from.splice(from.length - count, count);
-    for (const c of moving) to.push(c);
-    flipExposed(fromCol);
-    afterMove();
-    return true;
-}
-
-function moveFoundationToTableau(fIdx, col) {
-    if (window.state !== 'playing') return false;
-    const pile = window.foundations[fIdx];
-    if (!pile || !pile.length) return false;
-    const card = pile[pile.length - 1];
-    if (!canMoveToTableau(card, col)) return false;
-    window.tableau[col].push(pile.pop());
-    afterMove();
-    return true;
-}
-
-// Convenience: send a card to the first foundation that accepts it.
-function sendToFoundation(source) {
-    for (let f = 0; f < 4; f++) {
-        if (source.type === 'waste' && moveWasteToFoundation(f)) return true;
-        if (source.type === 'tableau' && moveTableauToFoundation(source.col, f)) return true;
-    }
+/** Tries a move, and says why if it cannot be made. Returns whether it was. */
+function tryMove(from, to, count = 1) {
+    if (state !== 'playing') return false;
+    if (makeMoves([[from, to, count]])) return true;
+    const [card] = lifted(at, from, count);
+    if (isHome(to)) refuse(count > 1 ? 'Cards go home one at a time.' : `The ${cardName(card)} is not ready to go home.`);
+    else if (!at.cols[to].length) refuse('Only a king can start an empty column.');
+    else refuse(`The ${cardName(card)} does not go on the ${cardName(at.cols[to].at(-1))}.`);
     return false;
 }
 
-// ---------------------------------------------------------------------------
-// Win handling & persistence
-// ---------------------------------------------------------------------------
-function isWon() {
-    return window.foundations.reduce((n, p) => n + p.length, 0) === 52;
+/** Turns a card from the stock or, when it is empty, turns the waste back over. */
+function turnStock() {
+    if (state === 'playing' && !makeMoves([TURN])) refuse('There are no more cards to turn.');
 }
 
-function bestKey() {
-    return 'solitaire.best';
+/** Picks up a card and the `count - 1` cards lying on it. */
+function pickUp(from, count) {
+    if (!lifted(at, from, count)) return refuse('Move the cards off a face-down card to turn it up.');
+    settle();
+    selection = { from, count, since: performance.now() };
+    refresh();
 }
 
-function handleWin() {
-    window.state = 'won';
-    let best = null;
-    try {
-        const prev = parseInt(localStorage.getItem(bestKey()), 10);
-        if (isNaN(prev) || window.moves < prev) {
-            localStorage.setItem(bestKey(), String(window.moves));
-        }
-        best = localStorage.getItem(bestKey());
-    } catch (e) { /* localStorage unavailable */ }
-    updateHud();
-    showOverlay('You win! 🎉', `Solved in ${window.moves} moves${best ? ` · best ${best}` : ''}.`, 'Play again');
-}
-
-// ---------------------------------------------------------------------------
-// HUD & overlay
-// ---------------------------------------------------------------------------
-function updateHud() {
-    movesEl.textContent = String(window.moves);
-    let best = null;
-    try {
-        best = localStorage.getItem(bestKey());
-    } catch (e) {
-        best = null;
+/** Sends home every card that nothing can need, or all that are left once every card is face up. */
+function autoHome() {
+    if (state !== 'playing') return;
+    const moves = [];
+    let position = at;
+    for (let move = autoMove(position); move; move = autoMove(position)) {
+        moves.push(move);
+        position = play(position, move);
     }
-    bestEl.textContent = best === null ? '–' : best;
+    if (!makeMoves(moves)) refuse('No card can safely go home yet.');
 }
 
-function showOverlay(title, sub, buttonLabel) {
-    overlayTitle.textContent = title;
-    overlaySub.textContent = sub;
-    if (buttonLabel) btnStart.textContent = buttonLabel;
-    overlay.classList.add('visible');
-}
+const canUndo = () => Boolean(game && (game.turns.length || game.shelved));
 
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// ---------------------------------------------------------------------------
-// Layout & rendering
-// ---------------------------------------------------------------------------
-const CARD_W = 96;
-const CARD_H = 132;
-const GAP = 14;
-const MARGIN_X = 20;
-const TOP_Y = 20;
-const TABLEAU_Y = TOP_Y + CARD_H + 28;
-const FAN = 30;               // vertical offset between fanned tableau cards
-
-function colX(col) {
-    return MARGIN_X + col * (CARD_W + GAP);
-}
-
-// Screen rectangles for the top-row piles.
-const stockRect = () => ({ x: colX(0), y: TOP_Y, w: CARD_W, h: CARD_H });
-const wasteRect = () => ({ x: colX(1), y: TOP_Y, w: CARD_W, h: CARD_H });
-const foundationRect = (i) => ({ x: colX(3 + i), y: TOP_Y, w: CARD_W, h: CARD_H });
-
-function roundRect(x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-}
-
-function drawEmptySlot(x, y, glyph) {
-    roundRect(x, y, CARD_W, CARD_H, 8);
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    if (glyph) {
-        ctx.fillStyle = 'rgba(255,255,255,0.18)';
-        ctx.font = '40px serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(glyph, x + CARD_W / 2, y + CARD_H / 2);
+function undo() {
+    if (state !== 'playing' || !canUndo()) return;
+    if (game.turns.length) game.turns.pop();
+    else {
+        ({ turns: game.turns, moves: game.moves } = game.shelved);
+        game.shelved = null;
     }
+    game.moves++;
+    goBack();
 }
 
-function drawCardBack(x, y) {
-    roundRect(x, y, CARD_W, CARD_H, 8);
-    ctx.fillStyle = '#2b4c8c';
-    ctx.fill();
-    roundRect(x + 6, y + 6, CARD_W - 12, CARD_H - 12, 6);
-    ctx.strokeStyle = '#6f96d8';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-    ctx.lineWidth = 1;
-    for (let i = -CARD_H; i < CARD_W; i += 12) {
-        ctx.beginPath();
-        ctx.moveTo(x + Math.max(0, i), y + Math.max(0, -i));
-        ctx.lineTo(x + Math.min(CARD_W, i + CARD_H), y + Math.min(CARD_H, CARD_H - i));
-        ctx.stroke();
-    }
+function restart() {
+    if (state !== 'playing' || !game.turns.length) return;
+    game.shelved = { turns: game.turns, moves: game.moves };
+    game.turns = [];
+    game.moves = 0;
+    goBack();
+    refuse('The same cards again. Undo brings your game back.');
 }
 
-function drawCardFace(x, y, card, highlight) {
-    roundRect(x, y, CARD_W, CARD_H, 8);
-    ctx.fillStyle = '#fbfbf7';
-    ctx.fill();
-    ctx.strokeStyle = highlight ? '#ffd479' : '#c8c8bf';
-    ctx.lineWidth = highlight ? 3 : 1.5;
-    ctx.stroke();
-
-    const red = color(card) === 'red';
-    ctx.fillStyle = red ? '#c62828' : '#1a1a1a';
-    const label = RANK_LABEL[card.rank] || String(card.rank);
-    const glyph = SUIT_GLYPH[card.suit];
-
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.font = 'bold 22px Arial';
-    ctx.fillText(label, x + 8, y + 7);
-    ctx.font = '20px serif';
-    ctx.fillText(glyph, x + 8, y + 30);
-
-    // Large centre pip
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '52px serif';
-    ctx.fillText(glyph, x + CARD_W / 2, y + CARD_H / 2 + 6);
-
-    // Mirrored corner
-    ctx.save();
-    ctx.translate(x + CARD_W, y + CARD_H);
-    ctx.rotate(Math.PI);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.font = 'bold 22px Arial';
-    ctx.fillText(label, 8, 7);
-    ctx.font = '20px serif';
-    ctx.fillText(glyph, 8, 30);
-    ctx.restore();
+function goBack() {
+    at = replay(game.number, game.turns).position;
+    game.hinted = false;
+    way = [];
+    settle();
+    saveGame();
+    refresh();
 }
 
-function isSelectedCard(type, col, index) {
-    if (!selected) return false;
-    if (selected.type !== type) return false;
-    if (type === 'waste') return true;
-    if (type === 'foundation') return selected.idx === col;
-    if (type === 'tableau') return selected.col === col && index >= selected.index;
-    return false;
-}
-
-function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // Stock
-    const sr = stockRect();
-    if (window.stock.length) drawCardBack(sr.x, sr.y);
-    else drawEmptySlot(sr.x, sr.y, '↻');
-
-    // Waste (top card)
-    const wr = wasteRect();
-    if (window.waste.length) {
-        drawCardFace(wr.x, wr.y, window.waste[window.waste.length - 1], isSelectedCard('waste'));
-    } else {
-        drawEmptySlot(wr.x, wr.y, '');
-    }
-
-    // Foundations
-    for (let i = 0; i < 4; i++) {
-        const fr = foundationRect(i);
-        const pile = window.foundations[i];
-        if (pile.length) drawCardFace(fr.x, fr.y, pile[pile.length - 1], isSelectedCard('foundation', i));
-        else drawEmptySlot(fr.x, fr.y, SUIT_GLYPH[SUITS[i]]);
-    }
-
-    // Tableau
-    for (let col = 0; col < 7; col++) {
-        const x = colX(col);
-        const pile = window.tableau[col];
-        if (!pile.length) {
-            drawEmptySlot(x, TABLEAU_Y, '');
-            continue;
-        }
-        for (let i = 0; i < pile.length; i++) {
-            const y = TABLEAU_Y + i * FAN;
-            const card = pile[i];
-            if (card.faceUp) drawCardFace(x, y, card, isSelectedCard('tableau', col, i));
-            else drawCardBack(x, y);
+/** Shows the next move of a way to win. Asking again before moving is free. */
+function giveHint() {
+    if (state !== 'playing' || advice) return;
+    settle();
+    if (!way.length) {
+        const found = findWay(at);
+        if (found) way = found;
+        else {
+            advice = { move: null, text: found === false
+                ? 'There is no way to win from here. Undo, and go another way.'
+                : 'No way to win was found from here, but there may be one. Undoing a few moves may help.' };
         }
     }
+    if (!advice) advice = { move: way[0], text: moveText(way[0]) };
+    if (!game.hinted) game.hints++;
+    game.hinted = true;
+    saveGame();
+    refresh();
 }
-
-// ---------------------------------------------------------------------------
-// Mouse interaction
-// ---------------------------------------------------------------------------
-function within(rect, px, py) {
-    return px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h;
-}
-
-// Return what was clicked: {zone,...} or null.
-function hitTest(px, py) {
-    if (within(stockRect(), px, py)) return { zone: 'stock' };
-    if (within(wasteRect(), px, py)) return { zone: 'waste' };
-    for (let i = 0; i < 4; i++) {
-        if (within(foundationRect(i), px, py)) return { zone: 'foundation', idx: i };
-    }
-    for (let col = 0; col < 7; col++) {
-        const x = colX(col);
-        if (px < x || px > x + CARD_W) continue;
-        const pile = window.tableau[col];
-        if (!pile.length) {
-            if (py >= TABLEAU_Y && py <= TABLEAU_Y + CARD_H) return { zone: 'tableau', col, index: -1 };
-            continue;
-        }
-        // Find the deepest card whose visible region contains py.
-        for (let i = pile.length - 1; i >= 0; i--) {
-            const y = TABLEAU_Y + i * FAN;
-            const h = i === pile.length - 1 ? CARD_H : FAN;
-            if (py >= y && py <= y + h) return { zone: 'tableau', col, index: i };
-        }
-    }
-    return null;
-}
-
-function tryMoveSelectedTo(hit) {
-    if (!selected) return false;
-    if (hit.zone === 'foundation') {
-        if (selected.type === 'waste') return moveWasteToFoundation(hit.idx);
-        if (selected.type === 'tableau') {
-            const pile = window.tableau[selected.col];
-            // Only a single top card can go to a foundation.
-            if (selected.index === pile.length - 1) return moveTableauToFoundation(selected.col, hit.idx);
-        }
-        return false;
-    }
-    if (hit.zone === 'tableau') {
-        if (selected.type === 'waste') return moveWasteToTableau(hit.col);
-        if (selected.type === 'foundation') return moveFoundationToTableau(selected.idx, hit.col);
-        if (selected.type === 'tableau') {
-            const count = window.tableau[selected.col].length - selected.index;
-            return moveTableauToTableau(selected.col, count, hit.col);
-        }
-    }
-    return false;
-}
-
-function onClick(evt) {
-    if (window.state !== 'playing') return;
-    const rect = canvas.getBoundingClientRect();
-    const px = (evt.clientX - rect.left) * (canvas.width / rect.width);
-    const py = (evt.clientY - rect.top) * (canvas.height / rect.height);
-    const hit = hitTest(px, py);
-    if (!hit) { selected = null; draw(); return; }
-
-    if (hit.zone === 'stock') { selected = null; drawFromStock(); return; }
-
-    if (selected) {
-        const moved = tryMoveSelectedTo(hit);
-        selected = null;
-        if (!moved) selectAt(hit); // allow re-selecting the clicked pile
-        draw();
-        return;
-    }
-    selectAt(hit);
-    draw();
-}
-
-function selectAt(hit) {
-    selected = null;
-    if (hit.zone === 'waste' && window.waste.length) {
-        selected = { type: 'waste' };
-    } else if (hit.zone === 'foundation' && window.foundations[hit.idx].length) {
-        selected = { type: 'foundation', idx: hit.idx };
-    } else if (hit.zone === 'tableau' && hit.index >= 0) {
-        const card = window.tableau[hit.col][hit.index];
-        if (card && card.faceUp) selected = { type: 'tableau', col: hit.col, index: hit.index };
-    }
-}
-
-function onDblClick(evt) {
-    if (window.state !== 'playing') return;
-    const rect = canvas.getBoundingClientRect();
-    const px = (evt.clientX - rect.left) * (canvas.width / rect.width);
-    const py = (evt.clientY - rect.top) * (canvas.height / rect.height);
-    const hit = hitTest(px, py);
-    if (!hit) return;
-    if (hit.zone === 'waste' && window.waste.length) sendToFoundation({ type: 'waste' });
-    else if (hit.zone === 'tableau' && hit.index === window.tableau[hit.col].length - 1) {
-        sendToFoundation({ type: 'tableau', col: hit.col });
-    }
-    selected = null;
-    draw();
-}
-
-canvas.addEventListener('click', onClick);
-canvas.addEventListener('dblclick', onDblClick);
-
-btnStart.addEventListener('click', () => newGame());
-btnNew.addEventListener('click', () => newGame());
-
-document.addEventListener('keydown', (e) => {
-    const k = e.key.toLowerCase();
-    if (k === 'n') {
-        e.preventDefault();
-        newGame();
-    }
-});
-
-// ---------------------------------------------------------------------------
-// Expose API for tests
-// ---------------------------------------------------------------------------
-window.makeCard = makeCard;
-window.color = color;
-window.newGame = newGame;
-window.loadState = loadState;
-window.drawFromStock = drawFromStock;
-window.canMoveToFoundation = canMoveToFoundation;
-window.canMoveToTableau = canMoveToTableau;
-window.moveWasteToFoundation = moveWasteToFoundation;
-window.moveWasteToTableau = moveWasteToTableau;
-window.moveTableauToFoundation = moveTableauToFoundation;
-window.moveTableauToTableau = moveTableauToTableau;
-window.moveFoundationToTableau = moveFoundationToTableau;
-window.isWon = isWon;
-
-// ---------------------------------------------------------------------------
-// Boot
-// ---------------------------------------------------------------------------
-window.state = 'idle';
-updateHud();
-draw();

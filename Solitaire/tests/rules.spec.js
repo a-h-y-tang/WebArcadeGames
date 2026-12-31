@@ -121,10 +121,9 @@ test.describe('Auto', () => {
 
 test.describe('the way to win', () => {
     test('says for certain when there is none', async ({ page }) => {
-        // The two of spades lies under the ace's only way out.
-        await lay(page, ['AS / KS', 'AH / KH', 'AD / KD', 'AC / KC'], { stock: '9S 9C' });
+        await lay(page, ['AS / KS', 'AH / KH', 'AD / KD', 'AC / KC', 'TS', 'TH', 'TD'], { stock: '8S 8C' });
         expect(await page.evaluate(() => [findWay(at), isLost(at)])).toEqual([false, true]);
-        await lay(page, ['AS / KS', 'AH / KH', 'AD / KD', 'AC / KC', ''], { stock: '9S 9C' });
+        await lay(page, ['AS / KS', 'AH / KH', 'AD / KD', 'AC / KC', '', 'TH', 'TD'], { stock: '8S 8C' });
         expect(await page.evaluate(() => isLost(at))).toBe(false);
     });
 

@@ -142,7 +142,6 @@ test.describe('with the keyboard', () => {
         await page.keyboard.press('Space');
         expect((await board(page)).cols[1]).toBe('7S 6H');
         await page.keyboard.press('ArrowUp');
-        await page.keyboard.press('ArrowUp');
         await expect(card(page, '9C')).toBeFocused();
         await page.keyboard.press('ArrowRight'); // over the gap in the row
         await expect(slot(page, 9)).toBeFocused();
@@ -173,7 +172,7 @@ test.describe('with the keyboard', () => {
     });
 
     test('focus is never lost under a card', async ({ page }) => {
-        await lay(page, ['5C / AH', '6C / 2H']);
+        await lay(page, ['5C / AH', '6C / 2H', '9D / KS']);
         await card(page, 'AH').focus();
         await page.keyboard.press('a');
         expect((await board(page)).home).toEqual([0, 2, 0, 0]);
@@ -249,13 +248,11 @@ test.describe('help', () => {
         await start(page, 1);
         await page.evaluate(() => {
             const way = findWay(at);
-            while (!(autoMove(at) && autoMove(play(at, autoMove(at))))) makeMoves([way.shift()]);
+            while (!(autoMove(at) && autoMove(play(at, autoMove(at))) && !isOpen(at))) makeMoves([way.shift()]);
         });
         const before = await board(page);
         const moves = Number(await page.locator('#moves').textContent());
-        await page.evaluate(() => { isOpen(at) && (at = { ...at }); });
         await page.locator('#btn-auto').click();
-        test.skip(await page.evaluate(() => state) === 'won', 'the sweep won the game');
         expect(Number(await page.locator('#moves').textContent()) - moves).toBeGreaterThan(1); // each card counts
         await page.locator('#btn-undo').click();
         expect(await board(page)).toEqual(before);
@@ -295,7 +292,7 @@ test.describe('help', () => {
     });
 
     test('a hint owns up when there is no way left, and the status does too', async ({ page }) => {
-        await lay(page, ['AS / KS', 'AH / KH', 'AD / KD', 'AC / KC'], { stock: '9S 9C' });
+        await lay(page, ['AS / KS', 'AH / KH', 'AD / KD', 'AC / KC', 'TS', 'TH', 'TD'], { stock: '8S 8C' });
         await expect(status(page)).toHaveText('This game can no longer be won. Undo, or restart the deal.');
         await page.locator('#btn-hint').click();
         await expect(status(page)).toContainText('There is no way to win from here');
@@ -345,12 +342,12 @@ test('a deal can be won by clicking', async ({ page }) => {
     await finish(page, last);
     for (let i = 0; i < last; i++) {
         await settled(page);
-        const [from, to] = await page.evaluate((left) => {
+        const [from, to] = await page.evaluate(() => {
             window.plan = window.plan || findWay(at);
             const [f, t, count] = plan.shift();
             const index = (b) => [...board.children].indexOf(b);
             return f === STOCK ? [index(topAt(STOCK)), null] : [index(cards[lifted(at, f, count)[0]]), index(topAt(t))];
-        }, last - i);
+        });
         await page.locator('#board > button').nth(from).click(CORNER);
         if (to !== null) await page.locator('#board > button').nth(to).click();
         if (await page.evaluate(() => state) === 'won') break;

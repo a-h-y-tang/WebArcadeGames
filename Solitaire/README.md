@@ -1,44 +1,67 @@
 # Klondike Solitaire
 
-The classic patience card game — build all four foundations up from Ace to King,
-one per suit, to win.
+> For there is nothing covered, that shall not be revealed; neither hid, that shall not
+> be known.
+> — Luke 12:2
+
+The classic patience game: turn up the hidden cards and build all four suits from ace to
+king. There are twelve chosen deals, from gentle to hard, and up to a million numbered
+ones to draw from at random. Every deal can be won.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Klondike Solitaire](screenshot.png)
 
 ## How to play
 
-1. Open `index.html` in a browser (no build step or server needed).
-2. Click **Deal Cards** (or **New Game** / press <kbd>N</kbd>).
-3. Uncover cards and build the foundations:
-   - **Click the stock** (top-left deck) to turn a card onto the waste. When the
-     stock runs out, click it again to recycle the waste.
-   - **Click a card, then a destination pile** to move it. Click the selected
-     card again to deselect.
-   - **Double-click a card** to send it straight to a foundation if it fits.
+- Build each suit up at its **home**, from ace to king. Bring all 52 cards home to win.
+- In the columns, a card goes on one **a rank higher and of the other colour**, such as
+  a red 6 on a black 7. Cards in order move together.
+- Only a **king** can start an empty column.
+- A face-down card turns up when the cards on it are moved away.
+- Turn the **stock** one card at a time. When it runs out, turn the waste back over, as
+  often as you like.
+- You can take a card back from its home if you need it.
 
-## Rules
+Click or tap a card and then where it goes, or drag it. A double click or tap sends a
+card home. Places it can go are ringed.
 
-- **Foundations** (top-right) build **up** in a single suit: Ace, 2, 3 … King.
-- **Tableau columns** build **down** in alternating colours (e.g. a red 6 on a
-  black 7). You can move a whole valid run at once.
-- An **empty column** only accepts a **King** (or a run headed by a King).
-- Uncovering a face-down card flips it face up automatically.
-- You can pull a card back off a foundation onto the tableau if you need it.
+| Key | Button | Action |
+|---|---|---|
+| `D` | the stock | turn a card, or turn the waste back over |
+| Arrows, then `Space` or `Enter` | the cards | move between the cards; pick one up or put it down |
+| `U` or `Ctrl`+`Z` | Undo | take back the last move |
+| `R` | Restart | lay the same cards out again; Undo brings your game back |
+| `H` | Hint | show the next move of a way to win, or say that none was found |
+| `A` | Auto | send home every card that nothing else can need, or finish the game once every card is face up |
+| `Esc`, `M` or `N` | Menu | put a card back, or leave the table; the game is kept |
 
-Win by moving all 52 cards onto the foundations. The HUD tracks your move count
-and remembers your best (fewest-move) win.
+It plays on a phone, upright or sideways, and on any size of window.
 
-## Controls
+## Scoring
 
-- **Mouse** — click the stock to draw; click a card then a pile to move;
-  double-click to auto-play to a foundation.
-- <kbd>N</kbd> — deal a new game.
+| | Points |
+|---|---|
+| A win | 2000 |
+| One of the twelve deals | 100 times its number |
+| A random deal | 500 |
+| Each move | −5 |
+| Each hint | −50 |
 
-## Under the hood
+A win never pays less than 100. Turning a card counts as a move, and so do an undo and
+each move Auto makes. Time is shown but does not count.
 
-See [design.md](design.md) for the full design, the card/pile model, and the
-`window`-exposed rules API the Playwright suite drives.
+Winning a deal opens the next. The game is saved after every move, so you can close the
+page and go on later. The best five scores are kept in the browser with the names you
+give them. Open them with **High scores** on the menu. **Best moves** is the fewest moves
+you have won any deal in.
 
 ## Tests
 
-```bash
+```powershell
 npx playwright test Solitaire/tests/
 ```
+
+This runs the other games whose folders end in Solitaire as well.
+
+[DESIGN.md](DESIGN.md) explains how it works.
