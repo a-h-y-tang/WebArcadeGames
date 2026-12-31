@@ -21,7 +21,7 @@ function tipText() {
     if (game.pos.turn === BLACK) return 'Black is thinking…';
     if (game.hint) return game.draft ? 'Taking the ringed stone is best.' : 'The ringed move is a strong one.';
     if (game.draft) return 'A mill! Take one of the ringed black stones.';
-    if (!game.past.length && game.pos.hand[WHITE]) return PLACES[journey.place - 1].tip;
+    if (isFresh()) return PLACES[journey.place - 1].tip;
     if (game.pos.hand[WHITE]) return 'Your turn: place a stone on any empty point.';
     const left = QUIET_LIMIT - game.pos.trail.length;
     if (left <= 10) return `Without a mill the game is a draw in ${plural(left, 'turn')}.`;
@@ -48,7 +48,7 @@ function render() {
     byId('tip').textContent = tipText();
     byId('btn-undo').disabled = !canUndo();
     byId('btn-hint').disabled = !yourTurn();
-    byId('btn-restart').disabled = game.state !== 'playing' || !game.past.length;
+    byId('btn-restart').disabled = game.state !== 'playing' || isFresh();
     draw();
 }
 
@@ -264,6 +264,7 @@ function pointToward(board, from, [dx, dy]) {
 }
 
 function moveCursor(direction) {
+    document.activeElement.blur(); // or Enter would press the last button clicked
     const count = game.board.points.length;
     // The first press only shows where the keys are.
     cursor = cursor < 0 || cursor >= count ? game.board.near[0][0] : pointToward(game.board, cursor, direction);

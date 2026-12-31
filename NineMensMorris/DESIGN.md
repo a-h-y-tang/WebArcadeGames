@@ -54,7 +54,7 @@ position is worth no more than a draw, so it does not shuffle about when it is w
 `judge()` counts stones first, then lines nearly made, then empty points within reach.
 
 The strengths were tuned with simulated games (the script is not in the repository):
-players of four strengths met each place's computer 8 to 16 times. On that measure the
+players of four strengths met each place's computer 8 to 16 times each. On that measure the
 places get harder from first to last, with small dips at the six and twelve men's
 boards. The hint player, which looks at 15,000 positions, is stronger than any of them.
 The slowest reply seen on a desktop machine was 59 ms. No person has play-tested the

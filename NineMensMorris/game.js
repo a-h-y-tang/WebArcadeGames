@@ -43,6 +43,9 @@ function shownCells() {
     return playTurn(game.board, game.pos, { ...game.draft, take: -1 }).cells;
 }
 
+/** Whether nothing has been played yet. */
+const isFresh = () => game.pos.cells.every((v) => v === EMPTY);
+
 const isStep = (turn, from, to) => turn.from === from && turn.to === to;
 const pointName = (i) => {
     const [x, y] = game.board.points[i];
@@ -187,7 +190,7 @@ function showHint() {
 
 /** Back to the start of this game. It can be undone, so a slip of the finger is no loss. */
 function restart() {
-    if (game.state !== 'playing' || paused || !game.past.length) return;
+    if (game.state !== 'playing' || paused || isFresh()) return;
     journey.helps++;
     game.past.push(game.pos);
     goTo(newPosition(game.board));

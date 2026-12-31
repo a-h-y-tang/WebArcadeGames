@@ -188,18 +188,16 @@ test.describe('help', () => {
         expect(await page.evaluate(() => [game.draft, game.pos.cells[2], journey.helps])).toEqual([null, 0, 0]);
     });
 
-    test('a hint shows a strong move once', async ({ page }) => {
-        await setUp(page, { white: [0, 1], black: [10, 5], hand: [7, 7], turn: 1 });
+    test('a hint shows a strong move once, down to the stone to take', async ({ page }) => {
+        await setUp(page, WINNING);
         await page.keyboard.press('h');
         await page.keyboard.press('h');
-        expect(await page.evaluate(() => game.hint.to)).toBe(2);
+        expect(await page.evaluate(() => [game.hint.from, game.hint.to, game.selected])).toEqual([4, 1, 4]);
         await expect(tip(page)).toContainText('ringed');
         expect(await helps(page)).toBe(1);
-        await click(page, 2); // the hint goes on to the stone to take
-        const take = await page.evaluate(() => game.hint.take);
-        expect([5, 10]).toContain(take);
-        await click(page, take);
-        expect(await page.evaluate(() => game.hint)).toBe(null);
+        await click(page, 1);
+        await click(page, await page.evaluate(() => game.hint.take));
+        expect(await page.evaluate(() => [game.hint, result.kind])).toEqual([null, 'won']);
     });
 
     test('restart begins the board again, and can be undone', async ({ page }) => {
@@ -210,6 +208,25 @@ test.describe('help', () => {
         await page.keyboard.press('u');
         expect((await cells(page))[4]).toBe(1);
         expect(await helps(page)).toBe(2);
+    });
+
+    test('Enter plays at the cursor, even just after a button was clicked', async ({ page }) => {
+        await page.locator('#btn-hint').click();
+        await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('Enter');
+        await expect.poll(() => whites(page)).toBe(1);
+        expect(await helps(page)).toBe(1);
+    });
+
+    test('a game taken up again after closing the page can be restarted', async ({ page }) => {
+        await expect(page.locator('#btn-restart')).toBeDisabled();
+        await click(page, 4);
+        await yourTurn(page);
+        await page.reload();
+        await page.locator('#btn-start').click();
+        await page.locator('#btn-restart').click();
+        expect((await cells(page)).filter(Boolean)).toHaveLength(0);
+        await expect(page.locator('#btn-restart')).toBeDisabled();
     });
 
     test('restart drops the reply Black was about to make', async ({ page }) => {
