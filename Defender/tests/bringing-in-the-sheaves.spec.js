@@ -36,7 +36,7 @@ test.describe('the menu', () => {
 
     test('so does the button, with everything as it should be', async ({ page }) => {
         await page.locator('#btn-start').click();
-        const r = await page.evaluate(() => [state, score, lives, calms, sheaves.length, winds.length === field().winds, crane.safe > 1.5]);
+        const r = await page.evaluate(() => [state, score, lives, calms, sheaves.length, winds.length + toCome === field().winds, crane.safe > 1.5]);
         expect(r).toEqual(['playing', 0, 3, 3, 10, true, true]);
     });
 

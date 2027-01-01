@@ -25,9 +25,29 @@ test.describe('the twelve fields', () => {
             const xs = sheaves.map((s) => s.x).sort((a, b) => a - b);
             const gaps = xs.map((x, k) => (k ? x - xs[k - 1] : x + WORLD_W - xs[9]));
             const near = Math.min(...winds.map((w) => Math.abs(worldDx(crane.x, w.x))));
-            return [Math.min(...gaps) >= 35 && near >= 240 && winds.length === f.winds];
+            return [Math.min(...gaps) >= 35 && near >= 240 && winds.length === f.first && toCome === f.winds - f.first];
         }));
         expect(r).toEqual(Array(12).fill(true));
+    });
+
+    test('the rest of the whirlwinds blow in over time, out of sight, and at once if the sky is clear', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            startGame(4);
+            crane.safe = 1e9;
+            const { first, winds: all, every } = field();
+            const out = [];
+            for (let i = 0; i < every * 60 + 1; i++) step(1 / 60);
+            out.push(winds.length === first + 1, toCome === all - first - 1, Math.abs(worldDx(crane.x, winds.at(-1).x)) >= 620);
+            winds.length = 0;
+            step(1 / 60);
+            out.push(winds.length, state);
+            stripped = true;
+            winds.length = 0;
+            step(1 / 60);
+            out.push(winds[0].storm); // nothing is left to lift
+            return out;
+        });
+        expect(r).toEqual([true, true, true, 1, 'playing', true]);
     });
 
     for (let n = 1; n <= 12; n++) {
@@ -36,7 +56,8 @@ test.describe('the twelve fields', () => {
             const runs = [];
             for (const seed of [1, 2, 3, 4, 5]) runs.push(await page.evaluate(keepField, { n, seed }));
             const good = runs.filter((r) => r.cleared && r.lost <= 2 && r.kept > 0).length;
-            expect(good, JSON.stringify(runs)).toBeGreaterThanOrEqual(n === 1 ? 5 : 3);
+            expect(good, JSON.stringify(runs)).toBeGreaterThanOrEqual(n < 5 ? 5 : 3);
+            for (const r of runs) expect(r.seconds).toBeGreaterThan(18); // a field is not over in a moment
         });
     }
 

@@ -68,8 +68,10 @@ sheaf, since it can still be caught. A sheaf the crane holds is set down and pai
 Then the field pays 100 × its number for each sheaf left. Every fourth field gives a
 crane more.
 
-**Fields.** Each has ten sheaves of its own. `winds` goes from 4 to 15 and `pace`, the
-speed of the winds and how often they throw, from 0.8 to 1.3.
+**Fields.** Each has ten sheaves of its own. `first` whirlwinds are there at the start and
+another blows in, out of sight, every `every` seconds until there have been `winds`. If
+the sky is clear the next comes at once. `winds` goes from 8 to 24 and `pace`, the speed
+of the winds and how often they throw, from 0.8 to 1.3.
 
 **States.** `idle`, `playing`, `paused`, `cleared` (the card between fields) and `over`,
 with `won` after the twelfth.
@@ -140,7 +142,8 @@ that makes a field unfair fails.
 4. **A calm drops a sheaf instead of losing it.** This is the one rule that is different,
    and it is listed under the bugs.
 5. **The endless waves became twelve fields,** each with fresh sheaves. The first is
-   gentler than the old first wave so that a new player can finish one.
+   gentler than the old first wave so that a new player can finish one. The winds blow in
+   over time, not all at once: a field was over in about fifteen seconds before.
 6. **A game over offers the same field again** with the score back at zero. Starting from
    a later field is allowed to reach the high scores.
 7. **`Space` starts, goes on and beats the wings.** Presses in the half second after a

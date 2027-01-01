@@ -1,76 +1,57 @@
-# Defender
+# Bringing in the Sheaves
 
-A side-scrolling rescue shooter, built with plain HTML5 canvas and JavaScript —
-no build step, no dependencies. You patrol a **wrap-around planet** while alien
-**Landers** descend to abduct the **Humanoids** on the surface. Shoot the
-landers, catch the humanoids they drop and fly them back to the ground.
+> He that goeth forth and weepeth, bearing precious seed, shall doubtless come again
+> with rejoicing, bringing his sheaves with him.
+> — Psalm 126:6
 
-A lander that carries a humanoid to the top of the sky mutates into a fast,
-aggressive **Mutant**. Lose every humanoid and the planet itself dies: the
-surface turns to rubble and every remaining lander mutates at once.
+Whirlwinds are carrying off the harvest. Fly a crane round the field, still them with the
+beat of its wings, and bring the sheaves safely down.
 
-Inspired by the 1981 Williams arcade classic.
-
-![Defender screenshot](screenshot.png)
+![Bringing in the Sheaves](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any modern browser. Press **Enter** (or click **Start
-Game**) to begin.
+Open `index.html` in a browser, or play it from the [game browser](../game-browser/).
 
-| Key | Action |
+| | Keyboard | Phone |
+|---|---|---|
+| Fly | arrow keys, or `W` `A` `S` `D` | the pad |
+| Beat your wings | `Space` | Gust |
+| A calm | `B` or `X` | Calm |
+| Pause | `P` | ❚❚ |
+
+Hold `Space` or Gust to keep on. `Space` also starts the game and goes on to the next field.
+
+- **The field goes all the way round** and is wider than the screen. The map along the top
+  shows all of it: yellow sheaves, white whirlwinds, red crosses for storms, and you in
+  green. A sheaf that blinks is in the air.
+- **Whirlwinds** come down on the nearest sheaf and lift it. Still one with a gust and its
+  sheaf falls. From high up the fall would scatter it, so fly into it to catch it, then
+  fly down to the ground to set it back.
+- **Storms** are what whirlwinds become when they get away with a sheaf. They chase you.
+  Lose every sheaf and all the whirlwinds turn into storms.
+- **A calm** stills every wind in view. You have three, and get one more for each field.
+- Hail, whirlwinds and storms each cost you a crane. You have three, and one more after
+  every fourth field.
+
+## Points
+
+| | |
 |---|---|
-| ← / A | Thrust left (the ship turns to face left) |
-| → / D | Thrust right (the ship turns to face right) |
-| ↑ / W | Climb |
-| ↓ / S | Dive |
-| Space | Fire |
-| B | Smart bomb |
-| P | Pause / resume |
-| Enter | Start / restart |
+| Whirlwind or storm | 150 |
+| Sheaf caught and set down | 500 |
+| Each sheaf left at the end | 100 × the number of the field |
 
-## The world
+There are twelve fields, each with a verse of its own. They bring more winds, and faster
+ones. Once you have reached a field you can start from it.
 
-The planet is four screens wide and wraps around, so most of the action happens
-somewhere you cannot see. The **scanner** — the strip above the play area — is a
-squashed map of the entire world: yellow ticks are humanoids, purple blocks are
-landers, red blocks are mutants, and the green bracket shows the slice you are
-currently looking at. Watch it, or you will lose the planet while flying the
-wrong way.
+The top five scores are kept in your browser with your name. **High scores** on the menu
+shows them.
 
-## Rules
+This game used to be called Defender. See [DESIGN.md](DESIGN.md) for how it works.
 
-- **Landers** dive for the nearest humanoid, grab it and haul it skywards. Shoot
-  one before it reaches the top and the humanoid falls.
-- A humanoid dropped from high up **dies on impact**. Fly into it while it falls
-  to catch it, then descend to the ground to set it down.
-- **Mutants** are what landers become once they reach the top with a humanoid —
-  or what *every* lander becomes the moment the last humanoid dies. They chase
-  you and shoot far more often.
-- **Smart bombs** destroy every enemy currently on screen. You start with three
-  and earn one per wave, up to six.
-- You start with three ships. A bullet or a collision costs one, followed by two
-  seconds of invulnerability.
+## Tests
 
-## Scoring
-
-| Event | Points |
-|---|---|
-| Lander or mutant destroyed | 150 |
-| Humanoid returned to the ground | 500 |
-| Wave cleared | 100 × wave × humanoids still alive |
-
-Your best score is saved in the browser's `localStorage`.
-
-## Development
-
-Defender follows the repo-wide test setup. From the repository root:
-
-```powershell
-npm install
-npx playwright install chromium
-npx playwright test Defender/tests/
 ```
-
-`DESIGN.md` in this folder explains the world model, the entity state machines
-and the assumptions behind the simplifications.
+npx playwright test /Defender/tests
+```

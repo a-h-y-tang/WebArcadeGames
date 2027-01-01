@@ -26,6 +26,7 @@ async function open(page, saved = {}) {
 const start = (page, n = 1) => page.evaluate((f) => {
     startGame(f);
     winds.length = 0;
+    toCome = 0;
     addWind({ x: wrapX(crane.x + 1600), y: 60, still: true });
     crane.safe = 0;
 }, n);
@@ -48,59 +49,63 @@ function keepField({ n, seed = 1, slow = 12, idle = false }) {
     startGame(n);
     lives = 99;
     const past = [];
+    const was = new Map(); // where each thing was a frame ago, to see which way it goes
+    const look = (o) => {
+        const last = was.get(o) || o;
+        const now = { x: o.x, y: o.y, vx: worldDx(last.x, o.x) * 60, vy: (o.y - last.y) * 60, storm: o.storm, load: !!o.load };
+        was.set(o, { x: o.x, y: o.y });
+        return now;
+    };
     let t = 0;
     for (; t < 240 * 60 && state === 'playing'; t++) {
-        past.push({
-            winds: winds.map((w) => ({ x: w.x, y: w.y, vx: w.vx, vy: w.vy, storm: w.storm, load: !!w.load })),
-            hail: hail.map((h) => ({ x: h.x, y: h.y, vx: h.vx, vy: h.vy })),
-        });
-        const seen = past.length > slow ? past.shift() : past[0];
+        past.push({ winds: winds.map(look), hail: hail.map(look) });
+        const late = past.length > slow ? past.shift() : past[0];
+        // Seen late, but anyone can tell where a thing is going.
+        const guess = (o) => ({ ...o, x: o.x + (o.vx * slow) / 60, y: o.y + (o.vy * slow) / 60 });
+        const seen = { winds: late.winds.map(guess), hail: late.hail.map(guess) };
         for (const k of Object.keys(keys)) keys[k] = false;
         if (!idle) {
-            let goal = null;
-            let urgent = false;
-            const held = sheaves.find((s) => s.state === 'held');
-            const falling = sheaves.filter((s) => s.state === 'falling')
-                .sort((a, b) => Math.abs(worldDx(crane.x, a.x)) - Math.abs(worldDx(crane.x, b.x)))[0];
-            if (falling && Math.abs(worldDx(crane.x, falling.x)) < 500) {
-                goal = { x: falling.x, y: falling.y + 20, on: true };
-                urgent = true;
-            } else if (held && !seen.winds.some((w) => Math.abs(worldDx(crane.x, w.x)) < 300)) {
-                goal = { x: crane.x, y: GROUND_Y, on: true };
-            } else {
-                // The one that matters most: near ones, and ones carrying a sheaf away.
-                let least = Infinity;
-                for (const w of seen.winds) {
-                    const cost = Math.abs(worldDx(crane.x, w.x)) - (w.load ? 700 : 0) - (w.storm ? 200 : 0);
-                    if (cost < least) { least = cost; goal = w; }
-                }
+            const away = (o) => worldDx(crane.x, o.x);
+            const held = sheaves.some((s) => s.state === 'held');
+            const [falling] = sheaves.filter((s) => s.state === 'falling').sort((a, b) => Math.abs(away(a)) - Math.abs(away(b)));
+            // The wind that matters most: near ones, and ones carrying a sheaf away.
+            const cost = (w) => Math.abs(away(w)) - (w.load ? 700 : 0) - (w.storm && Math.abs(away(w)) < 500 ? 900 : 0);
+            const [foe] = seen.winds.sort((a, b) => cost(a) - cost(b));
+            let goalY = crane.y;
+            let push = 0;
+            const glideTo = (dx, stop) => (Math.abs(dx - crane.vx * 0.35) > stop ? Math.sign(dx - crane.vx * 0.35) : 0);
+            if (falling && Math.abs(away(falling)) < 500) {
+                push = glideTo(away(falling), 8);
+                goalY = falling.y + 20;
+            } else if (held && !seen.winds.some((w) => Math.abs(away(w)) < 320)) {
+                goalY = GROUND_Y;
+            } else if (foe) {
+                const dx = away(foe);
+                const side = Math.sign(dx);
+                goalY = foe.y + foe.vy * (Math.abs(dx) / GUST_SPEED);
+                const ready = Math.abs(goalY - crane.y) < 13;
+                if (Math.abs(dx) > 420) push = side;
+                else if (Math.abs(dx) < 110 && !ready) push = -side; // too near to aim: get away first
+                else if (side !== crane.dir) push = side;
+                else if (Math.abs(dx) > 260 && Math.abs(crane.vx) < 200) push = side;
+                keys.gust = ready && side === crane.dir && Math.abs(dx) < 520;
             }
-            if (goal) {
-                const dx = worldDx(crane.x, goal.x);
-                const stop = goal.on ? 8 : goal.storm ? 260 : 170;
-                // Coasting carries the crane on, so let go early.
-                const ahead = dx - crane.vx * 0.3;
-                if (Math.abs(dx) > stop && Math.abs(ahead) > stop * 0.6) keys[ahead > 0 ? 'right' : 'left'] = true;
-                else if (!goal.on && Math.sign(dx) !== crane.dir) keys[dx > 0 ? 'right' : 'left'] = true;
-                if (Math.abs(goal.y - crane.y) > 7) keys[goal.y > crane.y ? 'down' : 'up'] = true;
-                keys.gust = !goal.on && Math.abs(goal.y - crane.y) < 16 && Math.abs(dx) < 520 && Math.sign(dx) === crane.dir;
+            keys.right = push > 0;
+            keys.left = push < 0;
+            keys.down = goalY > crane.y + 5;
+            keys.up = goalY < crane.y - 5;
+            // Out of the way of whatever is about to arrive, unless it is about to be stilled.
+            for (const o of [...seen.hail, ...seen.winds]) {
+                if (o.storm !== undefined && keys.gust && Math.abs(away(o)) > 70) continue;
+                const [dx, dy] = [away(o), o.y - crane.y];
+                const [vx, vy] = [o.vx - crane.vx, o.vy];
+                const when = Math.max(0, Math.min(0.7, -(dx * vx + dy * vy) / (vx * vx + vy * vy || 1)));
+                const missY = dy + vy * when;
+                if (Math.hypot(dx + vx * when, missY) > 30) continue;
+                keys.up = crane.y > 335 || (crane.y > 45 && missY > 0);
+                keys.down = !keys.up;
             }
-            // Out of the way of whatever is about to arrive.
-            for (const h of [...seen.hail, ...seen.winds]) {
-                const dx = worldDx(h.x, crane.x);
-                const dy = crane.y - h.y;
-                const vx = (h.vx || 0) - crane.vx;
-                const vy = h.vy || 0;
-                const when = Math.max(0, Math.min(0.9, (dx * vx + dy * vy) / (vx * vx + vy * vy || 1)));
-                const missX = dx - vx * when;
-                const missY = dy - vy * when;
-                if (!urgent && Math.hypot(missX, missY) < 34) {
-                    const up = crane.y > 320 || (crane.y > 50 && missY < 0);
-                    keys.up = up;
-                    keys.down = !up;
-                }
-            }
-            if (calms > 0 && seen.winds.filter((w) => w.storm && Math.abs(worldDx(crane.x, w.x)) < 220).length >= 2) calm();
+            if (calms > 0 && seen.winds.filter((w) => w.storm && Math.abs(away(w)) < 240).length >= 2) calm();
         }
         step(1 / 60);
     }

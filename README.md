@@ -118,7 +118,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Curling | [Curling/](Curling/) | Complete |
 | 8-Ball Pool | [Pool/](Pool/) | Complete |
 | Berzerk | [Berzerk/](Berzerk/) | Complete |
-| Bringing in the Sheaves | [Defender/](Defender/) | In Progress |
+| Bringing in the Sheaves | [Defender/](Defender/) | Complete |
 | Tower Defense | [TowerDefense/](TowerDefense/) | Complete |
 | Marble Shooter | [MarbleShooter/](MarbleShooter/) | Complete |
 | Slime Volley | [SlimeVolley/](SlimeVolley/) | Complete |
