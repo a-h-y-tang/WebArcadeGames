@@ -1073,7 +1073,7 @@
   {
     "id": "shepherds-sling",
     "name": "Shepherd's Sling",
-    "description": "Young David guards the sheepfold - sling a stone at each balloon before a wolf reaches the flock",
+    "description": "David guards the flock through twelve folds - sling a stone at each balloon before a wolf, bear or lion gets in",
     "category": "Action",
     "dir": "ShepherdsSling",
     "path": "games/ShepherdsSling/index.html",
