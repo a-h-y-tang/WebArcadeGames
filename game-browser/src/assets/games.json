@@ -1171,8 +1171,8 @@
   },
   {
     "id": "stacker",
-    "name": "Stacker",
-    "description": "Time each drop to raise a tower through twelve storeys",
+    "name": "Count the Cost",
+    "description": "Time each drop to raise a stone tower through twelve storeys and finish what you began",
     "category": "Action",
     "dir": "Stacker",
     "path": "games/Stacker/index.html",
