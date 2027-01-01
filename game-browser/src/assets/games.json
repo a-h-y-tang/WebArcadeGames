@@ -387,6 +387,15 @@
     "thumbnail": "games/FloodIt/screenshot.png"
   },
   {
+    "id": "firstfruits",
+    "name": "Firstfruits",
+    "description": "Catch the harvest on a tray and line it up in the storehouse",
+    "category": "Puzzle",
+    "dir": "Firstfruits",
+    "path": "games/Firstfruits/index.html",
+    "thumbnail": "games/Firstfruits/screenshot.png"
+  },
+  {
     "id": "flow",
     "name": "Flow",
     "description": "Connect dots with paths without crossing",

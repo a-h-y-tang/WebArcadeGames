@@ -48,6 +48,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Place of Sapphires | [BoulderDash/](BoulderDash/) | Complete |
 | Light Cycles | [LightCycles/](LightCycles/) | Complete |
 | Zacchaeus Climb | [ZacchaeusClimb/](ZacchaeusClimb/) | Complete |
+| Firstfruits | [Firstfruits/](Firstfruits/) | Complete |
 | Breastplate Gems | [BreastplateGems/](BreastplateGems/) | Complete |
 | Ark Loading | [ArkLoading/](ArkLoading/) | Complete |
 | Pyramid Solitaire | [PyramidSolitaire/](PyramidSolitaire/) | Complete |
