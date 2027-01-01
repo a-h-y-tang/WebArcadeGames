@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const T = require('../../shared/test-helpers/touch');
+const H = require('./helpers');
 
 /** The visible bounding boxes of the HUD elements that are on screen. */
 async function hudBoxes(page) {
@@ -35,10 +36,10 @@ function overlappingPairs(boxes) {
 
 async function startLevel(page, n = 0) {
     await page.locator('.level-card').nth(n).tap();
-    await expect.poll(() => page.evaluate(() => state.isMenuOpen)).toBe(false);
+    await expect.poll(() => page.evaluate(() => menu !== null)).toBe(false);
 }
 
-test.describe('Geo Dash on a phone', () => {
+test.describe('Leaped over a Wall on a phone', () => {
     test.beforeEach(async ({ page }) => {
         page.on('dialog', (d) => d.dismiss());
         await T.openGame(page, 'GeoDash');
@@ -51,9 +52,9 @@ test.describe('Geo Dash on a phone', () => {
     test('pick a level, then tap to jump', async ({ page }) => {
         await startLevel(page);
         await T.touchDown(page, page.locator('#gameCanvas'));
-        await expect.poll(() => page.evaluate(() => state.hasStarted && state.isPressing)).toBe(true);
+        await expect.poll(() => page.evaluate(() => state.status === 'running' && state.holding)).toBe(true);
         await T.touchUp(page);
-        await expect.poll(() => page.evaluate(() => state.isPressing)).toBe(false);
+        await expect.poll(() => page.evaluate(() => state.holding)).toBe(false);
     });
 
     test('the playfield is not stretched', async ({ page }) => {
@@ -79,7 +80,7 @@ test.describe('Geo Dash on a phone', () => {
         expect(spot, 'there is tappable space below the playfield').not.toBeNull();
         expect(spot.y).toBeGreaterThan(spot.bottom);
         await page.touchscreen.tap(spot.x, spot.y);
-        await expect.poll(() => page.evaluate(() => state.hasStarted)).toBe(true);
+        await expect.poll(() => page.evaluate(() => state.status === 'running')).toBe(true);
     });
 
     test('the HUD does not overlap itself', async ({ page }) => {
@@ -141,7 +142,7 @@ test.describe('Geo Dash on a phone', () => {
         const vp = page.viewportSize();
         const ids = [
             'level-select-shop-btn', 'level-select-achievements-btn',
-            'level-select-stats-btn', 'level-select-settings-btn',
+            'level-select-stats-btn', 'level-select-settings-btn', 'level-select-scores-btn',
         ];
         for (const id of ids) {
             const r = await page.locator('#' + id).boundingBox();
@@ -158,7 +159,7 @@ test.describe('Geo Dash on a phone', () => {
         await hint.tap();
         await expect(hint).toBeHidden();
         // Dismissing the hint must not start the run by accident.
-        expect(await page.evaluate(() => state.hasStarted)).toBe(false);
+        expect(await page.evaluate(() => state.status === 'running')).toBe(false);
     });
 
     test('the hint is gone in landscape', async ({ page }) => {
@@ -188,18 +189,18 @@ test.describe('Geo Dash on a phone', () => {
         await startLevel(page);
         await T.touchDown(page, page.locator('#gameCanvas'));
         await T.touchUp(page);
-        await expect.poll(() => page.evaluate(() => state.hasStarted)).toBe(true);
+        await expect.poll(() => page.evaluate(() => state.status === 'running')).toBe(true);
         await page.locator('#pause-btn').tap();
         await expect(page.locator('#pause-overlay')).toBeVisible();
         await page.locator('#pause-resume-btn').tap();
-        await expect.poll(() => page.evaluate(() => state.isPaused)).toBe(false);
+        await expect.poll(() => page.evaluate(() => state.paused)).toBe(false);
     });
 
     test('the pause overlay fits the screen', async ({ page }) => {
         await startLevel(page);
         await T.touchDown(page, page.locator('#gameCanvas'));
         await T.touchUp(page);
-        await expect.poll(() => page.evaluate(() => state.hasStarted)).toBe(true);
+        await expect.poll(() => page.evaluate(() => state.status === 'running')).toBe(true);
         await page.locator('#pause-btn').tap();
         const vp = page.viewportSize();
         for (const id of ['pause-resume-btn', 'pause-exit-btn']) {
@@ -208,5 +209,41 @@ test.describe('Geo Dash on a phone', () => {
             expect(r.x + r.width, `${id} is off the right edge`).toBeLessThanOrEqual(vp.width + 1);
             expect(r.y + r.height, `${id} is off the bottom`).toBeLessThanOrEqual(vp.height + 1);
         }
+    });
+
+    test('practice marks can be set and taken away by touch', async ({ page }) => {
+        await startLevel(page);
+        await expect(page.locator('#mark-btn')).toBeHidden();
+        await page.locator('#gameCanvas').tap();
+        await page.locator('#pause-btn').tap();
+        await page.locator('#pause-practice-btn').tap();
+        await page.locator('#pause-resume-btn').tap();
+        await page.locator('#gameCanvas').tap();
+        await expect.poll(() => page.evaluate(() => state.run.grounded)).toBe(true);
+        await page.locator('#mark-btn').tap();
+        expect(await page.evaluate(() => state.marks.length)).toBe(1);
+        await page.locator('#unmark-btn').tap();
+        expect(await page.evaluate(() => state.marks.length)).toBe(0);
+    });
+
+    test('a second thumb can press while the first rests', async ({ page }) => {
+        await startLevel(page);
+        await T.touchDown(page, page.locator('#gameCanvas'), 1);
+        await T.touchDown(page, page.locator('#stats'), 2);
+        await T.touchUp(page, 2);
+        expect(await page.evaluate(() => state.holding)).toBe(true);
+        await T.touchUp(page, 1);
+        expect(await page.evaluate(() => state.holding)).toBe(false);
+    });
+
+    test('clear a level, sign the score and find it on the home screen', async ({ page }) => {
+        await H.clearLevel(page);
+        await page.locator('#name-input').tap();
+        await page.locator('#name-input').fill('Ruth');
+        await page.locator('#name-form button').tap();
+        await page.locator('#clear-levels-btn').tap();
+        await page.locator('#level-select-scores-btn').tap();
+        await expect(page.locator('#scores-overlay .score-table')).toContainText('Ruth');
+        await T.expectPhoneReady(page);
     });
 });

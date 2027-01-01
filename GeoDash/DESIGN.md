@@ -1,256 +1,172 @@
-# Geo Dash — Design
+# Leaped over a Wall: design
+
+"For by thee I have run through a troop; and by my God have I leaped over a wall."
+(Psalm 18:29)
 
 ## Game concept
 
-Geo Dash is a one-button rhythm platformer. A neon block runs left-to-right at a
-constant speed through a procedurally built obstacle course; the only thing the
-player controls is **when to press**. Press at the right instant and you clear
-the spike, thread the tunnel or flip gravity. Press at the wrong instant and the
-run ends and restarts from the start of the level (or from the last checkpoint).
+A one-button runner. The runner goes forward alone and the player chooses only
+**when to press**. A hundred levels walk through Psalm 18 in verse order, each
+named with words of the King James text, and ten hidden levels are named from
+Habakkuk 3, which ends on the same high places.
 
-There are **110 levels** — 100 standard levels on a rising difficulty curve plus
-10 hidden "secret" levels unlocked by collecting coins or by clearing specific
-levels. Progress on every level is kept as a **best percentage**, so a level you
-cannot finish yet still records how far you got.
-
-The game is deliberately abstract: geometric shapes on a neon grid. Per the
-repository's content policy it carries no theme that needs one (see
-*Assumptions* below).
+The game was called Geo Dash. That name is too close to *Geometry Dash*, a
+trademark, so it has a new one. The rules, the modes, the controls, the shop and
+the 110 levels are the same. The folder is still `GeoDash`, so links go on working.
 
 ## Mechanics
 
-### The run
+The world is 1280 by 720 whatever the window. The runner is 40 by 40, stays at
+`x = 300` between the ceiling (100) and the ground (620), and the course comes
+to meet them. Speed, pull and leap rise along a `progress^1.5` curve, from 380
+px/s at level 1 to 1130 at level 100.
 
-- The world is drawn in a fixed **1280 × 720 world-coordinate space**. The
-  playfield is the band between `CEILING_Y = 100` and `GROUND_Y = 620`.
-- The player is a `40 × 40` square pinned at `x = 300`; the *world* scrolls past
-  it (`state.scrollX`), it never moves right itself.
-- Each level config carries `speed` (px/s), `grav` (px/s²) and `jump` (px/s, the
-  launch velocity). They ramp along a `progress^1.5` curve from level 1
-  (380 px/s) to level 100 (~1130 px/s).
-- Progress is `scrollX / totalLength`, capped at 99% until the goal portal is
-  actually reached — so "100%" always means a genuine clear.
+| Mode | Psalm 18 | A press | Hurt by |
+|---|---|---|---|
+| **Run** | v. 29 "leaped over a wall" | leaps, from the ground; hold to leap again on landing | thorns, wheels, the side of a wall |
+| **Wind** | v. 10 "the wings of the wind" | rises while held | thorns, wheels, the side of a wall |
+| **Lightning** | v. 14 "he shot out lightnings" | slants up while held, down when not, always at 45° | anything, the ground too |
+| **Hail** | v. 12 "hail stones" | falls the other way, from a surface | thorns, wheels, the side of a wall |
+| **Cloud** | v. 12 "his thick clouds passed" | puffs up, in the air too | thorns, wheels, the side of a wall |
 
-### The five modes
+A level has 4 sections (level 100 has 8) with a gate between them that changes
+the mode. There are also **orbs** (press near one for a leap in the air),
+**turning gates** (down becomes up), **pace gates** (×1.5 or ×0.7), a
+**checkpoint** at the end of each section, **three coins**, and the **goal**.
 
-A level is a sequence of 3–8 **sections**; each section is one mode, and a
-portal between sections switches the player into the next one. The mode changes
-what a press does:
+### Courses
 
-| Mode | What a press does | Dies on |
-|---|---|---|
-| **Cube** | Jumps, only while on the ground. Hold to re-jump on landing. | Touching a spike, a saw, or the *side* of a block |
-| **Ship** | Thrusts upward while held; falls while released | Ceiling, floor, or any obstacle |
-| **Wave** | Flies at a fixed 45° — up while held, down while released | The walls of the tunnel it flies through |
-| **Ball** | Flips gravity (not a jump), only while on a surface | Spikes and saws |
-| **UFO** | Each press is a fresh upward flap, in mid-air too | Ceiling, floor, or any obstacle |
+`buildCourse(level)` lays a course from the level's own seed, so a level is the
+same course every time and can be learned. Courses used to be drawn with
+`Math.random` on every load. A best percentage then meant little, and about one
+course in sixteen (41 of 660 tried) could not be finished with every coin by the
+solver described below.
 
-Shared gadgets: **jump orbs** (press near one for a free boost), **gravity
-portals** (flip which surface is "down"), **speed portals** (×1.5 or ×0.7 for a
-stretch of track), **coins** (3 per level, spent in the shop) and the **goal
-portal** that ends the level.
+`tests/solver.js` plays courses by searching for presses. It changes its mind no
+more often than a person can. `tests/find-seeds.js` uses it to choose, for each
+level, the first course that can be finished **with all three coins and from
+every checkpoint** at the slowest hands that work: 150 ms between choices for
+most of the first seventy, and 67 ms at the least for level 110. The tests prove
+this for all 110 levels on every run.
 
-### Forgiveness
+**After any change to `course.js`, `physics.js` or the numbers in `levels.js`,
+run `node GeoDash/tests/find-seeds.js` (two minutes) and paste in `SEEDS`.**
 
-- **Auto-checkpoints** (on by default) place a restore point every few hundred
-  pixels; dying rewinds to the last one instead of to the start. Clearing a
-  level *without* ever using one earns a separate badge.
-- **Practice mode** lets the player drop (`Z`) and remove (`X`) their own
-  checkpoints. A practice clear is badged separately and does **not** count as a
-  real clear, so it cannot be used to unlock secret levels.
-- A short invulnerability window after a respawn stops instant re-deaths.
+Hidden levels used a difficulty of 1.5 where the scale ends at 1. That laid one
+obstacle on top of the next, and hidden level 5 could not be finished at all.
+They now use 1, and are hard through their speed, pull and order of modes.
 
-### Progression
+### Time
 
-- **Coins** are earned in runs and from trophies, and spent in the **shop** on
-  skins, trails and death effects (cosmetic only — nothing affects difficulty).
-- **15 trophies** reward milestones (first clear, 10 clears, 1000 jumps, all 110
-  levels, …), each paying out coins.
-- Everything — coins, badges, per-level best %, unlocked cosmetics, settings —
-  is saved to `localStorage` under `tangStudios_neonDash_v37`.
+The run moves in ticks of 1/120 s, each in 4 slices, and `draw` places it
+between ticks. The game is the same on a 60 Hz and a 144 Hz screen. It used to
+move once for each frame, and a press was remembered for 12 *frames*.
+
+### Score
+
+Clearing a level outside practice gives a score.
+
+| | |
+|---|---|
+| The level | 1,000 for level 1 and 50 more for each after it; 6,000 for a hidden one |
+| Each coin | +200 |
+| Never went back to a checkpoint | +1,000 |
+| Each fall since the level was opened | −100, but never more than half of what the level is worth |
+
+The best five are kept with the name and the level, and are opened from the home
+screen. A score that makes the five is **stored at once** under the last name
+used (or "Friend"). The form only changes the name, so closing the page early
+loses nothing.
 
 ## Controls
 
-| Action | Keyboard / mouse | Touch |
+| Action | Keyboard and mouse | Touch |
 |---|---|---|
-| Jump / thrust / flap / flip | `Space`, `↑`, or press anywhere on the play area | Tap and hold **anywhere** on the screen |
-| Pause | `Esc` or `P`, or the **Pause** button | The **Pause** button |
-| Drop practice checkpoint | `Z` | — (practice mode is a desktop aid) |
-| Remove practice checkpoint | `X` | — |
-| Level select | The **☰** button | The **☰** button |
+| Press | `Space`, `↑`, or click anywhere off a button | Touch anywhere off a button |
+| Pause | `Esc`, `P` or **Pause** | **Pause** |
+| Back, in a menu | `Esc` | the button |
+| Set or remove a practice mark | `Z` / `X`, or the buttons | the buttons |
+| Levels | **☰** | **☰** |
 
-Holding the button matters: in **ship** and **wave** it is a continuous control,
-and in **cube** it re-jumps the moment you land.
+## Code
 
-## Code structure
-
-Everything lives in the single `index.html` (markup, CSS and script), which is
-the convention for the games in this repository that have no build step.
-
-| Part | Role |
+| File | Role |
 |---|---|
-| `generate100Names()` / `BASE_LEVELS` / `SECRET_LEVELS` | Build the 110 level configs. Names come from a `Math.sin`-based PRNG seeded at 42, so the list is **deterministic** across reloads and machines. |
-| `generateLevel()` | Lays out `levelData` — an array of obstacle objects (`spike`, `rect`, `sawblade`, `orb`, `coin`, `portal`, `grav_portal`, `speed_portal`, `waveTunnel`, `checkpoint`, `goal`) — for the current level. Uses `Math.random`, so the layout is fresh on every load. |
-| `update(dt, t)` | Physics, collision, coins, checkpoints, progress, trophies. |
-| `checkCollision(px, py)` | One function for every mode; returns true if the 40 × 40 player box at `(px, py)` is in anything solid. |
-| `draw()` | Renders parallax, the playfield box, obstacles, particles and the player in world coordinates. |
-| `loop(t)` | `requestAnimationFrame` loop, `dt` clamped to 50 ms so a backgrounded tab cannot teleport the player through a wall. |
-| `layoutStage()` | Sizes the letterboxed stage and picks the HUD layout (see below). |
+| `levels.js` | The 110 levels, the modes and the seeds |
+| `course.js` | Lays out a course from a seed |
+| `physics.js` | How a run moves: `startRun`, `press`, `tick`. No page, no clock |
+| `rewards.js` | The shop and the trophies |
+| `scores.js` | Points, the top five, and reading and writing the save |
+| `game.js` | What is going on: the level, falls, clears, coins, sound, the loop |
+| `draw.js` | The picture |
+| `ui.js` | Fitting the window, the figures, the menus and the input |
 
-The canvas backing store is **always 1280 × 720**, so every number in the game
-logic is in world coordinates and none of the rendering code has to know what
-size the window is.
+They are plain scripts that share one scope, so the game opens from the disk.
 
-## Fitting the screen
+`game` is what is saved and `state` is the level being played. `state.status` is
+`ready` → `running` → `hurt` → `running`, or `running` → `arriving` → `won`.
+`menu` is the open menu, or null. Waiting (after a fall, after the goal) is
+counted in game time in `tickGame`, not with `setTimeout`, so it stops with the
+pause and cannot reach into another level.
 
-This is the part of the game that was reworked most recently, and it is worth
-describing in full.
+### Fitting the screen
 
-### The stage is letterboxed, never stretched
+`layoutStage()` gives the picture the largest 16:9 box that fits. From 560 px
+across, the figures sit on its corners. Under that, on an upright phone, they use
+the space above and below it, and the rest of the screen is a tap zone. Narrower
+boxes drop buttons that are also on the pause menu. The canvas has as many dots
+as the box shows, up to 1920 across.
 
-The canvas used to be `width: 100%; height: 100%` over a 1280 × 720 backing
-store, so on any window that was not exactly 16:9 the whole game was
-**non-uniformly scaled** — on a portrait phone the player was stretched into a
-tall thin sliver and circles were ovals.
+### What is stored
 
-Now `layoutStage()` computes the largest 16:9 box that fits the viewport and
-sizes `#stage` to it. The canvas fills `#stage`, so the displayed aspect ratio
-always matches the backing store and nothing is distorted at any window size.
-The stage is centred, except on a phone, where it is pinned below the top HUD
-bar so the leftover space all ends up at the bottom, under the thumb.
+| Key | Holds |
+|---|---|
+| `tangStudios_neonDash_v37` | Coins, bests, badges, what was bought, settings. The key and its shape are the old ones, so nobody loses a save |
+| `leaped-over-a-wall-scores` | The top five: `{ name, score, level }` |
+| `leaped-over-a-wall-name` | The last name signed |
 
-### Two HUD layouts
+Everything read is checked. If the browser refuses to store, the page remembers
+until it is closed.
 
-`layoutStage()` also sizes `#ui-layer`, and puts one of two classes on `<body>`:
+## Bugs fixed
 
-- **`.wide`** (stage ≥ 560 px across — desktops, tablets, landscape phones):
-  `#ui-layer` hugs the stage and the HUD keeps its original corner anchoring.
-  Font sizes scale with the stage through the `--ui` custom property.
-- **`.compact`** (anything narrower — portrait phones): `#ui-layer` covers the
-  **whole window**, so the HUD can use the letterbox bands above and below the
-  playfield rather than sit on top of it. It becomes two honest bars: stats
-  and the progress bar sit in a row **above** the playfield;
-  the level name, coin count and the buttons sit **below** it. Nothing overlaps
-  the playfield and nothing overlaps anything else, because the two bars are
-  ordinary flex rows rather than four absolutely-positioned corners fighting
-  over 390 px.
-
-`--ui` does **not** shrink below `0.72`, which keeps the smallest text in the
-bar (14 px nominal) at just over 10 px. Because it stops shrinking, a narrow
-wide-mode stage has to shed buttons instead, or the top row collides with
-itself. `layoutStage()` therefore adds two more classes:
-
-| Class | Stage width | Dropped from the top bar |
-|---|---|---|
-| `.tight` | under 1000 px | Practice, Auto-checkpoints |
-| `.very-tight` | under 700 px (a phone held sideways) | …and Trophies, Shop |
-
-Compact mode drops the same two toggles. Nothing becomes unreachable: every
-dropped button is still on the pause screen, and Shop and Trophies are also in
-the level menu.
-
-The overlays get their own compact sizing and scroll rather than clip, so the
-110-level list, the shop and the trophy wall are all usable on a phone. The
-level list also switches between one and two columns on its own width
-(`auto-fit` / `minmax`), so a long level name never crowds its score.
-
-One consequence of the HUD layer no longer starting at the top of the window:
-the new-best banner and the trophy toast park *just above* it and slide down
-into view, and that parking spot is now inside the window. `#ui-layer` has
-`overflow: hidden` so it stays out of sight until it fires.
-
-### The whole screen is the jump button
-
-The press handlers used to be on the canvas. On a letterboxed portrait phone
-that is a small strip in the middle of the screen, so taps in the bands below it
-did nothing. The handlers now live on `#game-container` (the whole viewport).
-A press whose target is inside `.interactive-btn`, `.overlay`, a `button` or an
-`input` is ignored, so a tap on a control still only does that control's job —
-and on touch that guard also decides whether to call `preventDefault()`, since
-cancelling the default on a control would cancel the tap that activates it.
-`handleInput()` separately ignores presses while a menu or the pause screen is
-open.
-
-### Orientation hint and the tap zone
-
-A portrait phone can only ever show the 16:9 playfield as a thin strip. The game
-stays fully playable there, but it shows a dismissible "turn your phone
-sideways" hint the first time, because landscape is roughly three times the
-playfield area. The hint is hidden automatically in landscape and on desktop.
-
-Once the hint is dismissed, the space it occupied is marked out as the tap zone
-with a faint dashed outline, so the bottom of a portrait screen reads as a
-control rather than as a gap. The outline never takes a tap itself
-(`pointer-events: none`); the press goes through to the window underneath.
-
-## The game browser
-
-The game is listed in the central catalogue at
-`game-browser/src/assets/games.json`:
-
-```json
-{ "id": "geo-dash", "name": "Geo Dash", "category": "Action",
-  "dir": "GeoDash", "path": "games/GeoDash/index.html",
-  "thumbnail": "games/GeoDash/screenshot.png" }
-```
-
-`game-browser/scripts/copy-games.mjs` copies the folder into the production
-build, skipping `tests/`, `README.md` and `DESIGN.md`, and
-`game-browser/e2e/catalogue.spec.ts` checks the entry against the folder on
-disk. `screenshot.png` is the card thumbnail: it is an 800 × 600 capture of the
-level menu, matching what `scripts/capture-thumbnails.mjs` would produce, and
-it was retaken after this rework. The game is also listed in the repository's
-root `README.md`, which it previously was not.
+- There was never any sound in Chrome: it was set up before the first press and never woken.
+- Courses changed on every load, and some could not be finished.
+- A coin past a checkpoint was paid again after every fall.
+- The "no checkpoints" badge could not be earned.
+- A fall counted down on a timer that went off in the next level opened.
+- Opening the trophies during a run lost the run.
+- A held key turned the hail over and over; a held finger did not.
+- The gate into lightning hurt anyone who was on the ground.
+- Leaving a level threw away the best percentage of that run.
+- The "Photon Stream" trail cost 15 coins and drew nothing.
+- Sparks from an orb were drawn off the screen.
+- The level cards could not be reached from the keyboard.
+- The game ran on behind other windows.
+- Notes about trophies were hidden behind the menus.
 
 ## Testing
 
-Tests are Playwright specs in `tests/`, run from the repository root with
-`npm test`:
+`npx playwright test GeoDash/tests/` from the root of the repository.
 
-- `tests/geo-dash.spec.js` — 29 tests in the **chromium** project (desktop,
-  keyboard and mouse): booting, the 110-level catalogue and its deterministic
-  names, keyboard and click-to-jump (including a click in the letterbox band),
-  pausing and resuming, progress, the aspect ratio at seven window sizes and
-  across a resize, the HUD neither overlapping itself nor leaving the window
-  nor becoming unreadable, level cards not crowding their score, the banner
-  and toast staying parked out of sight, and the content policy.
-- `tests/geo-dash.touch.spec.js` — 15 tests in the **iphone** project
-  (iPhone 13, touch only): fitting the screen, tapping to jump both on and
-  below the playfield, the compact HUD not overlapping itself or the
-  playfield and staying readable, tappable level cards, scrolling the level
-  list by touch, the orientation hint appearing and dismissing, the HUD with
-  the phone held sideways, and pausing by touch.
+- `rules.spec.js`: the levels, the solver's proof, and how each mode moves. No page.
+- `play.spec.js`: clearing, scores, falls, keys, menus and saves.
+- `screen.spec.js`: the picture, the figures and the menus at many window sizes.
+- `wall.touch.spec.js`: the same by touch on a phone.
 
-Because `generateLevel()` is random, tests never assert on a specific obstacle
-layout — they assert on geometry, UI state and the published `state` object.
+`tickGame()` lets a test play a minute of game at once.
 
 ## Assumptions
 
-Decisions taken without being able to ask, recorded here as the repository's
-automation guidelines require:
-
-1. **The game keeps its neon/geometric theme rather than taking a Christian
-   one.** `CLAUDE.md` prefers a Christian theme "wherever a game can sensibly
-   take one" but exempts abstract games where a theme "would only be
-   decoration". A one-button geometry runner with no characters or story is in
-   that category, and the existing art direction (and the author's "Tang
-   Studios" branding) is clearly deliberate, so it was left alone.
-2. **The name "Geo Dash" was kept.** `CLAUDE.md` forbids trademarked arcade
-   titles. "Geo Dash" is not one — it is a generic descriptive name already in
-   `games.json` and in the published catalogue — and renaming would have broken
-   the folder path, the thumbnail path and the catalogue entry for no clear
-   gain.
-3. **Two shop/trophy names were changed for the content policy**, since the site
-   must stay family friendly: the "HELLFIRE" trail is now **"SOLAR FLARE"** and
-   the "FIRST BLOOD" trophy is now **"FIRST STUMBLE"**. Nothing about the
-   gameplay changed.
-4. **No new levels were added.** The brief offered "more levels *or* mobile/
-   browser work"; at 110 levels the catalogue is already deep, while the game
-   was close to unplayable on a phone, so the whole effort went into fitting the
-   screen.
-5. **Portrait phones get a hint, not a forced rotation.** Rotating the stage with
-   a CSS transform would fight the browser's own orientation handling and the
-   shared touch-control layer, so the game simply plays in a strip in portrait
-   and suggests landscape.
-6. **The existing `localStorage` key was kept** (`tangStudios_neonDash_v37`), so
-   nobody loses their coins, badges or cosmetics to this change.
+1. **The old name had to go; the game did not.** The brief asks to leave the game
+   alone unless the name breaks a trademark. Psalm 18 has running, leaping, wind,
+   lightning, hail and clouds, so the theme fits the modes that were there.
+2. **Only clearing a level scores.** A score for part of a level would fill the
+   five with unfinished runs, and the best percentage already records those.
+3. **No levels were added.** There are 110. The work went into making each one
+   fair and the same every time.
+4. **Hidden levels are easier than they were**, because they could not be finished.
+5. **"Tang Studios" and its hidden look stay.** They are the owner's.
+6. **Verses** were checked by script against a digital King James text. Lines about
+   wrath and war were passed over.
+7. **The balance was measured with the solver.** No person has play-tested it.
