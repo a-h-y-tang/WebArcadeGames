@@ -1323,9 +1323,9 @@
     "thumbnail": "games/WallsOfJericho/screenshot.png"
   },
   {
-    "id": "whack-a-mole",
-    "name": "Whack-A-Mole",
-    "description": "Action game - tap moles as they pop up",
+    "id": "conies-in-the-rocks",
+    "name": "Conies in the Rocks",
+    "description": "Toss green to each cony before it ducks back into its cleft - twelve Bible rocks, thirty seconds each, and a top five to sign",
     "category": "Action",
     "dir": "WhackAMole",
     "path": "games/WhackAMole/index.html",

@@ -2,37 +2,66 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Whack-a-Mole</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Conies in the Rocks</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Whack-a-Mole</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
-            <span>Time: <strong id="time">30</strong></span>
-            <span>Level: <strong id="level">1</strong></span>
-        </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="500" height="500"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Whack-a-Mole</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space to start</p>
-                <button id="btn-start">Start Game</button>
+    <main id="game" inert>
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Rock</span><strong id="rock">1/12</strong></div>
+            <div class="stat"><span class="label">Fed</span><strong id="fed">0/16</strong></div>
+            <div class="stat"><span class="label">Time</span><strong id="time">30</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+        </header>
+        <canvas id="canvas" role="img" aria-label="Conies looking out of the clefts of a rock"></canvas>
+        <p id="controls-hint">Press a cony, or its number <kbd>1</kbd> to <kbd>9</kbd> &nbsp; <kbd>P</kbd> pause</p>
+    </main>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <div class="card">
+            <h1 id="overlay-title">Conies in the Rocks</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Rock</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div class="actions">
+                <button id="btn-continue" type="button" hidden>Continue</button>
+                <button id="btn-start" type="button">Start</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+            <div id="picker" hidden>
+                <button id="btn-back" type="button" aria-label="Previous rock">◀</button>
+                <span>Start from <strong id="pick-name" aria-live="polite"></strong></span>
+                <button id="btn-forward" type="button" aria-label="Next rock">▶</button>
             </div>
         </div>
-        <p id="controls-hint">Click a hole or press 1–9 to whack &nbsp;·&nbsp; Space to start &nbsp;·&nbsp; P to pause</p>
     </div>
+
+    <script src="rocks.js"></script>
     <script src="game.js"></script>
+    <script src="scores.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false, // the game sizes its own board: see fitBoard() in ui.js
             buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Tap a hole to whack · ❚❚ pause',
-            say: [[/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            hide: '#controls-hint',
         });
     </script>
 </body>

@@ -1,70 +1,121 @@
-# Whack-a-Mole — Design
+# Conies in the Rocks: design
 
 ## Concept
 
-The classic fairground reflex game on an HTML5 canvas. Moles pop out of a
-3×3 grid of holes; you bop each one before it ducks back down. Every hit
-scores points; every mole that escapes is a miss. You have a fixed time
-budget — rack up the highest score before the clock runs out.
+Creatures pop up out of nine holes and you reach each one before it ducks back down. Here
+they are conies (rock badgers) looking out of the clefts of a rock, and what you toss them is
+a handful of green. The theme is Psalm 104: "the rocks for the conies" (verse 18), and "these
+wait all upon thee; that thou mayest give them their meat in due season" (verse 27).
+
+The game was called Whack-a-Mole, after an arcade machine whose name is a trademark, so it
+has a new name and new art. The folder keeps its old name, as with the other renamed games,
+so that links go on working.
+
+**Kept:** nine places on a 3 × 3 grid, keys 1 to 9, rounds of 30 seconds that quicken every
+ten, 10 points each, no penalty for an empty cleft.
+**Added:** twelve rocks, each with a goal; conies that come in pairs, families and trails; a
+bonus; a top five; a saved journey.
+
+## Files
+
+| File | Holds |
+|---|---|
+| `rocks.js` | The twelve rocks as data |
+| `game.js` | The rules: coming out, waiting, feeding, the clock. It does not touch the page |
+| `scores.js` | Everything kept in local storage |
+| `draw.js` | The picture. It reads a round and never changes one |
+| `ui.js` | Cards, input, fitting the screen, main loop |
+
+They are plain scripts that share one scope, so the game opens from a file with no build.
 
 ## Mechanics
 
-- **Grid of holes** — nine holes in a 3×3 layout, each independently
-  `empty`, `up` (a mole is showing), or `hit` (just bopped, briefly flashing).
-- **Spawning** — while the game runs, a spawn timer pops a mole up in a random
-  empty hole. As the level rises the interval shrinks and moles stay up for
-  less time, so the game speeds up.
-- **Whacking** — clicking a hole (or pressing its number key `1`–`9`) while a
-  mole is `up` scores points and drops the mole. A hole can only be scored
-  once per appearance, so mashing the same hole does nothing extra.
-- **Misses** — a mole whose up-timer expires before it is bopped ducks back
-  down and counts as a miss.
-- **Timer & levels** — the game lasts `GAME_TIME` (30 s). The level rises every
-  10 s of elapsed play, quickening spawns. When the clock hits zero the game
-  ends.
-- **Scoring** — `HIT_POINTS` (10) per successful whack. The best score is
-  persisted to `localStorage` under `whack-a-mole-best`.
+- **Board.** 600 × 600 units, whatever the size on screen. `cleftSpot` says where each cleft
+  is, and `cleftAt` which third of the board a press is in. The whole third counts, so a near
+  miss still feeds.
+- **Time.** Steps of 1/120 s, so a round is the same at any frame rate.
+- **A cleft** is `empty`, `up` or `fed`. A fed cony eats for a moment before the cleft is free.
+- **Comings.** `one`, `pair` (any two), `family` (three in a line, at once) and `trail` (three,
+  one after another). They only go to open clefts that are free and not already promised. After
+  a larger coming the pause is longer.
+- **Pace.** After 10 and 20 seconds both the wait and the pause between comings get shorter.
+- **End.** At 30 seconds the rock is cleared if the goal is met. If not, the journey is over.
+  Meeting the goal and letting none go in hungry pays 50 more.
+- **Pausing** hides the conies, so that it cannot be used to look around.
+
+**Difficulty** was set with a simulated player, `playRock` in the test helpers. It notices a
+cony after 0.28 s and then needs so long for each toss. The tests hold that 0.4 s is enough
+for every rock, that 0.5 s clears the first six nine times in ten and the last less than seven
+in ten, and that 0.7 s clears the first three. No person has
+play-tested the balance.
 
 ## Controls
 
-| Input | Action |
+| Key | Mouse or touch | Action |
+|---|---|---|
+| `1` to `9` | press or tap a cleft | toss green to it |
+| `P` or `Esc` | ❚❚ | pause |
+| `Space` or `Enter` | a button | the main button of a card |
+
+## Screens
+
+`menu`, `scores`, `playing`, `paused`, `cleared`, `over` and `won`. Every screen but
+`playing` is the same card with other words, and the game behind it is `inert`. Presses are
+ignored for half a second after a round ends, because they were meant for the game. Leaving
+the window pauses.
+
+## High scores and saving
+
+| Key | Holds |
 |---|---|
-| Mouse click | Whack the mole in the clicked hole |
-| Keys 1–9 | Whack the corresponding hole (top-left = 1, bottom-right = 9) |
-| Space | Start / restart |
-| P | Pause / resume |
+| `conies-scores` | The top five: `{ name, score, rock }` |
+| `conies-save` | `{ rock, score, earned }`: the score at the start of the rock, and the score now |
+| `conies-reached`, `-name` | Rocks open, last name used |
+| `whack-a-mole-best` | The old game's one best score. Read, never written |
 
-## Architecture
+A score goes on the list the moment a journey ends, under the last name used. Signing it only
+changes the name, so closing the page at the name box loses nothing. Between equal scores the
+older stays ahead. Going on with a journey begins its rock again with `score`, so nothing is
+won twice; leaving it for a new one puts `earned` on the list. What is read back is checked,
+and if storage is blocked things are remembered until the page is closed.
 
-Mirrors the other games in this repo for consistency:
+## Any screen
 
-- Fixed **500×500** canvas; the 3×3 hole grid fills it.
-- All meaningful state (`holes`, `score`, `best`, `timeLeft`, `level`,
-  `misses`, `state`) plus the constants and pure functions (`step`,
-  `startGame`, `popMole`, `whack`, `holeAt`, `endGame`, …) are declared as
-  globals so Playwright can inspect and drive them via `page.evaluate`.
-- Time is in **milliseconds**; `step(dt)` advances the whole simulation
-  (spawn timer, per-mole up-timers, game clock, level) by `dt` ms and is pure
-  with respect to time, so tests can fast-forward deterministically without
-  relying on `requestAnimationFrame`.
-- `state` is one of `idle | running | paused | over`.
-- Rendering (`draw`) is isolated from simulation (`step`).
+`fitBoard()` gives the board the largest square there is room for and backs it with the
+screen's own pixels. On a phone held upright the pause button has a strip below it; held
+sideways the figures stand to the left of the board. Scenery is painted once for each size.
+
+## Bugs fixed in this pass
+
+1. Holding a number key down hit whatever came up in that hole.
+2. A press counted only when the button was let go, and only inside a circle smaller than the
+   hole's own third of the board. The top of a mole's head was outside it.
+3. `Ctrl+1` to `Ctrl+9` played the game and stopped the browser from changing tabs, and
+   `Ctrl+P` paused it.
+4. The game ran on behind other windows.
+5. The board was a fixed 500 pixels and was blurred on phones.
+6. Space or Enter pressed in the last moment of a round skipped the result.
+7. On a French keyboard the number row did nothing without Shift.
+
+## Tests
+
+`rules.spec.js` covers the rules, the rocks, the balance and storage; `play.spec.js` plays
+with mouse and keys and goes through the cards; `conies.touch.spec.js` plays on a phone by
+touch alone. `autoRun` in `ui.js` lets them stop the clock and call `tick` themselves. The old
+tests were rewritten, since the code that they called has been replaced.
 
 ## Assumptions
 
-- **Determinism vs. random spawns.** Real Whack-a-Mole pops moles at random.
-  Auto-spawning uses `Math.random` to choose an empty hole, which only affects
-  *which* hole lights up. Tests that need determinism set `autoSpawn = false`
-  and drive individual moles with `popMole(index)` — the same
-  set-up-state-explicitly pattern the Breakout suite uses for the ball.
-- **Simpler interpretation chosen where ambiguous:** clicking an empty hole is
-  harmless (no miss penalty); there is no combo/streak multiplier; there are
-  no "bomb" moles to avoid. These keep the first version focused and clearly
-  testable.
-- Only one mole is guaranteed at a time via the spawn interval, but the model
-  supports several holes being `up` simultaneously.
-- A single central home page for the repo is out of scope for this folder;
-  the game is openable via its own `index.html`, matching the existing games.
-- The pre-existing `playwright.config.js` contained duplicate `const`
-  declarations that made it a syntax error (breaking every game's tests). It
-  was corrected as part of this work so the suite can run.
+- "Whack" became "feed". That changes the art and the words, not what the hand does.
+- The old game was one round of 30 seconds. Each rock is such a round, and the goal is what
+  leads from one to the next.
+- There are no lives. A missed goal ends the journey, and it can be tried again from that
+  rock with no score. Closing the page in the middle of a rock lets it be played again; that
+  is not worth preventing in a game against oneself.
+- The old best score becomes a row of the top five, signed "Friend". A cony is worth what a
+  mole was, so it can be compared with new ones.
+- On a number pad, `7` is still the bottom left cleft, as the numbers on the board say.
+- "Cony" in the King James Version is the rock hyrax, and is drawn as one. The Bible does not
+  say that conies lived at these twelve rocks. The clefts and goals are made up for the game.
+- Verses are from the King James Version, checked by script against a digital copy. Some are
+  part of a longer verse, and "…" shows words left out at the beginning.
