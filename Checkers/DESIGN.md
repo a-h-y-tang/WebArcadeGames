@@ -57,18 +57,20 @@ The side ahead is paid for trading and for bringing its kings closer, or it woul
 wander. A small random amount is added to each choice so that games differ.
 
 The strengths were set with simulated games (the script is not in the repository):
-24 games for each player at each table, a draw counting half. The share of points won:
+24 to 40 games for each player at each table, with a draw counting half. The share of
+points won, in per cent:
 
 | Player | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 60 positions, 10% slips | 94 | 88 | 48 | 58 | 48 | 54 | 13 | 15 | 10 | 0 | 2 | 0 |
-| 600 positions, 5% slips | 96 | 96 | 94 | 85 | 73 | 83 | 48 | 17 | 29 | 13 | 6 | 0 |
-| 3,000 positions | 100 | 98 | 100 | 94 | 100 | 92 | 90 | 94 | 60 | 42 | 15 | 8 |
-| The hint player (8 games each) | 100 | 100 | 100 | 100 | 100 | 100 | 94 | 88 | 69 | 75 | 63 | 56 |
+| One turn ahead, 30% slips | 73 | 30 | 25 | 8 | 5 | 8 | 0 | 1 | 3 | 0 | 0 | 0 |
+| 60 positions, 15% slips | 95 | 70 | 55 | 35 | 30 | 26 | 8 | 5 | 3 | 0 | 0 | 0 |
+| 800 positions, 5% slips | 98 | 100 | 91 | 84 | 73 | 75 | 48 | 23 | 25 | 2 | 6 | 3 |
+| 3,000 positions | 100 | 100 | 98 | 94 | 100 | 88 | 88 | 92 | 73 | 35 | 19 | 6 |
 
-The old opponent, which looked six turns ahead, won 88% of its points at table 1, 58% at
-table 7 and 20% at table 12, from 5 to 12 games at each.
-The slowest reply seen on a desktop machine was 48 ms. No person has play-tested the tables.
+The hint player won 63% at table 12 (8 games). The old opponent, which looked six turns
+ahead, won 90% at table 1, 58% at table 7 and 18% at table 12 (14 to 20 games at each).
+The slowest reply seen on a desktop machine was 48 ms. No person has play-tested the
+tables.
 
 ## Code shape
 

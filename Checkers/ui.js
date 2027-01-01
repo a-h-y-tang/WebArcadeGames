@@ -106,7 +106,7 @@ function resultText() {
     const { kind, why, table, points, score, tries, ended, finished } = result;
     const { name } = TABLES[table - 1];
     const reason = kind === 'left' ? '' : `${WHY[kind][why]} `;
-    if (finished) return ['All twelve tables!', quote(TABLES[table - 1]), `${reason}You have won at every one. Your score is ${score}.`, 'New run'];
+    if (finished) return ['All twelve tables!', quote(TABLES[table - 1]), `${reason}You have won at the last of them. Your score is ${score}.`, 'New run'];
     if (ended) return ['Well played', '', `${reason}You reached table ${table}, ${name}. Your score is ${score}.`, `Begin at table ${table}`];
     if (kind === 'won') return ['You win!', quote(TABLES[table - 1]), `${reason}${points} points.`, `On to table ${table + 1}`];
     if (kind === 'lost') return ['Black wins this one', '', `${reason}${tries === 1 ? '1 try' : `${tries} tries`} left.`, 'Try again'];

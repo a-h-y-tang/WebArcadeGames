@@ -52,7 +52,7 @@ any of them. If the jump forks, the game waits for you to choose the way.
 
 ### Tips
 
-- Keep your men together. A man with one behind it cannot be jumped.
+- Keep your men together. A man with another right behind it cannot be jumped that way.
 - Leave men on your back row, and Black gets no kings.
 - Give one man to take two: Black has to jump as well.
 - When you are ahead, trade piece for piece.

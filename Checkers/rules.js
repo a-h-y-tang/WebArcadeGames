@@ -130,7 +130,7 @@ const WHIM = 4; // a man is worth 100: enough to vary its games without weakenin
 /**
  * The computer's turn, or null if there is none. `skill` sets how well it plays:
  *   slip   the share of turns played without thinking
- *   nodes  how many positions it may look at
+ *   nodes  how many positions it may look at beyond its very next turn
  * `random` returns 0 to 1, as Math.random does. `turns` narrows the choice, for
  * a jump already begun.
  */
@@ -145,10 +145,10 @@ function bestTurn(pos, { nodes, slip = 0 }, random = Math.random, turns = turnsF
     });
     // Look one turn further each time until the allowance is spent. A search cut
     // short is dropped, and the best turn so far goes first in the next.
-    const budget = { left: nodes };
+    // Looking one turn ahead is always finished, whatever the allowance.
+    const budget = { left: Infinity };
     let best = ranked[0];
     for (let depth = 1; depth <= DEEPEST; depth++) {
-        if (depth === 1) budget.left += 200; // always enough to see one turn ahead
         let top = -Infinity, found = null;
         for (const choice of ranked) {
             let value = choice.whim - search(choice.cells, other(pos.turn), depth - 1, 1, -Infinity, choice.whim - top, budget);
@@ -161,6 +161,7 @@ function bestTurn(pos, { nodes, slip = 0 }, random = Math.random, turns = turnsF
         ranked.splice(ranked.indexOf(best), 1);
         ranked.unshift(best);
         if (Math.abs(top) > WIN / 2) break; // settled, one way or the other
+        if (depth === 1) budget.left = nodes;
     }
     return best.turn;
 }
