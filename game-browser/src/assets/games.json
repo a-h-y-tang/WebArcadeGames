@@ -747,6 +747,15 @@
     "thumbnail": "games/MarbleShooter/screenshot.png"
   },
   {
+    "id": "bezalels-tiles",
+    "name": "Bezalel's Tiles",
+    "description": "Lay seven craftsman's tiles inside a shadowed figure so they cover it exactly",
+    "category": "Puzzle",
+    "dir": "BezalelsTiles",
+    "path": "games/BezalelsTiles/index.html",
+    "thumbnail": "games/BezalelsTiles/screenshot.png"
+  },
+  {
     "id": "marble-spiral",
     "name": "Marble Spiral",
     "description": "A train of marbles winds toward the centre - line up three of a colour to pop them and clear the spiral",
