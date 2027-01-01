@@ -938,7 +938,7 @@
   {
     "id": "praise-echo",
     "name": "Praise Echo",
-    "description": "Praise Him with trumpet, strings, drum and bells - echo the growing melody back without a slip",
+    "description": "Listen to a melody of trumpet, harp, timbrel and bell, and echo it as it grows, through twelve songs of the Bible",
     "category": "Puzzle",
     "dir": "PraiseEcho",
     "path": "games/PraiseEcho/index.html",
