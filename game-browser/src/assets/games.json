@@ -927,9 +927,9 @@
     "thumbnail": "games/PlanetDefender/screenshot.png"
   },
   {
-    "id": "pong",
-    "name": "Pong",
-    "description": "Classic arcade paddle game",
+    "id": "streets-of-the-city",
+    "name": "Streets of the City",
+    "description": "Bat a ball back and forth with a friend at the other end of the street - first to seven, on twelve streets of old Jerusalem, with a top five to sign",
     "category": "Sports",
     "dir": "Pong",
     "path": "games/Pong/index.html",

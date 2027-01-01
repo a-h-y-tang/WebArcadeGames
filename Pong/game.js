@@ -1,322 +1,276 @@
-// ---------------------------------------------------------------------------
-// Pong — the classic two-paddle rally game, you (left) vs. an AI (right).
-// All motion is time-based (pixels per second) and integrated with a delta
-// time `dt` (seconds). `update(dt)` is a pure physics step with no `state`
-// check, so tests can drive the simulation deterministically.
-// ---------------------------------------------------------------------------
+// Streets of the City: the rules. Two friends, one at each end of a street, send a
+// ball back and forth with their bats. A ball that gets past a bat is a point to the
+// other side; seven points win the match.
+//
+// Nothing here draws. ui.js calls step(ms); this calls showScreen, hideOverlay and
+// updateHud, which are in ui.js.
 
 const WIDTH = 700;
 const HEIGHT = 500;
-
-// Tunables
-const PADDLE_W = 12;
-const PADDLE_H = 80;
-const PADDLE_MARGIN = 24;        // gap between paddle and side wall
-const PADDLE_SPEED = 460;        // player paddle, px / second
-const AI_SPEED = 300;            // CPU paddle, px / second (below the ball → beatable)
+const BAT_W = 12;
+const BAT_MARGIN = 24;    // between a bat and its end of the street
+const YOUR_SPEED = 460;   // pixels a second, with a key held
 const BALL_R = 7;
-const BALL_START_SPEED = 340;    // px / second
-const SPEEDUP = 1.06;            // ball speed-up per paddle hit
-const MAX_SPEED = 680;           // px / second
-const MAX_BOUNCE_ANGLE = 0.72;   // radians (~41°) of deflection at a paddle edge
-const SERVE_ANGLE = 0.35;        // radians of vertical angle on a serve
-const WIN_SCORE = 7;
+const FASTER = 1.06;      // the ball, each time a bat strikes it
+const MAX_ANGLE = 0.72;   // radians, off the very end of a bat
+const SERVE_ANGLE = 0.35; // radians, the steepest a serve can be
+const LEAST_ACROSS = 0.5; // of its speed the ball keeps along the street
+const UNEVEN = 0.06;      // radians, the most a rough surface can turn it aside
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scorePlayerEl = document.getElementById('score-player');
-const scoreCpuEl = document.getElementById('score-cpu');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const WIN_POINTS = 7;
+const POINT_SCORE = 100;
+const RETURN_SCORE = 10;  // for each of your returns in a point you win
+const MAX_RETURNS = 10;   // that count
+const MARGIN_SCORE = 50;  // for each point you win a match by
 
-// --- State ---
-let player, cpu, ball, playerScore, cpuScore, rally, bestRally, state, keys, lastTime, animId;
+const SERVE_MS = 1000;    // the ball waits before a serve
+const RESUME_MS = 800;    // and after a pause
+const SLICE_MS = 4;       // the longest single move: under 3 pixels, so nothing is jumped over
+
+let state = 'idle';       // idle, playing, paused, cleared or over
+let won = false;          // the last street is won
+let level = 1;
+let score = 0;
+let points = { yours: 0, theirs: 0 };
+let lastPoint = '';       // yours, theirs, or nothing yet
+let rally = 0;            // times the ball has gone over since the serve
+let returns = 0;          // how many of those were yours
+let lastHit = '';         // who struck the ball last
+let slip = 0;             // how far out your friend's guess is, this time
+let wait = 0;             // ms before the ball moves
+let elapsed = 0;          // ms the ball has been in play, which the sheep walk by
+let bestRally = loadBestRally();
+let best = loadBest();
+let reached = loadReached();
+const held = { up: false, down: false };
+const you = { x: BAT_MARGIN + BAT_W / 2, y: HEIGHT / 2, h: 0 };
+const friend = { x: WIDTH - BAT_MARGIN - BAT_W / 2, y: HEIGHT / 2, h: 0 };
+const ball = { x: WIDTH / 2, y: HEIGHT / 2, vx: 0, vy: 0 };
+
+const street = () => STREETS[level - 1];
+const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+
+// Chance, from a seed, so that a match can be played again exactly.
+let seed = 1;
+function seedRng(n) { seed = (n % 2147483646) + 1; }
+function random() {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+}
+seedRng(Date.now());
+const eitherWay = () => random() * 2 - 1;
 
 // ---------------------------------------------------------------------------
-// Helpers
+// The street
 // ---------------------------------------------------------------------------
-function clamp(v, lo, hi) {
-    return v < lo ? lo : v > hi ? hi : v;
+
+/** What stands in the street at this moment, both halves: { kind, x, y, r }. */
+function thingsNow() {
+    return street().things.flatMap(([kind, x, y, r, walk]) => {
+        const at = walk ? y + walk[0] * Math.sin((elapsed / 1000 / walk[1]) * Math.PI * 2) : y;
+        return [{ kind, x, y: at, r }, { kind, x: WIDTH - x, y: HEIGHT - at, r }];
+    });
 }
 
-function clampPaddle(p) {
-    p.y = clamp(p.y, p.h / 2, HEIGHT - p.h / 2);
-}
-
-function serveBall(scorer) {
-    // Re-centre and launch. Direction goes toward the side that conceded; the
-    // vertical angle flips with the running score. Fully deterministic.
-    ball.x = WIDTH / 2;
-    ball.y = HEIGHT / 2;
-    const dirX = scorer === 'cpu' ? -1 : 1; // default (start) serves toward the CPU
-    const vSign = (playerScore + cpuScore) % 2 === 0 ? 1 : -1;
-    ball.vx = dirX * Math.cos(SERVE_ANGLE) * BALL_START_SPEED;
-    ball.vy = vSign * Math.sin(SERVE_ANGLE) * BALL_START_SPEED;
-}
-
-// ---------------------------------------------------------------------------
-// Lifecycle
-// ---------------------------------------------------------------------------
-function startGame() {
-    playerScore = 0;
-    cpuScore = 0;
-    rally = 0;
-    player.y = HEIGHT / 2;
-    cpu.y = HEIGHT / 2;
-    keys = { up: false, down: false };
-
-    scorePlayerEl.textContent = playerScore;
-    scoreCpuEl.textContent = cpuScore;
-    serveBall(null);
-
-    overlay.classList.remove('visible');
-    state = 'running';
-    lastTime = null;
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
-}
-
-function endGame(winner) {
-    state = 'over';
-    overlayTitle.textContent = winner === 'player' ? 'You Win!' : 'Game Over';
-    overlayScore.textContent = `${playerScore} – ${cpuScore}`;
-    overlaySub.textContent = winner === 'player'
-        ? 'You beat the CPU — press ↑ to play again'
-        : 'The CPU won — press ↑ to try again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
-}
-
-function pauseGame() {
-    state = 'paused';
-    overlayTitle.textContent = 'Paused';
-    overlayScore.textContent = '';
-    overlaySub.textContent = 'Press P to resume';
-    btnStart.textContent = 'Resume';
-    overlay.classList.add('visible');
-}
-
-function resumeGame() {
-    state = 'running';
-    lastTime = null;
-    overlay.classList.remove('visible');
-    animId = requestAnimationFrame(loop);
-}
-
-function handleScore(scorer) {
-    if (scorer === 'player') playerScore++;
-    else cpuScore++;
-    scorePlayerEl.textContent = playerScore;
-    scoreCpuEl.textContent = cpuScore;
-    rally = 0;
-
-    if (playerScore >= WIN_SCORE) return endGame('player');
-    if (cpuScore >= WIN_SCORE) return endGame('cpu');
-    serveBall(scorer);
-}
-
-function registerRally() {
-    rally++;
-    if (rally > bestRally) {
-        bestRally = rally;
-        bestEl.textContent = bestRally;
-        localStorage.setItem('pong-best', bestRally);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Physics — one deterministic step. No `state` gating on purpose.
-// ---------------------------------------------------------------------------
-function collidePaddle(p, dirX) {
-    // Only reflect when the ball is heading toward this paddle.
-    if (Math.sign(ball.vx) !== -dirX) return false;
-
-    const x1 = p.x - p.w / 2, x2 = p.x + p.w / 2;
-    const y1 = p.y - p.h / 2, y2 = p.y + p.h / 2;
-    const cx = clamp(ball.x, x1, x2);
-    const cy = clamp(ball.y, y1, y2);
-    if (Math.hypot(ball.x - cx, ball.y - cy) > ball.r) return false;
-
-    // Deflection angle from where the ball struck the paddle face.
-    const offset = clamp((ball.y - p.y) / (p.h / 2), -1, 1);
-    const angle = offset * MAX_BOUNCE_ANGLE;
-    const speed = Math.min(Math.hypot(ball.vx, ball.vy) * SPEEDUP, MAX_SPEED);
-
-    ball.vx = dirX * Math.cos(angle) * speed;
+/** Turns the ball back off something round. True if it was struck. */
+function bounceOff({ x, y, r }) {
+    const dx = ball.x - x;
+    const dy = ball.y - y;
+    const gap = Math.hypot(dx, dy);
+    if (gap >= r + BALL_R) return false;
+    const [nx, ny] = gap ? [dx / gap, dy / gap] : [-Math.sign(ball.vx), 0];
+    ball.x = x + nx * (r + BALL_R);
+    ball.y = y + ny * (r + BALL_R);
+    const into = ball.vx * nx + ball.vy * ny;
+    if (into >= 0) return true; // a sheep has walked up behind it
+    const speed = Math.hypot(ball.vx, ball.vy);
+    // Nothing here is quite smooth, so the ball cannot go round one path for ever.
+    const angle = Math.atan2(ball.vy - 2 * into * ny, ball.vx - 2 * into * nx) + eitherWay() * UNEVEN;
+    ball.vx = Math.cos(angle) * speed;
     ball.vy = Math.sin(angle) * speed;
-    ball.x = dirX > 0 ? x2 + ball.r : x1 - ball.r; // push clear of the paddle
-
-    registerRally();
+    // Or it could go up and down between two walls and never reach a bat.
+    const least = (LEAST_ACROSS + random() * UNEVEN) * speed;
+    if (Math.abs(ball.vx) < least) {
+        ball.vx = (Math.sign(nx) || Math.sign(ball.vx) || 1) * least;
+        ball.vy = Math.sign(ball.vy) * Math.sqrt(speed ** 2 - ball.vx ** 2);
+    }
     return true;
 }
 
-function update(dt) {
-    // Player paddle (held keys)
-    if (keys.up) player.y -= PADDLE_SPEED * dt;
-    if (keys.down) player.y += PADDLE_SPEED * dt;
-    clampPaddle(player);
+// ---------------------------------------------------------------------------
+// Bats
+// ---------------------------------------------------------------------------
 
-    // CPU paddle: chase the ball while it approaches, else drift to centre.
-    const target = ball.vx > 0 ? ball.y : HEIGHT / 2;
-    const diff = target - cpu.y;
-    const step = AI_SPEED * dt;
-    cpu.y += Math.abs(diff) <= step ? diff : Math.sign(diff) * step;
-    clampPaddle(cpu);
+const keepIn = (bat) => { bat.y = clamp(bat.y, bat.h / 2, HEIGHT - bat.h / 2); };
 
-    // Ball
+/** Puts your bat here, for the mouse and the finger. */
+function moveTo(y) {
+    if (state !== 'playing') return;
+    you.y = y;
+    keepIn(you);
+}
+
+function moveYou(dt) {
+    you.y += (held.down - held.up) * YOUR_SPEED * dt;
+    keepIn(you);
+}
+
+/** Your friend goes to meet a ball that is coming, and otherwise back to the middle. */
+function moveFriend(dt) {
+    const target = ball.vx > 0 && !wait ? ball.y + slip : HEIGHT / 2;
+    const most = street().quick * dt;
+    friend.y += clamp(target - friend.y, -most, most);
+    keepIn(friend);
+}
+
+function countHit(side) {
+    if (side === lastHit) return; // it came back off something in the street
+    lastHit = side;
+    rally += 1;
+    if (side === 'yours') returns += 1;
+    if (rally > bestRally) {
+        bestRally = Math.max(rally, loadBestRally()); // another tab may have done better
+        store.set(RALLY_KEY, bestRally);
+    }
+}
+
+/** Sends the ball back, away from the end of the bat that struck it. `way` is 1 or -1. */
+function strike(bat, way, side) {
+    if (Math.sign(ball.vx) === way) return;
+    const dx = ball.x - clamp(ball.x, bat.x - BAT_W / 2, bat.x + BAT_W / 2);
+    const dy = ball.y - clamp(ball.y, bat.y - bat.h / 2, bat.y + bat.h / 2);
+    if (Math.hypot(dx, dy) > BALL_R) return;
+    const angle = clamp((ball.y - bat.y) / (bat.h / 2), -1, 1) * MAX_ANGLE;
+    const speed = Math.min(Math.hypot(ball.vx, ball.vy) * FASTER, street().top);
+    ball.vx = way * Math.cos(angle) * speed;
+    ball.vy = Math.sin(angle) * speed;
+    ball.x = bat.x + way * (BAT_W / 2 + BALL_R);
+    slip = eitherWay() * street().slip; // a new guess, or a friend and a wall could play for ever
+    countHit(side);
+}
+
+// ---------------------------------------------------------------------------
+// Play
+// ---------------------------------------------------------------------------
+
+/** The ball waits in the middle, then goes to whoever lost the last point. */
+function serve() {
+    const angle = eitherWay() * SERVE_ANGLE;
+    const way = lastPoint === 'theirs' ? -1 : 1;
+    ball.x = WIDTH / 2;
+    ball.y = HEIGHT / 2;
+    ball.vx = way * Math.cos(angle) * street().serve;
+    ball.vy = Math.sin(angle) * street().serve;
+    slip = eitherWay() * street().slip;
+    rally = 0;
+    returns = 0;
+    lastHit = '';
+    wait = SERVE_MS;
+}
+
+function moveBall(dt) {
     ball.x += ball.vx * dt;
     ball.y += ball.vy * dt;
-
-    // Top / bottom walls
-    if (ball.y - ball.r < 0) {
-        ball.y = ball.r;
+    thingsNow().forEach(bounceOff);
+    if (ball.y < BALL_R) {
+        ball.y = BALL_R;
         ball.vy = Math.abs(ball.vy);
-    } else if (ball.y + ball.r > HEIGHT) {
-        ball.y = HEIGHT - ball.r;
+    } else if (ball.y > HEIGHT - BALL_R) {
+        ball.y = HEIGHT - BALL_R;
         ball.vy = -Math.abs(ball.vy);
     }
-
-    // Paddles
-    collidePaddle(player, +1);
-    collidePaddle(cpu, -1);
-
-    // Scoring
-    if (ball.x - ball.r > WIDTH) handleScore('player');
-    else if (ball.x + ball.r < 0) handleScore('cpu');
+    strike(you, 1, 'yours');
+    strike(friend, -1, 'theirs');
+    if (ball.x > WIDTH + BALL_R) endPoint('yours');
+    else if (ball.x < -BALL_R) endPoint('theirs');
 }
 
-// ---------------------------------------------------------------------------
-// Game loop
-// ---------------------------------------------------------------------------
-function loop(timestamp) {
-    if (state !== 'running') return;
-    if (lastTime == null) lastTime = timestamp;
-    let dt = (timestamp - lastTime) / 1000;
-    lastTime = timestamp;
-    if (dt > 0.05) dt = 0.05; // clamp big gaps (tab switches)
-
-    update(dt);
-    draw();
-    animId = requestAnimationFrame(loop);
-}
-
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
-function draw() {
-    ctx.fillStyle = '#05070d';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    // Centre net
-    ctx.strokeStyle = '#30363d';
-    ctx.lineWidth = 4;
-    ctx.setLineDash([12, 14]);
-    ctx.beginPath();
-    ctx.moveTo(WIDTH / 2, 0);
-    ctx.lineTo(WIDTH / 2, HEIGHT);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Large scores either side of the net
-    ctx.fillStyle = '#1f2937';
-    ctx.font = '700 76px system-ui, sans-serif';
-    ctx.textBaseline = 'top';
-    ctx.textAlign = 'right';
-    ctx.fillText(String(playerScore), WIDTH / 2 - 40, 24);
-    ctx.textAlign = 'left';
-    ctx.fillText(String(cpuScore), WIDTH / 2 + 40, 24);
-
-    // Paddles
-    ctx.fillStyle = '#e6edf3';
-    drawPaddle(player);
-    ctx.fillStyle = '#7dd3fc';
-    drawPaddle(cpu);
-
-    // Ball
-    ctx.fillStyle = '#e6edf3';
-    ctx.shadowColor = '#e6edf3';
-    ctx.shadowBlur = 10;
-    ctx.beginPath();
-    ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-}
-
-function drawPaddle(p) {
-    ctx.fillRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h);
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-const HELD = {
-    ArrowUp: 'up', w: 'up', W: 'up',
-    ArrowDown: 'down', s: 'down', S: 'down',
-};
-
-function isStartKey(k) {
-    return k in HELD || k === ' ' || k === 'Spacebar' || k === 'Enter';
-}
-
-document.addEventListener('keydown', e => {
-    const k = e.key;
-
-    // Pause toggle
-    if (k === 'p' || k === 'P') {
-        if (state === 'running') pauseGame();
-        else if (state === 'paused') resumeGame();
-        return;
-    }
-
-    // Start / restart from an overlay
-    if (state !== 'running') {
-        if (isStartKey(k)) {
-            startGame();
-            // fall through so the same key also registers as held
+/** Moves play on by this many ms. */
+function step(ms) {
+    for (let left = ms; left > 0 && state === 'playing'; left -= SLICE_MS) {
+        const slice = Math.min(left, SLICE_MS);
+        moveYou(slice / 1000);
+        moveFriend(slice / 1000);
+        if (wait > 0) {
+            wait = Math.max(0, wait - slice);
+            if (!wait) updateHud();
         } else {
-            return;
+            elapsed += slice;
+            moveBall(slice / 1000);
         }
     }
+}
 
-    if (k in HELD) {
-        keys[HELD[k]] = true;
-        e.preventDefault();
+function endPoint(side) {
+    points[side] += 1;
+    lastPoint = side;
+    if (side === 'yours') score += POINT_SCORE + RETURN_SCORE * Math.min(returns, MAX_RETURNS);
+    serve();
+    if (points.yours >= WIN_POINTS) winStreet();
+    else if (points.theirs >= WIN_POINTS) endGame(false);
+    updateHud();
+}
+
+// ---------------------------------------------------------------------------
+// The game
+// ---------------------------------------------------------------------------
+
+/** Lays out a street, with the ball waiting to be served. */
+function openStreet(n) {
+    level = n;
+    points = { yours: 0, theirs: 0 };
+    lastPoint = '';
+    elapsed = 0;
+    for (const bat of [you, friend]) {
+        bat.y = HEIGHT / 2;
+        bat.h = street().bat;
     }
-});
+    serve();
+}
 
-document.addEventListener('keyup', e => {
-    const k = e.key;
-    if (k in HELD) keys[HELD[k]] = false;
-});
+function play(n) {
+    openStreet(n);
+    state = 'playing';
+    hideOverlay();
+    updateHud();
+}
 
-canvas.addEventListener('mousemove', e => {
-    if (state !== 'running') return;
-    const rect = canvas.getBoundingClientRect();
-    // Scale in case the canvas is displayed at a different CSS size.
-    const scaleY = canvas.height / rect.height;
-    player.y = clamp((e.clientY - rect.top) * scaleY, player.h / 2, HEIGHT - player.h / 2);
-});
+function startGame(n) {
+    score = 0;
+    won = false;
+    play(n);
+}
 
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') resumeGame();
-    else startGame();
-});
+function nextStreet() { play(level + 1); }
 
-// ---------------------------------------------------------------------------
-// Init — a still, centred board behind the start overlay.
-// ---------------------------------------------------------------------------
-bestRally = parseInt(localStorage.getItem('pong-best') || '0', 10);
-bestEl.textContent = bestRally;
-playerScore = 0;
-cpuScore = 0;
-rally = 0;
-keys = { up: false, down: false };
-player = { x: PADDLE_MARGIN + PADDLE_W / 2, y: HEIGHT / 2, w: PADDLE_W, h: PADDLE_H };
-cpu = { x: WIDTH - PADDLE_MARGIN - PADDLE_W / 2, y: HEIGHT / 2, w: PADDLE_W, h: PADDLE_H };
-ball = { x: WIDTH / 2, y: HEIGHT / 2, vx: 0, vy: 0, r: BALL_R };
-state = 'idle';
-draw();
+function winStreet() {
+    score += MARGIN_SCORE * (points.yours - points.theirs);
+    if (level === STREETS.length) {
+        endGame(true);
+        return;
+    }
+    reached = Math.max(reached, loadReached(), level + 1); // another tab may be further on
+    store.set(REACHED_KEY, reached);
+    state = 'cleared';
+    showScreen('cleared');
+}
+
+function endGame(victory) {
+    won = victory;
+    state = 'over';
+    showScreen(victory ? 'won' : 'over');
+}
+
+function pauseGame() {
+    if (state !== 'playing') return;
+    state = 'paused';
+    showScreen('paused');
+}
+
+function resumeGame() {
+    state = 'playing';
+    lastPoint = ''; // the banner says Ready
+    wait = Math.max(wait, RESUME_MS);
+    hideOverlay();
+    updateHud();
+}
