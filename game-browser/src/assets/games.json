@@ -344,7 +344,7 @@
   {
     "id": "feast-of-booths",
     "name": "Feast of Booths",
-    "description": "Pitch a booth of palm branches beside every palm in the camp - the edge counts tell you where",
+    "description": "Pitch a booth beside every palm in twelve camps from Succoth to Jerusalem, in this logic puzzle",
     "category": "Puzzle",
     "dir": "FeastOfBooths",
     "path": "games/FeastOfBooths/index.html",
