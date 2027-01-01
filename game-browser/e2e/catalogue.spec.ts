@@ -57,7 +57,7 @@ test.describe('Catalogue data', () => {
     expect(games.filter((g) => !CATEGORIES.includes(g.category)).map((g) => g.name)).toEqual([]);
   });
 
-  // Games that were filed under the wrong category.
+  // Games that were filed under the wrong category, by name or by folder.
   const expected: Record<string, string> = {
     Farkle: 'Cards & Dice',
     Yahtzee: 'Cards & Dice',
@@ -73,7 +73,7 @@ test.describe('Catalogue data', () => {
   };
   for (const [name, category] of Object.entries(expected)) {
     test(`${name} is filed under ${category}`, () => {
-      expect(games.find((g) => g.name === name)?.category).toBe(category);
+      expect(games.find((g) => g.name === name || g.dir === name)?.category).toBe(category);
     });
   }
 });

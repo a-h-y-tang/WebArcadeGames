@@ -2,46 +2,99 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Yahtzee</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Twelve Baskets</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Yahtzee</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
+    <main class="wrap" id="wrap">
+        <header class="hud">
+            <div class="stat"><span class="label">Turn</span><strong id="turn">1</strong></div>
+            <div class="stat"><span class="label" id="points-label">Points</span><strong id="points">0</strong></div>
+            <div class="stat"><span class="label" id="score-label">Score</span><strong id="score">0</strong></div>
+            <div class="stat" id="tries-stat"><span class="label">Tries</span><strong id="tries">3</strong></div>
+        </header>
+        <div class="scene">
+            <canvas id="canvas" role="img" aria-label="Twelve baskets on the green grass"></canvas>
+            <p id="place-name"></p>
         </div>
+        <div id="dice" role="group" aria-label="Dice"></div>
+        <p id="tip"></p>
+        <div class="actions-main">
+            <button id="btn-roll" type="button" class="primary">Roll</button>
+            <button id="btn-help" type="button">Scoring</button>
+            <button id="btn-menu" type="button">Menu</button>
+        </div>
+        <div id="card" role="group" aria-label="Card"></div>
+        <footer class="help">
+            <span><kbd>Space</kbd> roll</span>
+            <span><kbd>1</kbd>–<kbd>5</kbd> hold</span>
+            <span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> write in a row</span>
+            <span><kbd>M</kbd> menu</span>
+        </footer>
+    </main>
 
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="500" height="130"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Yahtzee</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or Enter to start</p>
-                <button id="btn-start">Start Game</button>
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-text">
+        <div class="panel">
+            <h1 id="overlay-title">Twelve Baskets</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-text"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="place-scores" class="list" hidden>
+                <caption>The twelve places</caption>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Place</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <table id="card-scores" class="list" hidden>
+                <caption>One full card</caption>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <table id="values" class="list" hidden>
+                <tbody>
+                    <tr><td>Ones to Sixes</td><td>add the dice of that face</td></tr>
+                    <tr><td>Two Fishes</td><td>35 more if those six rows make 63</td></tr>
+                    <tr><td>Three Alike, Four Alike</td><td>add all five dice</td></tr>
+                    <tr><td>Three and Two</td><td>25 for 4 4 4 2 2</td></tr>
+                    <tr><td>Four in Order</td><td>30 for 2 3 4 5</td></tr>
+                    <tr><td>Five in Order</td><td>40 for 1 2 3 4 5</td></tr>
+                    <tr><td>Five Loaves</td><td>50 for five alike</td></tr>
+                    <tr><td>Fragments</td><td>add any five dice</td></tr>
+                </tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous place">◀</button>
+                <strong id="pick-name" aria-live="polite"></strong>
+                <button id="btn-next" type="button" aria-label="Next place">▶</button>
+            </div>
+            <button id="btn-start" type="button" class="primary">Begin</button>
+            <div class="actions">
+                <button id="btn-card" type="button">One full card</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-howto" type="button">How to play</button>
+                <button id="btn-end" type="button" hidden>End run</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
         </div>
-
-        <div id="roll-bar">
-            <button id="btn-roll">Roll</button>
-            <span id="rolls-label">Rolls left: <strong id="rolls">3</strong></span>
-        </div>
-
-        <table id="scorecard">
-            <tbody id="scorecard-body"><!-- rows injected by game.js --></tbody>
-        </table>
-
-        <p id="controls-hint">Space / Enter or Roll &nbsp;·&nbsp; 1–5 or click a die to hold &nbsp;·&nbsp; click a row to score</p>
     </div>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <script src="rules.js"></script>
+    <script src="places.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            hint: 'Tap Roll · tap a die to hold it · tap a row to score',
-            say: [[/Press Space or Enter/g, 'Tap Start']],
-        });
+        // The page fits itself to the screen (see style.css) and has its own buttons.
+        TouchControls.init({ fit: false, hide: '.help' });
     </script>
 </body>
 </html>

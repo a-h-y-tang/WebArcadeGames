@@ -1,101 +1,104 @@
-# Yahtzee — Design
+# Twelve Baskets: design
 
 ## Concept
 
-Yahtzee is the classic five-dice game. Over thirteen turns you roll five dice
-(up to three times per turn, holding any dice between rolls) and bank each
-result into one of thirteen scoring categories. Every category can be used
-exactly once, so part of the game is deciding *where* to spend a mediocre roll.
-Fill the whole scorecard and the highest grand total wins. It fills a genre gap
-in the collection — no dice game exists here yet.
+Roll five dice up to three times, then choose the one row of the card to write them in.
+Every row is used once, so the game is deciding where a middling roll does least harm.
+
+These are the rules of an old folk dice game, best known under a name that is a registered
+trademark of Hasbro. This game used that name until now. It is now named after John 6:
+five loaves for the five dice, twelve baskets for the twelve places, two fishes for the
+bonus, and "gather up the fragments that remain" for the row that takes any dice. The
+folder is still `Yahtzee/` so that links keep working.
+
+There are no stakes of any kind, and the row names borrowed from poker have gone.
 
 ## Mechanics
 
-### A turn
-- A turn starts with **3 rolls available** and all dice un-held.
-- **Rolling** re-rolls only the dice that are **not held**, and decrements the
-  rolls-left counter. You may roll up to three times.
-- Between rolls you **hold** dice you want to keep.
-- Once you have rolled at least once you **bank** the dice into any unused
-  category. Banking scores that category, ends the turn, and resets to a fresh
-  turn (3 rolls, nothing held).
+The rules and scores are unchanged from the first version; README.md has the table.
 
-### Categories
+- **A turn**: up to three rolls, holding any dice between them, then one row is written.
+- **Twelve places**, each with some of the rows and a goal. There is a turn for each row.
+  The goal is judged when the last row is written, and points past it still count.
+- **Three tries** for the run. Falling short uses one and starts the place again.
+- **Two Fishes** is on the card only where all six face rows are; otherwise 63 is out of reach.
+- **One full card** is the first version of the game, whole.
+- **A 0 needs a second press** if some other open row would score. A touch in the wrong
+  place would otherwise spoil a card.
 
-**Upper section** — score = sum of the dice showing that face:
+### How hard it is
 
-| Category | Scores |
-|---|---|
-| Ones … Sixes | sum of dice showing that number |
-
-If the six upper categories total **63 or more**, a **35-point bonus** is added.
-
-**Lower section:**
-
-| Category | Scores |
-|---|---|
-| Three of a Kind | sum of all dice, if ≥3 of one face (else 0) |
-| Four of a Kind | sum of all dice, if ≥4 of one face (else 0) |
-| Full House | 25 for a 3-of-a-kind + a pair (else 0) |
-| Small Straight | 30 for four consecutive faces (else 0) |
-| Large Straight | 40 for five consecutive faces (else 0) |
-| Yahtzee | 50 for five of a kind (else 0) |
-| Chance | sum of all dice |
-
-### End of game
-After all thirteen categories are filled the game ends and the **grand total**
-(all categories + the upper bonus) is shown. The best grand total is persisted
-in `localStorage` under `yahtzee-best`.
+`tests/player.js` plays each place as a careful player who goes for the most points this
+turn and plans no further. It wins the first place about 97 times in 100, and the last,
+the hardest, about 67.
 
 ## Controls
 
-| Input | Action |
+| Action | Keyboard or mouse | Phone or tablet |
+|---|---|---|
+| Roll | Space, Enter, R or the button | the button |
+| Hold a die | 1 to 5, or click it | tap it |
+| Write in a row | arrows and Enter, or click it | tap it |
+| Menu | M, Esc or the button | the button |
+
+## Code
+
+Plain scripts that share one scope, loaded in this order:
+
+| File | Holds |
 |---|---|
-| Space / Enter | Start, then roll the dice |
-| Roll button | Roll the dice |
-| 1–5 | Toggle holding die 1–5 (after a roll) |
-| Click a die | Toggle holding that die |
-| Click a scorecard row | Bank the current dice into that category |
-| Space / Enter | Play again after game over |
+| `rules.js` | the rows, what dice are worth in them, the total of a card |
+| `places.js` | the twelve places and the full card |
+| `scores.js` | local storage: top fives, name, place reached, the saved run |
+| `game.js` | the run under way and everything that changes it |
+| `draw.js` | the scene on the canvas |
+| `ui.js` | dice, card, menus and keys |
 
-Unused categories preview the score the current dice *would* earn (in blue), so
-you can weigh your options before committing.
+`run` is the whole state of play and is plain JSON, saved after every change. So closing
+the page cannot take back a roll. Tests replace `rollDice` to choose the throws, and `pace`
+to remove the pauses.
 
-## Architecture
+The dice and rows are real buttons, so they work with a screen reader and the Tab key. The
+canvas is only the scene: a basket fills as the place goes on. The layout is CSS alone. A
+short, wide window puts the card beside the dice; a small upright one leaves the scene out.
 
-Follows the repo's conventions:
+### Local storage
 
-- `index.html` — HUD (score / best), a canvas dice tray, the start/game-over
-  overlay, a Roll button, and an HTML scorecard `<table>`.
-- `style.css` — presentation.
-- `game.js` — all logic with top-level state and helpers deliberately exposed
-  on the global scope so Playwright can drive the game deterministically:
-  - **Pure scoring:** `scoreFor(key, dice)` computes a category's value for any
-    dice array — no state, no randomness, no timing — so tests build exact rolls
-    and assert exact scores. `upperSubtotal()`, `upperBonus()`, and
-    `grandTotal()` are likewise pure over the `scores` map.
-  - **State:** `dice`, `held`, `rollsLeft`, `scores`, `turn`, `state`
-    (`ready` | `running` | `over`), and `CATEGORIES`.
-  - **Actions:** `startGame()`, `rollDice()`, `toggleHold(i)`,
-    `scoreCategory(key)`, `endGame()`.
+| Key | Holds |
+|---|---|
+| `baskets-scores` | top five runs: `{ id, name, value, place }` |
+| `baskets-card` | top five full cards |
+| `baskets-name` | the last name signed |
+| `baskets-reached` | the last place that may be started from |
+| `baskets-run` | the run under way |
+| `yahtzee-best` | read once: the old best becomes the first full card entry |
 
-The dice are drawn on the canvas (with pip layouts and a highlight for held
-dice); the scorecard is rendered as a DOM table whose rows are click-to-score,
-keeping the interactive scoring surface accessible and easy to test.
+A run has an id from the start, so one open in two tabs is listed once. Its score is stored
+the moment it ends, under the last name used. Signing only changes
+the name, so closing the page loses nothing. Everything read back is checked. If the
+browser refuses storage, memory is used until the page closes.
+
+## Bugs found in the first version
+
+- Before the first roll the dice showed five 1s, which looks like the best roll there is.
+- Rolling with all five dice held used up a roll and changed nothing.
+- The last row written was never drawn, so the finished card still showed a blue guess.
+- A double press on Roll used up two rolls.
+- Space on a focused button rolled the dice instead of pressing it.
+- `Ctrl+1` and the like were treated as holding a die.
+- Rows could only be written with a mouse or a finger, and a screen reader could not read
+  the dice.
+- On a phone the page was shrunk to fit, which made the rows too small to touch safely.
+- Closing the page lost the game.
 
 ## Assumptions
 
-- **Simpler interpretation chosen where rules vary:**
-  - **No Yahtzee bonus / Joker rules.** A second scoring Yahtzee does not earn
-    extra 100-point bonuses, and a five-of-a-kind is *not* treated as a wildcard
-    Full House / Straight. This is the plain scorecard; it keeps every
-    category's score a pure function of the dice alone. Noted here as the
-    simpler self-contained variant.
-  - A Yahtzee (five of a kind) therefore scores **0** in Full House unless the
-    dice literally form a 3+2 split — standard for the no-joker ruleset.
-- **Forced scoring is allowed:** you may bank into any unused category at any
-  time, including scoring a category as 0 to dump a bad roll (there is no
-  separate "scratch" step).
-- Single-player against your own best score (no CPU opponent), matching the
-  solitaire spirit of the original and keeping the game deterministic.
-- No sound, consistent with the other games in the repo.
+- "More levels" means places with goals, leaving the rules of the dice alone.
+- The original game must stay playable without winning anything first, so the full card is
+  on the menu from the start, with its own top five.
+- As before, a second five alike earns nothing extra, and five alike is not three and two.
+- Starting from a later place starts with no points, and a place that is lost adds none.
+- The old best had no name, so it is listed as "Friend".
+- The scene is the same green grass at every place: it is where the baskets stand.
+- `game-browser/e2e/catalogue.spec.ts` finds a game by name or folder, so its list need not
+  change when a game is renamed.

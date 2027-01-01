@@ -69,7 +69,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Klondike Solitaire | [Solitaire/](Solitaire/) | Complete |
 | Rush Hour | [RushHour/](RushHour/) | Complete |
 | Harvest Heaps | [SameGame/](SameGame/) | Complete |
-| Yahtzee | [Yahtzee/](Yahtzee/) | Complete |
+| Twelve Baskets | [Yahtzee/](Yahtzee/) | Complete |
 | Living Water | [LivingWater/](LivingWater/) | Complete |
 | Nine Men's Morris | [NineMensMorris/](NineMensMorris/) | Complete |
 | Dig Dug | [DigDug/](DigDug/) | Complete |
