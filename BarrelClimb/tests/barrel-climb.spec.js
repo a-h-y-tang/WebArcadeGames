@@ -22,7 +22,7 @@ test.describe('Barrel Climb', () => {
         });
 
         test('overlay prompts the player to start', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText(/space|start/i);
+            await expect(page.locator('#overlay-sub')).toContainText(/trumpet/i);
         });
 
         test('score and best start at 0', async ({ page }) => {
@@ -30,10 +30,10 @@ test.describe('Barrel Climb', () => {
             await expect(page.locator('#best')).toHaveText('0');
         });
 
-        test('canvas is 600x480', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '600');
-            await expect(canvas).toHaveAttribute('height', '480');
+        test('the board is 600x480, whatever size it is shown at', async ({ page }) => {
+            expect(await page.evaluate(() => [CANVAS_W, CANVAS_H])).toEqual([600, 480]);
+            const box = await page.locator('#canvas').boundingBox();
+            expect(box.width / box.height).toBeCloseTo(600 / 480, 1);
         });
 
         test('state is idle before starting', async ({ page }) => {
@@ -513,7 +513,7 @@ test.describe('Barrel Climb', () => {
     // Jumping barrels for points
     // -----------------------------------------------------------------------
     test.describe('jumping barrels', () => {
-        test('jumping over a barrel scores points', async ({ page }) => {
+        test('jumping over a barrel scores points on landing', async ({ page }) => {
             const score = await page.evaluate(() => {
                 startGame();
                 barrels.length = 0;
@@ -578,18 +578,21 @@ test.describe('Barrel Climb', () => {
     // Reaching the goal
     // -----------------------------------------------------------------------
     test.describe('the goal', () => {
-        test('reaching the goal advances to the next level', async ({ page }) => {
+        test('reaching the goal clears the tower, and Space goes on to the next', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
                 placePlayerOnFloor(platforms.length - 1, GOAL.x);
                 step(0.016);
-                return { level, state };
+                const cleared = state;
+                nextTower();
+                return { cleared, level, state };
             });
+            expect(s.cleared).toBe('cleared');
             expect(s.level).toBe(2);
             expect(s.state).toBe('running');
         });
 
-        test('completing a level banks the remaining bonus', async ({ page }) => {
+        test('completing a tower banks the remaining bonus', async ({ page }) => {
             const score = await page.evaluate(() => {
                 startGame();
                 bonus = 3000;
@@ -601,13 +604,14 @@ test.describe('Barrel Climb', () => {
             expect(score).toBe(3000);
         });
 
-        test('completing a level resets the player, barrels and bonus', async ({ page }) => {
+        test('completing a tower resets the player, barrels and bonus', async ({ page }) => {
             const s = await page.evaluate(() => {
                 startGame();
                 bonus = 1000;
                 spawnBarrel({ x: 200, floor: 2, dir: 1 });
                 placePlayerOnFloor(platforms.length - 1, GOAL.x);
                 step(0.016);
+                nextTower();
                 return { x: player.x, y: player.y, startX: PLAYER_START.x, floorY: platforms[0].y, barrels: barrels.length, bonus, full: BONUS_START };
             });
             expect(s.x).toBe(s.startX);
@@ -755,7 +759,7 @@ test.describe('Barrel Climb', () => {
                 updateHud();
             });
             await expect(page.locator('#score')).toHaveText('250');
-            await expect(page.locator('#level')).toHaveText('3');
+            await expect(page.locator('#level')).toHaveText('3/12');
             await expect(page.locator('#lives')).toHaveText('2');
         });
     });
