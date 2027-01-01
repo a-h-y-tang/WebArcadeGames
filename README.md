@@ -112,7 +112,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | River Raid | [RiverRaid/](RiverRaid/) | Complete |
 | Slitherlink | [Slitherlink/](Slitherlink/) | Complete |
 | Temple Vessels | [TempleVessels/](TempleVessels/) | Complete |
-| Tank Battle | [TankBattle/](TankBattle/) | Complete |
+| Boar out of the Wood | [TankBattle/](TankBattle/) | In Progress |
 | Prepare the Way | [MarbleLoop/](MarbleLoop/) | Complete |
 | Quoridor | [Quoridor/](Quoridor/) | Complete |
 | Curling | [Curling/](Curling/) | Complete |
