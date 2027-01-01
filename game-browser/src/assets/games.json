@@ -434,7 +434,7 @@
   {
     "id": "fruit-slice",
     "name": "Fruit Slice",
-    "description": "Swipe to slice falling fruit",
+    "description": "Swipe your pruninghook through the fruit flying up from twelve Bible orchards - mind the stones, and sign the top five",
     "category": "Action",
     "dir": "FruitSlice",
     "path": "games/FruitSlice/index.html",
