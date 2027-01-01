@@ -114,7 +114,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Temple Vessels | [TempleVessels/](TempleVessels/) | Complete |
 | Tank Battle | [TankBattle/](TankBattle/) | Complete |
 | Prepare the Way | [MarbleLoop/](MarbleLoop/) | Complete |
-| Quoridor | [Quoridor/](Quoridor/) | Complete |
+| Hedge of Thorns | [Quoridor/](Quoridor/) | Complete |
 | Curling | [Curling/](Curling/) | Complete |
 | 8-Ball Pool | [Pool/](Pool/) | Complete |
 | Berzerk | [Berzerk/](Berzerk/) | Complete |

@@ -1,171 +1,108 @@
-# Quoridor — Design
+# Hedge of Thorns: design
 
 ## Concept
 
-Quoridor is an abstract strategy race for two players on a 9×9 board. Each side
-has one pawn and a stock of ten **fences**. The human pawn starts on the middle
-square of the bottom row and wins by reaching *any* square of the top row; the
-computer pawn starts on the top row and wins by reaching the bottom row.
+A race across a field in which each side can lengthen the other's way but never
+close it. The rules are those of the board game this folder is named after; the
+theme, fields, opponent, scores and touch play are new. "Quoridor" is a trademark, so
+the name is gone from the game. The folder and catalogue id are unchanged, so links
+still work.
 
-On your turn you do exactly one of two things:
+## Files
 
-- **Step** your pawn one square orthogonally, or
-- **Place a fence** in the grooves between cells, spanning two cells.
+| File | What it holds |
+|---|---|
+| `rules.js` | the rules and the computer; never touches the page |
+| `fields.js` | the twelve fields: verse, tip, size, hedges, strength |
+| `scores.js` | everything saved, checked as it is read |
+| `game.js` | the game, turns, help and the journey |
+| `draw.js` | the picture, and what a point on it means |
+| `ui.js` | words, menus, input and fitting the screen |
 
-Fences block movement but may never *seal* a pawn off: after any placement both
-pawns must still have some route to their goal row. That single restriction is
-what turns the game from a maze-building contest into a race — you can slow your
-opponent down, but never stop them.
+They are classic scripts loaded in that order, so the tests reach every name.
 
 ## Mechanics
 
-### Board model
+**Position.** `open` holds four bits for each square, one for each way out that is
+clear. A hedge flips the four pairs of bits it stands across, and flipping them again
+removes it. Nothing else decides where anybody can walk.
 
-- Cells are addressed `(r, c)` with `r = 0` at the top, both in `0..8`.
-- Fences live on an 8×8 grid of **grooves**, addressed `(r, c)` in `0..7`, plus
-  an orientation:
-  - horizontal `h` at `(r, c)` separates rows `r`/`r+1` across columns `c` and `c+1`
-  - vertical `v` at `(r, c)` separates columns `c`/`c+1` across rows `r` and `r+1`
-- `isBlocked(r1, c1, r2, c2)` answers "is there a fence between these two
-  adjacent cells?" and is the single chokepoint every rule goes through — moves,
-  jumps and the pathfinder all consult it, so there is one place where wall
-  geometry can be wrong.
+**Shut in.** `stepsHome()` measures from the home row to every square, breadth first.
+A hedge is refused if either traveller's square is not reached. The other traveller
+is ignored in this: they can be passed, and always leave a move, because the hedge
+rule gives their own square a second way out.
 
-### Fence legality
+**Fairness.** `newPosition()` turns your start and half of the old hedges about the
+middle to make the rest, so both ends of a field are alike.
 
-A fence at `(r, c, o)` is legal when all of the following hold:
+**Journey.** A win pays `winPoints()` and opens the next field; a loss takes one of
+three tries. It ends at the last try, after field twelve, or by choice.
 
-1. The slot is inside the 8×8 groove grid.
-2. The placing player still has fences in stock.
-3. No fence already occupies slot `(r, c)` — this one check also rejects the
-   *cross* case, because a horizontal and a vertical fence through the same
-   intersection would both claim that slot.
-4. No same-orientation fence overlaps: `h` conflicts with `h` at `(r, c±1)`;
-   `v` conflicts with `v` at `(r±1, c)`.
-5. With the fence tentatively added, **both** pawns still have a path to their
-   goal row (breadth-first search from each pawn).
+## The computer
 
-### Pawn moves and jumps
+`bestMove()` is a negamax search with alpha-beta, looking one move deeper each time
+until it has seen `nodes` positions, so it is as strong on a phone as on a desktop.
+It considers every walk, and only the hedges across the other side's shortest way.
+`slip` is the share of its turns on which it just walks.
 
-`legalMoves(player)` implements the standard jump rules:
+A step is worth 10 and a hedge in hand 14. In simulated games, weights that spent
+hedges freely lost to weights that saved them, and even to walking straight home.
 
-- A step onto an empty, unfenced adjacent square is legal.
-- If the *opponent* occupies the adjacent square, you hop straight over it to the
-  square beyond — provided that square is on the board and no fence stands
-  behind the opponent.
-- If the straight hop is impossible (a fence behind the opponent, or the board
-  edge), you may instead move diagonally to either square beside the opponent,
-  again subject to fences.
-
-### Pathfinding
-
-`shortestPath(player)` is a breadth-first search over open neighbours from the
-pawn to its goal row, returning the number of steps or `null` when no route
-exists. It deliberately **ignores the opposing pawn**: a pawn is never a
-permanent obstacle (it can be jumped, and it moves anyway), so treating it as
-empty keeps the search a pure function of the wall layout. This function does
-triple duty — fence validation, the AI's evaluation, and the tests.
-
-## Computer opponent
-
-The AI is a one-ply greedy search with a two-line evaluation:
-
-```
-score = shortestPath(human) - shortestPath(computer)
-```
-
-It scores every legal pawn step and every legal fence placement, then takes the
-best. A move that lands on the goal row scores `Infinity`, so the AI never passes
-up an immediate win.
-
-Ties normally go to *stepping*: a fence is a finite resource and a step is not,
-so the fence is only spent when it strictly beats walking — which works out to
-"when it costs the human at least two extra steps", since a step is always worth
-one point of progress.
-
-**The tempo exception.** That rule alone produces an AI that never places a
-fence, and the reason is worth writing down. Both actions shift the margin by
-exactly one — a step cuts the computer's own distance, a one-step fence adds to
-the human's — so on an open board no fence ever *strictly* beats walking, and the
-game degenerates into a pure race. But the human moves first, so a level race is
-one the computer loses by a single tempo; walking alone can never claw that back.
-
-So when the computer is behind on tempo — when stepping would still leave the
-human on move needing no more steps than it does (`losingTheRace()`) — it breaks
-ties toward the fence instead, provided the fence actually costs the human
-something. Each such fence buys a tangle rather than an immediate gain, and it is
-in that tangle that the two-step opportunities its ordinary rule is waiting for
-start to appear. In practice the computer spends its whole stock over the course
-of a game and plays a genuine race rather than a procession.
-
-Because every candidate fence is filtered through `canPlaceWall` first, the AI
-inherits the "never seal anyone in" guarantee for free. Scoring 128 candidate
-fences means a few hundred searches over an 81-cell graph per turn, measured at
-roughly 5–8 ms (35 ms on the very first call, before the JIT warms up) — far
-inside the deliberate 420 ms "thinking" pause, so the opponent always feels
-instant.
-
-The AI is fully deterministic — no randomness anywhere in the game — which is
-what lets the test suite play whole games and assert on the outcome.
+Strengths and starts were set with simulated games (the scripts are not in the
+repository). Starting in the same column favours whoever moves second, who passes
+over the first, so several fields start the two apart. Against one middling
+player the fields get harder overall, not strictly one by one. No person has
+play-tested them.
 
 ## Controls
 
-| Input | Action |
+Listed in [README.md](README.md). `whatIsAt()` decides what a point means: a square
+that may be walked to, or else the nearest place for a hedge. A mouse previews the
+hedge and plants with a click. A finger hides what it touches, so it only holds the
+hedge out, and planting takes a second tap or the button.
+
+## Screen
+
+`fitBoard()` makes the field the largest square there is room for, and puts
+everything else beside it in a short, wide window. The canvas uses real device
+pixels, up to three per CSS pixel. Movement is skipped under `prefers-reduced-motion`.
+
+## Saves
+
+| Key | Value |
 |---|---|
-| Click a glowing square | Move your pawn there |
-| Click a groove between cells | Place a fence in the current orientation |
-| ← ↑ → ↓ (or WASD) | Step one square (auto-jumps when face to face) |
-| R / right-click | Rotate the fence between horizontal and vertical |
-| Space | Start / restart |
-| New Game button | Restart |
+| `hedgeofthorns-scores` | the top five: name, score, field |
+| `hedgeofthorns-name` | the last name signed |
+| `hedgeofthorns-reached` | the last field that may be started from |
+| `hedgeofthorns-journey` | the journey, with the position after each move |
 
-A live preview of the fence follows the pointer: green when the placement is
-legal, red when it is not (overlapping, out of stock, or trapping a pawn).
+A finished journey stays saved until it is signed. If the page closes first, the next
+visit keeps the score under the last name used. If the browser blocks storage,
+everything lasts as long as the page.
 
-## Determinism & testing
+## Tests
 
-Following the pattern used by the other games in this repo, the game is a single
-classic (non-module) script, so its state (`state`, `turn`, `pawns`, `walls`,
-`wallsLeft`, `winner`) and its rules (`legalMoves`, `isLegalMove`, `movePawn`,
-`canPlaceWall`, `placeWall`, `isBlocked`, `shortestPath`, `hasPath`, `aiMove`)
-are reachable from Playwright as plain globals.
+`rules.spec.js` covers the rules and the computer, `hedge-of-thorns.spec.js` the game
+on a desktop, and `hedge-of-thorns.touch.spec.js` the phone. The cases from the old
+suite were kept, rewritten for the new names.
 
-The rules layer is synchronous and side-effect free apart from the state it
-owns; there is no animation-frame timing in it and no randomness. Tests set up
-exact positions by assigning `pawns[...]` directly, then assert on the rules.
-The only timer in the game is the AI's "thinking" delay, so tests set the global
-`autoAI = false` and call `aiMove()` themselves when they want a deterministic
-turn order; one test leaves it on to prove the automatic turn works.
+## Bugs fixed
 
-The suite (`tests/quoridor.spec.js`, 58 tests) was written before the
-implementation and covers: the idle/start states, all movement and jump cases,
-every fence-legality rule, pathfinding, win detection, the AI, and the
-click/keyboard mapping onto canvas coordinates.
+- **Only the ends of a gap took a click.** The middle of a gap, where most people
+  click, did nothing.
+- **The arrows could not step round** the other traveller, though the README said so.
+- **Hedges could not be planted from the keyboard.**
+- **On a phone, a tap planted at once**, often in the wrong gap, with no undo.
+- **The board had a fixed size**, cut off in short windows and blurry on phones.
+- **Ctrl+R turned the hedge** instead of reloading the page.
+- **The computer wasted hedges** and played the same game every time.
 
 ## Assumptions
 
-These choices were made where the brief was open-ended; the simpler option was
-taken each time and recorded here:
-
-- **Branch name.** The task asked for a branch named after the game
-  (`quoridor`), but this session is pinned to the pre-assigned development
-  branch `claude/loving-euler-g5qhr7` and is told never to push elsewhere. The
-  pinned branch wins; the work is otherwise exactly as described.
-- **Human vs computer only.** Quoridor also has a four-player variant and a
-  two-human mode. Only 1-vs-1 against the computer is implemented — the simplest
-  complete game.
-- **The pawn is ignored by the pathfinder.** Standard practice for Quoridor
-  engines, and it keeps fence validation independent of pawn positions.
-- **Single AI difficulty.** One greedy one-ply opponent rather than a difficulty
-  selector. It plays a competent race and spends fences sensibly, which is
-  enough to make the game interesting without a search tree.
-- **No draw handling.** With fences unable to seal anyone in, and both sides
-  always able to advance, the game always terminates in a win; no stalemate or
-  repetition rule is implemented.
-- **Fence orientation is a mode, not a drag.** Real-world implementations often
-  let you drag a fence to orient it. Here orientation is a toggle (R, right
-  click, or the button) and a click drops the fence — fewer states, and it makes
-  placement testable as a single click.
-- **No score persistence.** Unlike the arcade games in this repo there is no
-  high score to keep; each game is a self-contained match, so nothing is written
-  to `localStorage`.
+- **The branch is named after the game's new name**, as the task asks.
+- **The top five is for journeys**, not single games or two player games.
+- **Starting from a later field may reach the top five.** It leaves fewer fields to
+  score in, so it is no advantage.
+- **Restart can be undone**, and costs points like an undo.
+- **Undo does not reach back past reloading the page.**
+- **Verses are from the King James Version**, some shortened, marked with an ellipsis.

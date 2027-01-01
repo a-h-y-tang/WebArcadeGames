@@ -964,8 +964,8 @@
   },
   {
     "id": "quoridor",
-    "name": "Quoridor",
-    "description": "Race your pawn across the board while fencing off the computer",
+    "name": "Hedge of Thorns",
+    "description": "Cross the field first, planting hedges in the other traveller's way: twelve fields, or two players",
     "category": "Board Game",
     "dir": "Quoridor",
     "path": "games/Quoridor/index.html",
