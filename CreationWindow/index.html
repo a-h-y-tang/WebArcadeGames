@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Creation Window</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main id="container">
+        <h1>Creation Window</h1>
+        <p id="verse">&ldquo;God saw all that he had made, and it was very good.&rdquo; &mdash; Genesis 1:31</p>
+
+        <div id="hud">
+            <div class="stat"><span class="label">Window</span><strong id="scene-label">Let there be light</strong></div>
+            <div class="stat"><span class="label">Pieces</span><strong id="placed">0 / 16</strong></div>
+            <div class="stat"><span class="label">Hints</span><strong id="hints">0</strong></div>
+            <div class="stat"><span class="label">Time</span><strong id="clock">0:00</strong></div>
+        </div>
+
+        <p id="status" role="status" aria-live="polite">Drag the glass back into the frame.</p>
+
+        <div id="canvas-wrapper">
+            <canvas id="canvas" width="900" height="580"
+                    aria-label="A stained glass window being rebuilt from jigsaw pieces laid out on a workbench"></canvas>
+            <div id="overlay">
+                <div id="overlay-card">
+                    <h2 id="overlay-title">The window is whole &mdash; very good!</h2>
+                    <p id="overlay-sub"></p>
+                    <button id="btn-next">Next window</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="levels">
+            <button class="level-btn" data-size="3">Easy &middot; 9</button>
+            <button class="level-btn active" data-size="4">Standard &middot; 16</button>
+            <button class="level-btn" data-size="5">Hard &middot; 25</button>
+        </div>
+
+        <div id="controls">
+            <button id="btn-shuffle">Shuffle</button>
+            <button id="btn-new">New Cut</button>
+            <button id="btn-hint">Hint</button>
+        </div>
+
+        <div id="rules">
+            <p>Five stained glass windows tell of the days of creation, and each one has been
+               taken apart. The empty frame stands in the middle of the workbench and the glass
+               is spread out on either side of it.</p>
+            <ul>
+                <li><strong>Drag</strong> a piece to where it belongs. Close enough is good
+                    enough &mdash; it clicks into place and stays there.</li>
+                <li>A faint ghost of the finished window shows through the frame to guide you.</li>
+                <li>Finish the window to read the verse for that day, then move on to the next.</li>
+            </ul>
+            <p class="hint"><strong>Mouse:</strong> drag a piece into the frame.
+               <strong>Keyboard:</strong> <strong>Space</strong> picks the next loose piece,
+               arrow keys carry it (hold <strong>Shift</strong> for fine steps) and
+               <strong>Enter</strong> presses it in. <strong>H</strong> hint,
+               <strong>R</strong> shuffle, <strong>N</strong> new cut,
+               <strong>1</strong>&ndash;<strong>3</strong> difficulty.</p>
+        </div>
+    </main>
+
+    <script src="game.js"></script>
+    <script src="../shared/touch-controls.js"></script>
+    <script>
+        TouchControls.init({
+            drag: '#canvas',
+            hint: 'Drag each piece of glass into the frame with your finger; it clicks in when it is close. Use Hint if a piece has you beaten.',
+            hintTarget: 'p.hint',
+        });
+    </script>
+</body>
+</html>
