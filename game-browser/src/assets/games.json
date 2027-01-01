@@ -1298,7 +1298,7 @@
   {
     "id": "untangle",
     "name": "Untangle",
-    "description": "Logic puzzle - untangle the web of dots",
+    "description": "Drag the dots until no two lines cross. Twelve tangled nets, with hints and high scores",
     "category": "Puzzle",
     "dir": "Untangle",
     "path": "games/Untangle/index.html",

@@ -145,6 +145,20 @@ test.describe('undo, restart and hints', () => {
         await expect(page.locator('#ring')).toBeHidden();
     });
 
+    test('a hint can be followed even if the dot is all but there', async ({ page }) => {
+        await start(page, 7);
+        const spot = await page.evaluate(() => {
+            giveHint();
+            advice.x = dots[advice.dot].x + 2;
+            advice.y = dots[advice.dot].y;
+            refresh();
+            return advice;
+        });
+        await drag(page, spot.dot, spot.x, spot.y);
+        expect(await dot(page, spot.dot)).toEqual({ x: spot.x, y: spot.y });
+        await expect(text(page, 'moves')).toHaveText('1');
+    });
+
     test('a hint stays until a dot is moved, even over the menu and a reload', async ({ page }) => {
         await start(page, 7);
         await page.keyboard.press('h');

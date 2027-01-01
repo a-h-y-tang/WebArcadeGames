@@ -101,6 +101,7 @@ test.describe('the end of a net', () => {
     test('Enter held down on the last move does not sign the score', async ({ page }) => {
         await open(page);
         await start(page);
+        await page.keyboard.down('Enter');
         await solve(page);
         await page.keyboard.down('Enter');
         await page.keyboard.down('Enter');

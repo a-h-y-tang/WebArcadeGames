@@ -54,7 +54,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Bowling | [Bowling/](Bowling/) | Complete |
 | Flow | [Flow/](Flow/) | Complete |
 | Words of Life | [WordsOfLife/](WordsOfLife/) | Complete |
-| Untangle | [Untangle/](Untangle/) | In Progress |
+| Untangle | [Untangle/](Untangle/) | Complete |
 | Tempest | [Tempest/](Tempest/) | Complete |
 | Moon Patrol | [MoonPatrol/](MoonPatrol/) | Complete |
 | Set | [SetGame/](SetGame/) | Complete |

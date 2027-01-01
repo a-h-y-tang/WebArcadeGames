@@ -44,6 +44,10 @@ test.describe('Untangle on a phone', () => {
         expect(Math.abs(to.y - from.y - 30)).toBeLessThan(4);
     });
 
+    test('the dots are big enough to see', async ({ page }) => {
+        for (const dot of await page.locator('.dot circle').all()) expect((await dot.boundingBox()).width).toBeGreaterThanOrEqual(16);
+    });
+
     test('a second finger does not disturb the dot in hand', async ({ page }) => {
         await page.locator('#btn-start').tap();
         const box = await board(page).boundingBox();
@@ -65,7 +69,8 @@ test.describe('Untangle on a phone', () => {
         await page.locator('#btn-start').tap();
         await page.locator('#btn-hint').tap();
         await expect(page.locator('.dot.hinted')).toHaveCount(1);
-        await T.drag(page, board(page), at(await page.evaluate(() => dots[1])), [0.5, 0.95]);
+        const from = await page.evaluate(() => dots[1]);
+        await T.drag(page, board(page), at(from), at({ x: from.x + 30, y: from.y + 30 }));
         await expect(page.locator('#moves')).toHaveText('1');
         await page.locator('#btn-undo').tap();
         await expect(page.locator('#moves')).toHaveText('0');
