@@ -155,7 +155,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Sparrow's Garden | [SparrowsGarden/](SparrowsGarden/) | Complete |
 | Land of Inheritance | [LandOfInheritance/](LandOfInheritance/) | Complete |
 | Joyful Noise | [JoyfulNoise/](JoyfulNoise/) | Complete |
-| Hearts | [Hearts/](Hearts/) | Complete |
+| Hearts | [Hearts/](Hearts/) | In Progress |
 | Chinese Checkers | [ChineseCheckers/](ChineseCheckers/) | Complete |
 | Geo Dash | [GeoDash/](GeoDash/) | Complete |
 | Dominoes | [Dominoes/](Dominoes/) | Complete |

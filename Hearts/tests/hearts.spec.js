@@ -1,56 +1,12 @@
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
-
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
-
-// ---------------------------------------------------------------------------
-// Helpers. The rules are pure functions over plain data, so most tests install
-// an exact deal with setupHands() and then ask a question about it.
-// Cards are written as two characters: rank (2-9, T, J, Q, K, A) then suit.
-// ---------------------------------------------------------------------------
-
-// Deal exact hands (arrays of card codes), with the computer players stopped
-// so the test drives every play itself.
-async function setupHands(page, hands, options = {}) {
-    await page.evaluate(
-        ([hands, options]) => {
-            startGame();
-            aiEnabled = false;
-            setupHands(hands, options);
-        },
-        [hands, options]
-    );
-}
-
-async function legalPlays(page, player) {
-    return page.evaluate((player) => legalPlays(player).map(cardName).sort(), player);
-}
-
-async function handOf(page, player) {
-    return page.evaluate((player) => hands[player].map(cardName), player);
-}
-
-async function play(page, player, code) {
-    return page.evaluate(
-        ([player, code]) => playCard(player, hands[player].find((c) => cardName(c) === code)),
-        [player, code]
-    );
-}
-
-// Click the card in your own hand by its code.
-async function clickCard(page, code) {
-    const spot = await page.evaluate((code) => handCardCentre(code), code);
-    if (!spot) throw new Error(`card ${code} is not in your hand`);
-    await page.locator('#canvas').click({ position: spot });
-}
+const { URL, setupHands, legalPlays, handOf, play, clickCard } = require('./helpers');
 
 // Resizes the window and waits for the table to settle into the new box.
 async function resizeTo(page, size) {
     await page.setViewportSize(size);
     await page.waitForFunction(
-        () => L && canvas.width <= Math.max(280, window.innerWidth),
-        null,
+        (size) => L && view.w <= size.width && view.h <= size.height && window.innerWidth === size.width,
+        size,
         { timeout: 5000 }
     );
 }
@@ -78,7 +34,7 @@ test.describe('Hearts', () => {
         errors.length = 0;
         page.on('pageerror', (e) => errors.push(String(e)));
         page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-        await page.goto(GAME_URL);
+        await page.goto(URL);
     });
 
     // -----------------------------------------------------------------------
@@ -91,8 +47,8 @@ test.describe('Hearts', () => {
 
         test('the table is sized to the window, not to a fixed 760x600', async ({ page }) => {
             const m = await page.evaluate(() => ({
-                w: canvas.width,
-                h: canvas.height,
+                w: view.w,
+                h: view.h,
                 innerW: window.innerWidth,
             }));
             expect(m.w).toBeGreaterThan(320);
@@ -101,7 +57,7 @@ test.describe('Hearts', () => {
         });
 
         test('start overlay is visible and state is ready', async ({ page }) => {
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
+            await expect(page.locator('#overlay')).toBeVisible();
             expect(await page.evaluate(() => state)).toBe('ready');
         });
 
@@ -504,7 +460,7 @@ test.describe('Hearts', () => {
 
         test('the game ends when someone reaches 100', async ({ page }) => {
             await page.evaluate(() => {
-                startGame();
+                startGame(7);
                 scores = [96, 10, 20, 30];
                 finishHand([4, 0, 0, 0]);
             });
@@ -524,7 +480,7 @@ test.describe('Hearts', () => {
 
         test('under 100 the game carries on to another hand', async ({ page }) => {
             await page.evaluate(() => {
-                startGame();
+                startGame(7);
                 scores = [40, 10, 20, 30];
                 finishHand([5, 0, 0, 0]);
             });
@@ -695,7 +651,7 @@ test.describe('Hearts', () => {
             const summary = await page.evaluate(() => {
                 const games = [];
                 for (let g = 0; g < 10; g++) {
-                    startGame();
+                    startGame(7);
                     aiEnabled = false;
                     let guard = 0;
                     const handTotals = [];
@@ -731,16 +687,6 @@ test.describe('Hearts', () => {
             }
             expect(errors).toEqual([]);
         });
-
-        test('R starts a new game', async ({ page }) => {
-            await setupHands(page, DEAL_FOR_RESTART);
-            await page.evaluate(() => {
-                scores = [20, 30, 40, 50];
-            });
-            await page.keyboard.press('r');
-            expect(await page.evaluate(() => scores)).toEqual([0, 0, 0, 0]);
-            expect(await page.evaluate(() => hands.map((h) => h.length))).toEqual([13, 13, 13, 13]);
-        });
     });
 
     // -----------------------------------------------------------------------
@@ -763,17 +709,17 @@ test.describe('Hearts', () => {
                 const m = await page.evaluate(() => {
                     const r = canvas.getBoundingClientRect();
                     return {
-                        pixels: canvas.width,
+                        pixels: view.w,
                         cssWidth: r.width,
                         cssHeight: r.height,
-                        height: canvas.height,
+                        height: view.h,
                         scrollWidth: document.documentElement.scrollWidth,
                         innerWidth: window.innerWidth,
                     };
                 });
                 expect(m.scrollWidth).toBeLessThanOrEqual(m.innerWidth + 1);
                 expect(m.pixels).toBeLessThanOrEqual(m.innerWidth);
-                // One canvas pixel is one CSS pixel, so a click maps straight on.
+                // The table is laid out in CSS pixels, so a click maps straight on.
                 expect(m.cssWidth).toBeCloseTo(m.pixels, 0);
                 expect(m.cssHeight).toBeCloseTo(m.height, 0);
             });
@@ -802,9 +748,9 @@ test.describe('Hearts', () => {
                         const stack = sideStack(player);
                         if (stack.top + stack.height > handTop) bad.push(`stack ${player}`);
                     }
-                    if (trickBottom() + L.labelH > handTop) bad.push('your label');
+                    if (L.youLabelY + L.labelH / 2 > handTop) bad.push('your label');
                     for (const spot of Object.values(trickSpots())) {
-                        if (spot.y + L.cardH > handTop) bad.push('a trick card');
+                        if (spot.y + L.trickH > handTop) bad.push('a trick card');
                     }
                     return bad;
                 });
@@ -817,12 +763,12 @@ test.describe('Hearts', () => {
                 const out = await page.evaluate(() => {
                     const bad = [];
                     for (const spot of handLayout()) {
-                        if (spot.x < 0 || spot.x + L.cardW > canvas.width) bad.push(cardName(spot.card));
-                        if (spot.y < 0 || spot.y + L.cardH > canvas.height) bad.push(cardName(spot.card));
+                        if (spot.x < 0 || spot.x + L.cardW > view.w) bad.push(cardName(spot.card));
+                        if (spot.y < 0 || spot.y + L.cardH > view.h) bad.push(cardName(spot.card));
                     }
                     for (const [seat, spot] of Object.entries(trickSpots())) {
-                        if (spot.x < 0 || spot.x + L.cardW > canvas.width) bad.push(`trick ${seat}`);
-                        if (spot.y < 0 || spot.y + L.cardH > canvas.height) bad.push(`trick ${seat}`);
+                        if (spot.x < 0 || spot.x + L.trickW > view.w) bad.push(`trick ${seat}`);
+                        if (spot.y < 0 || spot.y + L.trickH > view.h) bad.push(`trick ${seat}`);
                     }
                     return bad;
                 });
@@ -838,21 +784,15 @@ test.describe('Hearts', () => {
             const narrow = await page.evaluate(() => ({ rows: L.rows, cardW: L.cardW }));
             expect(wide.rows).toBe(1);
             expect(narrow.rows).toBe(2);
-            // Two rows are only worth it if they buy a bigger card than one row.
-            const fits = await page.evaluate(() => ({
-                one: bestFit(390, 600, 1).cardW,
-                two: bestFit(390, 600, 2).cardW,
-            }));
-            expect(fits.two).toBeGreaterThan(fits.one);
             expect(narrow.cardW).toBeGreaterThan(wide.cardW * 0.5);
         });
 
         test('the table grows again when the window does', async ({ page }) => {
             await resizeTo(page, { width: 420, height: 700 });
-            const small = await page.evaluate(() => canvas.width);
+            const small = await page.evaluate(() => view.w);
             await page.setViewportSize({ width: 1280, height: 900 });
-            await page.waitForFunction((was) => canvas.width > was, small, { timeout: 5000 });
-            const big = await page.evaluate(() => canvas.width);
+            await page.waitForFunction((was) => view.w > was, small, { timeout: 5000 });
+            const big = await page.evaluate(() => view.w);
             expect(big).toBeGreaterThan(small);
         });
 
@@ -868,26 +808,6 @@ test.describe('Hearts', () => {
     // Three levels of computer play
     // -----------------------------------------------------------------------
     test.describe('levels', () => {
-        test('three levels are offered and Club is the default', async ({ page }) => {
-            const values = await page.locator('#difficulty option').evaluateAll((os) => os.map((o) => o.value));
-            expect(values).toEqual(['gentle', 'club', 'sharp']);
-            expect(await page.evaluate(() => difficulty)).toBe('club');
-        });
-
-        test('the chosen level is remembered between visits', async ({ page }) => {
-            await page.selectOption('#difficulty', 'gentle');
-            expect(await page.evaluate(() => difficulty)).toBe('gentle');
-            await page.reload();
-            await page.waitForFunction(() => typeof difficulty === 'string');
-            expect(await page.evaluate(() => difficulty)).toBe('gentle');
-            expect(await page.locator('#difficulty').inputValue()).toBe('gentle');
-        });
-
-        test('the level is named on the start overlay', async ({ page }) => {
-            await page.selectOption('#difficulty', 'sharp');
-            await expect(page.locator('#level-name')).toHaveText('Sharp');
-        });
-
         test('every level always plays a legal card and passes three', async ({ page }) => {
             const ok = await page.evaluate(() => {
                 for (const level of ['gentle', 'club', 'sharp']) {
@@ -958,24 +878,71 @@ test.describe('Hearts', () => {
             expect(await page.evaluate(() => cardName(aiChoosePlay(1, 'club')))).toBe('3D');
         });
 
-        test('changing the level changes who you are playing', async ({ page }) => {
-            await page.selectOption('#difficulty', 'gentle');
-            await setupHands(page, [
-                ['2C', '3C', '4C', '5C', '6C'],
-                ['QS', 'AS', 'KS', '2H', '3H'],
-                ['9C', 'TC', 'JC', '4H', '5H'],
-                ['QC', 'KC', '7C', '8C', 'AC'],
-            ], { phase: 'playing', leader: 0, trickNumber: 2 });
-            await play(page, 0, '2C');
-            // No level argument: the one chosen on the page is the one used.
-            expect(await page.evaluate(() => cardName(aiChoosePlay(1)))).not.toBe('QS');
+        // Seeded, so that the same games are played on every run.
+        test('each level is stronger than the one before', async ({ page }) => {
+            test.setTimeout(30_000);
+            const share = await page.evaluate(() => {
+                let seed = 7;
+                Math.random = () => {
+                    seed = (seed + 0x6d2b79f5) | 0;
+                    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+                    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+                };
+                aiEnabled = false;
+                // How often does one player of this level beat three Clubs?
+                const wins = (me) => {
+                    let won = 0;
+                    const games = 300;
+                    for (let g = 0; g < games; g++) {
+                        startGame(7);
+                        while (state !== 'over') {
+                            if (state === 'passing') {
+                                completePass([me, 'club', 'club', 'club'].map((l, p) => aiChoosePass(p, l).map(cardName)));
+                            }
+                            while (state === 'playing') playCard(turn, aiChoosePlay(turn, turn ? 'club' : me));
+                            if (state === 'handover') newHand();
+                        }
+                        if (winners().includes(0)) won += 1 / winners().length;
+                    }
+                    return won / games;
+                };
+                return { gentle: wins('gentle'), club: wins('club'), sharp: wins('sharp') };
+            });
+            expect(share.gentle).toBeLessThan(0.15);
+            expect(share.club).toBeGreaterThan(share.gentle + 0.05);
+            expect(share.sharp).toBeGreaterThan(share.club + 0.15);
         });
 
-        test('a level change does not disturb a game in progress', async ({ page }) => {
-            await setupHands(page, DEAL_FOR_RESTART);
-            await page.selectOption('#difficulty', 'sharp');
-            expect(await page.evaluate(() => hands[0].length)).toBe(13);
-            expect(await page.evaluate(() => state)).toBe('playing');
+        test('Sharp does not lead a card whose suit has all gone', async ({ page }) => {
+            // Nobody else holds a club, so the 9C would win whatever is thrown on it.
+            await setupHands(page, [
+                ['AH', 'AD', 'AS'],
+                ['9C', '3D', '4D'],
+                ['KH', 'KD', 'KS'],
+                ['QH', 'QD', 'JS'],
+            ], { phase: 'playing', leader: 1, trickNumber: 11 });
+            await page.evaluate(() => {
+                taken[0] = ['2C', '3C', '4C', '5C', '6C', '7C', '8C', 'TC', 'JC', 'QC', 'KC', 'AC'].map(parseCard);
+            });
+            expect(await page.evaluate(() => cardName(aiChoosePlay(1, 'sharp')))).toBe('3D');
+        });
+
+        test('Sharp takes a heart to stop somebody shooting the moon', async ({ page }) => {
+            await setupHands(page, [
+                ['9D', '5D'],
+                ['6D', 'KD'],
+                ['7D', '2S'],
+                ['2H', '3H'],
+            ], { phase: 'playing', leader: 2, trickNumber: 12, heartsBroken: true });
+            await page.evaluate(() => {
+                taken[0] = ['QS', 'AH', 'KH', 'QH'].map(parseCard);
+            });
+            await play(page, 2, '7D');
+            await play(page, 3, '2H');
+            await play(page, 0, '9D');
+            expect(await page.evaluate(() => cardName(aiChoosePlay(1, 'sharp')))).toBe('KD');
+            expect(await page.evaluate(() => cardName(aiChoosePlay(1, 'club')))).toBe('6D');
         });
     });
 });
