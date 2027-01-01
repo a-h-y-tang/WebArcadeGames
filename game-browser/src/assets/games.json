@@ -757,8 +757,8 @@
   },
   {
     "id": "mastermind",
-    "name": "Mastermind",
-    "description": "Guess the code with logical deduction",
+    "name": "Hard Questions",
+    "description": "Work out a hidden row of precious stones by logic, in twelve questions from the queen of Sheba’s visit to Solomon",
     "category": "Strategy",
     "dir": "Mastermind",
     "path": "games/Mastermind/index.html",
