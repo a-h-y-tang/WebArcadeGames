@@ -1,300 +1,164 @@
-// --- Dimensions & tuning ---
-const W = 400;              // canvas width
-const H = 600;              // canvas height
-const NUM_LANES = 4;
-const ROAD_MARGIN = 40;     // grass shoulder width on each side
-const LANE_W = (W - 2 * ROAD_MARGIN) / NUM_LANES;
-const CAR_W = 44;
-const CAR_H = 72;
+// Riders in Haste: the rules. step(ms) moves everything on; the tests call it too.
+
+const START_LIVES = 3;
+const MOST_LIVES = 5;
 const START_LANE = 1;
+const SAFE_MS = 1600;        // after a stumble nothing can be bumped
+const TICK_MS = 10;
+const MOUNT_EVERY = 3;       // a fresh mount, and a life with it
 
-const BASE_SPEED = 3.2;     // road speed in px per 60 fps frame
-const MAX_SPEED = 8;
-const SPEED_RAMP = 0.0009;  // speed added per pixel travelled
-const SPAWN_DIST = 210;     // travel between traffic spawns (px)
-const STRIPE_PERIOD = 60;   // dash + gap length for lane markings
+const RIDE_UNITS = 20;       // a point for each this many ridden
+const LETTER_POINTS = 50;
+const LETTER_MORE = 10;      // for each letter before it in the run
+const LETTER_MOST = 100;
+const ROAD_POINTS = 100;     // times the road's number
+const EVERY_LETTER = 250;
+const LIFE_POINTS = 500;     // at the journey's end
 
-const STEP_MS = 1000 / 60;  // fixed physics timestep (~16.67 ms)
+// A bump is judged a little inside what is drawn.
+const EASE_X = 5;
+const EASE_Y = 6;
 
-// --- DOM ---
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+let state = 'idle'; // idle | running | paused | cleared | over
+let won = false;
+let level = 1;      // the road, from 1
+let road;           // what buildRoad() laid
+let dist = 0;       // how far has been ridden on it
+let player;         // { lane, x }: x slides after lane
+let score = 0;
+let lives = START_LIVES;
+let safe = 0;       // ms left of being forgiven
+let streak = 0;     // letters delivered in a row
+let delivered = 0;  // on this road
+let gained = false; // whether the last road cleared brought a life
+let carried = 0;    // in this game, on the roads before
+let reached = loadReached();
+let best = loadBest();
 
-// --- Colors ---
-const CLR = {
-    grass:   '#14532d',
-    road:    '#3a3f47',
-    edge:    '#f4f4f5',
-    dash:    '#f5c518',
-    player:  '#f59e0b',
-    playerE: '#b45309',
-    enemy:   '#ef4444',
-    enemyE:  '#991b1b',
-    glass:   '#0b1020',
-    tyre:    '#111318',
-};
+/** Units a second. */
+const pace = () => ROADS[level - 1].speed * (1 + RISE * Math.min(1, dist / road.length));
 
-// --- State (module-level globals so the Playwright suite can inspect them) ---
-let player, cars, state, score, best, speed, carsDodged;
-let traveled, spawnAcc, stripeOffset, lastSpawnLane;
-let animId = null, lastTs = null, accumulator = 0;
-
-const LEFT_KEYS = ['ArrowLeft', 'a', 'A'];
-const RIGHT_KEYS = ['ArrowRight', 'd', 'D'];
-
-// Left x-coordinate of a car sitting in the given lane.
-function laneX(lane) {
-    return ROAD_MARGIN + lane * LANE_W + (LANE_W - CAR_W) / 2;
+function loadRoad(n) {
+    level = n;
+    road = buildRoad(n);
+    dist = 0;
+    player = { lane: START_LANE, x: laneX(START_LANE) };
+    safe = streak = delivered = 0;
 }
 
-function resetState(runState) {
-    player = { lane: START_LANE, x: laneX(START_LANE), y: H - CAR_H - 24 };
-    cars = [];
-    traveled = 0;
-    score = 0;
-    speed = BASE_SPEED;
-    carsDodged = 0;
-    spawnAcc = 0;
-    stripeOffset = 0;
-    lastSpawnLane = -1;
-    state = runState;
-    lastTs = null;
-    accumulator = 0;
-    scoreEl.textContent = '0';
+function begin() {
+    state = 'running';
+    hideOverlay();
+    updateHud();
 }
 
-function seedIdle() {
-    resetState('idle');
-    draw();
+function startGame(n = 1) {
+    score = carried = 0;
+    lives = START_LIVES;
+    won = false;
+    loadRoad(n);
+    begin();
 }
 
-function startGame() {
-    resetState('running');
-    overlay.classList.remove('visible');
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
+function nextRoad() {
+    carried += delivered;
+    loadRoad(level + 1);
+    begin();
+}
+
+function pauseGame() {
+    if (state !== 'running') return;
+    state = 'paused';
+    showScreen('paused');
+}
+
+function resumeGame() {
+    if (state === 'paused') begin();
 }
 
 function endGame() {
     state = 'over';
-    if (score > best) {
-        best = score;
-        bestEl.textContent = best;
-        localStorage.setItem('roadrush-best', best);
-    }
-    overlayTitle.textContent = 'Game Over';
-    overlayScore.textContent = `${score} m`;
-    overlaySub.textContent = 'Press Space to play again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
+    best = Math.max(best, score);
+    updateHud();
+    showScreen(won ? 'won' : 'over');
 }
 
-function pauseGame() {
-    state = 'paused';
-    overlayTitle.textContent = 'Paused';
-    overlayScore.textContent = '';
-    overlaySub.textContent = 'Press P to resume';
-    btnStart.textContent = 'Resume';
-    overlay.classList.add('visible');
-}
-
-function resumeGame() {
-    state = 'running';
-    lastTs = null;
-    accumulator = 0;
-    overlay.classList.remove('visible');
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
-}
-
-function spawnCar() {
-    let lane;
-    do {
-        lane = Math.floor(Math.random() * NUM_LANES);
-    } while (NUM_LANES > 1 && lane === lastSpawnLane); // never block the same lane twice → always a gap
-    lastSpawnLane = lane;
-    cars.push({ lane, x: laneX(lane), y: -CAR_H });
-}
-
-function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
-    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
-}
-
-// --- Physics: one deterministic, frame-rate-normalized step ---
-function step(dt) {
-    const f = dt / STEP_MS; // 1.0 == a single 60 fps frame
-
-    // Speed ramps with distance travelled, then integrate distance/score.
-    speed = Math.min(MAX_SPEED, BASE_SPEED + traveled * SPEED_RAMP);
-    traveled += speed * f;
-    score = Math.floor(traveled);
-    scoreEl.textContent = score;
-
-    // Traffic streams downward; cars off the bottom are dodged.
-    for (let i = cars.length - 1; i >= 0; i--) {
-        cars[i].y += speed * f;
-        if (cars[i].y > H) {
-            cars.splice(i, 1);
-            carsDodged++;
-        }
-    }
-
-    // Spawn on a distance cadence.
-    spawnAcc += speed * f;
-    if (spawnAcc >= SPAWN_DIST) {
-        spawnAcc -= SPAWN_DIST;
-        spawnCar();
-    }
-
-    // Scroll the dashed lane markings.
-    stripeOffset = (stripeOffset + speed * f) % STRIPE_PERIOD;
-
-    // Collision ends the run.
-    for (const c of cars) {
-        if (rectsOverlap(player.x, player.y, CAR_W, CAR_H, c.x, c.y, CAR_W, CAR_H)) {
-            endGame();
-            return;
-        }
-    }
-}
-
-function moveLeft() {
-    player.lane = Math.max(0, player.lane - 1);
-    player.x = laneX(player.lane);
-}
-
-function moveRight() {
-    player.lane = Math.min(NUM_LANES - 1, player.lane + 1);
-    player.x = laneX(player.lane);
-}
-
-// --- Game loop: fixed-timestep accumulator over requestAnimationFrame ---
-function loop(ts) {
-    if (state !== 'running') return;
-
-    if (lastTs === null) lastTs = ts;
-    let elapsed = ts - lastTs;
-    lastTs = ts;
-    if (elapsed > 100) elapsed = 100; // clamp after tab switches / long stalls
-
-    accumulator += elapsed;
-    while (accumulator >= STEP_MS) {
-        step(STEP_MS);
-        accumulator -= STEP_MS;
-        if (state !== 'running') break; // step() may have ended the game
-    }
-
-    draw();
-    if (state === 'running') {
-        animId = requestAnimationFrame(loop);
-    }
-}
-
-// --- Rendering ---
-function draw() {
-    // Grass shoulders
-    ctx.fillStyle = CLR.grass;
-    ctx.fillRect(0, 0, W, H);
-
-    // Road surface
-    const roadX = ROAD_MARGIN;
-    const roadW = W - 2 * ROAD_MARGIN;
-    ctx.fillStyle = CLR.road;
-    ctx.fillRect(roadX, 0, roadW, H);
-
-    // Solid edge lines
-    ctx.fillStyle = CLR.edge;
-    ctx.fillRect(roadX, 0, 4, H);
-    ctx.fillRect(roadX + roadW - 4, 0, 4, H);
-
-    // Dashed lane dividers (scrolling)
-    ctx.fillStyle = CLR.dash;
-    for (let lane = 1; lane < NUM_LANES; lane++) {
-        const x = roadX + lane * LANE_W - 2;
-        for (let y = -STRIPE_PERIOD + stripeOffset; y < H; y += STRIPE_PERIOD) {
-            ctx.fillRect(x, y, 4, STRIPE_PERIOD / 2);
-        }
-    }
-
-    // Traffic
-    for (const c of cars) drawCar(c.x, c.y, CLR.enemy, CLR.enemyE);
-
-    // Player
-    if (player) drawCar(player.x, player.y, CLR.player, CLR.playerE);
-}
-
-function drawCar(x, y, body, shade) {
-    // Body
-    ctx.fillStyle = shade;
-    roundRect(x, y + 4, CAR_W, CAR_H, 10);
-    ctx.fillStyle = body;
-    roundRect(x, y, CAR_W, CAR_H - 3, 10);
-
-    // Windshields
-    ctx.fillStyle = CLR.glass;
-    roundRect(x + 7, y + 10, CAR_W - 14, 14, 4);
-    roundRect(x + 7, y + CAR_H - 28, CAR_W - 14, 14, 4);
-
-    // Wheels
-    ctx.fillStyle = CLR.tyre;
-    ctx.fillRect(x - 3, y + 12, 5, 16);
-    ctx.fillRect(x + CAR_W - 2, y + 12, 5, 16);
-    ctx.fillRect(x - 3, y + CAR_H - 30, 5, 16);
-    ctx.fillRect(x + CAR_W - 2, y + CAR_H - 30, 5, 16);
-}
-
-function roundRect(x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
-    ctx.fill();
-}
-
-// --- Input ---
-document.addEventListener('keydown', e => {
-    const key = e.key;
-    const isSpace = key === ' ' || e.code === 'Space';
-    const isLeft = LEFT_KEYS.includes(key);
-    const isRight = RIGHT_KEYS.includes(key);
-
-    // Pause / resume
-    if (key === 'p' || key === 'P') {
-        if (state === 'running') pauseGame();
-        else if (state === 'paused') resumeGame();
+function clearRoad() {
+    score += ROAD_POINTS * level;
+    if (delivered === road.letters.length && delivered) score += EVERY_LETTER;
+    if (level === ROADS.length) {
+        score += LIFE_POINTS * lives;
+        won = true;
+        endGame();
         return;
     }
-
-    // Start / restart from idle or game-over
-    if ((state === 'idle' || state === 'over') && (isSpace || isLeft || isRight)) {
-        startGame();
+    gained = level % MOUNT_EVERY === 0 && lives < MOST_LIVES;
+    if (gained) lives++;
+    state = 'cleared';
+    if (level + 1 > reached) {
+        reached = level + 1;
+        store.set(REACHED_KEY, reached);
     }
+    updateHud();
+    showScreen('cleared');
+}
 
-    // Steering (only while actually driving)
-    if (state === 'running') {
-        if (isLeft) {
-            moveLeft();
-            e.preventDefault();
-        } else if (isRight) {
-            moveRight();
-            e.preventDefault();
-        } else if (isSpace) {
-            e.preventDefault();
+/** Steers for this lane, as near as the road allows. */
+function headFor(lane) {
+    if (state === 'running') player.lane = Math.min(LANES - 1, Math.max(0, lane));
+}
+
+const hop = (by) => headFor(player.lane + by);
+
+/** Whether the rider is on this thing. */
+function touches(t) {
+    const top = topOf(t, dist);
+    const x = xOf(t, dist);
+    const { w, len } = KINDS[t.kind];
+    return top < RIDER_Y + RIDER_H - EASE_Y && top + len > RIDER_Y + EASE_Y
+        && x < player.x + RIDER_W - EASE_X && x + w > player.x + EASE_X;
+}
+
+function deliver(letter) {
+    letter.gain = Math.min(LETTER_MOST, LETTER_POINTS + LETTER_MORE * streak);
+    letter.givenAt = dist;
+    score += letter.gain;
+    streak++;
+    delivered++;
+}
+
+function stumble() {
+    lives--;
+    streak = 0;
+    safe = SAFE_MS;
+    if (lives <= 0) endGame();
+}
+
+function tick(ms) {
+    const before = dist;
+    dist = Math.min(road.length, dist + (pace() * ms) / 1000);
+    score += Math.floor(dist / RIDE_UNITS) - Math.floor(before / RIDE_UNITS);
+    safe = Math.max(0, safe - ms);
+
+    const to = laneX(player.lane);
+    const most = (LANE_W / HOP_MS) * ms;
+    player.x += Math.min(most, Math.max(-most, to - player.x));
+
+    for (const letter of road.letters) {
+        if (letter.gain || letter.missed) continue;
+        if (touches(letter)) {
+            deliver(letter);
+        } else if (topOf(letter, dist) > RIDER_Y + RIDER_H) {
+            letter.missed = true;
+            streak = 0;
         }
     }
-});
+    if (!safe && road.things.some(touches)) stumble();
+    if (state === 'running' && dist >= road.length) clearRoad();
+}
 
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') resumeGame();
-    else startGame();
-});
-
-// --- Init ---
-best = parseInt(localStorage.getItem('roadrush-best') || '0', 10);
-bestEl.textContent = best;
-seedIdle();
+/** Moves the game on by this many ms, in ticks small enough that nothing is skipped. */
+function step(ms) {
+    for (let left = ms; left > 0 && state === 'running'; left -= TICK_MS) tick(Math.min(TICK_MS, left));
+    updateHud();
+}
