@@ -1,49 +1,54 @@
-# Xonix
+# Proud Waves
 
-A territory-capture arcade game. Dart out from the safe land, carve a trail across
-the sea, and seal it back to shore — the enclosed water without a drone in it turns
-to solid land. Claim **75%** of the sea to win, but don't let a bouncing drone
-touch your trail, and never cross your own line.
+> Hitherto shalt thou come, but no further: and here shall thy proud waves be stayed?
+> — Job 38:11
+
+Lay banks of stones across the sea and claim dry land, while the waves try to break through.
+There are twelve coasts, from the Salt Sea to Patmos, each with its own shape and verse.
+
+![Proud Waves](screenshot.png)
 
 ## How to play
 
-1. Open `index.html` in a browser (no build or server needed), or press
-   **Start Game**.
-2. Use the arrows / WASD to move. Along the land border you move freely.
-3. Head out into the sea to draw a **trail**. Bring it back to land to seal off an
-   area — the side with no drone is claimed as land.
-4. Reach the target percentage shown in the HUD.
+You walk freely on land. Step into the sea and you lay a **bank** behind you. When the bank
+meets land again, all the sea that the waves cannot reach becomes dry land. Claim **75%** of
+the sea to clear the coast.
+
+You have three lives. You lose one, and the bank in hand, if:
+
+- a wave meets the bank before it is finished,
+- you walk into a wave, or
+- you cross your own bank.
+
+On land you are always safe. Each coast you clear gives back a life, up to three. Later
+coasts have headlands, islands and more waves, up to six.
 
 ## Controls
 
-| Input | Action |
-|-------|--------|
-| Arrow keys / WASD | Set direction |
-| R | Restart |
-| P | Pause / resume |
+| Keys | Touch | |
+|---|---|---|
+| Arrows or WASD | arrow buttons, or swipe over the sea | steer; one press keeps you walking |
+| P | ❚❚ | pause |
+| R | **Start again**, on the pause screen | start again |
+| Space or Enter | the buttons shown | start, go on |
 
-## Rules
+## Points
 
-- **Drawing** — leaving the land onto the sea starts a trail. It's live and
-  vulnerable until you seal it.
-- **Sealing** — returning to land converts your trail to land and runs a flood
-  fill: any sea a drone can't reach becomes land. That's how you claim area.
-- **Drones** — bounce diagonally around the sea. If one touches your live trail,
-  you lose a life. They can't cross onto land.
-- **Self-collision** — running into your own trail costs a life.
-- **Lives** — you start with 3. Losing one wipes your unfinished trail and returns
-  you to the edge. At 0 lives it's game over.
-- **Score** — one point per cell claimed; the best score persists.
+Each cell claimed is one point. The five best scores are kept in the browser with the name you
+give, and are on the menu under **High scores**. You can start from any coast you have reached.
 
-## Strategy
+## Tips
 
-- Small, quick nibbles are safe. Big loops claim more but leave a long trail
-  exposed for a drone to hit.
-- Watch where the drones are heading before you commit to a long excursion — the
-  flood fill only claims the pocket they *aren't* in.
+- Short banks are safe. Long ones claim more, but give the waves longer to find them.
+- An island is land too. Reach one and the bank behind you is safe.
+- Waves run slantwise and turn back at the shore, so you can see where one is going.
 
-## Implementation
+## Running it
 
-See [`design.md`](design.md) for the cell-state model, the flood-fill capture
-algorithm, enemy bouncing, and the deterministic, testable API. All behaviour is
-covered by the Playwright suite in [`tests/`](tests/).
+Open `index.html` in a browser. There is nothing to build. To run the tests:
+
+```powershell
+npx playwright test Xonix/tests/
+```
+
+[DESIGN.md](DESIGN.md) explains how the code works.

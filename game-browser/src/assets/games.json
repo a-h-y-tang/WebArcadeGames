@@ -1351,8 +1351,8 @@
   },
   {
     "id": "xonix",
-    "name": "Xonix",
-    "description": "Arcade action game - capture territory with careful movement",
+    "name": "Proud Waves",
+    "description": "Lay banks of stones across the sea and claim dry land on twelve Bible coasts before the waves break through",
     "category": "Action",
     "dir": "Xonix",
     "path": "games/Xonix/index.html",
