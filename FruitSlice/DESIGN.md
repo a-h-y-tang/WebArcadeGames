@@ -57,13 +57,15 @@ Leaving the window pauses.
 | Key | Holds |
 |---|---|
 | `fruitslice-scores` | The top five: `{ name, score, orchard }` |
-| `fruitslice-save` | `{ orchard, score, lives }`: the score at the start of the orchard, the lives now |
+| `fruitslice-save` | `{ orchard, score, lives, earned }`: the score at the start of the orchard, the lives now, the score now |
 | `fruitslice-reached`, `-name` | Orchards open, last name used |
 | `fruitslice-best` | The old game's one best score. Read, never written |
 
 A score goes on the list the moment a harvest ends, under the last name used. Signing it only
 changes the name, so closing the page at the name box loses nothing. Between equal scores the
-older stays ahead. A harvest left for a new one still counts. What is read back is checked,
+older stays ahead. Going on with a harvest begins its
+orchard again with `score`, so nothing is won twice; leaving it for a new one puts `earned` on
+the list. What is read back is checked,
 and if storage is blocked things are remembered until the page is closed.
 
 ## Any screen

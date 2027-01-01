@@ -210,6 +210,20 @@ test.describe('a harvest', () => {
         expect(await get(page, () => [run.orchard, run.score, run.lives])).toEqual([1, score, 2]);
     });
 
+    test('points from an orchard left halfway still count, but are not there to be won twice', async ({ page }) => {
+        const leave = async () => {
+            await page.evaluate(() => { run.score = 45; });
+            await page.keyboard.press('p');
+            await page.locator('#btn-home').click();
+        };
+        await leave();
+        await page.locator('#btn-continue').click();
+        expect(await get(page, () => run.score)).toBe(0);
+        await leave();
+        await page.locator('#btn-start').click();
+        expect(await stored(page, KEYS.scores)).toMatchObject([{ score: 45, orchard: 1 }]);
+    });
+
     test('a harvest left for a new one still counts', async ({ page }) => {
         await fillBasket(page);
         const score = await get(page, () => run.score);

@@ -98,15 +98,18 @@ function renameScore(rank, score, name) {
     saveScores(list);
 }
 
-/** Keeps the harvest as it stood at the start of its orchard, but with the lives it has now. */
-const saveRun = ({ orchard, base, lives }) => store.set(SAVE_KEY, JSON.stringify({ orchard, score: base, lives }));
+/**
+ * Keeps the harvest as it stood at the start of its orchard, but with the lives it has now.
+ * `earned` is the whole score so far: it counts if the harvest is left for a new one.
+ */
+const saveRun = ({ orchard, base, lives, score }) => store.set(SAVE_KEY, JSON.stringify({ orchard, score: base, lives, earned: score }));
 
 const clearRun = () => store.remove(SAVE_KEY);
 
-/** The harvest in progress when the page was last closed, or null. */
+/** The harvest in progress when it was last left, with what it had `earned` by then, or null. */
 function loadRun() {
     const s = store.getJSON(SAVE_KEY);
     if (!s || !isCount(s.orchard) || s.orchard >= ORCHARDS.length || !isCount(s.score)) return null;
     if (!isCount(s.lives) || s.lives < 1 || s.lives > MAX_LIVES) return null;
-    return newRun(s.orchard, s.score, s.lives);
+    return { ...newRun(s.orchard, s.score, s.lives), earned: isCount(s.earned) ? s.earned : s.score };
 }

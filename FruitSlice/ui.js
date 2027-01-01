@@ -179,7 +179,7 @@ function enter(next) {
 
 function startRun(orchard) {
     const left = loadRun();
-    if (left) addScore(loadName(), left.score, left.orchard + 1); // a harvest left behind still counts
+    if (left) addScore(loadName(), left.earned, left.orchard + 1); // a harvest left behind still counts
     enter(newRun(orchard));
 }
 
@@ -239,7 +239,9 @@ function sign() {
 }
 
 function pause() {
-    if (screen === 'playing') showCard('paused');
+    if (screen !== 'playing') return;
+    saveRun(run); // the page may be closing
+    showCard('paused');
 }
 
 function resume() {
