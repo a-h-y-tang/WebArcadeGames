@@ -101,7 +101,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Light Up | [LightUp/](LightUp/) | Complete |
 | Jacob's Ladder | [JacobsLadder/](JacobsLadder/) | Complete |
 | Hnefatafl | [Hnefatafl/](Hnefatafl/) | Complete |
-| Klotski | [Klotski/](Klotski/) | Complete |
+| Led to Water | [Klotski/](Klotski/) | Complete |
 | Farkle | [Farkle/](Farkle/) | Complete |
 | Hashi (Bridges) | [Hashi/](Hashi/) | Complete |
 | Mahjong Solitaire | [MahjongSolitaire/](MahjongSolitaire/) | Complete |

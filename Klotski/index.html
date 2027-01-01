@@ -2,36 +2,75 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Klotski</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Led to Water</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Klotski</h1>
-        <div id="hud">
-            <span>Moves: <strong id="moves">0</strong></span>
-            <span>Best: <strong id="best">–</strong></span>
+    <main id="game">
+        <header class="hud">
+            <div class="stat"><span class="label">Stall</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Moves</span><strong id="moves">0</strong></div>
+            <div class="stat"><span class="label">Aim</span><strong id="aim">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+        </header>
+        <canvas id="canvas" role="img" aria-label="A stall seen from above: an ox among hay racks, mangers and lambs, with a gate to the water at the bottom"></canvas>
+        <div id="tools" class="tools">
+            <button id="btn-hint" type="button">Hint <small>+3 moves</small></button>
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-over" type="button">Start over</button>
+            <button id="btn-pause" type="button">Pause</button>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="400" height="500"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Klotski</p>
+        <p id="controls-hint">Drag a piece, or click it and then clear floor &nbsp; <kbd>Space</kbd> next piece &nbsp; <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> move it &nbsp; <kbd>U</kbd> undo &nbsp; <kbd>H</kbd> hint &nbsp; <kbd>R</kbd> start over &nbsp; <kbd>P</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
+
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Led to Water</h1>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Click a block, then use the arrow keys — free the big block out the bottom</p>
-                <button id="btn-start">Start Puzzle</button>
+                <p id="overlay-sub"></p>
+                <p id="overlay-note"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="24" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Stall</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous stall">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next stall">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start</button>
+                    <button id="btn-new" type="button" hidden>New journey</button>
+                    <button id="btn-end" type="button" hidden>End journey</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
             </div>
         </div>
-        <p id="status">Slide the 2×2 block to the exit gap at the bottom</p>
-        <p id="controls-hint">Click a block to pick it up · Arrow keys to slide · Click an empty cell to move there</p>
-    </div>
+    </main>
+
+    <script src="stalls.js"></script>
+    <script src="board.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            pad: 'dpad',
-            swipe: { target: '#canvas', min: 30 },
-            say: [[/Click a block, then use the arrow keys/g, 'Tap a block, then swipe or use the arrows'], [/Click a block to pick it up · Arrow keys to slide · Click an empty cell to move there/g, 'Tap a block, then swipe, use the arrows, or tap an empty cell'], [/Click/g, 'Tap'], [/click/g, 'tap']],
+            fit: false, // the game sizes its own board: see fitBoard()
+            hide: '#controls-hint',
+            say: [['Press Space to start', 'Drag a piece, or tap it and then clear floor']],
         });
     </script>
 </body>
