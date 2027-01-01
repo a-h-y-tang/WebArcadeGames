@@ -712,8 +712,8 @@
   },
   {
     "id": "mancala",
-    "name": "Mancala",
-    "description": "Ancient strategy board game with stones",
+    "name": "Seedtime and Harvest",
+    "description": "Mancala in the fields of the Bible: sow, reap and out-gather your neighbour through twelve fields",
     "category": "Board Game",
     "dir": "Mancala",
     "path": "games/Mancala/index.html",
