@@ -488,7 +488,7 @@
   {
     "id": "gomoku",
     "name": "Gomoku",
-    "description": "Get five in a row on a large board",
+    "description": "Get five stones in a row before the computer does, in twelve places from the life of David",
     "category": "Board Game",
     "dir": "Gomoku",
     "path": "games/Gomoku/index.html",
