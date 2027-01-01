@@ -207,6 +207,15 @@
     "thumbnail": "games/CanyonRaider/screenshot.png"
   },
   {
+    "id": "sandlot-slugger",
+    "name": "Sandlot Slugger",
+    "description": "Time your swing at the church picnic ball game and drive it over the fence",
+    "category": "Sports",
+    "dir": "SandlotSlugger",
+    "path": "games/SandlotSlugger/index.html",
+    "thumbnail": "games/SandlotSlugger/screenshot.png"
+  },
+  {
     "id": "cavern-raider",
     "name": "Hezekiah's Tunnel",
     "description": "Carry a lamp down the tunnel from the Gihon Spring to the Pool of Siloam, lighting the way for oil",
