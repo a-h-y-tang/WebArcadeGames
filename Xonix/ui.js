@@ -277,6 +277,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 window.addEventListener('pointermove', (e) => {
     if (!swipe || e.pointerId !== swipe.id) return;
+    if (!e.buttons) { swipe = null; return; } // let go outside the window
     const [dx, dy] = [e.clientX - swipe.x, e.clientY - swipe.y];
     if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE) return;
     if (state === 'running') {

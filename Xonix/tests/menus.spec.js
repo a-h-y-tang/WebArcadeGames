@@ -87,6 +87,19 @@ test.describe('pausing and keys', () => {
         expect(await read(page, () => state)).toBe('idle');
     });
 
+    test('a mouse drag steers, but not once the button is up, wherever it was let go', async ({ page }) => {
+        await open(page);
+        await startFrozen(page);
+        const waiting = (buttons, x) => read(page, ([held, to]) => {
+            window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: held, clientX: to, clientY: 300 }));
+            return turns.length;
+        }, [buttons, x]);
+        await read(page, () => canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, pointerType: 'mouse', buttons: 1, clientX: 300, clientY: 300 })));
+        expect(await waiting(1, 340)).toBe(1);
+        expect(await waiting(0, 240)).toBe(1); // let go outside the window: no pointerup came
+        expect(await waiting(1, 140)).toBe(1); // and that drag is over
+    });
+
     test('leaving the window pauses', async ({ page }) => {
         await open(page);
         await startFrozen(page);
