@@ -1,65 +1,72 @@
 # Temple Vessels
 
-*"King Cyrus brought out the articles belonging to the temple of the Lord, which
-Nebuchadnezzar had carried away from Jerusalem."* — Ezra 1:7
+> Also Cyrus the king brought forth the vessels of the house of the LORD.
+> — Ezra 1:7
 
-A grid platformer about carrying the golden vessels of the temple home from
-Babylon's storehouses past a guard patrol, built with plain HTML5 canvas and
-JavaScript — no build step, no dependencies. You cannot jump and you cannot
-fight. What you *can* do is **dig**: open the brick beside your feet and leave a
-hole for a guard to fall into, then sprint across its head while it climbs out.
+King Cyrus is sending the vessels of the temple home, but word has not reached the
+storehouse guards. Find every vessel, then climb out at the top. You cannot jump
+and you cannot fight, but you can **dig**: open the brick beside your feet and let
+a guard walk into the hole. Twelve storehouses, each with a verse.
 
-Recover every vessel and the hidden ladders light up. Climb to the top of the
-screen and you are on the road home.
+The storehouses and their guards are made up for the game. The Bible tells of no
+chase: Cyrus gave the vessels back freely.
 
-![Temple Vessels screenshot](screenshot.png)
+Open `index.html` in any browser. There is no build step and no server.
+
+![Temple Vessels](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any modern browser. Press **Space** (or click **Start
-Game**) to begin.
+- Run over a **vessel** to take it. When you have them all, blue **ladders home**
+  appear. Climb one to the top row.
+- Only **brick** can be dug, and only while standing on a floor: not from a ladder
+  or a rope. Grey stone cannot be dug.
+- A guard who walks into a **hole** is stuck for three seconds. You can run over
+  his head.
+- A hole closes after five seconds, and flickers first. A guard still in it goes
+  back to his post. If you are in it, you lose a life.
+- A hole is also a way down. Step in and press down to drop through, if there is
+  space below. Some vessels are walled in and can only be reached that way.
+- A guard who touches you costs a life. You keep what you have found.
 
-| Key | Action |
+Nothing moves at a new start until you do, so there is time to look around.
+
+## Controls
+
+| Key | Touch | Action |
+|---|---|---|
+| `←` `→` or `A` `D` | ◀ ▶ | run |
+| `↑` `↓` or `W` `S` | ▲ ▼ | climb; down lets go of a rope |
+| `Z` or `,` | ◀ Dig | dig to the left |
+| `X` or `.` | Dig ▶ | dig to the right |
+| `P` or `Esc` | ❚❚ | pause |
+| `Space` or `Enter` | the button | start, go on |
+
+It plays on a phone, upright or sideways, and on any size of window. On a small
+screen the board follows you, and arrows at its edges point to vessels (gold) and
+guards (red) out of sight.
+
+## Scoring
+
+| | Points |
 |---|---|
-| ← / → (or A / D) | Run left / right |
-| ↑ / ↓ (or W / S) | Climb a ladder, or drop off a bar |
-| Z (or `,`) | Dig down-left |
-| X (or `.`) | Dig down-right |
-| Space | Start / restart the game |
-| P / Esc | Pause / resume |
+| A vessel | 100 |
+| A guard falls in a hole | 50 |
+| A hole closes on a guard | 100 |
+| Climbing out | 500, and 100 for each life left |
+| Each second under two minutes | 5 |
 
-- **Temple vessels** are recovered by running over them. Take every one and the
-  hidden ladders
-  down the side walls become climbable — reach the **top row** to clear the level.
-- **Digging** only works on plain brick — the reddish blocks — and only from firm
-  footing, never from a ladder or a bar. Grey stone cannot be dug.
-- A hole **fills itself back in after five seconds**, flashing before it closes. A
-  guard still in it is buried and respawns at its post — and so are you, if you
-  are standing in your own hole.
-- A trapped guard is solid ground: you can run straight over its head.
-- Touching an untrapped guard costs a life. You have three; the score and the gold
-  you already banked survive a death.
-- Three levels, then you are home in Jerusalem for good. Your best score is saved in the
-  browser's `localStorage`.
+Only the first ten catches in a storehouse pay. You have three lives, and gain one
+after the fourth and eighth storehouses. Any storehouse you have reached can be
+started from the menu.
 
-### Scoring
+The best five scores are kept in the browser with the names you give them. Open
+them with **High scores** on the menu.
 
-| Event | Points |
-|---|---|
-| Temple vessel | 100 |
-| Guard trapped | 50 |
-| Guard buried | 100 |
-| Level cleared | 500 + 100 per life left |
-
-## Development
-
-Temple Vessels follows the repo-wide test setup. From the repository root:
+## Tests
 
 ```powershell
-npm install
-npx playwright install chromium
 npx playwright test TempleVessels/tests/
 ```
 
-See [DESIGN.md](DESIGN.md) for how the code is structured, how the level maps are
-written, and how the simulation is kept deterministic for testing.
+[DESIGN.md](DESIGN.md) explains how it works.

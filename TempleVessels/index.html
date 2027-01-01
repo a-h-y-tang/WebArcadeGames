@@ -2,54 +2,71 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Temple Vessels</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="game">
         <header class="hud">
-            <h1>TEMPLE VESSELS</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Level</span><span id="level">1</span></div>
-                <div class="stat"><span class="label">Vessels</span><span id="gold">0</span></div>
-                <div class="stat"><span class="label">Lives</span><span id="lives">3</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-            </div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">To find</span><strong id="gold">0</strong></div>
+            <div class="stat"><span class="label">Store</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
         </header>
+        <div id="board-wrap">
+            <canvas id="canvas" width="720" height="432" role="img" aria-label="A storehouse of brick floors, ladders and ropes, with golden vessels and guards"></canvas>
+            <p id="banner" role="status" hidden></p>
+        </div>
+        <p id="controls-hint"><kbd>←</kbd> <kbd>→</kbd> run &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> climb, let go of a rope &nbsp; <kbd>Z</kbd> dig left &nbsp; <kbd>X</kbd> dig right &nbsp; <kbd>P</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
 
-        <div class="board-wrap">
-            <canvas id="canvas" width="600" height="360"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">TEMPLE VESSELS</h2>
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Temple Vessels</h1>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Game</button>
+                <p id="overlay-sub"></p>
+                <p id="overlay-goal"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Levite" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Store</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous storehouse">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next storehouse">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start Game</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
             </div>
         </div>
-
-        <div class="help">
-            <p><kbd>←</kbd> <kbd>→</kbd> run</p>
-            <p><kbd>↑</kbd> <kbd>↓</kbd> climb</p>
-            <p><kbd>Z</kbd> dig left</p>
-            <p><kbd>X</kbd> dig right</p>
-            <p><kbd>P</kbd> pause</p>
-            <p class="verse">&ldquo;King Cyrus brought out the articles belonging to the temple of the Lord.&rdquo; &mdash; Ezra 1:7</p>
-        </div>
-
-        <p class="tip">Grab every bar of gold, then climb out at the top. Dig holes to trap the guards — but do not fall into your own.</p>
     </main>
 
+    <script src="levels.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false, // the game sizes its own board: see fitBoard()
             pad: 'dpad',
-            buttons: [{ label: '⟸ Dig', key: 'z', aria: 'Dig left' }, { label: 'Dig ⟹', key: 'x', aria: 'Dig right' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: '◀ ▶ run · ▲ ▼ climb · Dig left or right · ❚❚ pause',
-            help: '.help',
-            say: [['Press Space or click Start to play', 'Tap Start to play'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            buttons: [{ label: '◀ Dig', key: 'z', aria: 'Dig left' }, { label: 'Dig ▶', key: 'x', aria: 'Dig right' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
+            hide: '#controls-hint',
+            say: [['Press P to resume', 'Tap Resume to go on'], ['Press Space to start', '◀ ▶ run · ▲ ▼ climb · dig to either side'], [/[Pp]ress ↓/g, 'press ▼']],
         });
     </script>
 </body>

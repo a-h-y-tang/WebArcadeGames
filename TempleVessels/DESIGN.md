@@ -1,185 +1,112 @@
-# Temple Vessels — Design
-
-Temple Vessels is a Bible-themed dig-and-climb platformer (Ezra 1). The code
-keeps the genre's internal names: `gold` is the temple vessels, the exit ladders
-lead home, and guards are Babylon's storehouse guards.
+# Temple Vessels: design
 
 ## Concept
 
-The game is a grid platformer about recovery and improvisation. The **runner**
-drops into a brick vault patrolled by **guards**, has to collect every bar of
-gold, and then climb out through escape ladders that only appear once the last
-bar is in hand.
+A dig-and-climb platform game about bringing the temple vessels home (Ezra 1). The
+runner cannot jump or fight. The one thing to do about a guard is to dig a hole in
+his way, and the hole closes again, on him or on you.
 
-The runner cannot jump and cannot fight. The only offensive move is the **dig**:
-blasting the brick immediately below-left or below-right, leaving a hole. A
-guard that walks over a fresh hole falls in and is stuck for a few seconds — long
-enough for the runner to sprint across its head. Holes grow back on their own, so
-a guard that is still down there when the brick knits itself shut is buried and
-respawns at its starting post. So is the runner, if they were careless enough to
-be standing in their own hole.
+## Files
 
-Three levels ship with the game: *Warm-up*, *Crossings* and *The Vault*.
+| File | What it holds |
+|---|---|
+| `levels.js` | the twelve storehouses: name, verse, hint, colours, map |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules: `step(dt)` and all state |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | HUD, menus, input, fitting the screen, the frame loop |
+
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `showScreen`, `hideOverlay`, `updateHud` and `letGo` in `ui.js`. The code
+says `GOLD` for a vessel, `BAR` for a rope and `EXIT` for a ladder home.
 
 ## Mechanics
 
-### The world
+**Map.** 30 by 18 cells, written as text; `levels.js` lists the characters.
+`tileAt` says what a cell is right now: a ladder home is empty space until the last
+vessel is found.
 
-The level is a character map — 30 columns × 18 rows for the built-in levels —
-parsed into a tile grid:
+**Moving.** Everybody moves a whole cell at a time, on a timer: 0.10 s to run, 0.12
+to climb, 0.07 to fall, and 0.19 for a guard. The picture slides between cells.
+Nobody steers in a fall.
 
-| Char | Tile | Behaviour |
-|---|---|---|
-| ` ` | empty | passable, no support |
-| `#` | brick | blocks movement, **can be dug** |
-| `=` | stone | blocks movement, cannot be dug |
-| `H` | ladder | climbable, supports the actor standing on it |
-| `-` | bar | hang and move sideways, supports the actor, no climbing |
-| `$` | gold | passable; collected on entry |
-| `S` | hidden exit ladder | behaves as empty until the exit opens, then as a ladder |
-| `P` | runner spawn | (tile underneath is empty) |
-| `G` | guard spawn | (tile underneath is empty) |
+**Holes.** A dug cell is a pit: its rim holds whoever is in it, even over open
+space. Down drops through. After 5 s it is brick again.
 
-`tileAt(c, r)` returns what the world *behaves* like right now — it is the same
-as the raw map except that `S` reads as empty while gold is still out there. The
-rest of the code never has to special-case the exit.
+**Guards.** Each takes the first step of the shortest way to the runner
+(`routeStep`, a breadth-first search of the map). Guards do not see holes, which is
+why digging works. If there is no way, or another guard is in it, they keep moving.
+A buried guard is away for 2 s and comes back to his post only when the runner is
+at least 5 cells off.
 
-### Support and gravity
+**Points.** Guards never stop coming, so only the first ten catches in a storehouse
+pay. Otherwise the best score would go to whoever waited longest.
 
-An actor stands still when `isSupported(c, r)` holds — that is, when it is on a
-ladder or a bar, sitting in a dug hole, on the bottom row, on top of brick /
-stone / ladder, or on the head of a trapped guard. Otherwise gravity takes over
-and the actor falls one cell at a time. **There is no steering mid-fall**, which
-is what makes a dug hole a commitment.
+**A step**, in order: holes, the runner, being caught, each guard and being caught
+by him, the way out.
 
-### Moving
+**States.** `idle`, `running`, `paused`, `cleared` (the card between storehouses),
+`gameover` and `won`. `waiting` is a fresh start within `running`: time stands
+still until the player moves or digs.
 
-Movement is cell-by-cell on a timer, one interval per cell:
+## Screen
 
-| Interval | Seconds/cell |
+`fitBoard()` always shows all 18 rows. It shows all 30 columns if a cell comes to
+18 pixels or more; if not, it makes cells up to 20 pixels, shows fewer columns, and
+the view follows the runner. Upright phones have the touch buttons below the board,
+and sideways ones have them either side. The canvas uses real device pixels, up to
+three per CSS pixel.
+
+## Saves
+
+| Key | Value |
 |---|---|
-| `MOVE_INTERVAL` (run) | 0.10 |
-| `CLIMB_INTERVAL` (ladder) | 0.12 |
-| `FALL_INTERVAL` | 0.07 |
-| `GUARD_MOVE_INTERVAL` | 0.19 |
-| `GUARD_FALL_INTERVAL` | 0.09 |
+| `temple-vessels-best` | best score |
+| `temple-vessels-scores` | the top five: `[{ name, score, level }]` |
+| `temple-vessels-reached` | how many storehouses are open |
+| `temple-vessels-name` | the last name used |
+| `lode-runner-best` | best score from the first version; only read |
 
-Vertical input wins over horizontal when both are pressed. Up only works on a
-ladder; down works whenever the cell below is passable, so pressing down on a bar
-lets go of it.
+If the browser blocks storage they last as long as the page. A top five score
+nobody signs, or a game left halfway, is kept under the last name used.
 
-### Digging
+## Tests
 
-`dig(dir)` removes the brick at `(c + dir, r + 1)` when all of the following
-hold: the runner is supported and not falling, is not standing on a ladder or a
-bar (no leverage), the target is plain brick (not stone), the cell beside the
-runner is clear, and no guard is standing in the target. The hole is recorded in
-`holes` with a timer and the tile becomes empty; after `HOLE_TIME` (5 s) the tile
-becomes brick again, burying whoever is in it. The last ~1.2 s of a hole's life
-flashes so the refill is never a surprise.
+`temple-vessels.spec.js` has the rules of the first version, `storehouses.spec.js`
+the maps and the new rules, `menus.spec.js` the menus, scores and screen sizes, and
+`temple-vessels.touch.spec.js` the phone. Tests turn `autoStep` off and call
+`step()` themselves. The rules use no random numbers.
 
-### Guards
+Two tests guard the maps. One checks that from every place that can be reached,
+every vessel and the way out can be reached too, so there are no dead ends. In the
+other, `playLevel` in `helpers.js` plays each storehouse against its guards with
+five seeds, and at least two must clear it within three lives.
 
-Guards use a small deterministic chase heuristic, evaluated fresh on each of
-their moves:
+## Bugs fixed
 
-1. Climb toward the runner if standing on a ladder and the runner is above.
-2. Drop toward the runner if the runner is below and the cell below can be
-   entered from a ladder or bar.
-3. Otherwise step horizontally toward the runner.
-4. If that is blocked, try the other way, then down, then up — so a guard never
-   locks up in a corner.
-
-Guards never dig and never pick up gold. A guard that ends a move on a hole cell
-is trapped (`TRAP_POINTS`); after `GUARD_TRAP_TIME` (3 s) it scrambles out
-sideways-and-up, preferring the runner's side, onto any supported cell. Since
-`GUARD_TRAP_TIME < HOLE_TIME`, a guard normally escapes — burying one takes a
-hole that is already close to closing.
-
-### Scoring, lives and progression
-
-| Event | Points |
-|---|---|
-| Bar of gold | 100 |
-| Guard trapped | 50 |
-| Guard buried | 100 |
-| Level cleared | 500 + 100 per remaining life |
-
-The runner starts with 3 lives. Being touched by an untrapped guard, or being in
-a hole when it refills, costs one: the holes fill in and every actor returns to
-its spawn, but **the score and the gold already collected are kept**. At zero
-lives the run ends and the best score is written to `localStorage` under
-`lode-runner-best`. Clearing the last level wins the game.
-
-## Controls
-
-| Input | Action |
-|---|---|
-| ← / → or A / D | Run left / right |
-| ↑ / ↓ or W / S | Climb a ladder, or drop off a bar |
-| Z or `,` | Dig down-left |
-| X or `.` | Dig down-right |
-| Space | Start / restart |
-| P or Esc | Pause / resume |
-
-## Determinism & testing
-
-Following the pattern used by the other games in this repo (Kaboom, Dino Run,
-Tetris), the game is a single classic (non-module) script, so its state and
-functions are reachable from Playwright as plain globals. Everything is advanced
-through `step(dt)`, which is also what the `requestAnimationFrame` loop calls —
-so the tests exercise the real simulation.
-
-Two hooks exist purely for the tests:
-
-- `setAutoStep(false)` stops the animation loop from advancing the simulation, so
-  a test owns the clock completely and no wall-clock time leaks into a result.
-- `loadLevelLines(lines)` loads an arbitrary character map (any width/height), so
-  a test can build a six-row level that puts the runner exactly one cell from the
-  situation under test instead of driving it across a full level.
-
-There is no randomness in the simulation at all — particles are the only thing
-that use `Math.random()`, and they are cosmetic. The guard AI is a pure function
-of the board and the runner's position, so a trapped-guard test replays
-identically every run.
-
-Two tests are really level-data checks: one asserts every actor spawns on firm
-footing, and one floods each level with the runner's own movement rules to prove
-that every bar of gold can be reached from the spawn and that the top row is
-climbable once the exit opens. Between them they make an unwinnable level a test
-failure rather than a player's discovery.
+- The second of the three storehouses could not be cleared. The only ladder off its
+  stone floor was behind a guard. It has a second ladder now. The third gets one
+  too, because its floor was a dead end with guards coming.
+- A guard right below or above you with no ladder at hand stood still.
+- A guard whose post you were near came back on top of you.
+- A guard who fell into a hole you were in was trapped, for points, and did not
+  catch you.
+- Trapping the same guard again and again paid for ever.
+- A lost life and a new storehouse began at once, with no word of what happened.
+- `Space` pressed as the last life went skipped the result.
+- Leaving the window did not pause.
+- On a phone the whole page was shrunk to fit, with cells about 13 pixels wide.
 
 ## Assumptions
 
-These choices were made where the brief was open-ended; the simpler option was
-taken each time and recorded here:
-
-- **Cell-by-cell movement, not pixel-smooth.** Actors occupy whole grid cells and
-  step between them on a timer. The original scrolls actors smoothly between
-  cells; discrete movement keeps collision, support and digging exact, and makes
-  every rule testable as an integer fact.
-- **A hole is a pit you stand in.** A dug cell supports whoever is in it, even
-  when the space below is open air. Modelling the hole as a pit in the brick
-  (rather than a doorway to the floor below) is the simpler reading and is what
-  makes the "buried alive" rule meaningful.
-- **No mid-air steering.** Falling actors cannot move sideways. The original is
-  the same, and it is the simpler rule.
-- **Guards do not carry gold.** In the original a guard can pick up a bar and
-  drop it later; here gold only ever moves from the map to the runner. This
-  removes a whole class of unwinnable states.
-- **Guards climb out of holes on a fixed timer** (3 s) rather than the original's
-  level-dependent schedule.
-- **Death keeps your gold.** Losing a life resets positions and fills in holes but
-  keeps the score and the gold already collected, so a death costs tempo rather
-  than the whole level. The alternative — restarting the level outright — is
-  harsher and needs a second copy of the level state.
-- **Escape means reaching the top row**, anywhere along it, once every bar is
-  collected. The built-in levels put hidden ladders down both side walls so the
-  climb out is always available; the original hides ladders in level-specific
-  places.
-- **Three levels.** Enough to show the mechanics (ropes, stone that cannot be dug,
-  multiple guards) without the game becoming a level pack.
-- **Branch naming.** The task asked for a branch named after the game
-  (`lode-runner`), but this session is required to develop and push on its
-  assigned branch `claude/loving-euler-5bav55`. The assigned branch won; the game
-  name lives in the folder, the commit and the PR title instead.
+- The name stays: it is not a trademark. Another game's title was still in comments
+  and in the key for the best score; the comments are gone and the key is only read,
+  so old best scores count.
+- The rules and controls are the same. Smarter guards are a fix, not a new rule:
+  they always chased, but got stuck.
+- The first version's three maps are storehouses 1, 3 and 7, with the ladders above
+  added and one guard in 7 moved.
+- The order from gentle to hard is a judgement, helped by how often `playLevel` is
+  caught. No person has played them all through.
+- Verses are from the King James Bible, some shortened to the part that fits.
+- "Finish with a top five score" includes running out of lives.
