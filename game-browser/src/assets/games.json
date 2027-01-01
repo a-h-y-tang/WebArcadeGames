@@ -479,7 +479,7 @@
   {
     "id": "golf-solitaire",
     "name": "Golf Solitaire",
-    "description": "Card solitaire with golf-themed scoring",
+    "description": "Clear seven columns, one rank up or down at a time, over twelve holes",
     "category": "Cards & Dice",
     "dir": "GolfSolitaire",
     "path": "games/GolfSolitaire/index.html",
