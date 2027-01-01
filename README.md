@@ -132,6 +132,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | The Lion and the Bear | [DroidArena/](DroidArena/) | Complete |
 | Good Ground | [Paratrooper/](Paratrooper/) | Complete |
 | Rally Chase | [RallyChase/](RallyChase/) | Complete |
+| The Narrow Path | [NarrowPath/](NarrowPath/) | Complete |
 | Peg Blast | [PegBlast/](PegBlast/) | Complete |
 | Rally-X | [RallyX/](RallyX/) | Complete |
 | Sky Climber | [SkyClimber/](SkyClimber/) | Complete |
