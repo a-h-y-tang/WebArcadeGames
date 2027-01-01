@@ -96,7 +96,7 @@ test.describe('hints', () => {
     test('gives each kind of reason in words', async ({ page }) => {
         await start(page);
         const say = (seen, cage, other) => page.evaluate((f) => hintText({ square: 0, value: 4, ...f }), { seen, cage, other });
-        expect(await say([1, 2], [5], [3])).toBe('Row 1, column 1 is 4: 1 and 2 are in its row or column, its cage, 2÷, rules out 5, and 3 could not come right further on.');
+        expect(await say([1, 2], [5], [3])).toBe('Row 1, column 1 is 4: 1 and 2 are in its row or column, its cage, 2÷, rules out 5, and 3 would go wrong later.');
         expect(await say([1], [2, 3], [])).toBe('Row 1, column 1 is 4: 1 is in its row or column, and its cage, 2÷, rules out 2 and 3.');
     });
 
@@ -132,5 +132,22 @@ test.describe('hints', () => {
         await page.keyboard.press('n');
         await page.keyboard.press('1');
         await expect(page.locator('#status')).not.toContainText(/^Row/);
+    });
+
+    test('the board keeps its size however long the reason is', async ({ page }) => {
+        for (const [width, height] of [[320, 500], [375, 560], [390, 664], [430, 600], [568, 320], [640, 360], [1100, 760]]) {
+            await page.setViewportSize({ width, height });
+            await start(page, 12);
+            const sizes = await page.evaluate(() => {
+                const seen = new Set();
+                while (leftCount() > 1) {
+                    hint();
+                    const { scrollHeight, clientHeight } = document.documentElement;
+                    seen.add(`${canvas.clientWidth}${scrollHeight > clientHeight ? ', scrolls' : ''}`);
+                }
+                return [...seen];
+            });
+            expect(sizes, `${width}×${height}`).toEqual([expect.stringMatching(/^\d+$/)]);
+        }
     });
 });

@@ -1,44 +1,69 @@
 # Calcudoku
 
-A **KenKen-style** logic puzzle — a Latin square with arithmetic. Fill the grid
-so every **row** and **column** contains each digit once, and every outlined
-**cage** reaches its target using the operation shown.
+> So teach us to number our days, that we may apply our hearts unto wisdom.
+> — Psalm 90:12
+
+A quiet number puzzle with sums in it. There are twelve boards, from 4×4 to 6×6, each
+with a verse about numbers or measures and each with exactly one answer.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Calcudoku](screenshot.png)
 
 ## How to play
 
-- Each cage prints a clue in its top-left corner, such as `12×` (its cells
-  multiply to 12), `1−` (the two cells differ by 1), `2÷` (one is double the
-  other), or a bare number (a fixed given).
-- `+` and `×` cages use all their cells; `−` and `÷` cages compare the two cells.
-- Click a cell and type a digit **1–4**. A digit that repeats in its row or
-  column, or that completes a cage with the wrong result, is highlighted red —
-  it's a hint, not a block.
-- Complete the grid correctly and you win.
+- **Every row and every column holds each number once**, from 1 to the size of the
+  board.
+- **The numbers in each outlined cage make the figure in its corner:**
 
-## Controls
-
-| Input | Action |
+| Clue | The cage |
 |---|---|
-| **Click** | Select a cell |
-| **1–4** | Enter a digit |
-| **0 / Backspace / Delete** | Clear the cell |
-| **← ↑ ↓ →** | Move the selection |
-| **Space / Enter / Click** | Start |
-| **R** | Restart |
+| `6+` | adds up to 6 |
+| `12×` | multiplies to 12 |
+| `1−` | holds two numbers, one of them 1 more than the other |
+| `2÷` | holds two numbers, one of them 2 times the other |
+| `3` | is a single square, and holds 3 |
 
-## Running
+- A number may be repeated inside a cage, but never in a row or column.
+- The line under the board says what the chosen cage asks.
+- A square turns red with a ! when its number is repeated in a row or column, or its
+  cage is full and does not make its figure.
+- **Notes** are small numbers for what a square might hold. They cost nothing. Writing
+  a number rubs it out of the notes in its row and column.
 
-Open `index.html` directly in any browser — no build step or server required.
+| Mouse or touch | Key | Action |
+|---|---|---|
+| Click or tap a square | Arrows | choose a square |
+| Number pad | `1` to `6` | write a number |
+| Notes, then the number pad | `N`, or `Shift` and a number | write or rub out a note |
+| Erase | `Backspace`, `Delete` or `0` | empty the square |
+| Undo | `U` or `Ctrl`+`Z` | take back a move |
+| Hint | `H` | fill one square and say why |
+| Restart | `R` | clear the board, except numbers set by hints |
+| Menu | `Esc` or `M` | leave the board; the journey is kept |
+
+## Scoring
+
+| | Points |
+|---|---|
+| For each square | 50 |
+| Care, for each square | 50 |
+| Each number written over the fewest needed | −10, from care only |
+| Each hint | −100, but a board never pays less than 0 |
+
+Undo and Restart are free, but numbers already written still count. There is no clock
+and no way to lose. If something on the board is wrong, a hint takes that away instead.
+
+The journey is saved after every move. **End and keep score** on the menu finishes it
+early. Any board you have reached can be the start of a new journey.
+
+The best five scores are kept in the browser with the names you give them. Open them
+with **High scores** on the menu.
 
 ## Tests
-
-Playwright specs live in `tests/`. From the repo root:
 
 ```powershell
 npx playwright test Calcudoku/tests/
 ```
 
-## How it works
-
-See [DESIGN.md](DESIGN.md) for the concept, mechanics, architecture, and how the
-bundled puzzle is generated so it has a single, unique solution.
+[DESIGN.md](DESIGN.md) explains how it works.
