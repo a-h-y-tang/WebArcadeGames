@@ -227,7 +227,7 @@
   {
     "id": "chariot-of-fire",
     "name": "Chariot of Fire",
-    "description": "Fly a fiery chariot over an idol stronghold - your altitude is both your aim and your armour",
+    "description": "Ride a fiery chariot over twelve cities and topple their idols - your height is both your aim and your armour",
     "category": "Action",
     "dir": "ChariotOfFire",
     "path": "games/ChariotOfFire/index.html",

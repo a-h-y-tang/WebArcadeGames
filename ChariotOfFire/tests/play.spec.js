@@ -175,7 +175,7 @@ test.describe('oil', () => {
     test('running out costs a chariot and says so', async ({ page }) => {
         await start(page);
         await page.evaluate(() => { oil = 0.01; });
-        await advance(page, 2);
+        await advance(page, 1);
         expect(await page.evaluate(() => [lives, oil, note.text])).toEqual([2, 100, 'Out of oil']);
     });
 });
@@ -241,7 +241,10 @@ test.describe('fire from the altars', () => {
                 objects[0].cool = 0;
                 Object.assign(chariot, { x: 100, alt: 85 });
                 keys.left = true;
-                for (let i = 0; i < 200 && state === 'playing'; i++) step(1 / 120);
+                for (let i = 0; i < 200 && state === 'playing'; i++) {
+                    step(1 / 120);
+                    if (embers.length && objects.length) objects[0].cool = 99; // the one ember, and no more
+                }
                 keys.left = false;
                 if (lives < 3) return [kind, z];
             }

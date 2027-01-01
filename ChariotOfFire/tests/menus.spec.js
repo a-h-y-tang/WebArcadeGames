@@ -23,7 +23,7 @@ test.describe('the top five', () => {
         await page.locator('#name-input').fill('Miriam');
         await page.keyboard.press('Enter');
         await expect(page.locator('#name-form')).toBeHidden();
-        await expect(page.locator('#scores .mine')).toContainText('Miriam');
+        await expect(page.locator('#scores .mine')).toHaveText('2Miriam5003');
         await page.reload();
         expect(await savedScores(page)).toEqual([
             { name: 'P1', score: 900, city: 1 }, { name: 'Miriam', score: 500, city: 3 }, { name: 'P2', score: 300, city: 1 },
