@@ -24,7 +24,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Galaga | [Galaga/](Galaga/) | Complete |
 | Lamps Burning | [LightsOut/](LightsOut/) | Complete |
 | Dino Run | [DinoRun/](DinoRun/) | Complete |
-| Whack-a-Mole | [WhackAMole/](WhackAMole/) | Complete |
+| Conies in the Rocks | [WhackAMole/](WhackAMole/) | In Progress |
 | Clusters of Eshcol | [BubbleShooter/](BubbleShooter/) | Complete |
 | Gleaning Fields | [GleaningFields/](GleaningFields/) | Complete |
 | Bomberman | [Bomberman/](Bomberman/) | Complete |
