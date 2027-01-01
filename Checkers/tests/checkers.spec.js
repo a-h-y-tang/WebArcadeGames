@@ -78,6 +78,7 @@ test.describe('the menu', () => {
         await page.locator('#btn-prev').click();
         await expect(page.locator('#pick-name')).toHaveText(/^2\. /);
         expect(await page.locator('#overlay-verse').textContent()).toContain(await page.evaluate(() => TABLES[1].ref));
+        await expect(page.locator('#table')).toHaveText('2/12'); // the board behind follows
         await page.locator('#btn-start').click();
         await expect(page.locator('#table')).toHaveText('2/12');
     });
@@ -190,6 +191,24 @@ test.describe('playing', () => {
             await click(page, 3, side);
             expect([await at(page, 1, 2), await at(page, 4, side ? 3 : 1), await at(page, 4, side ? 1 : 3)]).toEqual([1, 0, 2]);
         }
+    });
+
+    test('a king can jump round to the square it began on', async ({ page }) => {
+        await holdBlack(page);
+        await setUp(page, `
+            .b......
+            ........
+            ...b.b..
+            ..R.....
+            ...b.b..
+            ........
+            ........
+            ........`);
+        await click(page, 3, 2);
+        await click(page, 3, 2);
+        await expect(tip(page)).toContainText('Two ways'); // it can go round either way
+        await click(page, 1, 4);
+        expect([await at(page, 3, 2), await page.locator('#black-left').textContent()]).toEqual([3, '1']);
     });
 
     test('a man reaching the far row is crowned, and the kings are counted', async ({ page }) => {

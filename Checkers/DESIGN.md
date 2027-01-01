@@ -42,6 +42,86 @@ cursor are read out through a live region, by the usual numbers, 1 to 32.
 A jump can be played by clicking its next square or any square further along. What is
 then forced is played for you. Only at a fork does the game wait for the next click.
 
+On an iPhone 13 a square is 46 pixels across. Everything is a button on every device,
+so the shared touch layer adds no bar and only hides the keyboard help.
+
+## The computer
+
+`bestTurn()` in `rules.js` is alpha-beta search, going one turn deeper each time until
+it has looked at `nodes` positions. Counting positions rather than time makes its
+strength the same on every device. It never stops to judge in the middle of an
+exchange. `slip` is the share of turns it plays at random.
+
+`judge()` counts pieces first, then men near a crown, men left at home and the middle.
+The side ahead is paid for trading and for bringing its kings closer, or it would
+wander. A small random amount is added to each choice so that games differ.
+
+The strengths were set with simulated games (the script is not in the repository):
+24 games for each player at each table, a draw counting half. The share of points won:
+
+| Player | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 60 positions, 10% slips | 94 | 88 | 48 | 58 | 48 | 54 | 13 | 15 | 10 | 0 | 2 | 0 |
+| 600 positions, 5% slips | 96 | 96 | 94 | 85 | 73 | 83 | 48 | 17 | 29 | 13 | 6 | 0 |
+| 3,000 positions | 100 | 98 | 100 | 94 | 100 | 92 | 90 | 94 | 60 | 42 | 15 | 8 |
+| The hint player (8 games each) | 100 | 100 | 100 | 100 | 100 | 100 | 94 | 88 | 69 | 75 | 63 | 56 |
+
+The old opponent, which looked six turns ahead, won 88% of its points at table 1, 58% at
+table 7 and 20% at table 12, from 5 to 12 games at each.
+The slowest reply seen on a desktop machine was 48 ms. No person has play-tested the tables.
+
+## Code shape
+
+| File | Holds |
+|---|---|
+| `rules.js` | The board, the rules and the computer. Never touches the page |
+| `tables.js` | The twelve tables |
+| `scores.js` | Everything saved, and the checks on reading it back |
+| `game.js` | The game, turns, help and the run |
+| `draw.js` | The board |
+| `ui.js` | Words, menus, input and fitting the screen |
+
+- Only the 32 dark squares are stored, numbered in reading order.
+- Positions are never changed, only replaced, so undo is a list of them.
+- A turn is one thing, `{ from, path, takes }`, however many jumps it has. While you
+  choose at a fork, `game.draft` holds the first part and `game.pos` is still the
+  position before.
+- There is one timer, for Black's reply or the coming result. Anything that changes
+  the turn clears it first.
+- The rules change at once; sliding is only drawing, and is skipped under
+  `prefers-reduced-motion`.
+- `fitBoard()` makes the board the largest square the window has room for, and puts
+  everything else beside it in a short, wide window.
+
+### Storage
+
+| Key | Holds |
+|---|---|
+| `checkers-scores` | Top five: name, score, table |
+| `checkers-name` | The last name signed |
+| `checkers-reached` | The last table that may be started from |
+| `checkers-run` | The run, with the position after each turn |
+
+A finished run stays saved, marked `ended`, until it is signed. If the page closes
+first, the next visit puts the score in the list under the last name used. With storage
+blocked, everything is kept in memory until the page closes.
+
+## Bugs and gaps fixed
+
+1. **A game could go on for ever**, with no draw.
+2. **When two jumps ended on the same square**, the game picked one for you.
+3. **A click on the next square of a longer jump did nothing**; only the last one worked.
+4. **The computer judged positions in the middle of an exchange**, and played the same
+   game every time.
+5. **A refused click said nothing**, such as on a piece that may not move because
+   another must jump.
+6. **The result covered the last move at once**, and pieces changed places without
+   being seen to move.
+7. **The board was cut off** in short windows and on phones held sideways.
+8. **Kings were marked with a character** that some phones do not have.
+9. **No keyboard play**, and nothing for screen readers.
+10. **One opponent, no score, hint or undo**, and nothing kept between visits.
+
 ## Assumptions
 
 This pass ran unattended, so each ambiguity was settled the simpler way.
