@@ -1,146 +1,15 @@
+// The rules of the field: walking, fencing, claiming, and what can go wrong.
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
+const { open, startFrozen, isolate, step, place, walk, openOnly, clearLand, FRAME_CELLS } = require('./helpers');
+const { botPlays } = require('./bot');
 
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
-
-// Start a level and freeze the animation loop so a test can place the marker
-// itself and advance the simulation one deterministic step at a time.
-async function startFrozen(page) {
-    await page.evaluate(() => {
-        startGame();
-        autoRun = false;
-    });
-}
-
-// Clear the threats out of the way and park the Qix in a far corner of the open
-// area, so a test can drive the marker without anything interrupting it.
-async function isolate(page) {
-    await page.evaluate(() => {
-        sparx.length = 0;
-        setQix(53.5 * CELL, 55.5 * CELL, 57.5 * CELL, 55.5 * CELL);
-    });
-}
-
-// Advance the frozen simulation by `steps` fixed timesteps.
-async function step(page, steps = 1) {
-    await page.evaluate((n) => {
-        for (let i = 0; i < n; i++) stepGame(DT);
-    }, steps);
-}
-
-// Put the marker on a lattice point with no line in progress.
-async function place(page, px, py) {
-    await page.evaluate(([x, y]) => setPlayerAt(x, y), [px, py]);
-}
-
-// Walk a list of [dx, dy] lattice steps, returning whether each was accepted.
-async function walk(page, dirs) {
-    return page.evaluate((list) => list.map(([dx, dy]) => tryStep(dx, dy)), dirs);
-}
-
-// Claim the whole grid, then carve one open rectangle of cells out of it, so a
-// claim can be set up with a known shape and a known answer.
-async function openOnly(page, x0, x1, y0, y1) {
-    await page.evaluate(([ax, bx, ay, by]) => {
-        for (let x = 0; x < GRID_W; x++) {
-            for (let y = 0; y < GRID_H; y++) setClaimed(x, y, true);
-        }
-        for (let x = ax; x <= bx; x++) {
-            for (let y = ay; y <= by; y++) setClaimed(x, y, false);
-        }
-        recountClaimed();
-    }, [x0, x1, y0, y1]);
-}
-
-const FRAME_CELLS = 236; // the one-cell border of a 60x60 grid
-
-test.describe('Promised Land', () => {
-    test.beforeEach(async ({ page }) => {
-        await page.goto(GAME_URL);
-    });
-
-    // -----------------------------------------------------------------------
-    // Initial / idle state
-    // -----------------------------------------------------------------------
-    test.describe('initial state', () => {
-        test('page title is Promised Land', async ({ page }) => {
-            await expect(page).toHaveTitle('Promised Land');
-        });
-
-        test('canvas is 600x600', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '600');
-            await expect(canvas).toHaveAttribute('height', '600');
-        });
-
-        test('the grid matches the canvas', async ({ page }) => {
-            const dims = await page.evaluate(() => ({
-                w: GRID_W * CELL,
-                h: GRID_H * CELL,
-                cw: W,
-                ch: H,
-            }));
-            expect(dims.w).toBe(dims.cw);
-            expect(dims.h).toBe(dims.ch);
-        });
-
-        test('start overlay is visible', async ({ page }) => {
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-        });
-
-        test('overlay prompts the player to start', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText(/space|start/i);
-        });
-
-        test('HUD shows starting values', async ({ page }) => {
-            await expect(page.locator('#score')).toHaveText('0');
-            await expect(page.locator('#level')).toHaveText('1');
-            await expect(page.locator('#lives')).toHaveText('3');
-            await expect(page.locator('#best')).toHaveText('0');
-        });
-
-        test('state is idle before starting', async ({ page }) => {
-            expect(await page.evaluate(() => state)).toBe('idle');
-        });
-
-        test('best score loads from localStorage', async ({ page }) => {
-            await page.evaluate(() => window.localStorage.setItem('qix-best', '48250'));
-            await page.reload();
-            await expect(page.locator('#best')).toHaveText('48250');
-        });
-
-        test('the help legend explains moving, drawing and the target', async ({ page }) => {
-            await expect(page.locator('.help')).toContainText(/move/i);
-            await expect(page.locator('.help')).toContainText(/draw/i);
-            await expect(page.locator('.help')).toContainText(/75%/);
-        });
-    });
+test.describe('Promised Land rules', () => {
+    test.beforeEach(async ({ page }) => { await open(page); });
 
     // -----------------------------------------------------------------------
     // Starting a game
     // -----------------------------------------------------------------------
     test.describe('starting', () => {
-        test('Space starts the game', async ({ page }) => {
-            await page.keyboard.press('Space');
-            expect(await page.evaluate(() => state)).toBe('running');
-        });
-
-        test('the Start button starts the game', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            expect(await page.evaluate(() => state)).toBe('running');
-        });
-
-        test('clicking the board starts the game', async ({ page }) => {
-            await page.locator('#overlay').click({ position: { x: 300, y: 60 } });
-            expect(await page.evaluate(() => state)).toBe('running');
-        });
-
-        test('overlay hides once running', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-        });
-
         test('the border frame starts claimed and the middle open', async ({ page }) => {
             await startFrozen(page);
             const g = await page.evaluate(() => ({
@@ -172,46 +41,46 @@ test.describe('Promised Land', () => {
             const p = await page.evaluate(() => ({
                 boundary: isBoundaryPoint(player.px, player.py),
                 drawing,
-                stix: stix.length,
+                fence: fence.length,
                 moving: player.moving,
             }));
             expect(p.boundary).toBe(true);
             expect(p.drawing).toBe(false);
-            expect(p.stix).toBe(0);
+            expect(p.fence).toBe(0);
             expect(p.moving).toBe(false);
         });
 
-        test('the Qix starts in the open middle', async ({ page }) => {
+        test('the whirlwind starts in the open middle', async ({ page }) => {
             await startFrozen(page);
             const open = await page.evaluate(() => {
-                const c1 = cellOf(qix.p1);
-                const c2 = cellOf(qix.p2);
+                const c1 = cellOf(whirlwind.p1);
+                const c2 = cellOf(whirlwind.p2);
                 return !isClaimed(c1.cx, c1.cy) && !isClaimed(c2.cx, c2.cy);
             });
             expect(open).toBe(true);
         });
 
-        test('two Sparx patrol at level 1', async ({ page }) => {
+        test('two foxes patrol at level 1', async ({ page }) => {
             await startFrozen(page);
-            expect(await page.evaluate(() => sparx.length)).toBe(2);
+            expect(await page.evaluate(() => foxes.length)).toBe(2);
         });
 
-        test('every Sparx starts on a boundary point', async ({ page }) => {
+        test('every fox starts on a boundary point', async ({ page }) => {
             await startFrozen(page);
             const onBoundary = await page.evaluate(() =>
-                sparx.every((s) => isBoundaryPoint(s.px, s.py))
+                foxes.every((s) => isBoundaryPoint(s.px, s.py))
             );
             expect(onBoundary).toBe(true);
         });
 
-        test('later levels add more Sparx, up to a cap', async ({ page }) => {
+        test('later levels add more foxes, up to a cap', async ({ page }) => {
             await startFrozen(page);
             const counts = await page.evaluate(() => {
                 const out = [];
                 for (const lv of [1, 3, 9]) {
                     level = lv;
                     resetLevel();
-                    out.push(sparx.length);
+                    out.push(foxes.length);
                 }
                 return out;
             });
@@ -305,11 +174,11 @@ test.describe('Promised Land', () => {
         test('a step along the wall moves the marker without drawing', async ({ page }) => {
             const ok = await walk(page, [[1, 0]]);
             expect(ok).toEqual([true]);
-            const p = await page.evaluate(() => ({ px: player.px, py: player.py, drawing, stix: stix.length }));
+            const p = await page.evaluate(() => ({ px: player.px, py: player.py, drawing, fence: fence.length }));
             expect(p.px).toBe(31);
             expect(p.py).toBe(1);
             expect(p.drawing).toBe(false);
-            expect(p.stix).toBe(0);
+            expect(p.fence).toBe(0);
         });
 
         test('a step into the wall is rejected', async ({ page }) => {
@@ -391,9 +260,9 @@ test.describe('Promised Land', () => {
 
         test('stepping into the open starts a line at the marker', async ({ page }) => {
             await walk(page, [[0, 1]]);
-            const s = await page.evaluate(() => ({ drawing, stix: stix.slice() }));
+            const s = await page.evaluate(() => ({ drawing, fence: fence.slice() }));
             expect(s.drawing).toBe(true);
-            expect(s.stix).toEqual([
+            expect(s.fence).toEqual([
                 { x: 30, y: 1 },
                 { x: 30, y: 2 },
             ]);
@@ -401,14 +270,14 @@ test.describe('Promised Land', () => {
 
         test('each step extends the line', async ({ page }) => {
             await walk(page, [[0, 1], [0, 1], [0, 1]]);
-            expect(await page.evaluate(() => stix.length)).toBe(4);
+            expect(await page.evaluate(() => fence.length)).toBe(4);
             expect(await page.evaluate(() => player.py)).toBe(4);
         });
 
         test('a line can turn corners in the open', async ({ page }) => {
             const ok = await walk(page, [[0, 1], [0, 1], [1, 0], [1, 0], [0, 1]]);
             expect(ok).toEqual([true, true, true, true, true]);
-            const last = await page.evaluate(() => stix[stix.length - 1]);
+            const last = await page.evaluate(() => fence[fence.length - 1]);
             expect(last).toEqual({ x: 32, y: 4 });
         });
 
@@ -448,10 +317,10 @@ test.describe('Promised Land', () => {
             await page.keyboard.down('ArrowDown');
             await step(page, 60);
             await page.keyboard.up('ArrowDown');
-            const s = await page.evaluate(() => ({ drawing, py: player.py, stix: stix.length }));
+            const s = await page.evaluate(() => ({ drawing, py: player.py, fence: fence.length }));
             expect(s.drawing).toBe(true);
             expect(s.py).toBeGreaterThan(5);
-            expect(s.stix).toBeGreaterThan(5);
+            expect(s.fence).toBeGreaterThan(5);
         });
     });
 
@@ -474,9 +343,9 @@ test.describe('Promised Land', () => {
         test('touching owned ground again closes the line', async ({ page }) => {
             await place(page, 10, 1);
             await walk(page, CORNER_LOOP);
-            const s = await page.evaluate(() => ({ drawing, stix: stix.length, px: player.px, py: player.py }));
+            const s = await page.evaluate(() => ({ drawing, fence: fence.length, px: player.px, py: player.py }));
             expect(s.drawing).toBe(false);
-            expect(s.stix).toBe(0);
+            expect(s.fence).toBe(0);
             expect(s.px).toBe(1);
             expect(s.py).toBe(5);
         });
@@ -512,7 +381,7 @@ test.describe('Promised Land', () => {
         test('a slow claim scores double', async ({ page }) => {
             await place(page, 10, 1);
             await page.evaluate(() => {
-                drawSlow = true;
+                steer.slow = true;
             });
             await walk(page, CORNER_LOOP);
             expect(await page.evaluate(() => score)).toBe(720);
@@ -537,30 +406,30 @@ test.describe('Promised Land', () => {
             expect(p.free).toBe(true);
         });
 
-        test('the side the Qix is on is never claimed', async ({ page }) => {
+        test('the side the whirlwind is on is never claimed', async ({ page }) => {
             // Open rectangle x 1..9, y 1..8; a line down x = 5 splits it in two.
             await openOnly(page, 1, 9, 1, 8);
-            await page.evaluate(() => setQix(7.5 * CELL, 4.5 * CELL, 8.5 * CELL, 4.5 * CELL));
+            await page.evaluate(() => setWhirlwind(7.5 * CELL, 4.5 * CELL, 8.5 * CELL, 4.5 * CELL));
             await place(page, 5, 1);
             await walk(page, [[0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1]]);
             const g = await page.evaluate(() => ({
                 left: isClaimed(2, 4),
-                qixSide: isClaimed(7, 4),
+                windSide: isClaimed(7, 4),
                 gained: claimedCells,
             }));
             expect(g.left).toBe(true);
-            expect(g.qixSide).toBe(false);
+            expect(g.windSide).toBe(false);
             expect(g.gained).toBe(3600 - 40);
         });
 
         test('a line that fails to separate the field claims nothing', async ({ page }) => {
             // An open ring: a single line from the outer edge to the island in
-            // the middle leaves one region, and the Qix is in it.
+            // the middle leaves one region, and the whirlwind is in it.
             await openOnly(page, 1, 9, 1, 9);
             await page.evaluate(() => {
                 setClaimed(5, 5, true);
                 recountClaimed();
-                setQix(7.2 * CELL, 8.5 * CELL, 8.8 * CELL, 8.5 * CELL);
+                setWhirlwind(7.2 * CELL, 8.5 * CELL, 8.8 * CELL, 8.5 * CELL);
             });
             const before = await page.evaluate(() => claimedCells);
             await place(page, 5, 1);
@@ -585,39 +454,40 @@ test.describe('Promised Land', () => {
             await openOnly(page, 1, 9, 1, 8);
             await place(page, 5, 1);
             await walk(page, [[0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1]]);
-            await page.keyboard.press('Space');
-            const g = await page.evaluate(() => ({ state, level, claimedCells, sparx: sparx.length }));
+            await page.evaluate(() => nextLevel());
+            const g = await page.evaluate(() => ({ state, level, left: claimedCells - naturalCells, percent: claimedPercent(), foxes: foxes.length }));
             expect(g.state).toBe('running');
             expect(g.level).toBe(2);
-            expect(g.claimedCells).toBe(FRAME_CELLS);
-            expect(g.sparx).toBe(3);
-            await expect(page.locator('#level')).toHaveText('2');
+            expect(g.left).toBeLessThanOrEqual(FRAME_CELLS);
+            expect(g.percent).toBeLessThan(10);
+            expect(g.foxes).toBe(3);
+            await expect(page.locator('#level')).toHaveText('2/12');
         });
     });
 
     // -----------------------------------------------------------------------
-    // The Qix
+    // The whirlwind
     // -----------------------------------------------------------------------
-    test.describe('the Qix', () => {
+    test.describe('the whirlwind', () => {
         test.beforeEach(async ({ page }) => {
             await startFrozen(page);
             await page.evaluate(() => {
-                sparx.length = 0;
+                foxes.length = 0;
             });
         });
 
-        test('the Qix drifts around on its own', async ({ page }) => {
-            const before = await page.evaluate(() => ({ x: qix.p1.x, y: qix.p1.y }));
+        test('the whirlwind drifts around on its own', async ({ page }) => {
+            const before = await page.evaluate(() => ({ x: whirlwind.p1.x, y: whirlwind.p1.y }));
             await step(page, 60);
-            const after = await page.evaluate(() => ({ x: qix.p1.x, y: qix.p1.y }));
+            const after = await page.evaluate(() => ({ x: whirlwind.p1.x, y: whirlwind.p1.y }));
             expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(1);
         });
 
-        test('the Qix never wanders onto claimed ground', async ({ page }) => {
+        test('the whirlwind never wanders onto claimed ground', async ({ page }) => {
             const stayedOpen = await page.evaluate(() => {
                 for (let i = 0; i < 2400; i++) {
                     stepGame(DT);
-                    for (const p of [qix.p1, qix.p2]) {
+                    for (const p of [whirlwind.p1, whirlwind.p2]) {
                         const c = cellOf(p);
                         if (isClaimed(c.cx, c.cy)) return false;
                     }
@@ -627,110 +497,110 @@ test.describe('Promised Land', () => {
             expect(stayedOpen).toBe(true);
         });
 
-        test('the Qix keeps roughly its own length', async ({ page }) => {
+        test('the whirlwind keeps roughly its own length', async ({ page }) => {
             const worst = await page.evaluate(() => {
                 let longest = 0;
                 for (let i = 0; i < 600; i++) {
                     stepGame(DT);
-                    longest = Math.max(longest, Math.hypot(qix.p2.x - qix.p1.x, qix.p2.y - qix.p1.y));
+                    longest = Math.max(longest, Math.hypot(whirlwind.p2.x - whirlwind.p1.x, whirlwind.p2.y - whirlwind.p1.y));
                 }
                 return longest;
             });
-            const max = await page.evaluate(() => QIX_LEN);
+            const max = await page.evaluate(() => WIND_LEN);
             expect(worst).toBeGreaterThan(0);
             expect(worst).toBeLessThanOrEqual(max + 0.001);
         });
 
-        test('the Qix gets faster on later levels', async ({ page }) => {
+        test('the whirlwind gets faster on later levels', async ({ page }) => {
             const speeds = await page.evaluate(() => {
                 const out = [];
                 for (const lv of [1, 5]) {
                     level = lv;
-                    out.push(qixSpeed());
+                    out.push(whirlwindSpeed());
                 }
                 return out;
             });
             expect(speeds[1]).toBeGreaterThan(speeds[0]);
         });
 
-        test('the Qix kills the marker when it crosses the line', async ({ page }) => {
+        test('the whirlwind kills the marker when it crosses the line', async ({ page }) => {
             await place(page, 30, 1);
             await walk(page, [[0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1]]);
-            await page.evaluate(() => setQix(28 * CELL, 4.5 * CELL, 32 * CELL, 4.5 * CELL));
+            await page.evaluate(() => setWhirlwind(28 * CELL, 4.5 * CELL, 32 * CELL, 4.5 * CELL));
             await step(page, 1);
-            const g = await page.evaluate(() => ({ lives, drawing, stix: stix.length }));
+            const g = await page.evaluate(() => ({ lives, drawing, fence: fence.length }));
             expect(g.lives).toBe(2);
             expect(g.drawing).toBe(false);
-            expect(g.stix).toBe(0);
+            expect(g.fence).toBe(0);
         });
 
-        test('the Qix cannot touch the marker on the boundary', async ({ page }) => {
+        test('the whirlwind cannot touch the marker on the boundary', async ({ page }) => {
             await place(page, 30, 1);
-            await page.evaluate(() => setQix(29.5 * CELL, 1.5 * CELL, 30.5 * CELL, 1.5 * CELL));
+            await page.evaluate(() => setWhirlwind(29.5 * CELL, 1.5 * CELL, 30.5 * CELL, 1.5 * CELL));
             await step(page, 2);
             expect(await page.evaluate(() => lives)).toBe(3);
         });
     });
 
     // -----------------------------------------------------------------------
-    // Sparx
+    // foxes
     // -----------------------------------------------------------------------
-    test.describe('Sparx', () => {
+    test.describe('foxes', () => {
         test.beforeEach(async ({ page }) => {
             await startFrozen(page);
-            await page.evaluate(() => setQix(53.5 * CELL, 55.5 * CELL, 57.5 * CELL, 55.5 * CELL));
+            await page.evaluate(() => setWhirlwind(53.5 * CELL, 55.5 * CELL, 57.5 * CELL, 55.5 * CELL));
         });
 
-        test('Sparx travel along the boundary', async ({ page }) => {
-            const before = await page.evaluate(() => sparx.map((s) => ({ px: s.px, py: s.py })));
+        test('foxes travel along the boundary', async ({ page }) => {
+            const before = await page.evaluate(() => foxes.map((s) => ({ px: s.px, py: s.py })));
             await step(page, 120);
-            const after = await page.evaluate(() => sparx.map((s) => ({ px: s.px, py: s.py })));
+            const after = await page.evaluate(() => foxes.map((s) => ({ px: s.px, py: s.py })));
             expect(after.some((s, i) => s.px !== before[i].px || s.py !== before[i].py)).toBe(true);
         });
 
-        test('Sparx stay on boundary points', async ({ page }) => {
+        test('foxes stay on boundary points', async ({ page }) => {
             const onBoundary = await page.evaluate(() => {
                 for (let i = 0; i < 1200; i++) {
                     stepGame(DT);
-                    if (!sparx.every((s) => isBoundaryPoint(s.px, s.py))) return false;
+                    if (!foxes.every((s) => isBoundaryPoint(s.px, s.py))) return false;
                 }
                 return true;
             });
             expect(onBoundary).toBe(true);
         });
 
-        test('Sparx never stand on claimed-in ground', async ({ page }) => {
+        test('foxes never stand on claimed-in ground', async ({ page }) => {
             const ok = await page.evaluate(() =>
-                sparx.every((s) => hasBorderEdge(s.px, s.py))
+                foxes.every((s) => hasBorderEdge(s.px, s.py))
             );
             expect(ok).toBe(true);
         });
 
-        test('a Sparx kills the marker on contact', async ({ page }) => {
+        test('a fox kills the marker on contact', async ({ page }) => {
             await place(page, 30, 1);
             await page.evaluate(() => {
-                sparx.length = 1;
-                sparx[0] = makeSparx(30, 1, 1, 0);
+                foxes.length = 1;
+                foxes[0] = makeFox(30, 1, 1, 0);
             });
             await step(page, 1);
             expect(await page.evaluate(() => lives)).toBe(2);
         });
 
-        test('a stranded Sparx reappears away from the marker', async ({ page }) => {
-            // Claiming can leave a Sparx with no legal edge under its feet. It
+        test('a stranded fox reappears away from the marker', async ({ page }) => {
+            // Claiming can leave a fox with no legal edge under its feet. It
             // has to come back somewhere, and that somewhere must not be on
             // top of the marker.
             await openOnly(page, 40, 50, 40, 50);
             await place(page, 51, 51);
             await page.evaluate(() => {
-                sparx.length = 1;
-                sparx[0] = makeSparx(5, 5, 1, 0);
+                foxes.length = 1;
+                foxes[0] = makeFox(5, 5, 1, 0);
             });
-            expect(await page.evaluate(() => hasBorderEdge(sparx[0].px, sparx[0].py))).toBe(false);
+            expect(await page.evaluate(() => hasBorderEdge(foxes[0].px, foxes[0].py))).toBe(false);
             await step(page, 1);
             const s = await page.evaluate(() => ({
-                free: hasBorderEdge(sparx[0].px, sparx[0].py),
-                gap: Math.hypot(sparx[0].px - player.px, sparx[0].py - player.py),
+                free: hasBorderEdge(foxes[0].px, foxes[0].py),
+                gap: Math.hypot(foxes[0].px - player.px, foxes[0].py - player.py),
                 lives,
             }));
             expect(s.free).toBe(true);
@@ -738,11 +608,11 @@ test.describe('Promised Land', () => {
             expect(s.lives).toBe(3);
         });
 
-        test('a Sparx far away is harmless', async ({ page }) => {
+        test('a fox far away is harmless', async ({ page }) => {
             await place(page, 30, 1);
             await page.evaluate(() => {
-                sparx.length = 1;
-                sparx[0] = makeSparx(1, 30, 0, 1);
+                foxes.length = 1;
+                foxes[0] = makeFox(1, 30, 0, 1);
             });
             await step(page, 1);
             expect(await page.evaluate(() => lives)).toBe(3);
@@ -750,64 +620,64 @@ test.describe('Promised Land', () => {
     });
 
     // -----------------------------------------------------------------------
-    // The fuse
+    // The brushfire
     // -----------------------------------------------------------------------
-    test.describe('the fuse', () => {
+    test.describe('the brushfire', () => {
         test.beforeEach(async ({ page }) => {
             await startFrozen(page);
             await isolate(page);
             await place(page, 30, 1);
         });
 
-        test('the fuse sleeps while nothing is being drawn', async ({ page }) => {
+        test('the brushfire sleeps while nothing is being drawn', async ({ page }) => {
             await step(page, 120);
-            expect(await page.evaluate(() => fuse.active)).toBe(false);
+            expect(await page.evaluate(() => fire.active)).toBe(false);
         });
 
-        test('stopping mid-line wakes the fuse', async ({ page }) => {
+        test('stopping mid-line wakes the brushfire', async ({ page }) => {
             await walk(page, [[0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1]]);
-            expect(await page.evaluate(() => fuse.active)).toBe(false);
+            expect(await page.evaluate(() => fire.active)).toBe(false);
             await step(page, 60);
-            expect(await page.evaluate(() => fuse.active)).toBe(true);
+            expect(await page.evaluate(() => fire.active)).toBe(true);
         });
 
-        test('the fuse creeps along the line that was drawn', async ({ page }) => {
+        test('the brushfire creeps along the line that was drawn', async ({ page }) => {
             await walk(page, new Array(12).fill([0, 1]));
             await step(page, 100);
-            const f = await page.evaluate(() => ({ idx: fuse.idx, active: fuse.active, lives }));
+            const f = await page.evaluate(() => ({ idx: fire.idx, active: fire.active, lives }));
             expect(f.active).toBe(true);
             expect(f.idx).toBeGreaterThan(0);
             expect(f.idx).toBeLessThan(11);
             expect(f.lives).toBe(3);
         });
 
-        test('the fuse holds still while the marker keeps moving', async ({ page }) => {
+        test('the brushfire holds still while the marker keeps moving', async ({ page }) => {
             await walk(page, new Array(12).fill([0, 1]));
             await step(page, 100);
-            const parked = await page.evaluate(() => fuse.idx);
+            const parked = await page.evaluate(() => fire.idx);
             await page.keyboard.down('ArrowDown');
             await step(page, 60);
             await page.keyboard.up('ArrowDown');
-            expect(await page.evaluate(() => fuse.idx)).toBe(parked);
+            expect(await page.evaluate(() => fire.idx)).toBe(parked);
             expect(await page.evaluate(() => lives)).toBe(3);
         });
 
-        test('the fuse kills the marker if it catches up', async ({ page }) => {
+        test('the brushfire kills the marker if it catches up', async ({ page }) => {
             await walk(page, [[0, 1], [0, 1], [0, 1]]);
             await step(page, 240);
-            const g = await page.evaluate(() => ({ lives, drawing, active: fuse.active }));
+            const g = await page.evaluate(() => ({ lives, drawing, active: fire.active }));
             expect(g.lives).toBe(2);
             expect(g.drawing).toBe(false);
             expect(g.active).toBe(false);
         });
 
-        test('closing a loop puts the fuse out', async ({ page }) => {
+        test('closing a loop puts the brushfire out', async ({ page }) => {
             await place(page, 10, 1);
             await walk(page, [[0, 1], [0, 1]]);
             await step(page, 60);
-            expect(await page.evaluate(() => fuse.active)).toBe(true);
+            expect(await page.evaluate(() => fire.active)).toBe(true);
             await walk(page, [[0, 1], [0, 1], ...new Array(9).fill([-1, 0])]);
-            const f = await page.evaluate(() => ({ active: fuse.active, idx: fuse.idx, drawing }));
+            const f = await page.evaluate(() => ({ active: fire.active, idx: fire.idx, drawing }));
             expect(f).toEqual({ active: false, idx: 0, drawing: false });
         });
     });
@@ -825,10 +695,10 @@ test.describe('Promised Land', () => {
             await place(page, 30, 1);
             await walk(page, [[0, 1], [0, 1]]);
             await page.evaluate(() => killPlayer());
-            const g = await page.evaluate(() => ({ lives, drawing, stix: stix.length, state }));
+            const g = await page.evaluate(() => ({ lives, drawing, fence: fence.length, state }));
             expect(g.lives).toBe(2);
             expect(g.drawing).toBe(false);
-            expect(g.stix).toBe(0);
+            expect(g.fence).toBe(0);
             expect(g.state).toBe('running');
             await expect(page.locator('#lives')).toHaveText('2');
         });
@@ -869,93 +739,205 @@ test.describe('Promised Land', () => {
             await expect(page.locator('#overlay-title')).toContainText(/over/i);
         });
 
-        test('game over shows the final score', async ({ page }) => {
-            await page.evaluate(() => {
-                score = 4820;
-                lives = 1;
-                killPlayer();
-            });
-            await expect(page.locator('#overlay-score')).toContainText('4820');
-        });
-
-        test('game over records a new best score', async ({ page }) => {
-            await page.evaluate(() => {
-                score = 9990;
-                lives = 1;
-                killPlayer();
-            });
-            expect(await page.evaluate(() => window.localStorage.getItem('qix-best'))).toBe('9990');
-            await expect(page.locator('#best')).toHaveText('9990');
-        });
-
-        test('a worse score leaves the best alone', async ({ page }) => {
-            await page.evaluate(() => window.localStorage.setItem('qix-best', '50000'));
-            await page.reload();
-            await startFrozen(page);
-            await page.evaluate(() => {
-                score = 120;
-                lives = 1;
-                killPlayer();
-            });
-            expect(await page.evaluate(() => window.localStorage.getItem('qix-best'))).toBe('50000');
-        });
-
         test('the simulation stops once the game is over', async ({ page }) => {
             await page.evaluate(() => {
                 lives = 1;
                 killPlayer();
             });
-            const before = await page.evaluate(() => ({ x: qix.p1.x, y: qix.p1.y }));
+            const before = await page.evaluate(() => ({ x: whirlwind.p1.x, y: whirlwind.p1.y }));
             await step(page, 120);
-            const after = await page.evaluate(() => ({ x: qix.p1.x, y: qix.p1.y }));
+            const after = await page.evaluate(() => ({ x: whirlwind.p1.x, y: whirlwind.p1.y }));
             expect(after).toEqual(before);
-        });
-
-        test('Space after game over starts a clean run', async ({ page }) => {
-            await page.evaluate(() => {
-                score = 700;
-                lives = 1;
-                killPlayer();
-            });
-            await page.keyboard.press('Space');
-            const g = await page.evaluate(() => ({ state, lives, score, level, claimedCells }));
-            expect(g).toEqual({ state: 'running', lives: 3, score: 0, level: 1, claimedCells: FRAME_CELLS });
         });
     });
 
     // -----------------------------------------------------------------------
-    // Pausing
+    // Points for a slow fence
     // -----------------------------------------------------------------------
-    test.describe('pausing', () => {
+    test.describe('the slow fence', () => {
         test.beforeEach(async ({ page }) => {
             await startFrozen(page);
             await isolate(page);
+            await place(page, 30, 1);
         });
 
-        test('P pauses and resumes', async ({ page }) => {
-            await page.keyboard.press('KeyP');
-            expect(await page.evaluate(() => state)).toBe('paused');
-            await page.keyboard.press('KeyP');
-            expect(await page.evaluate(() => state)).toBe('running');
+        test('speeding up part of the way loses the double points', async ({ page }) => {
+            const m = await page.evaluate(() => {
+                steer.slow = true;
+                press('down');
+                for (let i = 0; i < 40; i++) stepGame(DT);
+                const before = drawMultiplier;
+                steer.slow = false;
+                for (let i = 0; i < 40; i++) stepGame(DT);
+                steer.slow = true;
+                for (let i = 0; i < 40; i++) stepGame(DT);
+                return [before, drawMultiplier];
+            });
+            expect(m).toEqual([2, 1]);
         });
 
-        test('the overlay says the game is paused', async ({ page }) => {
-            await page.keyboard.press('KeyP');
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText(/paused/i);
+        test('letting go of everything at once, part way along a cell, keeps them', async ({ page }) => {
+            const m = await page.evaluate(() => {
+                steer.slow = true;
+                press('down');
+                for (let i = 0; i < 20; i++) stepGame(DT);
+                const between = player.moving;
+                steer.slow = false;
+                release('down');
+                for (let i = 0; i < 20; i++) stepGame(DT);
+                return [between, player.moving, drawMultiplier];
+            });
+            expect(m).toEqual([true, false, 2]);
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // Steering
+    // -----------------------------------------------------------------------
+    test.describe('steering', () => {
+        test.beforeEach(async ({ page }) => {
+            await startFrozen(page);
+            await isolate(page);
+            await place(page, 30, 1);
         });
 
-        test('nothing moves while paused', async ({ page }) => {
-            await page.keyboard.press('KeyP');
-            const before = await page.evaluate(() => ({ x: qix.p1.x, y: qix.p1.y }));
-            await step(page, 120);
-            expect(await page.evaluate(() => ({ x: qix.p1.x, y: qix.p1.y }))).toEqual(before);
+        test('a tap shorter than one cell still turns the marker', async ({ page }) => {
+            const p = await page.evaluate(() => {
+                press('right');
+                for (let i = 0; i < 10; i++) stepGame(DT);
+                press('down'); release('down');
+                for (let i = 0; i < 8; i++) stepGame(DT);
+                return { drawing, y: player.py + player.diry };
+            });
+            expect(p).toEqual({ drawing: true, y: 2 });
         });
 
-        test('P does nothing before the game starts', async ({ page }) => {
-            await page.reload();
-            await page.keyboard.press('KeyP');
-            expect(await page.evaluate(() => state)).toBe('idle');
+        test('a tap is used once, and a tap into a wall is forgotten', async ({ page }) => {
+            const p = await page.evaluate(() => {
+                press('up'); release('up');
+                stepGame(DT);
+                press('right'); release('right');
+                for (let i = 0; i < 120; i++) stepGame(DT);
+                return [player.px, player.py, player.moving];
+            });
+            expect(p).toEqual([31, 1, false]);
         });
+
+        test('with two ways held, the newest that is open is taken', async ({ page }) => {
+            await place(page, 4, 1);
+            const p = await page.evaluate(() => {
+                press('down'); release('down'); // forgotten: the marker is put back below
+                setPlayerAt(4, 1);
+                steerClear();
+                press('left'); press('up');     // up is the edge of the field
+                for (let i = 0; i < 12; i++) stepGame(DT);
+                return [player.px, player.py, drawing];
+            });
+            expect(p[0]).toBeLessThan(4);
+            expect(p.slice(1)).toEqual([1, false]);
+        });
+    });
+
+    // -----------------------------------------------------------------------
+    // The twelve lands
+    // -----------------------------------------------------------------------
+    test.describe('the twelve lands', () => {
+        test('there are twelve, each with its own name, verse and shape', async ({ page }) => {
+            const lands = await page.evaluate(() => LANDS.map((l) => ({ ...l, shape: JSON.stringify(l.ground.map((g) => g.rect)) })));
+            expect(lands).toHaveLength(12);
+            for (const key of ['name', 'ref', 'shape']) expect(new Set(lands.map((l) => l[key])).size, key).toBe(12);
+            for (const l of lands) {
+                expect(l.verse.length).toBeGreaterThan(20);
+                expect(l.ref).toMatch(/^Joshua \d+:\d+$/);
+            }
+        });
+
+        test('the first land is the whole open field', async ({ page }) => {
+            await startFrozen(page, 1);
+            expect(await page.evaluate(() => [naturalCells, claimedCells])).toEqual([0, FRAME_CELLS]);
+        });
+
+        test('each is one open piece with one edge all round, and nobody starts off it', async ({ page }) => {
+            const bad = await page.evaluate(() => {
+                autoRun = false;
+                const out = [];
+                const pieces = (is) => {
+                    const seen = new Set();
+                    let n = 0;
+                    for (let i = 0; i < TOTAL_CELLS; i++) {
+                        if (seen.has(i) || !is(i)) continue;
+                        n++;
+                        const queue = [i];
+                        seen.add(i);
+                        while (queue.length) {
+                            const at = queue.pop();
+                            const [x, y] = [at % GRID_W, Math.floor(at / GRID_W)];
+                            for (const [dx, dy] of DIRS) {
+                                const to = (y + dy) * GRID_W + x + dx;
+                                if (inGrid(x + dx, y + dy) && is(to) && !seen.has(to)) { seen.add(to); queue.push(to); }
+                            }
+                        }
+                    }
+                    return n;
+                };
+                for (let n = 1; n <= LANDS.length; n++) {
+                    startGame(n);
+                    if (pieces((i) => claimed[i] === 0) !== 1) out.push(`${n}: open ground in pieces`);
+                    if (pieces((i) => claimed[i] === 1) !== 1) out.push(`${n}: an island`);
+                    if (!hasBorderEdge(player.px, player.py)) out.push(`${n}: marker`);
+                    if (!foxes.every((f) => hasBorderEdge(f.px, f.py))) out.push(`${n}: fox`);
+                    if (!foxes.every((f) => Math.hypot(f.px - player.px, f.py - player.py) > 18)) out.push(`${n}: fox too near`);
+                    if (!endsOpen(whirlwind.x, whirlwind.y, whirlwind.angle, WIND_LEN)) out.push(`${n}: whirlwind`);
+                }
+                return out;
+            });
+            expect(bad).toEqual([]);
+        });
+
+        test('water and rock count neither for nor against the share you own', async ({ page }) => {
+            const g = await page.evaluate(() => {
+                autoRun = false;
+                return LANDS.map((_, i) => { startGame(i + 1); return [naturalCells, claimedPercent()]; });
+            });
+            for (const [natural, percent] of g) {
+                expect(percent).toBeLessThan(10);
+                expect(natural).toBeLessThan(1100);
+            }
+            expect(g.slice(1).every(([natural]) => natural > 0)).toBe(true);
+            await page.evaluate(() => { startGame(8); claimed.fill(1); recountClaimed(); });
+            expect(await page.evaluate(() => claimedPercent())).toBe(100);
+        });
+
+        test('clearing a land opens the next, and clearing the last wins the game', async ({ page }) => {
+            await startFrozen(page, 11);
+            await clearLand(page);
+            expect(await page.evaluate(() => [state, reached, won])).toEqual(['levelclear', 12, false]);
+            await page.evaluate(() => nextLevel());
+            await clearLand(page);
+            expect(await page.evaluate(() => [state, reached, won])).toEqual(['gameover', 12, true]);
+            await expect(page.locator('#overlay-title')).toContainText('land');
+        });
+
+        test('a land starts the same way each time, whatever was played before', async ({ page }) => {
+            const [a, b] = await page.evaluate(() => {
+                const look = () => { for (let i = 0; i < 200; i++) stepGame(DT); return [whirlwind.x, whirlwind.y, foxes.map((f) => f.px)]; };
+                autoRun = false;
+                startGame(4); const first = look();
+                startGame(3); look(); nextLevel();
+                return [first, look()];
+            });
+            expect(b).toEqual(a);
+        });
+
+        // A bot that fences plain oblongs well away from the whirlwind: see bot.js. It is
+        // no great player, so it gets six tries.
+        for (let n = 1; n <= 12; n++) {
+            test(`land ${n} can be won with three lives`, async ({ page }) => {
+                test.setTimeout(60_000);
+                const tries = [];
+                while (tries.length < 6 && !tries.some((t) => t.cleared)) tries.push(await page.evaluate(botPlays, [n, tries.length]));
+                expect(tries.some((t) => t.cleared), JSON.stringify(tries)).toBe(true);
+            });
+        }
     });
 });
