@@ -1,105 +1,126 @@
-# Set — Design
+# Blue, Purple and Scarlet: design
 
-## Game concept
+## Concept
 
-Set is a real-time pattern-recognition card game. Twelve cards are dealt from a
-special 81-card deck. Every card has four attributes — **count** (1, 2 or 3),
-**colour** (red, green or purple), **shape** (oval, diamond or squiggle) and
-**shading** (solid, striped or open). A *Set* is any three cards for which each
-of the four attributes is, independently, either **all the same** or **all
-different** across the three cards. The player hunts the board for Sets; each
-valid Set is scooped up (and replaced from the deck) and scores points, while a
-wrong guess costs a small penalty. Play continues until the deck runs out and no
-Set remains on the table.
+A game of spotting patterns. Pieces of embroidery lie on the table, and three of them
+make a trio when each feature is alike on all three or different on all three. Trios are
+woven into the cloths of the tabernacle, whose colours in Exodus are blue, purple and
+scarlet.
+
+The game was called Set, which is a trademark, and was one untimed deal of 81 cards with
+a best score. The rule for a trio is the same. The theme, the twelve works, threads,
+scoring, saving and high scores are new. The folder and the catalogue id keep the old
+name, so links still work.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `pieces.js` | the features, the rule for a trio, and names in words |
+| `works.js` | the twelve works, and dealing a fair table for one |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the journey and its score |
+| `art.js` | the pieces as SVG |
+| `ui.js` | the table on the page, menus, mouse, touch and keyboard |
+
+They are classic scripts loaded in that order, so the tests reach every name. `game.js`
+calls `refresh`, `showScreen` and `showBoard` in `ui.js`.
 
 ## Mechanics
 
-- **The deck.** The 81 cards are exactly the 3⁴ combinations of the four
-  three-valued attributes. Each card is encoded as an integer `0..80`; its four
-  attribute values are its digits in base 3.
-- **The Set rule.** Three cards form a Set iff, for every attribute, the sum of
-  the three values is divisible by 3. (Sum ≡ 0 mod 3 is equivalent to
-  "all equal or all different" for three values in `{0,1,2}` — an elegant,
-  branch-free test.)
-- **Selecting.** Clicking a card toggles its selection. Clicking a third card
-  triggers evaluation:
-  - If the three cards are a Set: they score `SET_POINTS`, the *sets-found*
-    counter rises, the cards are removed and — if the board would otherwise
-    drop below twelve — replaced from the deck.
-  - If they are not a Set: a *mistake* is recorded and the score drops by
-    `MISTAKE_PENALTY` (never below zero). The selection clears.
-- **Always solvable.** After every change the board is checked; if it holds no
-  Set and the deck still has cards, three more are dealt (12 → 15 → 18) until a
-  Set exists. This keeps the player from getting stuck.
-- **Ending.** When the deck is empty and the board contains no Set, the game is
-  over. In a clean run that means every card has been paired away.
-- **Scoring.** Score accumulates from Sets minus mistakes. The best score is
-  persisted to `localStorage` under `set-best` and shown in the HUD.
-- **Hints.** Pressing **H** briefly highlights one valid Set on the board (this
-  is the same `findSetIndices` routine the solvability check uses).
-- **States.** `idle` (start overlay) → `running` → `over` (game-over overlay).
-  Space / click / the on-screen button starts or restarts the game.
+**Pieces.** A piece is a number from 0 to 80. Its four digits in base 3 are its number,
+colour, shape and stitch. Three pieces make a trio when each digit adds up to a multiple
+of 3, so any two pieces have exactly one third.
 
-## Controls
+**Works.** The first works leave features out, to teach the rule, and later ones add a
+twist:
 
-| Key / input | Action |
+| Work | Features | Pieces | Trios to find | Trios on the table | Twist |
+|---|---|---|---|---|---|
+| 1 | colour, shape | 6 | 4 | any | |
+| 2 | and number | 9 | 5 | any | |
+| 3 | colour, shape, stitch | 9 | 6 | any | |
+| 4 | all four | 12 | 6 | 4 or more | |
+| 5 | all but colour; all blue | 9 | 6 | 1 or 2 | |
+| 6 | all four | 12 | 7 | 3 or more | asked for |
+| 7 | all four | 12 | 7 | 3 or more | marked piece |
+| 8 | all four | 12 | 8 | 2 or 3 | asked for |
+| 9 | all four | 12 | 8 | 2 or 3 | marked piece |
+| 10 | all four | 12 | 8 | 1 | |
+| 11 | all four | 12 | 9 | 1 or 2 | marked piece |
+| 12 | all four | 12 | 10 | 1 or 2 | asked for |
+
+**Asked for.** One feature is asked for alike or different, such as "three different
+shapes". It is the choice that fewest trios on the table meet, and at least one does.
+Any trio still counts; the one asked for pays more.
+
+**Marked piece.** The trio must have the marked piece, which always belongs to one.
+
+**Dealing.** There is no deck to run out. New pieces are drawn from all those of the work
+that are not on the table, leaving out the three just taken. `dealTable` draws up to 200
+times for the number of trios the work wants and keeps the nearest. If none has a trio,
+it puts down the third of two pieces already there. So there is always a trio.
+
+**Threads.** A journey starts with three. A wrong trio costs one, and a finished work
+gives one back, up to five. When they run out the journey is over. Without this, guessing
+would be free.
+
+**Clock.** Only the quick pay depends on it. It stops when the menu is up or the page is
+hidden, and the pieces are covered then. It is saved, so a reload does not wind it back.
+
+**Hints.** Each lights one more piece of a trio, preferring one with the pieces already
+picked. A hint lowers what the trio pays instead of the score, so it is never free.
+
+**States.** `menu`, `playing`, `finished` (the card between works) and `over`, with `won`
+for the last work. `underway` says whether there is a journey to go on with.
+
+## Screen
+
+The pieces are buttons with SVG faces, so the keyboard and screen readers can use them.
+`fitBoard` picks the number of columns that makes the pieces largest in the space the
+grid leaves. In a short, wide window the figures and tools move beside the table.
+
+Blue and purple are hard for some people to tell apart. They differ in lightness as well,
+and **Colour letters** on the menu prints B, P or S on every piece.
+
+## Saves
+
+| Key | Value |
 |---|---|
-| Click / tap a card | Toggle its selection (a third selection is evaluated) |
-| Space / Enter | Start / restart the game |
-| H | Highlight one valid Set (hint) |
+| `setgame-journey` | the `game` object: work, table, cloth, threads, score, clock and hints |
+| `setgame-tops` | the most each work has paid, which also says which are open |
+| `setgame-scores` | the top five: `[{ name, score, work }]` |
+| `setgame-name` | the last name used |
+| `setgame-letters` | whether colour letters are on |
 
-An on-screen **Start / Play Again** button mirrors the keyboard start.
+If the browser blocks storage they last as long as the page. A save is checked before it
+is used, and one that this game could not have made is put aside. A top five score is
+kept the moment a journey ends, under the last name used, and signing it changes the
+name. A journey dropped for a new one is kept the same way.
 
-## Rendering
+The saved journey is the one to trust. If another tab changes it, or the browser brings
+back an old copy of the page, the game goes to the menu and reads it again.
 
-A single 600×400 canvas. The board is laid out in three rows; the number of
-columns grows with the board (4 → 5 → 6). Each card is drawn from canvas
-primitives only — its `count` shapes stacked vertically, drawn as ovals,
-diamonds or squiggles, in red / green / purple, and filled solid, striped
-(clipped hatching) or open (outline). Selected cards get a highlighted frame.
-No image assets, so the game runs straight from `index.html` with no build step
-or network access.
+## Bugs fixed
 
-## Testing approach (TDD)
-
-Following the board/logic games already in this repo (Reversi, Minesweeper,
-Sudoku, Lights Out), the game logic lives as plain globals on a classic
-(non-module) script so the Playwright tests can read and drive state directly.
-Because Set is turn-based rather than real-time, there is no `step(dt)`; instead
-the pure rule functions and the board mutations are exercised directly. Tests
-were written first and cover:
-
-- initial/idle state, canvas size, HUD zeros, best-score load from storage
-- the `isSet` rule: recognising valid Sets (all-same and all-different cases)
-  and rejecting non-Sets
-- `findSetIndices` locating a Set that really satisfies `isSet`
-- starting: twelve unique cards dealt and at least one Set present
-- selection toggling (click a selected card to deselect it)
-- a valid Set scoring, incrementing sets-found and being removed/replaced
-- an invalid trio recording a mistake, applying the penalty and clearing
-  selection without changing the board size
-- deck-exhausted + no-Set ending the game, and a Set present keeping it running
-- best-score update and persistence to `localStorage`, and not lowering it on a
-  worse run
-- game-over overlay / Play Again button and restart resetting state
-
-Determinism is achieved by letting tests assign the `board` and `deck` globals
-directly to known card ids before exercising a rule, so no shuffle seeding is
-needed; `startGame()`'s own shuffle is only used by the "deal twelve" test,
-which asserts structural properties (uniqueness, a Set exists) rather than exact
-cards.
+- Every trio taken moved the other pieces to new places. Now only its own three change.
+- The board was a fixed 600×400, and its pieces changed size when more were dealt.
+- A wrong trio gave no reason, and cost nothing when the score was zero.
+- Hints were free, so holding `H` played the game.
+- `H` was taken from the browser even with `Ctrl` or `Cmd` held.
+- Pieces could not be picked from the keyboard or by a screen reader.
+- A click anywhere on the board after the game had ended started a new one.
 
 ## Assumptions
 
-- **Folder name.** Uses `SetGame/` (PascalCase, avoiding the bare word "Set")
-  to match existing folders such as `LightsOut/`, `DinoRun/`; the git branch is
-  the kebab-case `set-game`.
-- **Simpler interpretation.** Where the task was ambiguous the simpler path was
-  taken: the board auto-deals when no Set exists (rather than requiring the
-  player to call "no Set"), scoring is a flat points-per-Set minus a flat
-  mistake penalty (no time bonus), and there is no timer.
-- **Set rule via mod-3.** The sum-divisible-by-3 formulation is used instead of
-  four explicit all-same/all-different checks; it is equivalent and simpler to
-  test.
-- **Best-score key.** `localStorage['set-best']`, consistent with the
-  `dino-best` / `tetris-best` style keys used elsewhere in the repo.
+1. **The best score of the old game is not carried over.** It was on another scale. It
+   stays in the browser under `set-best`, unread.
+2. **The shapes are chosen for their outlines.** Pomegranates and bells are on the hem of
+   the robe (Exodus 28:33). Almonds are on the lampstand (25:33), not on the cloths. The
+   bells of the hem were gold; here every shape comes in all three colours.
+3. **The order of the works is the game's own.** So are names such as "The Spinning".
+4. **The verses are from the King James Version**, some shortened. They were written from
+   memory and should be read against a Bible once.
+5. **Starting from a later work is allowed to reach the high scores.** It means fewer
+   works to score on.
+6. **The branch is the one assigned to the session**, not one named after the game.

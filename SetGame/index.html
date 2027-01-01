@@ -2,46 +2,83 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Set</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Blue, Purple and Scarlet</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <svg id="patterns" aria-hidden="true"></svg>
+
+    <main id="play">
         <header class="hud">
-            <h1>SET</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-            </div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Work</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Trios</span><strong id="trios">0/4</strong></div>
+            <div class="stat"><span class="label">Threads</span><strong id="threads" role="img"></strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
         </header>
-
-        <div class="board-wrap">
-            <canvas id="canvas" width="600" height="400"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">SET</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Find a Set of three — press Space to start</p>
-                <button id="btn-start">Start Game</button>
-            </div>
+        <div id="ask">
+            <h2 id="work-name"></h2>
+            <p id="task"></p>
+            <div id="quick"><span id="quick-label"></span><span class="track"><span id="quick-bar"></span></span></div>
         </div>
-
-        <div class="help">
-            <p><kbd>Click</kbd> pick three cards</p>
-            <p><kbd>H</kbd> hint</p>
-            <p><kbd>Space</kbd> start</p>
+        <div id="stage"><div id="board" role="group" aria-label="The pieces" aria-describedby="controls-hint"></div></div>
+        <div class="foot">
+            <div id="cloth" role="img"></div>
+            <p id="status" role="status"></p>
+            <div class="tools">
+                <button id="btn-hint" type="button">Hint</button>
+                <button id="btn-menu" type="button">Menu</button>
+            </div>
+            <p id="controls-hint">Click pieces, or move with the arrows and press <kbd>Space</kbd>. <kbd>H</kbd> hint <kbd>Esc</kbd> menu</p>
         </div>
     </main>
 
+    <div id="overlay" class="visible" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-score overlay-sub">
+        <div class="panel">
+            <h1 id="overlay-title">Blue, Purple and Scarlet</h1>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <p id="overlay-detail"></p>
+            <div id="examples" hidden></div>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Work</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <button id="btn-start" type="button" class="primary">Start Journey</button>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous work">◀</button>
+                <p aria-live="polite"><strong id="pick-name"></strong> <span id="pick-best"></span></p>
+                <button id="btn-next" type="button" aria-label="Next work">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-new" type="button" hidden>New journey here</button>
+                <button id="btn-end" type="button" hidden>End and keep score</button>
+                <button id="btn-how" type="button">How to play</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-letters" type="button" aria-pressed="false">Colour letters</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="pieces.js"></script>
+    <script src="works.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="art.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            buttons: [{ label: 'Hint', key: 'h', small: true }],
-            hint: 'Tap three cards to make a Set · Hint shows one',
-            help: '.help',
-            say: [[/Press Space or click to play again/g, 'Tap Play Again'], [/press Space to start/gi, 'tap Start']],
-        });
+        // The pieces are buttons and size themselves, so no touch controls are needed.
+        TouchControls.init({ fit: false, hide: '#controls-hint' });
     </script>
 </body>
 </html>
