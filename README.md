@@ -104,7 +104,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Klotski | [Klotski/](Klotski/) | Complete |
 | Farkle | [Farkle/](Farkle/) | Complete |
 | Hashi (Bridges) | [Hashi/](Hashi/) | Complete |
-| Mahjong Solitaire | [MahjongSolitaire/](MahjongSolitaire/) | Complete |
+| Mahjong Solitaire | [MahjongSolitaire/](MahjongSolitaire/) | In Progress |
 | TriPeaks Solitaire | [TriPeaks/](TriPeaks/) | Complete |
 | Kakuro | [Kakuro/](Kakuro/) | Complete |
 | Manna Catch | [MannaCatch/](MannaCatch/) | Complete |

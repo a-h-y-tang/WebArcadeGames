@@ -1,74 +1,100 @@
-# Mahjong Solitaire — Design
+# Mahjong Solitaire: design
 
 ## Concept
 
-The classic single-player tile-matching game. Tiles are arranged in a stacked,
-pyramid-shaped layout. Remove tiles by matching **free** pairs of the same face
-until the board is clear. A tile is *free* when nothing lies on top of it and at
-least one of its left/right sides is open. Every deal is **guaranteed solvable**.
+The tile-matching patience game. Tiles lie in stacks, and free pairs with the same face are
+taken until the board is clear. The rules are as they were. The twelve boards, points, named
+scores, restart, saving, hints that lead somewhere, keyboard play and the layout for phones
+are new.
 
-## The board
+## Files
 
-- 64 tiles across three stacked layers, forming a centred pyramid:
-  - **Layer 0** — 5 rows × 8 columns = 40 tiles
-  - **Layer 1** — 3 rows × 6 columns = 18 tiles (centred on layer 0)
-  - **Layer 2** — 1 row × 6 columns = 6 tiles (centred on layer 1)
-- Each cell holds at most one tile per layer (a simplified unit-cell grid — see
-  Assumptions). Higher layers are drawn offset up-and-left to give a 3-D look.
-- 16 distinct faces, each appearing 4 times (64 = 16 × 4), so any two identical
-  free tiles match — just like the four-of-a-kind matching in real Mahjong.
+| File | What it holds |
+|---|---|
+| `rules.js` | tiles, dealing, which are free, and the search for a way to clear a board |
+| `boards.js` | the twelve boards |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the game in hand, its clock and its score |
+| `ui.js` | the tiles on the page, menus, mouse, touch and keyboard |
+
+They are classic scripts loaded in that order, so the tests reach every name. `game.js`
+calls `refresh`, `showScreen` and `showBoard` in `ui.js`.
 
 ## Mechanics
 
-- **Free tile** (`isFree`): not covered by a tile in the layer directly above
-  (same row/column) **and** its left cell *or* right cell (same layer) is empty.
-- **Matching**: click a free tile to select it, then click another free tile.
-  If they share a face they are both removed; otherwise the selection moves to
-  the new tile. Clicking a blocked (non-free) tile does nothing.
-- **Win** when every tile is removed.
-- **Stuck**: if no two free tiles share a face, there are no legal moves. The
-  game says so — use **Undo** to step back, or start a **New Game**.
-- **Undo** restores the most recently removed pair (unlimited).
-- **Hint** briefly highlights one currently-matchable pair.
+**Free.** A tile is free when nothing lies on it and the place to its left or right on the
+same layer is empty. Two free tiles with one face can be taken.
 
-## Solvable deal generation
+**Boards.** A plan gives the height of the stack at each place, one digit a place. Board 1
+is the pyramid the game has always had.
 
-Faces are assigned by *pair-peeling* the empty layout:
+**Dealing.** Two free tiles at a time are taken from a board without faces until none is
+left, starting over if the last ones lie on each other. Each two pairs in a row then get one
+face. That order is a way to clear the board, so every deal has one. It is drawn from a
+seeded generator, so a number is always the same deal.
 
-1. Start with all 64 positions present.
-2. Repeatedly take the set of currently-free positions, pick two at random,
-   record them as a pair, and remove them — until the board is empty. This
-   yields 32 pairs in a valid removal order.
-3. If a step ever finds fewer than two free tiles, discard and retry (rare).
-4. Assign each recorded pair a face (two pairs per face → four tiles per face).
+**The search.** `findWay` tries every pair from a position and never looks at the same
+position twice. If every tile left of a face is free it takes them at once, since that can
+only help. It gives up after 8,000 positions and says so.
 
-Because the recorded pairs were simultaneously free in that order, replaying
-them in the same order is always a valid solution — so the deal is guaranteed
-solvable. The plan is kept as `solutionPlan` (used by the solvability test and
-available as a fallback hint source).
+**Hints.** The way from the deal, or the last one found, is kept as long as the pairs taken
+are in it. Taking one of its later pairs early does no harm, because a tile that goes only
+frees others. When the way is lost, `findWay` looks for another.
+
+**How hard the boards are.** SEE_TABLE
+
+**States.** `menu`, `playing`, `stuck` (no pair left) and `over`. A stuck game is still in
+hand: it can be taken back, restarted or finished.
 
 ## Controls
 
-- **Mouse / touch** — click a free tile to select, click a matching free tile to
-  clear the pair. Click the selected tile again to deselect.
-- **H** — hint. **U** — undo. **N** — new game.
+The tiles are buttons. Only one of them is a Tab stop, and the arrow keys go to the nearest
+uncovered tile that way. When a board ends, the screen that comes up answers to nothing for
+half a second, so a tap or key meant for the tiles cannot press it.
 
-## Testability
+## Screen
 
-The rules are pure functions over the global `tiles` array
-(`isFree`, `tileAt`, `remaining`, `anyMovesLeft`, `findHint`, `removePair`,
-`clickTile`) with no animation dependence, so Playwright tests build exact
-board geometries and assert free/matched/win/stuck outcomes deterministically.
-The solvability test replays `solutionPlan` and asserts the board clears.
+All sizes come from `--w`, the largest tile width that fits. In a short, wide window the
+figures and buttons move beside the board.
+
+## Saves
+
+| Key | Value |
+|---|---|
+| `mahjong-game` | the game in hand; see `game` in `game.js` |
+| `mahjong-boards` | `{ score, time }` for each board cleared, the best of each; time in milliseconds |
+| `mahjong-scores` | the top five: `[{ name, score, board }]` |
+| `mahjong-name` | the last name used |
+| `mahjong-best` | the fastest time of the older version, in seconds; read as a time for board 1 |
+
+If the browser blocks storage they last as long as the page. A top five score is kept the
+moment a board is over, under the last name used, and signing it changes the name. If
+another tab moves the game on, this one goes to the menu and reads it again.
+
+## Bugs fixed
+
+- A hint was any pair, and following hints could lose the board.
+- Nothing said when a board could no longer be cleared.
+- After a win, `U` brought the last pair back, and it could be won again.
+- `N` threw away a game in progress without asking, and closing the page lost it.
+- The clock ran on while the page was hidden.
+- `H`, `U` and `N` also answered with `Ctrl` or `Cmd` held.
+- The game did not start when the browser blocked storage.
+- A tile that could not be taken gave no reason.
+- The canvas shrank on a phone, and could not be used by keyboard or screen reader.
+- Several faces were hard to tell apart when small: three green leaves and three red
+  lanterns and cards.
 
 ## Assumptions
 
-- **`DESIGN.md` (uppercase).** The task asked for `DESIGN.md`; existing games use
-  `design.md`. This folder ships the uppercase name the task specified.
-- **Unit-cell layout.** Real Mahjong layouts use half-cell offsets so a tile can
-  be half-covered. This game uses a simpler one-tile-per-cell grid, which keeps
-  the cover / free rules exact and easy to reason about while preserving the
-  layered pyramid look and the free-tile rule. Noted as the simpler interpretation.
-- **Identical-face matching only.** Flower/season group-matching from the full
-  tile set is omitted; every match is two identical faces.
-- **Best time** (fastest solve) persists in `localStorage` under `mahjong-best`.
+1. **The name stays.** Mahjong solitaire is the common name of this game, and is played
+   alone with no stakes.
+2. **The faces are things God made**, 24 of them, to go with Psalm 104:24. One of the old
+   ones, a hanafuda card, came from a gambling game.
+3. **The theme is in the boards' names, shapes and verses**, from the King James Version,
+   some shortened. Their shapes are only likenesses.
+4. **Tiles lie whole on each other**, as before, not half across two.
+5. **Points, not time, rank the scores**, as the boards differ in size. Speed still pays.
+6. **A board not cleared still scores** for its tiles, but does not open the next.
+7. **Restarting is free, but time, undos and hints stay charged.** A new deal starts clean.
+8. **Free tiles are brighter**, which shows what the rules already tell.
