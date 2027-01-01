@@ -1,49 +1,58 @@
-# Galaga
+# Abram's Watch
 
-A single-file HTML5 canvas homage to Namco's 1981 arcade shooter. A swarm of
-alien bugs hovers at the top of the screen, swaying side to side — then, one by
-one, they **peel off and dive**, swooping down at your fighter in curving attack
-runs while firing. Fly your fighter along the bottom, shoot the swarm out of the
-sky, and clear every wave.
+> And when the fowls came down upon the carcases, Abram drove them away.
+> — Genesis 15:11
 
-## How to play
+God has told Abram to lay out an offering, and Abram keeps watch over it until the
+sun goes down. Flocks gather in the sky, and birds peel off and swoop. Throw pebbles
+to drive them away, through the twelve hours of the day (John 11:9).
 
-Open `index.html` in any modern browser — no build step or server required.
+The covenant is God's doing (Genesis 15:12-18), and nothing in the game earns it: the
+points are only for the watch. The kinds of birds, the hours and the pebbles are made
+up for the game.
 
-| Input                | Action                          |
-|----------------------|---------------------------------|
-| ← / → or A / D       | Move the fighter left / right   |
-| Space                | Start the game / fire           |
-| P                    | Pause / resume                  |
-| Start button         | Start / resume / play again     |
+Open `index.html` in any browser. There is no build step and no server.
 
-Space does double duty: it starts the game from the idle or game-over screen,
-and while the game is running it fires your guns. You may have **two** shots in
-flight at once — Galaga's signature firepower.
+![Abram's Watch](screenshot.png)
+
+## Controls
+
+| Input | Action |
+|---|---|
+| ← → or A D | Walk |
+| Space (hold to go on) | Throw a pebble |
+| Mouse or finger held on the field | Walk to it, throwing |
+| P | Pause or resume |
+| ◀ ▶, Throw, ❚❚ | The same on a phone or tablet |
 
 ## Rules
 
-- Shoot aliens to score. Top rows are worth more, and a **diving** alien is
-  worth **double** — risky targets pay off.
-- The formation only sways left and right; it never marches down at you.
-- Aliens break formation on a timer to dive-bomb your fighter. A diving alien
-  that rams you, or a bomb that hits you, costs a life and scatters the
-  attackers. A diving alien that misses loops back to its slot.
-- Destroy the entire swarm to advance to the next, faster, more aggressive wave.
-- The game ends when you lose your last life.
-- Your best score is saved in the browser via `localStorage`.
+- Two pebbles can be in the air at once.
+- Each hour has two flocks. Drive off every bird to finish it.
+- Being struck by a swooping bird or a falling twig costs one of three **strengths**.
+- A bird that gets past Abram spoils one of the five **pieces** of the offering. Keep
+  all five through an hour and one strength comes back.
+- Any hour you have reached can be started from the menu.
 
-## How it differs from Space Invaders
+| Bird | Swoop | Points |
+|---|---|---|
+| Raven | Weaves | 10 |
+| Kite, with a forked tail | Sweeps wide | 20 |
+| Falcon, with narrow wings | Hangs still, then drops at you | 30 |
+| Vulture, large | Slow, but follows you. Takes two pebbles | 50 |
 
-Galaga is a distinct game, not a reskin: the formation never descends, enemies
-attack by **diving** in curved swoops (and can ram you), you get **two** shots
-at once, and diving aliens score double. See [DESIGN.md](DESIGN.md) for the full
-comparison and the code structure.
+A bird driven off in a swoop is worth **double**. Each piece kept gives 50 at the end
+of the hour, and each strength left at sundown 500.
 
-## Development
+The top five scores are kept in your browser with the names you give, and can be
+opened from the menu.
 
-Tests are written with Playwright and live in `tests/`. From the repo root:
+## Tests
 
-```powershell
+From the repository root:
+
+```
 npx playwright test Galaga/tests/
 ```
+
+How it works is in [DESIGN.md](DESIGN.md).
