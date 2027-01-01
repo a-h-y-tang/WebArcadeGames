@@ -25,6 +25,7 @@ The scores are unchanged from the first version; README.md has the table.
 - **Twelve fields**, each with a goal, a number of days and sometimes a smallest load.
   Winning one scores the points carried home and 200 for each day left.
 - **Three tries** for the run. Running out of days uses one and starts the field again.
+- The smallest load does not apply to one that reaches the goal.
 - On the last day a load that would not reach the goal cannot be carried, because that
   could only lose.
 - **Race to 10,000** is the first version of the game, whole: no limit on days, and the
@@ -34,8 +35,8 @@ The scores are unchanged from the first version; README.md has the table.
 
 `tests/rules.spec.js` plays each field 1,500 times as an ordinary player, who picks
 everything that scores and stops sooner with fewer dice left. That player gathers about
-530 points a day, wins the first field nearly always and the last a little over half the
-time.
+530 points a day, wins the first field nearly always and the last about six times in ten,
+and with three tries gathers all twelve in rather more than one run in three.
 
 ## Controls
 
@@ -90,7 +91,7 @@ browser refuses storage, memory is used until the page closes.
 ## Bugs found in the first version
 
 - An empty throw was wiped before it was drawn, so the turn just vanished.
-- Space on a focused button pressed the button and rolled as well.
+- Space on a focused button, such as Bank, rolled the dice instead of pressing it.
 - Holding a key down repeated it, and `Ctrl+R` rolled the dice instead of reloading.
 - On a phone the six dice shrank to about 44 pixels with a gap of 8.
 - Nothing could be read by a screen reader: the dice were only pixels.

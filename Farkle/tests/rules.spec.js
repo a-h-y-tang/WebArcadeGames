@@ -64,7 +64,7 @@ test.describe('Handfuls of Purpose: the rules', () => {
                     if (!picked.length) return 0;
                     load += scoreDice(picked).score;
                     left = left - picked.length || 6;
-                    if (load >= least && (load >= need || (!last && load >= stopAt[left]))) return load;
+                    if (load >= need || (!last && load >= least && load >= stopAt[left])) return load;
                 }
             };
             return FIELDS.map(({ goal, days, least }) => {

@@ -54,6 +54,7 @@ test.describe('Handfuls of Purpose', () => {
             await press(page, ['r', '4']);
             expect((await getRun(page)).marks[3]).toBe(0);
             await expect(page.locator('#tip')).toContainText('three 4s');
+            await expect(page.locator('#live')).toContainText('three 4s');
         });
 
         test('part of a set is not enough: every picked die must score', async ({ page }) => {
@@ -163,6 +164,16 @@ test.describe('Handfuls of Purpose', () => {
             await expect(page.locator('#btn-carry')).toHaveAttribute('aria-disabled', 'true');
         });
 
+        test('but any load that reaches the goal is', async ({ page }) => {
+            await begin(page, 4);
+            await setRun(page, { home: 1900 });
+            await throwing(page, '123446');
+            await press(page, ['r', '1']);
+            await expect(page.locator('#tip')).toContainText('enough');
+            await press(page, ['c']);
+            expect((await getRun(page)).field).toBe(5);
+        });
+
         test('on the last day a load that is not enough is not carried', async ({ page }) => {
             await begin(page);
             await setRun(page, { day: 5, home: 800 });
@@ -205,7 +216,7 @@ test.describe('Handfuls of Purpose', () => {
         test('a field once reached can be started from', async ({ page }) => {
             await open(page, { 'handfuls-reached': '5' });
             await expect(page.locator('#pick-name')).toContainText('5.');
-            await page.locator('#btn-next').click();
+            await page.locator('#btn-next').click({ force: true }); // as far as it goes
             await expect(page.locator('#pick-name')).toContainText('5.');
             await page.locator('#btn-prev').click();
             await page.locator('#btn-start').click();
@@ -257,7 +268,8 @@ test.describe('Handfuls of Purpose', () => {
             await page.evaluate(() => showMenu());
             await page.locator('#btn-end').click();
             await expect(page.locator('#name-input')).toBeFocused();
-            await page.keyboard.type('  <b>Ruth</b>  ');
+            await expect(page.locator('#tip')).not.toContainText('enough');
+            await page.keyboard.type('<b>Ruth</b>');
             await page.keyboard.press('Enter');
             await expect(page.locator('#field-scores .mine')).toContainText('<b>Ruth</b>');
             expect((await scoreList(page)).map((s) => s[1])).toEqual([500, 400, 350, 300, 200]);
@@ -376,6 +388,7 @@ test.describe('Handfuls of Purpose', () => {
             await open(page);
             await begin(page);
             await page.locator('#btn-help').click();
+            await expect(title(page)).toHaveText('Scoring');
             await expect(page.locator('#values')).toContainText('Three pairs');
             await page.locator('#btn-start').click();
             await expect(page.locator('#overlay')).toBeHidden();
@@ -399,7 +412,7 @@ test.describe('Handfuls of Purpose', () => {
     });
 
     test.describe('fits the screen', () => {
-        for (const [width, height] of [[320, 480], [320, 568], [375, 667], [430, 932], [568, 320], [667, 375], [844, 390], [768, 1024], [1280, 720], [1920, 1080]]) {
+        for (const [width, height] of [[320, 480], [320, 568], [375, 667], [430, 932], [568, 320], [667, 375], [844, 390], [768, 1024], [280, 653], [560, 480], [1280, 600], [1280, 720], [1920, 1080]]) {
             test(`${width} x ${height}`, async ({ page }) => {
                 await page.setViewportSize({ width, height });
                 await open(page);

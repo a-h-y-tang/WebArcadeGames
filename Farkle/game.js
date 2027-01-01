@@ -1,389 +1,210 @@
-// ---------------------------------------------------------------------------
-// Farkle — the push-your-luck dice game.
-//
-// Roll six dice, set aside the ones that score, then choose to bank your points
-// or reroll the rest for more. Roll no scoring dice and you Farkle, losing the
-// turn's points. First to 10,000 wins — the goal is to do it in as few turns as
-// possible.
-//
-// All logic and mutable state live at module scope so the Playwright suite can
-// drive the game deterministically. In particular `rollNDice` is a reassignable
-// binding a test can replace to supply fixed dice.
-// ---------------------------------------------------------------------------
+// Handfuls of Purpose: the run under way, and everything that changes it.
 
-const WIN_TARGET = 10000;
-const NUM_DICE = 6;
+const FREE = 0, PICKED = 1, KEPT = 2;
+const DAY_LEFT = 200; // points for each day left over in a field
 
-// --- DOM ---
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const totalEl = document.getElementById('total');
-const turnScoreEl = document.getElementById('turn-score');
-const turnNumberEl = document.getElementById('turn-number');
-const bestEl = document.getElementById('best');
-const messageEl = document.getElementById('message');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-const btnRoll = document.getElementById('btn-roll');
-const btnSetAside = document.getElementById('btn-setaside');
-const btnBank = document.getElementById('btn-bank');
-
-// --- State (module scope, poked by tests) ---
-let state;          // 'ready' | 'playing' | 'over'
-let turnPhase;      // 'await-roll' | 'select'
-let dice;           // current rolled faces (array of 1..6)
-let selected;       // parallel array of booleans
-let totalScore;     // committed points
-let turnScore;      // points set aside this turn, not yet banked
-let remainingDice;  // dice available to roll next
-let turnNumber;     // 1-based count of turns taken
-let best;           // fewest turns to win, or null
-let message;
-
-// The dice roller — reassignable so tests can make roll() deterministic.
-let rollNDice = function (n) {
-    const out = [];
-    for (let i = 0; i < n; i++) out.push(1 + Math.floor(Math.random() * 6));
-    return out;
+/** In milliseconds. Tests set both to 0. */
+const pace = {
+    settle: 700, // after an empty throw, before "Next day" answers: a double press must not skip it
+    result: 900, // from the last throw or load of a field to its result
 };
 
-// --------------------------------------------------------------------------
-// Pure scoring
-// --------------------------------------------------------------------------
-// Scores a set of dice and reports whether every die contributed. Dice showing
-// 2/3/4/6 only score as part of a three-or-more-of-a-kind, a full straight, or
-// three pairs. See DESIGN.md for the full table.
-function scoreDice(diceSet) {
-    const n = diceSet.length;
-    const counts = [0, 0, 0, 0, 0, 0, 0]; // index by face 1..6
-    for (const d of diceSet) counts[d]++;
+/** n fair dice. Tests replace it to choose the throws. */
+let rollDice = (n) => Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 6));
 
-    // Whole-set bonuses only apply to all six dice.
-    if (n === 6) {
-        const isStraight = [1, 2, 3, 4, 5, 6].every(v => counts[v] === 1);
-        if (isStraight) return { score: 1500, allUsed: true };
-        const pairs = [1, 2, 3, 4, 5, 6].filter(v => counts[v] === 2).length;
-        if (pairs === 3) return { score: 1500, allUsed: true };
-    }
+let run = null;     // the run under way; see newRun()
+let result = null;  // how the last field ended, while that is on show; see finishField()
+let notice = '';    // why the last press did nothing
+let paused = true;  // a menu is up
+let thrownAt = 0;
+let resultTimer = 0;
 
-    let score = 0;
-    let used = 0;
-    for (let v = 1; v <= 6; v++) {
-        const c = counts[v];
-        if (c >= 3) {
-            if (c === 6) { score += 3000; used += 6; }
-            else if (c === 5) { score += 2000; used += 5; }
-            else if (c === 4) { score += 1000; used += 4; }
-            else { score += (v === 1 ? 1000 : v * 100); used += 3; }
-        } else if (v === 1) {
-            score += 100 * c; used += c;
-        } else if (v === 5) {
-            score += 50 * c; used += c;
-        }
-    }
-    return { score, allUsed: n > 0 && used === n };
+const placeOf = ({ mode, field }) => (mode === 'race' ? RACE : FIELDS[field - 1]);
+
+const freshDay = () => ({ load: 0, lost: 0, dice: [], marks: [], phase: 'roll' });
+
+/**
+ * A run is plain JSON, and all there is to know about the play:
+ *   mode    'fields' or 'race'
+ *   field, score, tries   where it has got to (the race leaves these alone)
+ *   day, home             days begun, and points carried home, in this field
+ *   load    points from dice kept today; `lost` is what an empty throw took
+ *   dice, marks           six faces, and FREE, PICKED or KEPT for each
+ *   phase   'roll' (a day not begun), 'choose' or 'empty'
+ */
+function newRun(mode, field = 1) {
+    result = null;
+    run = { mode, field, score: 0, tries: TRIES, day: 1, home: 0, ...freshDay() };
+    play();
+    changed();
 }
 
-// Does a roll contain any scoring dice at all? (Used to detect a farkle.)
-function hasScore(diceSet) {
-    return scoreDice(diceSet).score > 0;
-}
-
-// Score of the dice currently selected by the player.
-function selectedScore() {
-    return scoreDice(selectedDice());
-}
-
-function selectedDice() {
-    const out = [];
-    for (let i = 0; i < dice.length; i++) if (selected[i]) out.push(dice[i]);
-    return out;
-}
-
-// --------------------------------------------------------------------------
-// Game flow
-// --------------------------------------------------------------------------
-function startGame() {
-    state = 'playing';
-    turnPhase = 'await-roll';
-    dice = [];
-    selected = [];
-    totalScore = 0;
-    turnScore = 0;
-    remainingDice = NUM_DICE;
-    turnNumber = 1;
-    message = 'Roll to begin your turn.';
+function changed() {
+    notice = '';
+    saveRun(run);
     render();
 }
 
+const canPlay = () => Boolean(run) && !result && !paused;
+
+// ---------------------------------------------------------------------------
+// What the dice say
+// ---------------------------------------------------------------------------
+
+const facesMarked = (r, mark) => r.dice.filter((_, i) => r.marks[i] === mark);
+
+/** The picked dice: their score, and whether every one of them counts. */
+const picked = (r) => scoreDice(facesMarked(r, PICKED));
+
+/** Today's load with the picked dice, if they are a fair pick. */
+const loadWith = (r) => r.load + (picked(r).allUsed ? picked(r).score : 0);
+
+/** How many dice the next roll would throw. */
+function diceToRoll(r) {
+    if (r.phase !== 'choose') return DICE;
+    return facesMarked(r, FREE).length || DICE;
+}
+
+/** For each of the six dice, whether it can be picked now. */
+function pickable(r) {
+    if (r.phase !== 'choose') return r.dice.map(() => false);
+    const scores = scorers(r.dice.filter((_, i) => r.marks[i] !== KEPT));
+    let next = 0;
+    return r.marks.map((m) => m !== KEPT && scores[next++]);
+}
+
+const canRoll = (r) => r.phase !== 'choose' || picked(r).allUsed;
+
+/**
+ * A load may go home if it is the least worth carrying here, or finishes the
+ * field. On the last day only finishing will do: anything else would lose.
+ */
+function canCarry(r) {
+    const { goal, days, least } = placeOf(r);
+    return r.phase === 'choose' && picked(r).allUsed
+        && (r.home + loadWith(r) >= goal || (r.day < days && loadWith(r) >= least));
+}
+
+// ---------------------------------------------------------------------------
+// Playing
+// ---------------------------------------------------------------------------
+
+/** Picks a die, or puts it back. */
+function toggle(i) {
+    if (!canPlay() || run.phase !== 'choose' || !(i in run.dice) || run.marks[i] === KEPT) return;
+    if (!pickable(run)[i]) {
+        notice = `A ${run.dice[i]} scores only with three ${run.dice[i]}s or more, or when all six dice count.`;
+        render();
+        say('');
+        return;
+    }
+    run.marks[i] = run.marks[i] === PICKED ? FREE : PICKED;
+    changed();
+}
+
+/** Picks every die that can score, or puts them all back if they are picked already. */
+function pickAll() {
+    if (!canPlay() || run.phase !== 'choose') return;
+    const can = pickable(run);
+    const mark = can.every((c, i) => !c || run.marks[i] === PICKED) ? FREE : PICKED;
+    run.marks = run.marks.map((m, i) => (can[i] ? mark : m));
+    changed();
+}
+
+/** The main button: rolls, or goes on to the next day after an empty throw. */
 function roll() {
-    if (state !== 'playing' || turnPhase !== 'await-roll') return;
-    dice = rollNDice(remainingDice);
-    selected = dice.map(() => false);
-    if (!hasScore(dice)) {
-        // Farkle — lose everything banked this turn.
-        message = 'Farkle! No scoring dice — turn lost.';
-        turnScore = 0;
-        endTurn();
+    if (!canPlay() || !canRoll(run)) return;
+    if (run.phase === 'empty') {
+        if (performance.now() - thrownAt >= pace.settle) endDay();
         return;
     }
-    turnPhase = 'select';
-    message = 'Select scoring dice, then Set Aside.';
-    render();
-}
+    run.load = loadWith(run);
+    run.marks = run.marks.map((m) => (m === PICKED ? KEPT : m));
+    if (!run.marks.includes(FREE)) run.marks = Array(DICE).fill(FREE); // a new day, or all six counted
 
-function toggleSelect(i) {
-    if (state !== 'playing' || turnPhase !== 'select') return;
-    if (i < 0 || i >= dice.length) return;
-    selected[i] = !selected[i];
-    render();
-}
-
-function setAside() {
-    if (state !== 'playing' || turnPhase !== 'select') return false;
-    const chosen = selectedDice();
-    if (chosen.length === 0) {
-        message = 'Select at least one scoring die.';
-        render();
-        return false;
-    }
-    const { score, allUsed } = scoreDice(chosen);
-    if (!allUsed || score === 0) {
-        message = 'Every selected die must score.';
-        render();
-        return false;
-    }
-    turnScore += score;
-    remainingDice -= chosen.length;
-    if (remainingDice === 0) {
-        remainingDice = NUM_DICE; // hot dice
-        message = `Hot dice! +${score}. Roll all six again or bank.`;
+    const thrown = rollDice(run.marks.filter((m) => m === FREE).length);
+    let next = 0;
+    run.dice = run.marks.map((m, i) => (m === FREE ? thrown[next++] : run.dice[i]));
+    thrownAt = performance.now();
+    if (hasScore(thrown)) {
+        run.phase = 'choose';
     } else {
-        message = `+${score}. Roll again or bank.`;
+        Object.assign(run, { phase: 'empty', lost: run.load, load: 0 });
     }
-    dice = [];
-    selected = [];
-    turnPhase = 'await-roll';
-    render();
-    return true;
+    changed();
+    showThrow();
+    say(`You rolled ${thrown.join(', ')}.`);
 }
 
-function bank() {
-    if (state !== 'playing' || turnPhase !== 'await-roll') return;
-    if (turnScore === 0) return;
-    totalScore += turnScore;
-    const banked = turnScore;
-    turnScore = 0;
-    if (totalScore >= WIN_TARGET) {
-        win();
+/** Takes the day's load home. */
+function carry() {
+    if (!canPlay() || !canCarry(run)) return;
+    run.home += loadWith(run);
+    say(`${loadWith(run)} points carried home.`);
+    if (run.home >= placeOf(run).goal) finishField(true);
+    else endDay();
+}
+
+function endDay() {
+    if (run.day >= placeOf(run).days) {
+        finishField(false);
         return;
     }
-    message = `Banked ${banked}. Total ${totalScore}.`;
-    nextTurn();
+    Object.assign(run, { day: run.day + 1, ...freshDay() });
+    changed();
 }
 
-function endTurn() {
-    if (totalScore >= WIN_TARGET) { win(); return; }
-    nextTurn();
-}
+// ---------------------------------------------------------------------------
+// The end of a field
+// ---------------------------------------------------------------------------
 
-function nextTurn() {
-    turnNumber += 1;
-    turnScore = 0;
-    remainingDice = NUM_DICE;
-    dice = [];
-    selected = [];
-    turnPhase = 'await-roll';
-    render();
-}
-
-function win() {
-    state = 'over';
-    if (best === null || turnNumber < best) {
-        best = turnNumber;
-        try { localStorage.setItem('farkle-best', String(best)); } catch (e) { /* ignore */ }
-    }
-    message = `You reached ${totalScore} in ${turnNumber} turns!`;
-    render();
-}
-
-// --------------------------------------------------------------------------
-// Rendering
-// --------------------------------------------------------------------------
-const DIE = 66;
-const DIE_GAP = 12;
-const PIP_R = 6;
-
-function dieRect(i) {
-    const totalW = NUM_DICE * DIE + (NUM_DICE - 1) * DIE_GAP;
-    const x0 = (520 - totalW) / 2;
-    return { x: x0 + i * (DIE + DIE_GAP), y: 42, w: DIE, h: DIE };
-}
-
-function roundRect(x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-}
-
-// Standard pip layout for a die face (1..6).
-const PIP_LAYOUT = {
-    1: [[0.5, 0.5]],
-    2: [[0.28, 0.28], [0.72, 0.72]],
-    3: [[0.28, 0.28], [0.5, 0.5], [0.72, 0.72]],
-    4: [[0.28, 0.28], [0.72, 0.28], [0.28, 0.72], [0.72, 0.72]],
-    5: [[0.28, 0.28], [0.72, 0.28], [0.5, 0.5], [0.28, 0.72], [0.72, 0.72]],
-    6: [[0.28, 0.28], [0.72, 0.28], [0.28, 0.5], [0.72, 0.5], [0.28, 0.72], [0.72, 0.72]],
-};
-
-function drawDie(face, x, y, w, h, isSelected, scoresAlone) {
-    roundRect(x, y, w, h, 10);
-    ctx.fillStyle = isSelected ? '#fff4d6' : '#fbfbf7';
-    ctx.fill();
-    ctx.lineWidth = isSelected ? 4 : 2;
-    ctx.strokeStyle = isSelected ? '#ffca4a' : (scoresAlone ? '#8fd6a8' : '#c9cfc9');
-    ctx.stroke();
-
-    ctx.fillStyle = '#20242a';
-    for (const [px, py] of PIP_LAYOUT[face]) {
-        ctx.beginPath();
-        ctx.arc(x + px * w, y + py * h, PIP_R, 0, Math.PI * 2);
-        ctx.fill();
-    }
-}
-
-function drawEmptySlot(x, y, w, h) {
-    roundRect(x, y, w, h, 10);
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-    ctx.setLineDash([5, 5]);
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.setLineDash([]);
-}
-
-function render() {
-    // HUD.
-    totalEl.textContent = String(totalScore ?? 0);
-    turnScoreEl.textContent = String(turnScore ?? 0);
-    turnNumberEl.textContent = String(turnNumber ?? 0);
-    bestEl.textContent = best === null || best === undefined ? '—' : String(best);
-    messageEl.textContent = message;
-
-    // Overlay.
-    if (state === 'ready') {
-        overlay.classList.add('visible');
-        overlayTitle.textContent = 'Farkle';
-        overlaySub.textContent = 'Reach 10,000 points in as few turns as you can.';
-        btnStart.textContent = 'Start Game';
-    } else if (state === 'over') {
-        overlay.classList.add('visible');
-        overlayTitle.textContent = 'You Win!';
-        overlaySub.textContent = `${totalScore} points in ${turnNumber} turns.` +
-            (best !== null ? ` Best: ${best} turns.` : '');
-        btnStart.textContent = 'Play Again';
-    } else {
-        overlay.classList.remove('visible');
-    }
-
-    // Buttons.
-    const playing = state === 'playing';
-    btnRoll.disabled = !(playing && turnPhase === 'await-roll');
-    btnSetAside.disabled = !(playing && turnPhase === 'select');
-    btnBank.disabled = !(playing && turnPhase === 'await-roll' && turnScore > 0);
-
-    // Table.
-    ctx.fillStyle = '#1c7a4a';
-    ctx.fillRect(0, 0, 520, 150);
-    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(3, 3, 514, 144);
-
-    // Dice.
-    for (let i = 0; i < NUM_DICE; i++) {
-        const r = dieRect(i);
-        if (dice && dice[i] !== undefined) {
-            const alone = scoreDice([dice[i]]).score > 0; // a 1 or a 5 on its own
-            drawDie(dice[i], r.x, r.y, r.w, r.h, selected[i], alone);
-        } else {
-            drawEmptySlot(r.x, r.y, r.w, r.h);
-        }
-    }
-
-    // Selection preview.
-    if (playing && turnPhase === 'select') {
-        const s = selectedScore();
-        ctx.fillStyle = s.score > 0 && s.allUsed ? '#eaffdf' : 'rgba(255,255,255,0.6)';
-        ctx.font = '13px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'bottom';
-        const label = s.score === 0
-            ? 'Select scoring dice'
-            : (s.allUsed ? `Selection: ${s.score}` : 'Selection includes a non-scoring die');
-        ctx.fillText(label, 260, 144);
-    }
-}
-
-// --------------------------------------------------------------------------
-// Input
-// --------------------------------------------------------------------------
-btnStart.addEventListener('click', startGame);
-btnRoll.addEventListener('click', roll);
-btnSetAside.addEventListener('click', setAside);
-btnBank.addEventListener('click', bank);
-
-canvas.addEventListener('click', e => {
-    if (state !== 'playing' || turnPhase !== 'select') return;
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const x = (e.clientX - rect.left) * scaleX;
-    const y = (e.clientY - rect.top) * scaleY;
-    for (let i = 0; i < dice.length; i++) {
-        const r = dieRect(i);
-        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
-            toggleSelect(i);
-            break;
-        }
-    }
-});
-
-document.addEventListener('keydown', e => {
-    const k = e.key;
-    if (state === 'ready' || state === 'over') {
-        if (k === 'Enter' || k === ' ') { startGame(); e.preventDefault(); }
+/**
+ * Moves the run on and saves it at once, so closing the page changes nothing,
+ * then shows `result`. Its `shown` is the field as it ended, for the screen.
+ */
+function finishField(won) {
+    const shown = { ...run, load: 0, marks: run.marks.map((m) => (m === PICKED ? KEPT : m)) };
+    const { mode, field, day, home } = run;
+    if (mode === 'race') {
+        endRunWith({ kind: 'race', shown, value: day });
         return;
     }
-    if (k === 'r' || k === 'R' || k === ' ') { roll(); e.preventDefault(); }
-    else if (k === 'a' || k === 'A') { setAside(); }
-    else if (k === 'b' || k === 'B') { bank(); }
-    else if (k >= '1' && k <= '6') { toggleSelect(Number(k) - 1); }
-});
-
-// --------------------------------------------------------------------------
-// Init
-// --------------------------------------------------------------------------
-function loadBest() {
-    const v = parseInt(localStorage.getItem('farkle-best'), 10);
-    return Number.isFinite(v) ? v : null;
+    const points = won ? home + DAY_LEFT * (FIELDS[field - 1].days - day) : 0;
+    const score = run.score + points;
+    const tries = run.tries - (won ? 0 : 1);
+    shown.score = score;
+    shown.tries = tries;
+    const outcome = { kind: won ? 'won' : 'lost', shown, points };
+    if (won) reach(Math.min(field + 1, FIELDS.length));
+    if (!tries || (won && field === FIELDS.length)) {
+        endRunWith({ ...outcome, value: score });
+        return;
+    }
+    run = { ...run, field: field + (won ? 1 : 0), score, tries, day: 1, home: 0, ...freshDay() };
+    result = outcome;
+    changed();
+    resultTimer = setTimeout(showResult, pace.result);
 }
 
-state = 'ready';
-turnPhase = 'await-roll';
-dice = [];
-selected = [];
-totalScore = 0;
-turnScore = 0;
-remainingDice = NUM_DICE;
-turnNumber = 0;
-best = loadBest();
-message = 'Press Start to play.';
+/** Ends the run. Its score is listed at once, under the last name used. */
+function endRunWith(outcome) {
+    const { mode, field } = outcome.shown;
+    result = { ...outcome, ended: true, id: addScore(mode, lastName(), outcome.value, field) };
+    run = null;
+    changed();
+    if (outcome.kind === 'left') showResult();
+    else resultTimer = setTimeout(showResult, pace.result);
+}
 
-render();
+/** "End run" on the menu. With nothing scored, or in a race, there is nothing to list. */
+function endRun() {
+    if (!run) return;
+    if (run.mode === 'fields' && run.score > 0) {
+        endRunWith({ kind: 'left', shown: run, value: run.score });
+        return;
+    }
+    pick = Math.min(run.field, loadReached());
+    run = null;
+    changed();
+    showScreen('menu');
+}

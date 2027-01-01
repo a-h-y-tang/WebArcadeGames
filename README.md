@@ -102,7 +102,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Jacob's Ladder | [JacobsLadder/](JacobsLadder/) | Complete |
 | Hnefatafl | [Hnefatafl/](Hnefatafl/) | Complete |
 | Klotski | [Klotski/](Klotski/) | Complete |
-| Handfuls of Purpose | [Farkle/](Farkle/) | In Progress |
+| Handfuls of Purpose | [Farkle/](Farkle/) | Complete |
 | Hashi (Bridges) | [Hashi/](Hashi/) | Complete |
 | Mahjong Solitaire | [MahjongSolitaire/](MahjongSolitaire/) | Complete |
 | TriPeaks Solitaire | [TriPeaks/](TriPeaks/) | Complete |
