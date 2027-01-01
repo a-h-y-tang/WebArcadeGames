@@ -972,6 +972,15 @@
     "thumbnail": "games/Quoridor/screenshot.png"
   },
   {
+    "id": "hezekiahs-tunnel",
+    "name": "Hezekiah's Tunnel",
+    "description": "Lay a channel of hewn rock from the Gihon spring to the Pool of Siloam before the water catches up",
+    "category": "Puzzle",
+    "dir": "HezekiahsTunnel",
+    "path": "games/HezekiahsTunnel/index.html",
+    "thumbnail": "games/HezekiahsTunnel/screenshot.png"
+  },
+  {
     "id": "rally-chase",
     "name": "Rally Chase",
     "description": "Gather the banners of the twelve tribes and lose the raiders in the dust",

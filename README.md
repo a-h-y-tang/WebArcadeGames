@@ -112,6 +112,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | River Raid | [RiverRaid/](RiverRaid/) | Complete |
 | Slitherlink | [Slitherlink/](Slitherlink/) | Complete |
 | Temple Vessels | [TempleVessels/](TempleVessels/) | Complete |
+| Hezekiah's Tunnel | [HezekiahsTunnel/](HezekiahsTunnel/) | Complete |
 | Tank Battle | [TankBattle/](TankBattle/) | Complete |
 | Prepare the Way | [MarbleLoop/](MarbleLoop/) | Complete |
 | Quoridor | [Quoridor/](Quoridor/) | Complete |
