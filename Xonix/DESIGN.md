@@ -69,7 +69,13 @@ three. The twelfth coast ends the game.
 `land` in `coasts.js` lists blocks of land, which do not count towards the 75%. The first
 coast is exactly the board the game always had. Later ones have headlands and islands, and
 the waves grow from three to six. `coasts.spec.js` checks that every coast is a single sea and
-that no wave starts on land or near the builder, and a bot clears each one.
+that no wave starts on land or near the builder.
+
+The bot in `tests/bot.js` plays each coast with three lives, 12 times over. It works out where
+the waves will be for a set time after it leaves the land and then trusts to luck. Looking 5
+seconds ahead it cleared every coast 12 times in 12, in about 20 to 45 seconds. Looking 1.7 seconds
+ahead it cleared between 1 (coasts 6 and 12) and 11 (coast 10). It never waits for a better
+moment, which a person can. No person has play-tested the difficulty.
 
 ### Saved in the browser
 

@@ -63,7 +63,7 @@ test.describe('Proud Waves on a phone', () => {
             for (const k of BUTTONS) {
                 const b = await T.control(page, k).boundingBox();
                 expect(apart(b, board), `${k} and the board at ${where}`).toBe(true);
-                for (const id of ['#score', '#level', '#lives', '#claimed']) {
+                for (const id of ['#score', '#coast', '#lives', '#claimed']) {
                     const stat = await page.locator(id).boundingBox();
                     expect(stat.x, `${id} at ${where}`).toBeGreaterThanOrEqual(0);
                     expect(apart(b, stat), `${k} and ${id} at ${where}`).toBe(true);

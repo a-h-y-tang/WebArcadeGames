@@ -39,6 +39,6 @@ for (let n = 1; n <= 12; n++) {
         await installBot(page);
         await startFrozen(page, n);
         const end = await read(page, () => playCoast({ foresight: 60, seed: 5 }));
-        expect(end.state).toBe('cleared');
+        expect(end.cleared).toBe(true);
     });
 }

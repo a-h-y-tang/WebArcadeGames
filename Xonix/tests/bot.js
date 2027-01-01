@@ -91,7 +91,7 @@ const installBot = (page) => page.evaluate(() => {
             }
             heading = null;
         }
-        return { state, coast: began, lives, score, seconds: Math.round(clock * TICK) };
+        return { cleared: coastIsClear(), coast: began, lives, score, seconds: Math.round(clock * TICK) };
     };
 });
 

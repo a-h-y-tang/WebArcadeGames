@@ -17,7 +17,7 @@ test.describe('the menu', () => {
         await expect(page.locator('#overlay-help')).toContainText(/space/i);
         await expect(page.locator('#controls-hint')).toContainText(/bank/i);
         expect(await read(page, () => state)).toBe('idle');
-        await expect(page.locator('#level')).toHaveText('1/12');
+        await expect(page.locator('#coast')).toHaveText('1/12');
     });
 
     for (const key of ['Space', 'Enter']) {

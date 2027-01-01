@@ -1,88 +1,175 @@
-* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+    --bg: #0a1a24;
+    --panel: #12303f;
+    --line: #3b6a80;
+    --ink: #f6f2e0;
+    --muted: #a9c8d4;
+    --accent: #f4c552;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body {
-    font-family: 'Segoe UI', system-ui, sans-serif;
-    background: #0b1622;
-    color: #e6f0f7;
-    display: flex;
-    justify-content: center;
+    margin: 0;
     min-height: 100vh;
-    padding: 24px;
-}
-
-#container {
+    min-height: 100dvh;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
     display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 14px;
+    justify-content: center;
+    background: radial-gradient(circle at 50% -20%, #245a72, var(--bg)) fixed;
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
-h1 {
-    font-size: 28px;
-    letter-spacing: 4px;
-    color: #35d0ba;
-    text-shadow: 0 2px 0 #10534a;
-    text-transform: uppercase;
-}
+p, h1 { margin: 0; }
 
-#hud {
-    display: flex;
-    gap: 22px;
-    font-size: 15px;
-    color: #8aa3b8;
-}
+/* --wide and --tall, the size of the board, are set by fitBoard() in ui.js. */
+#game { position: relative; width: var(--wide, 600px); }
 
-#hud strong { color: #e6f0f7; }
+.hud { display: flex; justify-content: space-between; gap: 8px; padding-bottom: 6px; }
+.stat { display: flex; flex-direction: column; line-height: 1.2; white-space: nowrap; }
+.stat .label { font-size: 12px; color: var(--muted); }
+.stat strong { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-#canvas-wrapper {
-    position: relative;
-    line-height: 0;
-}
+#board-wrap { height: var(--tall, 450px); }
 
 canvas {
-    background: #0a2233;
-    border: 3px solid #1d3b52;
-    border-radius: 6px;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 8px;
+    touch-action: none;
 }
 
-#overlay {
-    position: absolute;
-    inset: 0;
-    display: none;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    background: rgba(8, 18, 28, 0.9);
-    border-radius: 6px;
+/* One line always, so the board does not jump as it changes. It may be wider than a
+   small board. */
+#caption {
+    width: max-content;
+    max-width: 96vw;
+    margin-left: 50%;
+    transform: translateX(-50%);
+    height: 26px;
+    padding-top: 5px;
+    font-size: 14px;
+    line-height: 21px;
     text-align: center;
-    padding: 20px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-#overlay.visible { display: flex; }
+#controls-hint { padding-top: 6px; font-size: 12px; line-height: 1.7; text-align: center; color: var(--muted); }
 
-#overlay-title {
-    font-size: 34px;
-    letter-spacing: 3px;
-    color: #35d0ba;
-    text-transform: uppercase;
+kbd {
+    padding: 0 5px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    font: inherit;
 }
-
-#overlay-score { font-size: 18px; color: #8aa3b8; min-height: 22px; }
-#overlay-sub { font-size: 15px; color: #8aa3b8; max-width: 380px; }
 
 button {
-    margin-top: 8px;
-    padding: 10px 22px;
-    font-size: 16px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 18px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #1f4b60;
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
     font-weight: 600;
-    color: #06212b;
-    background: #35d0ba;
-    border: none;
-    border-radius: 6px;
+    line-height: 1.2;
     cursor: pointer;
+    touch-action: manipulation;
+}
+button:hover { filter: brightness(1.15); }
+button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #241a04; }
+
+#overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10000; /* over the touch buttons */
+    display: none;
+    overflow-y: auto;
+    padding: 12px;
+    background: rgba(4, 16, 24, 0.66);
+}
+#overlay.visible { display: flex; }
+
+.card {
+    margin: auto;
+    width: min(420px, 100%);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
+    line-height: 1.4;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+}
+.card p:empty { display: none; }
+.card h1 { font-size: 26px; line-height: 1.2; color: var(--accent); }
+#overlay-score { font-size: 22px; font-weight: 600; }
+#overlay-goal { font-size: 14px; }
+#overlay-help { font-size: 13px; color: var(--muted); }
+
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+
+#picker { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+
+#name-form { width: 100%; }
+#name-form div { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
+#name-input {
+    width: 170px;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid var(--muted);
+    border-radius: 10px;
+    background: #0a1d28;
+    color: var(--ink);
+    font: inherit;
+    font-size: 16px; /* smaller, and iPhones zoom in on it */
+    -webkit-user-select: text; /* the touch layer turns selection off */
+    user-select: text;
 }
 
-button:hover { background: #52e6d0; }
+#scores { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#scores th { font-size: 12px; font-weight: 400; color: var(--muted); }
+#scores th, #scores td { padding: 4px 6px; text-align: right; }
+#scores th:nth-child(2), #scores td:nth-child(2) { text-align: left; overflow-wrap: anywhere; }
+#scores tbody tr { border-top: 1px solid var(--line); }
+#scores .mine { color: var(--accent); font-weight: 600; }
 
-#controls-hint { font-size: 13px; color: #5a7186; }
+@media (max-width: 420px) {
+    .stat:last-child { display: none; } /* the best score is on the menu */
+    .stat strong { font-size: 16px; }
+}
+
+/* A short, wide window. With touch buttons either side of the board, as on a phone
+   held sideways, there is room above the left ones for the HUD, in two columns. */
+@media (max-height: 480px) and (min-aspect-ratio: 4/3) {
+    .tc-touch .hud {
+        position: absolute;
+        top: 0;
+        right: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, auto);
+        gap: 4px 12px;
+        margin-right: 14px;
+        padding: 0;
+    }
+    .tc-touch .stat .label { font-size: 11px; }
+    .tc-touch .stat strong { font-size: 15px; }
+    .tc-touch .stat:last-child { display: none; }
+    #controls-hint { display: none; }
+    .card { padding: 12px 16px; gap: 8px; width: min(560px, 100%); }
+}
