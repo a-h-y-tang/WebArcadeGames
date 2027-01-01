@@ -1,48 +1,69 @@
-# Tron Light Cycles
+# Pleasant Places
 
-A head-to-head light-cycle duel on an HTML5 canvas. Pilot your glowing cycle
-around the arena, leaving a lethal wall of light behind you, and box the CPU
-cycle in before it does the same to you. First to **5 rounds** wins the match.
+> The lines are fallen unto me in pleasant places; yea, I have a goodly heritage.
+> — Psalm 16:6
 
-![Tron Light Cycles](screenshot.png)
+Two people are measuring the land. Each lays a line behind them as they walk, and no
+line may cross another. Nobody can stop, and nobody can turn back. The last one still
+walking has the round. There are twelve places, from Bethel, where Abram gave Lot the
+choice of the land, to Jerusalem, where Zechariah saw a man with a measuring line in
+his hand. Each has a verse of its own.
+
+The match and the layouts are made up for the game.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Pleasant Places](screenshot.png)
 
 ## How to play
 
-- Your cyan cycle starts on the left, the orange CPU on the right. Both move
-  forward continuously and cannot stop or reverse.
-- **Steer** with the arrow keys or **W A S D**. You can turn left or right but
-  never a full 180° back into your own trail.
-- You crash — and lose the round — the instant you drive into a wall, into your
-  own trail, or into the CPU's trail. Same rules apply to the CPU.
-- A head-on smash where both cycles hit the same cell is a **tie**, and the
-  round is replayed.
-- Win a round by surviving longer than the CPU. **First to 5 round wins** takes
-  the match.
+You are in blue, and your neighbour is in red. You are stopped by:
+
+- the wall round the land
+- any line, your own or your neighbour's
+- whatever stands in the way: wells, trees, flowers, vines, water and stone
+
+Keep going longer than your neighbour to win the round. If you both stop together,
+the round is walked again. **Three rounds win a place.** If your neighbour wins three
+first, the game is over, and you can try that place again.
+
+**Open sides.** Some places have a gap in the wall, with a pale road and arrows. Go out
+there and you come in at the opposite side.
+
+Later places are quicker, and your neighbour looks more carefully where they are going.
 
 ## Controls
 
-| Input | Action |
+| Key | Touch | Action |
+|---|---|---|
+| Arrows or `W` `A` `S` `D` | swipe on the land, or the pad | turn |
+| `P` | ❚❚ | pause |
+| `Space` or `Enter` | the button on the card | start, or go on |
+| `R` | | when play has stopped: a new game from this place |
+
+Two quick turns are both made, one after the other, so a tight turn round is safe.
+There is a short count before each round and after a pause.
+
+It plays on a phone, upright or sideways, and on any size of window.
+
+## Scoring
+
+| | Points |
 |---|---|
-| ↑ ↓ ← → / W A S D | Steer your cycle |
-| Space / any arrow / **Start Game** | Start (or restart after a match) |
-| P | Pause / resume |
+| A round won | 100 |
+| Each square of your line in it | 1 |
+| A place won without losing a round | 150 |
 
-The HUD tracks your round wins, the CPU's round wins, the current round, and
-your **Best** (the most rounds you have ever won in a single match), which is
-saved to `localStorage`.
+A round you lose is worth nothing. Any place you have reached can be started from the
+menu.
 
-## Running
-
-Open `index.html` directly in any modern browser — no build step or server
-required.
+The best five scores are kept in the browser with the names you give them. Open them
+with **High scores** on the menu, where the most rounds you have won in one game is too.
 
 ## Tests
-
-Playwright specs live in `tests/tron.spec.js`. From the repository root:
 
 ```powershell
 npx playwright test Tron/tests/
 ```
 
-See [DESIGN.md](DESIGN.md) for how the code works, the deterministic tick model,
-and the assumptions made.
+[DESIGN.md](DESIGN.md) explains how it works.

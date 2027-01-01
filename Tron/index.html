@@ -2,39 +2,73 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tron Light Cycles</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Pleasant Places</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Tron</h1>
-        <div id="hud">
-            <span class="you">You: <strong id="you">0</strong></span>
-            <span class="cpu">CPU: <strong id="cpu">0</strong></span>
-            <span>Round: <strong id="round">1</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
+    <main id="game">
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat yours"><span class="label">You</span><strong id="yours">0</strong></div>
+            <div class="stat"><span class="label">Neighbour</span><strong id="theirs">0</strong></div>
+            <div class="stat"><span class="label">Place</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+        </header>
+        <div id="board-wrap">
+            <canvas id="canvas" width="628" height="628" role="img" aria-label="The land seen from above, with two people each laying a line across it"></canvas>
+            <p id="banner" hidden></p>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="480" height="480"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Tron</p>
+        <p id="controls-hint"><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> turn &nbsp; <kbd>P</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
+
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Pleasant Places</h1>
+                <p id="overlay-verse">“The lines are fallen unto me in pleasant places; yea, I have a goodly heritage.” Psalm&nbsp;16:6</p>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or an arrow key to start</p>
-                <button id="btn-start">Start Game</button>
+                <p id="overlay-sub"></p>
+                <p id="overlay-goal"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Place</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous place">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next place">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start Game</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
             </div>
         </div>
-        <p id="controls-hint">↑ ↓ ← → / W A S D to steer &nbsp;·&nbsp; P to pause &nbsp;·&nbsp; first to 5 rounds wins</p>
-    </div>
+    </main>
+
+    <script src="places.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false, // the game sizes its own board: see fitBoard()
             pad: 'dpad',
-            swipe: '#canvas',
             buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Swipe or use the pad to steer · ❚❚ pause · first to 5 rounds wins',
-            say: [['Press Space or an arrow key to start', 'Tap Start or an arrow'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            swipe: { target: '#canvas', min: 20, continuous: true },
+            hide: '#controls-hint',
+            say: [['Press P to resume', 'Tap Resume to go on'], ['Press Space to start', 'Swipe on the land, or use the arrows, to turn']],
         });
     </script>
 </body>

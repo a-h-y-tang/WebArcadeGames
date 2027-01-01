@@ -1269,9 +1269,9 @@
     "thumbnail": "games/TriPeaks/screenshot.png"
   },
   {
-    "id": "tron",
-    "name": "Tron",
-    "description": "High-speed action game - light bike racing",
+    "id": "pleasant-places",
+    "name": "Pleasant Places",
+    "description": "Lay your measuring line through twelve Bible places, and never cross another",
     "category": "Action",
     "dir": "Tron",
     "path": "games/Tron/index.html",

@@ -1,340 +1,299 @@
-// --- Arena dimensions ---
+// Pleasant Places: the rules. You and your neighbour each lay a measuring line, one
+// square to a stride, and neither can stop or turn back. The edge of the land, any
+// line already laid and whatever stands in the way stop you. The last one walking
+// has the round; three rounds win the place.
+//
+// Nothing here draws. ui.js calls step(ms); this calls showScreen, hideOverlay
+// and updateHud, which are in ui.js.
+
 const COLS = 40;
 const ROWS = 40;
-const CELL = 12;                 // 40 * 12 = 480px canvas
-const WIDTH = COLS * CELL;
-const HEIGHT = ROWS * CELL;
+const EMPTY = 0; // in `ground`; a square with a line on it holds the number of its walker
+const BLOCK = 9;
 
-// --- Match rules & timing ---
-const TARGET_WINS = 5;           // first to this many round wins takes the match
-const TICK_MS = 60;              // real-time cadence of one simulation tick
-const ROUND_BREAK = 1100;        // pause (ms) shown between rounds
+const DIRS = {
+    up: { dx: 0, dy: -1 },
+    down: { dx: 0, dy: 1 },
+    left: { dx: -1, dy: 0 },
+    right: { dx: 1, dy: 0 },
+};
+const EVERY_WAY = Object.values(DIRS);
 
-// Occupancy codes.
-const EMPTY = 0;
-const P_TRAIL = 1;               // player trail / head
-const C_TRAIL = 2;               // cpu trail / head
+const ROUNDS = 3;
+const ROUND_POINTS = 100;
+const CLEAN_POINTS = 150; // a place won without losing a round
+const READY_MS = 900;     // the count before a round
+const DONE_MS = 1300;     // the look at how it ended
+const MAX_TURNS = 2;      // presses that can wait their turn
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const youEl = document.getElementById('you');
-const cpuEl = document.getElementById('cpu');
-const roundEl = document.getElementById('round');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+/** Where each starts: you, then your neighbour. */
+const STARTS = [[5, 20, DIRS.right], [34, 20, DIRS.left]];
 
-// --- State (exposed as page globals for the test suite) ---
-let player, cpu, occupied, youWins, cpuWins, round, best, state;
-let lastRoundWinner = null;
-let lastTime, acc, breakTimer, animId;
+let state = 'idle';  // idle, playing, paused, cleared or over
+let phase = 'ready'; // in play: ready, go, or done
+let won = false;     // the last place is won
+let level = 1;
+let score = 0;
+let rounds = { yours: 0, theirs: 0 };
+let lastRound = '';  // yours, theirs or nobody
+let roundsWon = 0;   // in this game
+let mostRounds = loadMostRounds();
+let best = loadBest();
+let reached = loadReached();
+let ground = [];
+let walkers = [];    // you, then your neighbour
+let turns = [];      // turns asked for and not yet made
+let clock = 0;       // ms into this stride, or this phase
+let hold = 0;        // ms still to count after a pause, before play goes on
 
-// -----------------------------------------------------------------------
-// Geometry helpers
-// -----------------------------------------------------------------------
-function inBounds(x, y) {
-    return x >= 0 && x < COLS && y >= 0 && y < ROWS;
+const place = () => PLACES[level - 1];
+const you = () => walkers[0];
+const rival = () => walkers[1];
+
+// Chance, from a seed, so that a round can be played again exactly.
+let seed = 1;
+function seedRng(n) { seed = (n % 2147483646) + 1; }
+function random() {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+}
+seedRng(Date.now());
+
+// ---------------------------------------------------------------------------
+// The ground
+// ---------------------------------------------------------------------------
+
+const inside = (range, n) => Boolean(range) && n >= range[0] && n <= range[1];
+const isOpen = (x, y) => x >= 0 && x < COLS && y >= 0 && y < ROWS && ground[y][x] === EMPTY;
+
+/** The square one stride on: across an open side it is at the far edge. */
+function ahead(x, y, { dx, dy }) {
+    const [nx, ny] = [x + dx, y + dy];
+    if ((nx < 0 || nx >= COLS) && inside(place().sides, y)) return [(nx + COLS) % COLS, y];
+    if ((ny < 0 || ny >= ROWS) && inside(place().ends, x)) return [x, (ny + ROWS) % ROWS];
+    return [nx, ny];
 }
 
-function cellBlocked(x, y) {
-    return !inBounds(x, y) || occupied[y][x] !== EMPTY;
+const canGo = ({ x, y }, dir) => isOpen(...ahead(x, y, dir));
+
+/** Everything standing in a place, both halves: { kind, x, y, w, h }. */
+function thingsIn({ lay }) {
+    return lay.flatMap(([kind, x, y, w, h]) => {
+        const there = COLS - x - w;
+        const sides = there === x ? [x] : [x, there];
+        return sides.map((side) => ({ kind, x: side, y, w, h }));
+    });
 }
 
-function turnLeft(d) {
-    return { dx: d.dy, dy: -d.dx };
-}
-
-function turnRight(d) {
-    return { dx: -d.dy, dy: d.dx };
-}
-
-function isReverse(a, b) {
-    return a.dx === -b.dx && a.dy === -b.dy;
-}
-
-// -----------------------------------------------------------------------
-// Setup
-// -----------------------------------------------------------------------
-function spawnCycles() {
-    occupied = Array.from({ length: ROWS }, () => new Array(COLS).fill(EMPTY));
-    const midY = Math.floor(ROWS / 2);
-    player = { x: 5, y: midY, dir: { dx: 1, dy: 0 }, pendingDir: null, alive: true, id: P_TRAIL };
-    cpu = { x: COLS - 6, y: midY, dir: { dx: -1, dy: 0 }, pendingDir: null, alive: true, id: C_TRAIL };
-    occupied[player.y][player.x] = P_TRAIL;
-    occupied[cpu.y][cpu.x] = C_TRAIL;
-}
-
-function updateHud() {
-    youEl.textContent = youWins;
-    cpuEl.textContent = cpuWins;
-    roundEl.textContent = round;
-    bestEl.textContent = best;
-}
-
-// -----------------------------------------------------------------------
-// Simulation — one tick moves both cycles a single cell
-// -----------------------------------------------------------------------
-function applyPending(cyc) {
-    if (cyc.pendingDir && !isReverse(cyc.pendingDir, cyc.dir)) {
-        cyc.dir = cyc.pendingDir;
+function newRound() {
+    ground = Array.from({ length: ROWS }, () => new Array(COLS).fill(EMPTY));
+    for (const { x, y, w, h } of thingsIn(place())) {
+        for (let row = y; row < y + h; row++) ground[row].fill(BLOCK, x, x + w);
     }
-    cyc.pendingDir = null;
+    walkers = STARTS.map(([x, y, dir], i) => {
+        ground[y][x] = i + 1;
+        return { id: i + 1, x, y, dir, going: true, path: [[x, y]] };
+    });
+    turns = [];
+    phase = 'ready';
+    clock = 0;
+    hold = 0;
 }
 
-// Deterministic 1-step look-ahead: straight, else left, else right.
-function aiDecide() {
-    if (!cpu.alive) return;
-    const options = [cpu.dir, turnLeft(cpu.dir), turnRight(cpu.dir)];
-    for (const d of options) {
-        if (!cellBlocked(cpu.x + d.dx, cpu.y + d.dy)) {
-            cpu.pendingDir = d;
-            return;
+// ---------------------------------------------------------------------------
+// Turning
+// ---------------------------------------------------------------------------
+
+const turnLeft = (d) => EVERY_WAY.find((o) => o.dx === d.dy && o.dy === -d.dx);
+const turnRight = (d) => EVERY_WAY.find((o) => o.dx === -d.dy && o.dy === d.dx);
+
+/**
+ * Asks for a turn. Going back, or the way you go already, is no turn. The opposite
+ * of a turn not made yet takes its place, so a wrong press can be put right.
+ */
+function steer(dir) {
+    if (state !== 'playing' || phase === 'done') return;
+    const waiting = turns.length > 0;
+    const facing = waiting ? turns[turns.length - 1] : you().dir;
+    const alike = dir.dx * facing.dx + dir.dy * facing.dy; // 1 the same way, -1 opposite
+    if (alike < 0 && waiting) turns[turns.length - 1] = dir;
+    else if (alike === 0 && turns.length < MAX_TURNS) turns.push(dir);
+}
+
+/** The ways a walker can go without being stopped, straight on first. */
+const waysOn = (walker) => [walker.dir, turnLeft(walker.dir), turnRight(walker.dir)].filter((d) => canGo(walker, d));
+
+/**
+ * How much ground a walker would reach before the other, if they went this way: both
+ * spread out one square at a time until they meet. Between equals, keeping to an
+ * edge or a line is better, as it wastes less.
+ */
+function roomFor(walker, dir) {
+    const start = ahead(walker.x, walker.y, dir);
+    const taken = new Uint8Array(COLS * ROWS);
+    taken[start[1] * COLS + start[0]] = 1;
+    const queue = walkers.filter((w) => w !== walker).map((w) => [w.x, w.y, false]);
+    queue.push([...start, true]);
+    let mine = 0;
+    for (const [x, y, own] of queue) {
+        if (own) mine += 1;
+        for (const d of EVERY_WAY) {
+            const [nx, ny] = ahead(x, y, d);
+            if (!isOpen(nx, ny) || taken[ny * COLS + nx]) continue;
+            taken[ny * COLS + nx] = 1;
+            queue.push([nx, ny, own]);
         }
     }
-    cpu.pendingDir = cpu.dir; // boxed in — drive straight and perish
+    const edges = EVERY_WAY.filter((d) => !isOpen(...ahead(...start, d))).length;
+    return mine + edges / 10;
 }
 
-function step() {
-    if (state !== 'running') return;
+/** Which way your neighbour goes next. */
+function think(walker) {
+    const ways = waysOn(walker);
+    if (ways.length < 2) return ways[0] || walker.dir;
+    if (random() < place().stray) return ways[Math.floor(random() * ways.length)];
+    if (random() >= place().care) return ways[0];
+    return ways.map((dir) => ({ dir, room: roomFor(walker, dir) }))
+        .reduce((a, b) => (b.room > a.room ? b : a)).dir;
+}
 
-    aiDecide();
-    applyPending(player);
-    applyPending(cpu);
+// ---------------------------------------------------------------------------
+// Time
+// ---------------------------------------------------------------------------
 
-    const cycles = [player, cpu].filter(c => c.alive);
-    const moves = cycles.map(c => ({ c, x: c.x + c.dir.dx, y: c.y + c.dir.dy, dead: false }));
+/** How long until the next stride, or the next phase. */
+const span = () => ({ ready: READY_MS, go: place().pace, done: DONE_MS }[phase]);
 
-    // Walls & existing trails (includes each cycle's current head cell).
-    for (const m of moves) {
-        if (cellBlocked(m.x, m.y)) m.dead = true;
-    }
-    // Head-on: two cycles targeting the same cell this tick both die.
-    for (let i = 0; i < moves.length; i++) {
-        for (let j = i + 1; j < moves.length; j++) {
-            if (moves[i].x === moves[j].x && moves[i].y === moves[j].y) {
-                moves[i].dead = true;
-                moves[j].dead = true;
-            }
-        }
-    }
-    // Commit surviving moves.
-    for (const m of moves) {
-        if (m.dead) {
-            m.c.alive = false;
+/** Moves the game on by this many milliseconds. */
+function step(ms) {
+    if (state !== 'playing') return;
+    const held = Math.min(hold, ms);
+    hold -= held;
+    if (held && !hold) updateHud();
+    clock += ms - held;
+    while (state === 'playing' && clock >= span()) {
+        clock -= span();
+        if (phase === 'go') {
+            stride();
+        } else if (phase === 'ready') {
+            phase = 'go';
+            updateHud();
         } else {
-            m.c.x = m.x;
-            m.c.y = m.y;
-            occupied[m.y][m.x] = m.c.id;
+            nextRound();
         }
     }
-
-    if (!player.alive || !cpu.alive) resolveRound();
 }
 
-// -----------------------------------------------------------------------
-// Round & match lifecycle
-// -----------------------------------------------------------------------
-function resolveRound() {
-    if (!player.alive && !cpu.alive) {
-        lastRoundWinner = 'tie';
-    } else if (!player.alive) {
-        lastRoundWinner = 'cpu';
-        cpuWins++;
-    } else {
-        lastRoundWinner = 'you';
-        youWins++;
-    }
-    updateHud();
+/** Both move one square, at the same moment. */
+function stride() {
+    rival().dir = think(rival()); // before you turn: they do not see it coming
+    if (turns.length) you().dir = turns.shift();
 
-    if (youWins >= TARGET_WINS || cpuWins >= TARGET_WINS) {
-        endGame();
+    const moves = walkers.map((w) => ahead(w.x, w.y, w.dir));
+    const [[ax, ay], [bx, by]] = moves;
+    const meet = ax === bx && ay === by;
+    walkers.forEach((w, i) => { w.going = isOpen(...moves[i]) && !meet; });
+    walkers.forEach((w, i) => {
+        if (!w.going) return;
+        [w.x, w.y] = moves[i];
+        w.path.push(moves[i]);
+        ground[w.y][w.x] = w.id;
+    });
+    if (!walkers.every((w) => w.going)) endRound();
+}
+
+// ---------------------------------------------------------------------------
+// Rounds, places and the end
+// ---------------------------------------------------------------------------
+
+function endRound() {
+    if (you().going) {
+        lastRound = 'yours';
+        rounds.yours += 1;
+        roundsWon += 1;
+        score += ROUND_POINTS + you().path.length;
+        // Read again first: another tab may have done better since.
+        mostRounds = Math.max(roundsWon, loadMostRounds());
+        store.set(ROUNDS_KEY, mostRounds);
+        if (rounds.yours >= ROUNDS) winPlace();
+    } else if (rival().going) {
+        lastRound = 'theirs';
+        rounds.theirs += 1;
     } else {
-        state = 'roundover';
-        breakTimer = ROUND_BREAK;
+        lastRound = 'nobody'; // both stopped together: it is walked again
     }
+    turns = [];
+    phase = 'done';
+    clock = 0;
+    updateHud();
+}
+
+/** Counted as soon as the last round is won, in case the page closes before the card. */
+function winPlace() {
+    if (rounds.theirs === 0) score += CLEAN_POINTS;
+    reached = Math.max(loadReached(), Math.min(level + 1, PLACES.length));
+    store.set(REACHED_KEY, reached);
 }
 
 function nextRound() {
-    round++;
-    spawnCycles();
+    if (rounds.yours >= ROUNDS) clearPlace();
+    else if (rounds.theirs >= ROUNDS) endGame(false);
+    else newRound();
     updateHud();
-    state = 'running';
-    lastTime = null;
-    acc = 0;
 }
 
-function startGame() {
-    youWins = 0;
-    cpuWins = 0;
-    round = 1;
-    lastRoundWinner = null;
-    spawnCycles();
-    updateHud();
-    state = 'running';
-    overlay.classList.remove('visible');
-    lastTime = null;
-    acc = 0;
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
+function openPlace(n) {
+    level = n;
+    rounds = { yours: 0, theirs: 0 };
+    newRound();
 }
 
-function endGame() {
-    state = 'over';
-    if (youWins > best) {
-        best = youWins;
-        localStorage.setItem('tron-best', best);
+function beginPlay() {
+    state = 'playing';
+    hideOverlay();
+    updateHud();
+}
+
+function startGame(n) {
+    won = false;
+    score = 0;
+    roundsWon = 0;
+    openPlace(n);
+    beginPlay();
+}
+
+function nextPlace() {
+    openPlace(level + 1);
+    beginPlay();
+}
+
+function clearPlace() {
+    if (level === PLACES.length) {
+        endGame(true);
+        return;
     }
-    const win = youWins > cpuWins;
-    overlayTitle.textContent = win ? 'You Win!' : 'CPU Wins';
-    overlayScore.textContent = `${youWins} – ${cpuWins}`;
-    overlaySub.textContent = 'Press Space to play again';
-    btnStart.textContent = 'Play Again';
+    state = 'cleared';
     updateHud();
-    overlay.classList.add('visible');
+    showScreen('cleared');
+}
+
+function endGame(victory) {
+    won = victory;
+    state = 'over';
+    updateHud();
+    showScreen(won ? 'won' : 'over');
 }
 
 function pauseGame() {
+    if (state !== 'playing') return;
     state = 'paused';
-    overlayTitle.textContent = 'Paused';
-    overlayScore.textContent = '';
-    overlaySub.textContent = 'Press P to resume';
-    btnStart.textContent = 'Resume';
-    overlay.classList.add('visible');
+    showScreen('paused');
 }
 
 function resumeGame() {
-    state = 'running';
-    overlay.classList.remove('visible');
-    lastTime = null;
-    animId = requestAnimationFrame(loop);
+    if (state !== 'paused') return;
+    if (phase === 'go') hold = READY_MS;
+    else if (phase === 'ready') clock = 0;
+    beginPlay();
 }
-
-// -----------------------------------------------------------------------
-// Main loop — fixed-timestep accumulator
-// -----------------------------------------------------------------------
-function loop(timestamp) {
-    if (!lastTime) lastTime = timestamp;
-    const elapsed = Math.min(200, timestamp - lastTime);
-    lastTime = timestamp;
-
-    if (state === 'running') {
-        acc += elapsed;
-        while (acc >= TICK_MS) {
-            acc -= TICK_MS;
-            step();
-            if (state !== 'running') break;
-        }
-    } else if (state === 'roundover') {
-        breakTimer -= elapsed;
-        if (breakTimer <= 0) nextRound();
-    }
-
-    draw();
-
-    if (state === 'running' || state === 'roundover') {
-        animId = requestAnimationFrame(loop);
-    }
-}
-
-// -----------------------------------------------------------------------
-// Rendering
-// -----------------------------------------------------------------------
-function draw() {
-    ctx.fillStyle = '#06080f';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    // Faint grid.
-    ctx.strokeStyle = '#0d1a2b';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = 0; x <= COLS; x++) {
-        ctx.moveTo(x * CELL + 0.5, 0);
-        ctx.lineTo(x * CELL + 0.5, HEIGHT);
-    }
-    for (let y = 0; y <= ROWS; y++) {
-        ctx.moveTo(0, y * CELL + 0.5);
-        ctx.lineTo(WIDTH, y * CELL + 0.5);
-    }
-    ctx.stroke();
-
-    // Trails.
-    for (let y = 0; y < ROWS; y++) {
-        for (let x = 0; x < COLS; x++) {
-            const v = occupied[y][x];
-            if (v === EMPTY) continue;
-            ctx.fillStyle = v === P_TRAIL ? '#0e7490' : '#9a3412';
-            ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
-        }
-    }
-
-    // Cycle heads with a glow.
-    drawHead(player, '#22d3ee', '#22d3ee');
-    drawHead(cpu, '#fb923c', '#f97316');
-
-    if (state === 'roundover') {
-        ctx.fillStyle = 'rgba(6, 8, 15, 0.35)';
-        ctx.fillRect(0, 0, WIDTH, HEIGHT);
-    }
-}
-
-function drawHead(cyc, color, glow) {
-    if (!cyc) return;
-    ctx.save();
-    ctx.shadowColor = glow;
-    ctx.shadowBlur = cyc.alive ? 14 : 0;
-    ctx.fillStyle = cyc.alive ? color : '#4b5563';
-    ctx.fillRect(cyc.x * CELL, cyc.y * CELL, CELL, CELL);
-    ctx.restore();
-}
-
-// -----------------------------------------------------------------------
-// Input
-// -----------------------------------------------------------------------
-const DIR_KEYS = {
-    ArrowUp: { dx: 0, dy: -1 }, w: { dx: 0, dy: -1 }, W: { dx: 0, dy: -1 },
-    ArrowDown: { dx: 0, dy: 1 }, s: { dx: 0, dy: 1 }, S: { dx: 0, dy: 1 },
-    ArrowLeft: { dx: -1, dy: 0 }, a: { dx: -1, dy: 0 }, A: { dx: -1, dy: 0 },
-    ArrowRight: { dx: 1, dy: 0 }, d: { dx: 1, dy: 0 }, D: { dx: 1, dy: 0 },
-};
-const START_KEYS = [' ', ...Object.keys(DIR_KEYS)];
-
-document.addEventListener('keydown', e => {
-    const k = e.key;
-
-    if (k === 'p' || k === 'P') {
-        if (state === 'running') pauseGame();
-        else if (state === 'paused') resumeGame();
-        return;
-    }
-
-    if ((state === 'idle' || state === 'over') && START_KEYS.includes(k)) {
-        startGame();
-        e.preventDefault();
-        return;
-    }
-
-    if (state === 'running' && DIR_KEYS[k]) {
-        player.pendingDir = DIR_KEYS[k];
-        e.preventDefault();
-    }
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') resumeGame();
-    else startGame();
-});
-
-// -----------------------------------------------------------------------
-// Init (idle screen)
-// -----------------------------------------------------------------------
-best = parseInt(localStorage.getItem('tron-best') || '0', 10);
-youWins = 0;
-cpuWins = 0;
-round = 1;
-state = 'idle';
-spawnCycles();
-updateHud();
-draw();
