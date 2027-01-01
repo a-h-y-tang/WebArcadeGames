@@ -1,473 +1,391 @@
-// ===========================================================================
-// Q*bert — an isometric cube-hopping arcade game on HTML5 canvas.
-// All state and helpers live at the top level so the Playwright suite can drive
-// and inspect the game directly (the convention used across this repo).
-// ===========================================================================
+// Stained Glass Hop: the rules. Everything moves in step(dt), in seconds, and
+// nothing here draws. draw.js and ui.js read this state.
 
-// --- Board geometry ---
-const ROWS = 7;          // pyramid rows (apex = row 0); 28 cubes total
-const TARGET = 1;        // colour level a cube must reach to count as complete
+const ROWS = 7;
+const BOARD_W = 620;
+const BOARD_H = 540;
 
-const HW = 40;           // half-width of a cube's top face (2:1 isometric)
-const HH = 20;           // half-height of the top face
-const SH = 44;           // height of a cube's front (side) faces
-const V_STEP = HH + SH;  // vertical distance between successive rows
-const ORIGIN_X = 310;    // screen position of the apex cube's centre
-const ORIGIN_Y = 96;
+// One pane is the top of a block, seen from above at an angle.
+const HALF_W = 40;                  // half the width of a pane
+const HALF_H = 20;                  // half its height
+const BLOCK_H = 44;                 // how far the block goes down
+const ROW_H = HALF_H + BLOCK_H;
+const TOP_X = BOARD_W / 2;
+const TOP_Y = 76;
 
-// --- Colours ---
-const CLR = {
-    // A stained-glass window: dark leaded panes that glow in jewel colours
-    // once the chorister (the genre's "qbert") has hopped on them.
-    bg: '#0d0a14',
-    cubeTop0: '#3f3a4f', cubeLeft0: '#26222f', cubeRight0: '#1c1924',
-    cubeTop1: '#fbbf24', cubeLeft1: '#7a5a20', cubeRight1: '#5c4318',
-    glass: ['#e0475b', '#3b82f6', '#fbbf24', '#22c55e', '#a855f7', '#f97316'],
-    qbert: '#f8fafc', qbertDark: '#b91c1c', qbertFoot: '#7c2d12',
-    enemy: '#a8a29e', enemyDark: '#57534e',
-    eye: '#ffffff', pupil: '#111111',
-    shadow: 'rgba(0,0,0,0.35)',
-};
+const START_LIVES = 3;
+const MAX_LIVES = 5;
+const EXTRA_LIFE_EVERY = 4;         // windows
 
-// --- Direction map (classic 45°-rotated joystick) ---
-const KEY_DIR = {
-    ArrowUp: 'upRight', w: 'upRight', W: 'upRight',
-    ArrowRight: 'downRight', d: 'downRight', D: 'downRight',
-    ArrowDown: 'downLeft', s: 'downLeft', S: 'downLeft',
-    ArrowLeft: 'upLeft', a: 'upLeft', A: 'upLeft',
-};
+const HOP_S = 0.17;                 // the chorister's hop, in seconds
+const MOVER_HOP_S = 0.24;
+const DROP_S = 0.9;                 // from the first shadow to the landing
+const FALL_S = 0.8;
+const BUMP_S = 0.8;
+const RIDE_S = 1.1;
+const GRACE_S = 2;                  // nothing hurts for this long after a new start
+const CAT_SLOWER = 1.25;            // the cat's pace, in stone hops
+const DRAUGHT_S = 6;                // from one draught going to the next coming
+const CAT_S = 6;                    // the same for the cat
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const livesEl = document.getElementById('lives');
-const levelEl = document.getElementById('level');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const COAT_POINTS = 25;
+const DRAUGHT_POINTS = 300;
+const DRAUGHTS_PAID = 3;            // in a window: more keep coming, so they stop paying
+const CAT_POINTS = 500;
+const WINDOW_POINTS = 500;
+const DOVE_POINTS = 100;            // for each dove left
+const DAYLIGHT_S = 120;
+const DAYLIGHT_POINTS = 5;          // for each second left
 
-// --- State ---
-let cubes;              // cubes[r][c] -> colour level
-let qbert;             // { r, c, px, py, animFrom, animTo, animStart }
-let enemies;           // [{ r, c, px, py, animFrom, animTo, animStart }]
-let state;             // 'idle' | 'running' | 'paused' | 'over' | 'won'
-let score, best, lives, level;
-let autoSpawn;         // enemy spawner on/off (suspended by tests)
-let spawnMs, enemyHopMs;
-let lastSpawn, lastEnemyHop, lastTime;
+// Which way each hop goes, as [rows, places].
+const HOPS = { upLeft: [-1, -1], upRight: [-1, 0], downLeft: [1, 0], downRight: [1, 1] };
 
-const HOP_MS = 130;    // visual jump duration
+let state = 'idle';                 // idle | playing | paused | cleared | over
+let won = false;
+let level = 1;                      // the window in play, from 1
+let win = WINDOWS[0];
+let score = 0;
+let lives = START_LIVES;
+let best = loadBest();
+let reached = loadReached();
 
-// --- Geometry helpers ---
-function inBounds(r, c) {
-    return r >= 0 && r < ROWS && c >= 0 && c <= r;
-}
+let panes = [];                     // panes[r][c]: null for a gap, or { lit, paid }
+let doves = [];                     // [row, place] of those still waiting
+let hopper;                         // the chorister; see standOn()
+let movers = [];                    // stones, draughts and the cat; see addMover()
+let effects = [];                   // points floating up
+let timers = {};                    // seconds until the next of each kind may come
+let clock = 0;                      // seconds spent on this window
+let grace = 0;                      // seconds for which nothing hurts
+let draughtsCaught = 0;
+let daylightBonus = 0;
+let dovesBonus = 0;
 
-function neighborOf(r, c, dir) {
-    switch (dir) {
-        case 'upLeft':    return { r: r - 1, c: c - 1 };
-        case 'upRight':   return { r: r - 1, c: c };
-        case 'downLeft':  return { r: r + 1, c: c };
-        case 'downRight': return { r: r + 1, c: c + 1 };
-    }
-    return { r, c };
-}
+let random = Math.random;           // the tests put a seeded one here
 
-function cubeCenter(r, c) {
-    return {
-        x: ORIGIN_X + (2 * c - r) * HW,
-        y: ORIGIN_Y + r * V_STEP,
-    };
-}
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const pickFrom = (list) => list[Math.floor(random() * list.length)];
 
-// Point where a creature standing on cube (r,c) rests (a little above centre).
-function standPoint(r, c) {
-    const p = cubeCenter(r, c);
-    return { x: p.x, y: p.y - 14 };
-}
+// ---------------------------------------------------------------------------
+// The window
+// ---------------------------------------------------------------------------
 
-function completedCount() {
-    let n = 0;
-    for (let r = 0; r < ROWS; r++)
-        for (let c = 0; c <= r; c++)
-            if (cubes[r][c] >= TARGET) n++;
-    return n;
-}
+/** The middle of a pane, or of the empty place where one would be. */
+const centre = (r, c) => ({ x: TOP_X + (2 * c - r) * HALF_W, y: TOP_Y + r * ROW_H });
 
-// --- Setup ---
-function makeCubes() {
-    const grid = [];
-    for (let r = 0; r < ROWS; r++) grid.push(new Array(r + 1).fill(0));
-    return grid;
-}
+const hasPane = (r, c) => Boolean(panes[r] && panes[r][c]);
 
-function placeQbert(r, c) {
-    const p = standPoint(r, c);
-    qbert = { r, c, px: p.x, py: p.y, animFrom: null, animTo: null, animStart: 0 };
-}
+const neighbour = (r, c, dir) => ({ r: r + HOPS[dir][0], c: c + HOPS[dir][1] });
 
-function resetLevel() {
-    cubes = makeCubes();
-    cubes[0][0] = TARGET;   // apex is coloured because Q*bert stands on it
-    enemies = [];
-    placeQbert(0, 0);
-    spawnMs = Math.max(1400, 3200 - (level - 1) * 400);
-    enemyHopMs = Math.max(320, 620 - (level - 1) * 60);
-    lastSpawn = lastEnemyHop = lastTime = 0;
-}
+const neighbours = (r, c) => Object.keys(HOPS).map((dir) => neighbour(r, c, dir)).filter((p) => hasPane(p.r, p.c));
 
-function startGame() {
-    score = 0;
-    lives = 3;
-    level = 1;
-    autoSpawn = true;
-    resetLevel();
-    state = 'running';
-    hideOverlay();
-    syncHud();
-}
+const samePlace = (a, b) => a.r === b.r && a.c === b.c;
 
-function nextLevel() {
-    level += 1;
-    resetLevel();
-    state = 'running';
-    hideOverlay();
-    syncHud();
-}
+const doveAt = (p) => doves.some(([r, c]) => r === p.r && c === p.c);
 
-// --- Core actions ---
-function hop(dir) {
-    if (state !== 'running') return;
-    const n = neighborOf(qbert.r, qbert.c, dir);
+const allPanes = () => panes.flat().filter(Boolean);
+const paneCount = () => allPanes().length;
+const litCount = () => allPanes().filter((p) => p.lit === win.coats).length;
 
-    if (!inBounds(n.r, n.c)) {   // hopped off the pyramid
-        loseLife();
-        return;
-    }
-
-    moveQbertTo(n.r, n.c);
-
-    // Colour the cube on arrival.
-    if (cubes[n.r][n.c] < TARGET) {
-        cubes[n.r][n.c] = TARGET;
-        score += 25;
-        syncHud();
-        if (completedCount() === totalCubes()) {
-            winLevel();
-            return;
+/** How many hops every pane is from this one: a Map from "r,c" to a number. */
+function distancesFrom(r, c) {
+    const far = new Map([[`${r},${c}`, 0]]);
+    const queue = [{ r, c }];
+    for (const p of queue) {
+        for (const q of neighbours(p.r, p.c)) {
+            if (far.has(`${q.r},${q.c}`)) continue;
+            far.set(`${q.r},${q.c}`, far.get(`${p.r},${p.c}`) + 1);
+            queue.push(q);
         }
     }
+    return far;
+}
 
-    // Collision with an enemy already on this cube.
-    if (enemies.some(e => e.r === qbert.r && e.c === qbert.c)) {
+function loadWindow(n) {
+    level = n;
+    win = WINDOWS[n - 1];
+    panes = win.shape.map((row) => [...row].map((ch) => (ch === '#' ? { lit: 0, paid: 0 } : null)));
+    panes[0][0] = { lit: win.coats, paid: win.coats }; // he stands on it
+    doves = win.doves.map((d) => [...d]);
+    effects = [];
+    clock = 0;
+    draughtsCaught = 0;
+    beginAtTop();
+}
+
+function beginAtTop() {
+    standOn(0, 0);
+    movers = [];
+    timers = { stone: win.every, draught: DRAUGHT_S, cat: CAT_S };
+    grace = GRACE_S;
+}
+
+// ---------------------------------------------------------------------------
+// The game as a whole
+// ---------------------------------------------------------------------------
+
+function enterWindow(n) {
+    loadWindow(n);
+    state = 'playing';
+    hideOverlay();
+    updateHud();
+}
+
+function startGame(n = 1) {
+    score = 0;
+    lives = START_LIVES;
+    won = false;
+    enterWindow(n);
+}
+
+function nextWindow() {
+    if (state === 'cleared') enterWindow(level + 1);
+}
+
+function pauseGame() {
+    if (state !== 'playing') return;
+    state = 'paused';
+    keepBest(); // a phone may close a page in the background without a word
+    showScreen('paused');
+}
+
+function resumeGame() {
+    if (state !== 'paused') return;
+    state = 'playing';
+    hideOverlay();
+}
+
+function keepBest() {
+    best = Math.max(score, loadBest()); // another tab may have done better
+    store.set(BEST_KEY, best);
+}
+
+function endGame() {
+    state = 'over';
+    keepBest();
+    updateHud();
+    showScreen(won ? 'won' : 'over');
+}
+
+function clearWindow() {
+    daylightBonus = Math.ceil(Math.max(0, DAYLIGHT_S - clock)) * DAYLIGHT_POINTS;
+    dovesBonus = doves.length * DOVE_POINTS;
+    score += WINDOW_POINTS + daylightBonus + dovesBonus;
+    if (level === WINDOWS.length) {
+        won = true;
+        endGame();
+        return;
+    }
+    if (level % EXTRA_LIFE_EVERY === 0) lives = Math.min(MAX_LIVES, lives + 1);
+    reached = Math.max(level + 1, loadReached()); // another tab may be further on
+    store.set(REACHED_KEY, reached);
+    keepBest();
+    state = 'cleared';
+    updateHud();
+    showScreen('cleared');
+}
+
+function award(points, r, c) {
+    score += points;
+    effects.push({ text: `+${points}`, age: 0, ...centre(r, c) });
+}
+
+// ---------------------------------------------------------------------------
+// The chorister
+// ---------------------------------------------------------------------------
+
+/** mode: stand, hop, fall (off the window), bump (caught) or ride (on a dove). */
+function standOn(r, c) {
+    hopper = { r, c, from: { r, c }, mode: 'stand', air: 0, total: 0, next: null };
+}
+
+/** A press of one of the four hops. During a hop it waits for the landing. */
+function press(dir) {
+    if (state !== 'playing') return;
+    if (hopper.mode === 'hop') hopper.next = dir;
+    if (hopper.mode !== 'stand') return;
+    const to = neighbour(hopper.r, hopper.c, dir);
+    let mode = 'hop';
+    if (!hasPane(to.r, to.c)) mode = doveAt(to) ? 'ride' : 'fall';
+    hopper = { ...hopper, ...to, from: { r: hopper.r, c: hopper.c }, next: null };
+    setMode(mode, { hop: HOP_S, ride: RIDE_S, fall: FALL_S }[mode]);
+    if (mode === 'ride') takeDove(to);
+}
+
+function setMode(mode, seconds) {
+    Object.assign(hopper, { mode, air: seconds, total: seconds });
+}
+
+function takeDove(place) {
+    doves = doves.filter(([r, c]) => r !== place.r || c !== place.c);
+    const cat = movers.find((m) => m.kind === 'cat' && !m.gone);
+    if (!cat) return;
+    award(CAT_POINTS, cat.r, cat.c);
+    leap(cat, place);
+    cat.gone = true;
+}
+
+function moveHopper(dt) {
+    if (hopper.mode === 'stand') return;
+    hopper.air -= dt;
+    if (hopper.air > 0) return;
+    const { mode, next } = hopper;
+    if (mode === 'fall' || mode === 'bump') {
         loseLife();
+    } else if (mode === 'ride') {
+        standOn(0, 0);
+        grace = Math.max(grace, GRACE_S / 2);
+    } else {
+        standOn(hopper.r, hopper.c);
+        lightPane(hopper.r, hopper.c);
+        if (state !== 'playing') return;
+        updateTouching(); // what is on this pane counts before he hops on
+        if (next) press(next);
     }
 }
 
-function moveQbertTo(r, c) {
-    const from = { x: qbert.px, y: qbert.py };
-    const to = standPoint(r, c);
-    qbert.r = r;
-    qbert.c = c;
-    qbert.animFrom = from;
-    qbert.animTo = to;
-    qbert.animStart = lastTime;
-}
-
-function totalCubes() {
-    return (ROWS * (ROWS + 1)) / 2;
+function lightPane(r, c) {
+    const pane = panes[r][c];
+    if (pane.lit === win.coats) {
+        if (win.fades) pane.lit = 0;
+        return;
+    }
+    pane.lit += 1;
+    if (pane.lit > pane.paid) { // lighting it again after a draught earns nothing
+        pane.paid = pane.lit;
+        award(COAT_POINTS, r, c);
+    }
+    if (litCount() === paneCount()) clearWindow();
 }
 
 function loseLife() {
     lives -= 1;
-    syncHud();
-    if (lives <= 0) {
-        gameOver();
+    if (lives <= 0) endGame();
+    else beginAtTop();
+}
+
+// ---------------------------------------------------------------------------
+// Stones, draughts and the cat
+// ---------------------------------------------------------------------------
+
+/**
+ * Puts one on a pane. `drop` seconds of falling come first, if any. After that it
+ * stands for `wait` seconds, hops for MOVER_HOP_S, and so on until it is gone.
+ */
+function addMover(kind, r, c, drop = 0) {
+    const mover = { kind, r, c, from: { r, c }, dropping: drop > 0, air: drop, total: drop, wait: paceOf(kind), gone: false };
+    movers.push(mover);
+    return mover;
+}
+
+const paceOf = (kind) => win.pace * (kind === 'cat' ? CAT_SLOWER : 1) - MOVER_HOP_S;
+
+/** Lets one in from above, never where the chorister is or is about to be. */
+function addNew(kind) {
+    let places;
+    if (kind === 'cat') { // as far from him as can be
+        const far = distancesFrom(hopper.r, hopper.c);
+        const most = Math.max(...far.values());
+        places = [...far].filter(([, d]) => d === most).map(([key]) => key.split(',').map(Number));
+    } else {
+        places = [[0, 0], [1, 0], [1, 1]].filter(([r, c]) => hasPane(r, c) && !samePlace({ r, c }, hopper));
+    }
+    addMover(kind, ...pickFrom(places), DROP_S);
+}
+
+function updateTimers(dt) {
+    const most = { stone: win.stones, draught: win.draughts ? 1 : 0, cat: win.cat ? 1 : 0 };
+    for (const kind of Object.keys(timers)) {
+        if (movers.filter((m) => m.kind === kind && !m.gone).length >= most[kind]) continue;
+        timers[kind] -= dt;
+        // Not while he is off the window: he may be about to land anywhere.
+        if (timers[kind] > 0 || !hasPane(hopper.r, hopper.c)) continue;
+        addNew(kind);
+        timers[kind] = { stone: win.every, draught: DRAUGHT_S, cat: CAT_S }[kind];
+    }
+}
+
+/** Starts a hop from where it stands. */
+function leap(mover, to) {
+    Object.assign(mover, { from: { r: mover.r, c: mover.c }, r: to.r, c: to.c, dropping: false, air: MOVER_HOP_S, total: MOVER_HOP_S });
+}
+
+function moveMover(mover, dt) {
+    if (mover.air > 0) {
+        mover.air -= dt;
+        if (mover.air > 0) return;
+        Object.assign(mover, { air: 0, dropping: false, wait: paceOf(mover.kind) });
+        if (mover.kind === 'draught' && hasPane(mover.r, mover.c)) {
+            const pane = panes[mover.r][mover.c];
+            pane.lit = Math.max(0, pane.lit - 1);
+        }
         return;
     }
-    // Respawn on the apex; keep coloured cubes, clear enemies.
-    enemies = [];
-    placeQbert(0, 0);
-}
-
-function winLevel() {
-    state = 'won';
-    if (score > best) { best = score; saveBest(); }
-    syncHud();
-    showOverlay(`Level ${level} Complete!`, `${score}`,
-        'Press any key for the next level', 'Continue');
-}
-
-function gameOver() {
-    state = 'over';
-    if (score > best) { best = score; saveBest(); }
-    syncHud();
-    showOverlay('Game Over', `${score}`, 'Press any key to play again', 'Play Again');
-}
-
-// --- Enemies ---
-function spawnEnemy(r, c) {
-    if (r === undefined) {
-        // Random top-ish spawn: apex or one of row-1's cubes.
-        const opts = [{ r: 0, c: 0 }, { r: 1, c: 0 }, { r: 1, c: 1 }];
-        const pick = opts[Math.floor(Math.random() * opts.length)];
-        r = pick.r; c = pick.c;
-    }
-    const p = standPoint(r, c);
-    enemies.push({ r, c, px: p.x, py: p.y, animFrom: null, animTo: null, animStart: 0 });
-}
-
-function hopEnemies() {
-    for (const e of enemies) {
-        const dirs = [];
-        if (inBounds(e.r + 1, e.c)) dirs.push('downLeft');
-        if (inBounds(e.r + 1, e.c + 1)) dirs.push('downRight');
-        if (dirs.length === 0) { e.done = true; continue; }
-        const dir = dirs[Math.floor(Math.random() * dirs.length)];
-        const n = neighborOf(e.r, e.c, dir);
-        const from = { x: e.px, y: e.py };
-        const to = standPoint(n.r, n.c);
-        e.r = n.r; e.c = n.c;
-        e.animFrom = from; e.animTo = to; e.animStart = lastTime;
-    }
-    enemies = enemies.filter(e => !e.done && e.r < ROWS);
-    // Any enemy landing on Q*bert costs a life.
-    if (enemies.some(e => e.r === qbert.r && e.c === qbert.c)) {
-        loseLife();
-    }
-}
-
-// --- HUD & overlay ---
-function syncHud() {
-    scoreEl.textContent = score;
-    bestEl.textContent = best;
-    livesEl.textContent = Math.max(0, lives);
-    levelEl.textContent = level;
-}
-
-function showOverlay(title, scoreText, sub, btn) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreText || '';
-    overlaySub.textContent = sub;
-    btnStart.textContent = btn;
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// --- Persistence ---
-function loadBest() {
-    const v = parseInt(localStorage.getItem('qbert-best') || '0', 10);
-    return Number.isFinite(v) ? v : 0;
-}
-function saveBest() {
-    try { localStorage.setItem('qbert-best', String(best)); } catch (_) {}
-}
-
-// --- Rendering ---
-function drawCube(r, c) {
-    const p = cubeCenter(r, c);
-    const coloured = cubes[r][c] >= TARGET;
-    // each lit pane gets its own jewel colour, like a real window
-    const top = coloured ? CLR.glass[(r * 7 + c * 3) % CLR.glass.length] : CLR.cubeTop0;
-    const left = coloured ? CLR.cubeLeft1 : CLR.cubeLeft0;
-    const right = coloured ? CLR.cubeRight1 : CLR.cubeRight0;
-
-    // Left face
-    ctx.fillStyle = left;
-    ctx.beginPath();
-    ctx.moveTo(p.x - HW, p.y);
-    ctx.lineTo(p.x, p.y + HH);
-    ctx.lineTo(p.x, p.y + HH + SH);
-    ctx.lineTo(p.x - HW, p.y + SH);
-    ctx.closePath();
-    ctx.fill();
-
-    // Right face
-    ctx.fillStyle = right;
-    ctx.beginPath();
-    ctx.moveTo(p.x + HW, p.y);
-    ctx.lineTo(p.x, p.y + HH);
-    ctx.lineTo(p.x, p.y + HH + SH);
-    ctx.lineTo(p.x + HW, p.y + SH);
-    ctx.closePath();
-    ctx.fill();
-
-    // Top face
-    ctx.fillStyle = top;
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y - HH);
-    ctx.lineTo(p.x + HW, p.y);
-    ctx.lineTo(p.x, p.y + HH);
-    ctx.lineTo(p.x - HW, p.y);
-    ctx.closePath();
-    ctx.fill();
-}
-
-function drawShadow(cx, cy) {
-    ctx.fillStyle = CLR.shadow;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + 12, 16, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-}
-
-// The little chorister: a white surplice, a red collar and a smiling face.
-function drawQbert(x, y) {
-    drawShadow(x, y);
-    // Robe
-    ctx.fillStyle = CLR.qbert;
-    ctx.beginPath();
-    ctx.moveTo(x, y - 6);
-    ctx.lineTo(x + 14, y + 14);
-    ctx.lineTo(x - 14, y + 14);
-    ctx.closePath();
-    ctx.fill();
-    // Collar
-    ctx.fillStyle = CLR.qbertDark;
-    ctx.beginPath();
-    ctx.ellipse(x, y - 2, 8, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Head
-    ctx.fillStyle = '#f2c9a0';
-    ctx.beginPath();
-    ctx.arc(x, y - 11, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#5b3a1e';
-    ctx.beginPath();
-    ctx.arc(x, y - 14, 9, Math.PI, 0);
-    ctx.fill();
-    // Eyes, and a mouth open in song
-    ctx.fillStyle = CLR.pupil;
-    ctx.beginPath();
-    ctx.arc(x - 3, y - 11, 1.4, 0, Math.PI * 2);
-    ctx.arc(x + 3, y - 11, 1.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(x, y - 6.5, 1.8, 2.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-}
-
-function drawEnemy(x, y) {
-    drawShadow(x, y);
-    const g = ctx.createRadialGradient(x - 4, y - 4, 2, x, y, 15);
-    g.addColorStop(0, CLR.enemy);
-    g.addColorStop(1, CLR.enemyDark);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, 14, 0, Math.PI * 2);
-    ctx.fill();
-}
-
-// Interpolated sprite position, with a parabolic jump arc.
-function spritePos(sprite, now) {
-    if (!sprite.animFrom) return { x: sprite.px, y: sprite.py };
-    const t = Math.min(1, (now - sprite.animStart) / HOP_MS);
-    const x = sprite.animFrom.x + (sprite.animTo.x - sprite.animFrom.x) * t;
-    const y = sprite.animFrom.y + (sprite.animTo.y - sprite.animFrom.y) * t;
-    const lift = Math.sin(t * Math.PI) * 22;
-    if (t >= 1) { sprite.px = sprite.animTo.x; sprite.py = sprite.animTo.y; sprite.animFrom = null; }
-    return { x, y: y - lift };
-}
-
-function render(now) {
-    ctx.fillStyle = CLR.bg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Cubes drawn back-to-front (top rows first) so lower cubes overlap.
-    for (let r = 0; r < ROWS; r++)
-        for (let c = 0; c <= r; c++)
-            drawCube(r, c);
-
-    // Enemies then Q*bert.
-    for (const e of enemies) {
-        const p = spritePos(e, now);
-        drawEnemy(p.x, p.y);
-    }
-    const q = spritePos(qbert, now);
-    drawQbert(q.x, q.y);
-}
-
-// --- Main loop ---
-function loop(now) {
-    lastTime = now;
-    if (state === 'running') {
-        if (autoSpawn && enemies.length < 3 && now - lastSpawn > spawnMs) {
-            spawnEnemy();
-            lastSpawn = now;
-        }
-        if (now - lastEnemyHop > enemyHopMs) {
-            if (enemies.length) hopEnemies();
-            lastEnemyHop = now;
-        }
-    }
-    render(now);
-    requestAnimationFrame(loop);
-}
-
-// --- Input ---
-function onKey(e) {
-    const k = e.key;
-
-    if (k === 'p' || k === 'P') {
-        if (state === 'running') {
-            state = 'paused';
-            showOverlay('Paused', '', 'Press P to resume', 'Resume');
-        } else if (state === 'paused') {
-            state = 'running';
-            lastSpawn = lastEnemyHop = lastTime;
-            hideOverlay();
-        }
-        e.preventDefault();
+    mover.wait -= dt;
+    if (mover.wait > 0) return;
+    if (mover.kind === 'cat') {
+        const to = catStep(mover);
+        if (to) leap(mover, to);
         return;
     }
-
-    if (state === 'idle') {
-        if (KEY_DIR[k]) { startGame(); e.preventDefault(); }
-        return;
-    }
-    if (state === 'over') { startGame(); e.preventDefault(); return; }
-    if (state === 'won') { nextLevel(); e.preventDefault(); return; }
-
-    if (state === 'running' && KEY_DIR[k]) {
-        hop(KEY_DIR[k]);
-        e.preventDefault();
-    }
+    const below = ['downLeft', 'downRight'].map((dir) => neighbour(mover.r, mover.c, dir));
+    const on = below.filter((p) => hasPane(p.r, p.c));
+    mover.gone = !on.length; // no pane below: over the edge
+    leap(mover, pickFrom(on.length ? on : below));
 }
 
-function onButton() {
-    if (state === 'idle' || state === 'over') startGame();
-    else if (state === 'won') nextLevel();
-    else if (state === 'paused') {
-        state = 'running';
-        lastSpawn = lastEnemyHop = lastTime;
-        hideOverlay();
+/** The next pane on a shortest way to the chorister, if there is one to take. */
+function catStep(cat) {
+    if (!hasPane(hopper.r, hopper.c)) return null;
+    const far = distancesFrom(hopper.r, hopper.c);
+    const near = neighbours(cat.r, cat.c).map((p) => ({ ...p, d: far.get(`${p.r},${p.c}`) }));
+    const nearest = Math.min(...near.map((p) => p.d));
+    if (nearest >= far.get(`${cat.r},${cat.c}`)) return null; // it is there already
+    return pickFrom(near.filter((p) => p.d === nearest));
+}
+
+/** Whether these two are on one pane, or passing each other between two. */
+function meets(mover) {
+    if (mover.gone || mover.dropping) return false;
+    const flying = hopper.mode === 'hop';
+    if (flying !== mover.air > 0) return false;
+    return flying
+        ? samePlace(hopper, mover.from) && samePlace(mover, hopper.from)
+        : samePlace(hopper, mover);
+}
+
+const touching = () => ['stand', 'hop'].includes(hopper.mode) && movers.some(meets);
+
+function updateTouching() {
+    if (!touching()) return;
+    for (const draught of movers.filter((m) => m.kind === 'draught' && meets(m))) {
+        draught.gone = true;
+        draught.air = 0;
+        draughtsCaught += 1;
+        if (draughtsCaught <= DRAUGHTS_PAID) award(DRAUGHT_POINTS, draught.r, draught.c);
     }
+    if (grace <= 0 && touching()) setMode('bump', BUMP_S);
 }
 
-// --- Boot ---
-function init() {
-    best = loadBest();
-    score = 0;
-    lives = 3;
-    level = 1;
-    autoSpawn = true;
-    cubes = makeCubes();       // apex uncoloured while idle
-    placeQbert(0, 0);
-    enemies = [];
-    spawnMs = 3200;
-    enemyHopMs = 620;
-    lastSpawn = lastEnemyHop = lastTime = 0;
-    state = 'idle';
-    syncHud();
-    showOverlay('Stained Glass Hop', '', 'Press an arrow key or WASD to start', 'Start Game');
-    window.addEventListener('keydown', onKey);
-    btnStart.addEventListener('click', onButton);
-    requestAnimationFrame(loop);
+// ---------------------------------------------------------------------------
+// One step
+// ---------------------------------------------------------------------------
+
+function step(dt) {
+    if (state !== 'playing') return;
+    clock += dt;
+    grace = Math.max(0, grace - dt);
+    for (const e of effects) e.age += dt;
+    effects = effects.filter((e) => e.age < 1);
+
+    moveHopper(dt);
+    if (state === 'playing' && hopper.mode !== 'bump') {
+        updateTimers(dt);
+        for (const m of movers) moveMover(m, dt);
+        updateTouching();
+        movers = movers.filter((m) => !m.gone || m.air > 0);
+    }
+    updateHud();
 }
 
-init();
+loadWindow(1);

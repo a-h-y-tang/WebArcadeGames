@@ -2,42 +2,76 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Stained Glass Hop</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Stained Glass Hop</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
-            <span>Lives: <strong id="lives">3</strong></span>
-            <span>Level: <strong id="level">1</strong></span>
+    <main id="game">
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Panes</span><strong id="panes">0</strong></div>
+            <div class="stat"><span class="label">Window</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+            <button id="btn-pause" type="button" aria-label="Pause">❚❚</button>
+        </header>
+        <div id="board-wrap">
+            <canvas id="canvas" width="620" height="540" role="img" aria-label="A stained glass window built like a pyramid, with a chorister on top"></canvas>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="620" height="560"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Stained Glass Hop</p>
+        <p id="controls-hint"><kbd>←</kbd> up left &nbsp; <kbd>↑</kbd> up right &nbsp; <kbd>↓</kbd> down left &nbsp; <kbd>→</kbd> down right &nbsp; or click that way &nbsp; <kbd>P</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
+
+        <div id="overlay" class="visible" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Stained Glass Hop</h1>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Press an arrow key or WASD to start</p>
-                <button id="btn-start">Start Game</button>
+                <p id="overlay-sub"></p>
+                <p id="overlay-goal"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Window</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous window">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next window">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start Game</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
             </div>
         </div>
-        <p id="controls-hint">Arrow keys / WASD to hop diagonally &nbsp;·&nbsp; P to pause</p>
-        <p class="verse">&ldquo;You are the light of the world. A town built on a hill cannot be hidden.&rdquo; &mdash; Matthew 5:14</p>
-    </div>
+    </main>
+
+    <script src="windows.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false, // the game sizes its own board: see fitBoard()
+            // Each side is a column (see style.css), so every button is where its hop goes.
             buttons: [
-                { label: '↖', key: 'ArrowLeft', aria: 'Hop up left' }, { label: '↗', key: 'ArrowUp', aria: 'Hop up right' },
-                { label: '↙', key: 'ArrowDown', aria: 'Hop down left' }, { label: '↘', key: 'ArrowRight', aria: 'Hop down right' },
-                { label: '❚❚', key: 'p', aria: 'Pause', small: true },
+                { label: '↖', key: 'ArrowLeft', aria: 'Hop up left', side: 'left' },
+                { label: '↙', key: 'ArrowDown', aria: 'Hop down left', side: 'left' },
+                { label: '↗', key: 'ArrowUp', aria: 'Hop up right' },
+                { label: '↘', key: 'ArrowRight', aria: 'Hop down right' },
             ],
-            hint: 'Tap an arrow to hop diagonally · ❚❚ pause',
-            say: [['Press an arrow key or WASD to start', 'Tap an arrow to start'], [/Press any key/g, 'Tap the button'], [/Press P/g, 'Tap ❚❚']],
+            hide: '#controls-hint',
+            say: [['Press P to resume', 'Tap Resume to go on'], ['Press Space to start', 'Use the four buttons, or tap the window that way']],
         });
     </script>
 </body>
