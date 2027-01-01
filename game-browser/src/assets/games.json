@@ -218,7 +218,7 @@
   {
     "id": "chain-reaction",
     "name": "Chain Reaction",
-    "description": "Strategy game of connecting and controlling territories",
+    "description": "Plant flowers until a plot bursts and takes over its neighbours, in twelve fields against the computer or a friend",
     "category": "Strategy",
     "dir": "ChainReaction",
     "path": "games/ChainReaction/index.html",
