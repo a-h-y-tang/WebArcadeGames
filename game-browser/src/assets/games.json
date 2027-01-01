@@ -1288,8 +1288,8 @@
   },
   {
     "id": "ultimate-tic-tac-toe",
-    "name": "Ultimate Tic Tac Toe",
-    "description": "Advanced tic tac toe variant on a larger grid",
+    "name": "Ultimate Tic-Tac-Toe",
+    "description": "Nine boards in one - each move decides where the next is played. Twelve rounds, or play a friend",
     "category": "Board Game",
     "dir": "UltimateTicTacToe",
     "path": "games/UltimateTicTacToe/index.html",
