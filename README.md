@@ -10,7 +10,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Nonogram | [Nonogram/](Nonogram/) | Complete |
 | Pang | [Pang/](Pang/) | Complete |
 | Hard Questions | [Mastermind/](Mastermind/) | Complete |
-| Mini Golf | [MiniGolf/](MiniGolf/) | Complete |
+| Mini Golf | [MiniGolf/](MiniGolf/) | In Progress |
 | Stained Glass Hop | [StainedGlassHop/](StainedGlassHop/) | Complete |
 | Reversi (Othello) | [Reversi/](Reversi/) | Complete |
 | Locust Swarm | [LocustSwarm/](LocustSwarm/) | Complete |
