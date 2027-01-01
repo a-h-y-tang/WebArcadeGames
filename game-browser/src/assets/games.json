@@ -252,6 +252,15 @@
     "thumbnail": "games/ChineseCheckers/screenshot.png"
   },
   {
+    "id": "run-the-race",
+    "name": "Run the Race",
+    "description": "A 400 m stadium race - alternate your strides, jump the hurdles and pace your strength to beat the field",
+    "category": "Sports",
+    "dir": "RunTheRace",
+    "path": "games/RunTheRace/index.html",
+    "thumbnail": "games/RunTheRace/screenshot.png"
+  },
+  {
     "id": "columns",
     "name": "Twelve Foundations",
     "description": "Line up falling jewels through the twelve stones of Revelation 21, or play on without end",
