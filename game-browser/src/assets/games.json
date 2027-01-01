@@ -702,6 +702,15 @@
     "thumbnail": "games/LunarLander/screenshot.png"
   },
   {
+    "id": "up-to-jerusalem",
+    "name": "Up to Jerusalem",
+    "description": "Four pilgrim families race up to the temple for the feast - roll, set out and get all four pilgrims home to Jerusalem",
+    "category": "Board Game",
+    "dir": "UpToJerusalem",
+    "path": "games/UpToJerusalem/index.html",
+    "thumbnail": "games/UpToJerusalem/screenshot.png"
+  },
+  {
     "id": "mahjong-solitaire",
     "name": "Mahjong Solitaire",
     "description": "Take free pairs of matching tiles from twelve stacked boards. Every deal can be cleared",
