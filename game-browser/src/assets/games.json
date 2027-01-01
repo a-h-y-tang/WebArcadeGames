@@ -1360,8 +1360,8 @@
   },
   {
     "id": "yahtzee",
-    "name": "Yahtzee",
-    "description": "Dice game - roll and score combinations",
+    "name": "Twelve Baskets",
+    "description": "Roll five dice, hold the best and choose where each throw counts, through twelve Bible places where there was bread enough",
     "category": "Cards & Dice",
     "dir": "Yahtzee",
     "path": "games/Yahtzee/index.html",

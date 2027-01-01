@@ -456,7 +456,8 @@ test.describe('Twelve Baskets', () => {
             page.on('pageerror', (e) => errors.push(e.message));
             await open(page);
             await page.locator('#btn-start').click();
-            for (let i = 0; i < 20 && await page.locator('#overlay').isHidden(); i++) await press(page, [' ', '1', ' ', 'ArrowUp', 'Enter', 'Enter']);
+            await page.evaluate(() => { pace.result = 300; }); // so that no press lands on the result
+            for (let i = 0; i < 20 && await page.evaluate(() => !result); i++) await press(page, [' ', '1', ' ', 'ArrowUp', 'Enter']);
             expect(errors).toEqual([]);
             await expect(page.locator('#overlay')).toBeVisible();
         });
