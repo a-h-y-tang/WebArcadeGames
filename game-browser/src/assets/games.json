@@ -846,9 +846,9 @@
     "thumbnail": "games/OphirGold/screenshot.png"
   },
   {
-    "id": "pang",
-    "name": "Pang",
-    "description": "Arcade action game - pop balloons with projectiles",
+    "id": "thorns-and-thistles",
+    "name": "Thorns and Thistles",
+    "description": "Throw a cord up at the thistles bouncing into the harvest - each big one breaks in two, over twelve Bible fields and a top five to sign",
     "category": "Action",
     "dir": "Pang",
     "path": "games/Pang/index.html",
