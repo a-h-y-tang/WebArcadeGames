@@ -59,7 +59,7 @@ test.describe('Catalogue data', () => {
 
   // Games that were filed under the wrong category.
   const expected: Record<string, string> = {
-    Farkle: 'Cards & Dice',
+    'Handfuls of Purpose': 'Cards & Dice',
     Yahtzee: 'Cards & Dice',
     'Mahjong Solitaire': 'Puzzle',
     Hnefatafl: 'Board Game',

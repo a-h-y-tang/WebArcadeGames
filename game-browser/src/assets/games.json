@@ -334,8 +334,8 @@
   },
   {
     "id": "farkle",
-    "name": "Farkle",
-    "description": "Dice-rolling game - score combinations wisely",
+    "name": "Handfuls of Purpose",
+    "description": "Roll six dice, keep what scores and know when to carry it home, through twelve fields with Ruth",
     "category": "Cards & Dice",
     "dir": "Farkle",
     "path": "games/Farkle/index.html",

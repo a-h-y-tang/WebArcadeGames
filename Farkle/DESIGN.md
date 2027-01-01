@@ -1,94 +1,108 @@
-# Farkle — Design
+# Handfuls of Purpose: design
 
 ## Concept
 
-**Farkle** is the classic push-your-luck dice game. You roll six dice, set
-aside the ones that score, and choose between banking your points or rerolling
-the rest to chase more — but roll no scoring dice and you *Farkle*, losing
-everything you had accumulated that turn. The goal is to reach **10,000
-points** in as few turns as possible.
+A dice game about knowing when to stop. Roll six dice, keep the ones that score, then
+either roll the rest for more or carry what you have home. Roll nothing that scores and
+the day's load is lost.
 
-This is a **solo** implementation: a single player racing a fixed target. Your
-best result — the fewest turns you've ever needed to reach 10,000 — persists in
-`localStorage`.
+The dice rules are those of a folk game usually sold as Farkle. This game used that name
+until PlayMonster's registered trademark for it was noticed (US Reg. 4137725), so the game
+is now named after Ruth 2:16: "And let fall also some of the handfuls of purpose for her".
+Ruth gathers in the fields of Bethlehem, a day at a time. The folder is still `Farkle/` so
+that links keep working.
 
-## Scoring
+There are no stakes of any kind. The words that sounded like a casino ("bank", "hot dice",
+"push your luck") and the green felt have gone.
 
-The scoring core, `scoreDice(dice)`, is a pure function. It scores a set of
-dice and reports whether **every** die contributed (`allUsed`), which the game
-uses to validate that a set-aside selection is legal.
+## Mechanics
 
-| Combination | Score |
-|---|---|
-| Single **1** | 100 |
-| Single **5** | 50 |
-| Three **1**s | 1000 |
-| Three of a kind (face `n`, n≠1) | `n × 100` (e.g. three 4s = 400) |
-| Four of a kind | 1000 |
-| Five of a kind | 2000 |
-| Six of a kind | 3000 |
-| Straight 1-2-3-4-5-6 (all six dice) | 1500 |
-| Three pairs (all six dice) | 1500 |
+The scores are unchanged from the first version; README.md has the table.
 
-Dice showing **2, 3, 4, or 6** score nothing on their own — only as part of a
-three-or-more-of-a-kind, straight, or three-pairs. Four/five/six of a kind pay
-a flat 1000/2000/3000 regardless of the face value. The straight and
-three-pairs bonuses are only recognized when all six dice are involved (they
-can't occur with fewer dice anyway).
+- **A day** is one turn. Roll, pick scoring dice, then roll the others or carry.
+- **All six dice kept**: roll all six again, and the load goes on growing.
+- **An empty throw** loses the load. The dice stay on show until you go on.
+- **Twelve fields**, each with a goal, a number of days and sometimes a smallest load.
+  Winning one scores the points carried home and 200 for each day left.
+- **Three tries** for the run. Running out of days uses one and starts the field again.
+- The smallest load does not apply to one that reaches the goal.
+- On the last day a load that would not reach the goal cannot be carried, because that
+  could only lose.
+- **Race to 10,000** is the first version of the game, whole: no limit on days, and the
+  fewest days wins.
 
-## Turn flow
+### How hard it is
 
-1. **Roll** all your remaining dice (six at the start of a turn).
-2. If the roll contains **no** scoring dice, it's a **Farkle** — you lose all
-   points banked this turn and the turn ends.
-3. Otherwise you must **set aside** at least one scoring die or combination.
-   Click dice to select them and press **Set Aside**; the selection is only
-   accepted if every selected die scores. Their value is added to your *turn
-   score*.
-4. Now choose:
-   - **Roll** again with the dice you did *not* set aside (risking the turn
-     score for more), or
-   - **Bank** to add your turn score to your total and end the turn safely.
-5. **Hot dice** — if you set aside all six dice, you may roll all six again
-   while keeping your turn score.
-6. Reach **10,000** to win.
+`tests/rules.spec.js` plays each field 1,500 times as an ordinary player, who picks
+everything that scores and stops sooner with fewer dice left. That player gathers about
+530 points a day, wins the first field nearly always and the last about six times in ten,
+and with three tries gathers all twelve in rather more than one run in three.
 
 ## Controls
 
-| Input | Action |
+| Action | Keyboard or mouse | Phone or tablet |
+|---|---|---|
+| Roll, or go on to the next day | Space, R or the button | the button |
+| Pick a die or put it back | 1 to 6, or click it | tap it |
+| Pick every scoring die | A or the button | the button |
+| Carry home | C, B or the button | the button |
+| Menu | M, Esc or the button | the button |
+
+Rolling or carrying first keeps the dice that are picked. The first version needed a
+separate Set Aside press between the two, with no decision in it.
+
+## Code
+
+Plain scripts that share one scope, loaded in this order:
+
+| File | Holds |
 |---|---|
-| **Roll** button / `R` / `Space` | Roll the available dice |
-| Click a die / number keys `1`–`6` | Toggle its selection (while choosing) |
-| **Set Aside** button / `A` | Bank the selected scoring dice into the turn score |
-| **Bank** button / `B` | Add the turn score to your total and end the turn |
+| `rules.js` | scoring, which dice can score, the chance of an empty throw |
+| `fields.js` | the twelve fields and the race |
+| `scores.js` | local storage: top fives, name, field reached, the saved run |
+| `game.js` | the run under way and everything that changes it |
+| `draw.js` | the scene on the canvas |
+| `ui.js` | dice, buttons, menus and keys |
 
-## State exposed for tests
+`run` is the whole state of play and is plain JSON, saved after every change. So closing
+the page cannot take back a throw. `marks` holds 0 for a free die, 1 for a picked one
+and 2 for one kept from an earlier throw. Tests replace `rollDice` to choose the throws,
+and `pace` to remove the pauses.
 
-All logic and mutable state live at module scope so the Playwright suite can
-drive the game deterministically:
+The dice are real buttons, so they work with a screen reader and the Tab key. The canvas
+is only the scene: the sun crosses the sky with the days, and twelve sheaves fill up
+toward the goal. The layout is CSS alone; a short, wide window gets two columns.
 
-- Pure helpers: `scoreDice`, `hasScore`, `selectedScore`.
-- Actions: `startGame`, `roll`, `toggleSelect`, `setAside`, `bank`.
-- The dice roller is `rollNDice(n)` — a reassignable module-scope binding, so a
-  test can replace it with a fixed sequence to make `roll()` deterministic.
-- State: `state` (`'ready' | 'playing' | 'over'`), `turnPhase`
-  (`'await-roll' | 'select'`), `dice`, `selected`, `totalScore`, `turnScore`,
-  `remainingDice`, `turnNumber`, `best`, and `WIN_TARGET`.
+### Local storage
+
+| Key | Holds |
+|---|---|
+| `handfuls-scores` | top five runs: `{ id, name, value, field }`, `value` in points |
+| `handfuls-race` | top five races, `value` in days |
+| `handfuls-name` | the last name signed |
+| `handfuls-reached` | the last field that may be started from |
+| `handfuls-run` | the run under way |
+| `farkle-best` | read once: the old best becomes the first race entry |
+
+A score is stored the moment a run ends, under the last name used. Signing only changes
+the name, so closing the page loses nothing. Everything read back is checked. If the
+browser refuses storage, memory is used until the page closes.
+
+## Bugs found in the first version
+
+- An empty throw was wiped before it was drawn, so the turn just vanished.
+- Space on a focused button, such as Bank, rolled the dice instead of pressing it.
+- Holding a key down repeated it, and `Ctrl+R` rolled the dice instead of reloading.
+- On a phone the six dice shrank to about 44 pixels with a gap of 8.
+- Nothing could be read by a screen reader: the dice were only pixels.
+- Closing the page lost the game.
 
 ## Assumptions
 
-- **Solo, not vs. CPU** — The simplest faithful ruleset with a clear win
-  condition (race to 10,000). No opponent AI keeps the game deterministic and
-  the mechanics focused on the push-your-luck decision.
-- **"Best" = fewest turns** — Since every game reaches the same 10,000 target,
-  skill shows as *efficiency*. The best (lowest) turn count is persisted; a
-  fresh player shows `—`.
-- **No minimum to get on the board** — Some house rules require banking 500+
-  before your first score counts. Omitted as an unnecessary complication; any
-  banked amount counts.
-- **Flat four/five/six-of-a-kind values** — 1000/2000/3000, a common and
-  unambiguous schedule, chosen over the "double the triple" variants.
-- **Straight and three-pairs each pay 1500** — the widespread standard values.
-- **You may bank only your own accumulated turn score** — Banking is available
-  once you've set aside at least one scoring combination this turn; you cannot
-  bank immediately after a fresh roll without first setting dice aside.
+- "More levels" means fields with goals, leaving the dice rules alone.
+- The original game must stay playable without winning anything first, so the race is on
+  the menu from the start, with its own top five. Days and points cannot share a list.
+- Starting from a later field starts with no points.
+- The old best had no name, so it is listed as "Friend".
+- Four 1s score 1,000, the same as three, as before. Keeping three of them and rolling
+  the fourth is the better choice, and finding that out is part of the game.
