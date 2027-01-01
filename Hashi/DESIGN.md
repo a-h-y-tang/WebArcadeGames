@@ -1,92 +1,145 @@
-# Hashi (Bridges) — Design
+# Knit Together — Design
+
+Hashi (Hashiwokakero, or Bridges) on the theme of Colossians 2:2 and Ephesians 4:16.
+The folder keeps its first name, so that links to the game still work.
 
 ## Concept
 
-**Hashi** (short for *Hashiwokakero*, "build bridges"; also called **Bridges**) is a
-logic puzzle. The board holds a set of numbered **islands**. The goal is to connect
-them with **bridges** so that:
-
-1. Every bridge runs horizontally or vertically in a straight line between two
-   islands.
-2. Between any pair of islands there are **at most two** bridges.
-3. Bridges never **cross** each other and never pass over an island.
-4. Each island ends up with **exactly its number** of bridges attached.
-5. All islands form a **single connected group**.
-
-The puzzle is solved when every island's number is satisfied and the whole network
-is connected.
+Numbered houses stand on a cloth. The player ties cords between houses that face
+each other until every house has its number and all of them are one. Being joined
+together is what the puzzle is about, so the theme needed no change to the rules.
 
 ## Mechanics
 
-- Islands live on a square grid; each stores its grid position and required bridge
-  count (`req`).
-- Two islands are **neighbours** if they share a row or column with a clear straight
-  line between them (no island in between).
-- A bridge between a neighbour pair has a count of **0, 1 or 2**. Toggling a pair
-  cycles `0 → 1 → 2 → 0`.
-- **Crossing rule:** a new bridge cannot be placed if its span would share a cell
-  with an existing *perpendicular* bridge. Such a toggle is rejected (no-op).
-- An island's **degree** is the sum of its bridge counts; it is *satisfied* when the
-  degree equals `req`.
-- **Connectivity** is a breadth-first search over islands linked by bridges with a
-  positive count.
+### The board
 
-### Win / scoring
+`parseLevel()` turns a map into:
 
-- The HUD shows how many islands are satisfied (`satisfied / total`) and a **move**
-  counter (one per successful bridge toggle).
-- `isSolved()` is true when every island is satisfied *and* all islands are
-  connected. Reaching it sets `state = 'won'`.
-- The best (fewest) move count per level is stored in `localStorage`
-  (`hashi-best-<level>`), lower being better.
+| Field | Contents |
+|---|---|
+| `houses` | `{ r, c, need }` |
+| `pairs` | `{ a, b, across, cells }`: two houses that face each other, and the cells between |
+| `crossings` | For each pair, the pairs that would cross it |
+| `pairsOf` | For each house, its pairs |
+
+The cords tied are one array, `cords`, with a count for each pair. Tying goes
+0, 1, … `most`, then back to 0. A cord that would cross another is refused with a
+message and costs no move. Too many cords on a house is allowed, and shown.
+
+A board is solved when every number is right and every house can be reached. If only
+the second is missing, the game says so: it is the rule most easily forgotten.
+
+### Solver
+
+`solutions()` keeps a least and a most for each pair. It narrows them by each house's
+number and by crossings, gives up when some house can no longer be reached, and tries
+each count in turn where that is not enough. The tests check it against trying
+everything on small random boards, and check that each of the twelve has one answer.
+
+### Boards
+
+Board 1 is the original first board. The other two were replaced: the second had ten
+answers and the third was one plain ring. Boards 2 to 12 came from a random search that
+kept only boards with one answer. Difficulty was measured by how many cords no single
+house can prove (`house` -1 in a hint): none on boards 2 and 3, rising to four on board
+8 and seven on board 12. Boards 9 to 12 allow three cords, after Ecclesiastes 4:12, "a
+threefold cord"; board 9 is easier again, to bring the new rule in.
+
+### Hints
+
+`nextHint()` answers in this order:
+
+1. a cord that is not in the answer;
+2. a cord that one house proves, because its other neighbours cannot take all it has
+   left. The house is ringed and the message says so;
+3. any other cord of the answer.
+
+A second press before moving costs nothing.
+
+### Journeys, points and high scores
+
+A journey is all twelve boards in order. `boardPoints()` gives 100 a board, less 2 a
+move over par and 20 a hint, with a floor of 10. Every cord ends at two houses, so par
+is half the sum of the numbers. On a journey, Undo and Reset keep the moves counted;
+otherwise a board could be tried freely and scored as perfect.
+
+The list holds five scores, ranked by points, then time, then age. Time is counted only
+while a board is in play. A score that makes the list asks for a name. The journey stays
+saved, marked `over`, until the name is in, so closing the page there does not lose it.
+
+### Screens
+
+`state` is `title`, `playing`, `solved` or `complete`. One card (`showPanel()`) serves
+as title, solved board, board list, name form and high scores. While it is up,
+everything behind it is `inert`.
 
 ## Controls
 
-- **Click an island, then click a neighbour** to toggle the bridge between them.
-- **Or drag** from one island to a neighbouring island.
-- Clicking an island toggles its selection; clicking empty space clears it.
-- **R:** restart the current level.
-- **N:** advance to the next level.
-- **Level buttons:** jump directly to a level.
+| Input | Action |
+|---|---|
+| Click or tap a house, then one it faces | Tie |
+| Drag from a house | Tie in that direction, even if the drag stops short |
+| Click or tap between two houses | Tie. Where two ways cross, the one that has a cord |
+| Right-click between two houses | Take one cord off |
+| Arrows; `Space`, then an arrow | Walk between houses; hold one, then tie that way |
+| `U` / `H` / `R` / `N` / `Esc` | Undo / hint / reset / next board / menu |
 
-## Levels
+Only the first finger down counts.
 
-Three hand-crafted puzzles, each built from a known valid solution so it is
-guaranteed solvable with all islands satisfied and connected:
+## Layout
 
-| Level | Grid | Islands | Notes |
-|---|---|---|---|
-| 1 | 5×5 | 4 | Corner loop — a gentle introduction |
-| 2 | 7×7 | 9 | 3×3 lattice with double bridges |
-| 3 | 5×5 | 8 | Octagon; interior pairs create crossing choices |
+`fitBoard()` makes the board as large as the window allows once everything around it
+has been measured. In a short, wide window (a phone on its side) the rest moves into a
+column beside it. The message keeps room for two lines, so that the board does not
+change size as messages come and go. The canvas is drawn at the screen's own resolution.
 
-## Code structure
+## Code layout
 
-`game.js` exposes a compact, rendering-independent API on the global scope so the
-Playwright suite can drive the puzzle deterministically:
+| File | Contents |
+|---|---|
+| `rules.js` | The boards, the rules, the solver, hints and points; never touches the page |
+| `scores.js` | Everything saved in the browser, checked as it is read |
+| `draw.js` | The picture; only reads the state |
+| `game.js` | State, journeys, panels, input and fitting |
+| `tests/boards.spec.js` | The rules, the solver, hints and every board |
+| `tests/journey.spec.js` | Title, journeys, scores, saves, mouse, keyboard, window sizes |
+| `tests/knit-together.touch.spec.js` | Play on an emulated phone |
 
-- State: `GRID`, `state` (`'ready' | 'running' | 'won'`), `level`, `islands`
-  (list of `{r, c, req}`), `bridges` (pair key → count), `moves`, `LEVELS`.
-- Actions: `startGame(level)`, `toggleBridge(i, j)`.
-- Queries: `neighborsOf(i)`, `bridgeCount(i, j)`, `islandDegree(i)`,
-  `isSatisfied(i)`, `satisfiedCount()`, `allConnected()`, `isSolved()`,
-  `islandIndexAt(r, c)`, `pointerToCell(x, y)`.
+State lives on the global scope, as in the other games here, so that the tests can
+drive the engine directly.
 
-Rendering is a plain 2-D canvas: grid dots, single/double bridge lines, and numbered
-island discs (green when satisfied). All logic is pure and unit-testable.
+### Saved in localStorage
+
+| Key | Contents |
+|---|---|
+| `knittogether-best` | Fewest moves per board, without hints |
+| `knittogether-progress` | Highest board open; one more than there are once all are solved |
+| `knittogether-run` | The journey in hand |
+| `knittogether-scores` | The top five |
+| `knittogether-name` | The last name signed |
+
+If the browser refuses storage, all of this is kept in memory until the page closes.
+
+## Bugs fixed
+
+1. A refused cord gave no sign, so the game seemed not to have heard the press.
+2. With every number right but the houses in two groups, nothing said what was wrong.
+3. `R`, `N` and Ctrl+R worked the game even behind the title, and restarted a board
+   just solved.
+4. A drag that ended off the board or short of a house was lost.
+5. A second finger replaced the first one's house.
+6. The game could not be played by keyboard.
+7. The board was a fixed 560 × 560 picture: blurred on phones and cut off in short windows.
+8. The solved panel covered the board at once.
+9. The second board had ten answers, so it could not be reasoned out.
 
 ## Assumptions
 
-Where the task was ambiguous, the simpler interpretation was chosen and recorded
-here:
-
-- **Scoring is move count, not a timer.** Lower is better; simplest to test.
-- **Puzzles are hand-crafted from a known solution** rather than procedurally
-  generated. This guarantees each shipped level is solvable. Puzzles may admit more
-  than one solution (uniqueness is not enforced) — correctness and solvability were
-  prioritised over guaranteeing a single answer.
-- **Toggling cycles 0 → 1 → 2 → 0.** There is no separate "erase" gesture; cycling
-  past two removes the bridge.
-- **A rejected (crossing) toggle is a silent no-op** and does not count as a move.
-- **Bridges are undirected**; a pair is stored under one canonical key regardless of
-  which island the player started from.
+- **"Home screen" is the game's title screen.** The high scores are one press away there.
+  The game browser has no place for scores.
+- **Only journeys go on the list.** Single boards are for practice and keep their own best.
+- **Old bests (`hashi-best-N`) are not carried over.** Two of the three boards are gone,
+  and there was never a score.
+- **A hinted board opens the next one but sets no best.**
+- **Names are up to twelve characters**; a blank one becomes "Friend".
+- **The difficulty of the boards was judged by measurement**, not by people.

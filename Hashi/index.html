@@ -3,34 +3,80 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hashi (Bridges)</title>
+    <title>Knit Together</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Hashi</h1>
-        <div id="hud">
-            <span>Islands: <strong id="satisfied">0 / 0</strong></span>
-            <span>Moves: <strong id="moves">0</strong></span>
-            <span>Best: <strong id="best">—</strong></span>
+    <main>
+        <div id="play" class="play">
+            <header class="stats">
+                <div class="stat"><span class="label">Board</span><span id="level"></span></div>
+                <div class="stat"><span class="label">Houses</span><span id="houses"></span></div>
+                <div class="stat"><span class="label">Moves</span><span id="moves"></span></div>
+                <div class="stat"><span class="label">Par</span><span id="par"></span></div>
+                <div class="stat"><span class="label">Best</span><span id="best"></span></div>
+            </header>
+            <div class="subhead">
+                <h2 id="level-name"></h2>
+                <span id="run"></span>
+            </div>
+            <canvas id="canvas" role="img" aria-label="The board of numbered houses and the cords between them"></canvas>
+            <p id="message"></p>
+            <div class="tools">
+                <button id="btn-undo" type="button">Undo</button>
+                <button id="btn-hint" type="button">Hint</button>
+                <button id="btn-reset" type="button">Reset</button>
+                <button id="btn-menu" type="button">Menu</button>
+            </div>
+            <footer class="help">
+                <span><kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&larr;</kbd> <kbd>&rarr;</kbd> walk</span>
+                <span><kbd>Space</kbd> hold a house, then an arrow ties</span>
+                <span><kbd>U</kbd> undo</span>
+                <span><kbd>H</kbd> hint</span>
+                <span><kbd>R</kbd> reset</span>
+                <span><kbd>Esc</kbd> menu</span>
+            </footer>
         </div>
-        <div id="levels"></div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="560" height="560"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Hashi</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Connect the islands with bridges so every number is satisfied</p>
-                <button id="btn-start">Start Game</button>
+
+        <div id="overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" hidden>
+            <div class="card" tabindex="-1">
+                <h1 id="overlay-title"></h1>
+                <p id="overlay-sub"></p>
+                <p id="overlay-points"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">Your name</label>
+                    <input id="name-input" type="text" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit" class="primary">Save</button>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col"></th><th scope="col">Name</th><th scope="col">Points</th><th scope="col">Time</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <nav id="level-select" class="levels" aria-label="Boards" hidden></nav>
+                <blockquote id="overlay-verse"></blockquote>
+                <div class="buttons">
+                    <button id="btn-next" type="button" class="primary" hidden></button>
+                    <button id="btn-again" type="button" hidden></button>
+                    <button id="btn-journey" type="button" class="primary" hidden></button>
+                    <button id="btn-end" type="button" hidden></button>
+                    <button id="btn-boards" type="button" hidden>Boards</button>
+                    <button id="btn-scores" type="button" hidden>High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
             </div>
         </div>
-        <p id="controls-hint">Click a dot then a neighbour (or drag between them) &nbsp;·&nbsp; R restart &nbsp;·&nbsp; N next level</p>
-    </div>
+
+        <div id="announce" aria-live="polite"></div>
+    </main>
+
+    <script src="rules.js"></script>
+    <script src="scores.js"></script>
+    <script src="draw.js"></script>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            buttons: [{ label: 'Restart', key: 'r', small: true }, { label: 'Next', key: 'n', small: true }], say: [[/\s*·\s*R restart\s*·\s*N next level/g, ''], [/Click/g, 'Tap'], [/click/g, 'tap']] });
+        // fit: the game sizes its own board, see fitBoard().
+        TouchControls.init({ fit: false, say: [[/^Click/, 'Tap'], [/\bclick\b/g, 'tap']], hide: '.help' });
     </script>
 </body>
 </html>
