@@ -127,6 +127,36 @@ test.describe('the twelve fields', () => {
         expect(await page.evaluate(() => [state, level])).toEqual(['playing', 2]);
     });
 
+    test('an earlier field does not take back later ones, and the menu offers the next', async ({ page }) => {
+        await open(page, { 'defender-reached': '7' });
+        await start(page, 2);
+        await page.evaluate(() => finishField());
+        await page.waitForTimeout(SETTLE);
+        await page.locator('#btn-home').click();
+        expect(await page.evaluate(() => [reached, loadReached(), pick])).toEqual([7, 7, 3]);
+    });
+
+    test('Play Again after the twelfth goes back to the first', async ({ page }) => {
+        await start(page, 12);
+        await page.evaluate(() => finishField());
+        await page.waitForTimeout(SETTLE);
+        await page.locator('#btn-start').click();
+        expect(await page.evaluate(() => [state, level, score, won])).toEqual(['playing', 1, 0, false]);
+    });
+
+    test('the two seconds start again with each field and each wind', async ({ page }) => {
+        await start(page);
+        const r = await page.evaluate(() => {
+            clearIn = 0.1;
+            step(1 / 60); // the one far wind is still there
+            const again = clearIn;
+            clearIn = 0;
+            startGame(2);
+            return [again, clearIn];
+        });
+        expect(r).toEqual([2, 2]);
+    });
+
     test('after a game over the same field is tried again, from nothing', async ({ page }) => {
         await start(page, 5);
         await finish(page, 0);
@@ -268,6 +298,52 @@ test.describe('saves', () => {
     });
 });
 
+test.describe('two tabs, and a page that is closed for you', () => {
+    test('a second tab does not wipe out what the first has saved', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.evaluate(() => {
+            localStorage.setItem('defender-reached', '6'); // the other tab
+            localStorage.setItem('defender-best', '14000');
+            finishField();
+        });
+        expect(await page.evaluate(() => [localStorage.getItem('defender-reached'), localStorage.getItem('defender-best'), reached, best]))
+            .toEqual(['6', '14000', 6, 14000]);
+    });
+
+    test('the best score is saved as soon as the page is hidden', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.evaluate(() => { score = 5000; window.dispatchEvent(new Event('blur')); });
+        expect(await page.evaluate(() => localStorage.getItem('defender-best'))).toBe('5000');
+    });
+});
+
+test.describe('the page in motion', () => {
+    test('the frame loop moves the game and paints it', async ({ page }) => {
+        await open(page);
+        await start(page);
+        const shot = () => page.evaluate(() => canvas.toDataURL());
+        await page.evaluate(() => { crane.safe = 0; keys.right = true; autoStep = true; });
+        const [x, before] = [await page.evaluate(() => crane.x), await shot()];
+        await expect.poll(() => page.evaluate((from) => worldDx(from, crane.x), x)).toBeGreaterThan(50);
+        expect(await shot()).not.toBe(before);
+    });
+
+    test('the half second after a game ends ignores every press', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.evaluate(() => { score = 300; endGame(); });
+        await page.evaluate(() => {
+            btnStart.click();
+            btnHome.click();
+            nameForm.requestSubmit();
+        });
+        expect(await page.evaluate(() => state)).toBe('over');
+        await expect(page.locator('#name-form')).toBeVisible();
+    });
+});
+
 test.describe('keys', () => {
     test.beforeEach(({ page }) => open(page));
 
@@ -360,6 +436,26 @@ test.describe('window sizes', () => {
             expect(Math.max(m.r.width / w, m.r.height / h)).toBeGreaterThan(0.75);
         });
     }
+
+    for (const w of [320, 344, 360, 390]) {
+        test(`large scores still fit ${w} across`, async ({ page }) => {
+            await page.setViewportSize({ width: w, height: 640 });
+            await open(page, { 'defender-best': '234567' });
+            await start(page, 12);
+            await page.evaluate(() => { score = 123450; updateHud(); });
+            const r = await page.evaluate(() => [document.documentElement.scrollWidth,
+                document.getElementById('best').getBoundingClientRect().right]);
+            expect(Math.max(...r)).toBeLessThanOrEqual(w);
+        });
+    }
+
+    test('the board is drawn with the screen\'s own pixels', async ({ browser }) => {
+        const page = await browser.newPage({ deviceScaleFactor: 2 });
+        await open(page);
+        const [pixels, shown] = await page.evaluate(() => [canvas.width, canvas.getBoundingClientRect().width]);
+        expect(pixels).toBe(Math.round(shown * 2));
+        await page.close();
+    });
 
     test('every card fits a short window or scrolls to its buttons', async ({ page }) => {
         await page.setViewportSize({ width: 640, height: 320 });

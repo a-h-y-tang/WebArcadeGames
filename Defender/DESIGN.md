@@ -12,8 +12,8 @@ they fall and set them down again. You cannot see the whole field, so the game i
 reading the map, choosing what to save, and getting there in time.
 
 The game was Defender, which is the name of a 1981 arcade game: a spaceship, aliens that
-abducted people, endless waves and one saved score. The rules, points and controls are
-the same. The name, the theme, the twelve fields, the menus and the high scores are new.
+abducted people, endless waves and one saved score. The controls are the same, and so
+are the rules and points but for the few changes listed below. The name, the theme, the twelve fields, the menus and the high scores are new.
 The folder, the game browser id and the `defender-` storage keys keep the old name, so
 links and saved best scores still work.
 
@@ -105,7 +105,9 @@ up to three per CSS pixel.
 | `defender-name` | the last name used |
 
 If the browser blocks storage they last as long as the page. A top five score nobody
-signs, or a game left halfway, is kept under the last name used.
+signs, or a game left halfway, is kept under the last name used. Hiding the page saves the
+best score at once, as a phone may then close it without warning. Another tab's progress
+is read again before anything is written over it.
 
 ## Tests
 
@@ -139,8 +141,10 @@ that makes a field unfair fails.
    that is hit turns for home, and another comes.
 3. **Sheaves stand still.** The people they replace wandered a few steps; sheaves that
    walked would look wrong, and it makes no difference to play.
-4. **A calm drops a sheaf instead of losing it.** This is the one rule that is different,
-   and it is listed under the bugs.
+4. **Rules that are different from the old game:** a calm drops a sheaf instead of losing
+   it, and melts hail; every fourth field gives a crane more; the field bonus is 100 × the
+   field, as the old README said, where the code paid for the wave after; and `X` works as
+   well as `B`.
 5. **The endless waves became twelve fields,** each with fresh sheaves. The first is
    gentler than the old first wave so that a new player can finish one. The winds blow in
    over time, not all at once: a field was over in about fifteen seconds before.

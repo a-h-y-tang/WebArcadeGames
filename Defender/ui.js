@@ -258,6 +258,7 @@ document.addEventListener('keyup', (e) => {
 function leave() {
     letGo();
     pauseGame();
+    keepBest(); // a phone may close a hidden page without another word
 }
 window.addEventListener('blur', leave);
 document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });

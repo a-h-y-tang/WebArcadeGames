@@ -459,7 +459,9 @@ function nextField() {
     if (state === 'cleared') play(level + 1);
 }
 
+// Another tab may have saved since this page was opened, so look again before writing.
 function keepBest() {
+    best = Math.max(best, loadBest());
     if (score <= best) return;
     best = score;
     store.set(BEST_KEY, String(best));
@@ -476,7 +478,7 @@ function finishField() {
     }
     if (level % EXTRA_LIFE_EVERY === 0) lives += 1;
     calms = Math.min(MAX_CALMS, calms + 1);
-    reached = Math.max(reached, level + 1);
+    reached = Math.max(reached, loadReached(), level + 1);
     store.set(REACHED_KEY, String(reached));
     keepBest();
     state = 'cleared';

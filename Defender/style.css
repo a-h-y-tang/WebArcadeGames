@@ -140,6 +140,13 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
     clip-path: inset(50%);
 }
 
+/* A narrow phone: room for six figures in each of the scores. */
+@media (max-width: 385px) {
+    .hud { gap: 4px; }
+    .stat .label { font-size: 11px; }
+    .stat strong { font-size: 14px; }
+}
+
 /* A short, wide window. With touch buttons either side of the board, as on a phone
    held sideways, there is room above the left ones for the HUD. */
 @media (max-height: 480px) and (min-aspect-ratio: 4/3) {

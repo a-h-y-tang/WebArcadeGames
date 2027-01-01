@@ -273,6 +273,7 @@ test.describe('whirlwinds', () => {
 
     test('come down on the nearest sheaf and lift it', async ({ page }) => {
         const r = await page.evaluate(() => {
+            sheaves.forEach((o, i) => { o.x = 100 + i * 300; });
             const s = sheaves[0];
             const w = addWind({ x: s.x + 30, y: 250 });
             w.rest = 1e9; // no hail
@@ -299,7 +300,7 @@ test.describe('whirlwinds', () => {
         await expect(page.locator('#left')).toHaveText('9');
     });
 
-    test('with nothing left to lift they drift, and the field can still be finished', async ({ page }) => {
+    test('with nothing left to lift they drift where the crane can reach them', async ({ page }) => {
         const r = await page.evaluate(() => {
             sheaves.forEach((s) => { s.state = 'held'; });
             const w = addWind({ x: crane.x + 700, y: 300 });
@@ -341,6 +342,23 @@ test.describe('whirlwinds', () => {
             return [right, hail.length];
         });
         expect(r).toEqual([true, 0]);
+    });
+
+    test('hail has its own speed, and storms throw harder and more often', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            const made = [false, true].map((storm) => {
+                const w = addWind({ x: crane.x + 200, y: 100, storm, still: true });
+                addHail(w);
+                const h = hail.at(-1);
+                let rest = 0;
+                for (let i = 0; i < 300; i++) rest += hailRest(w) / 300;
+                return { speed: Math.round(Math.hypot(h.vx, h.vy)), rest: rest * field().pace };
+            });
+            return made;
+        });
+        expect(r.map((m) => m.speed)).toEqual([260, 312]);
+        expect(r[0].rest).toBeCloseTo(2.7, 0);
+        expect(r[1].rest).toBeLessThan(r[0].rest - 0.6);
     });
 
     test('storms chase the crane, within a top speed', async ({ page }) => {
@@ -458,12 +476,12 @@ test.describe('losing a crane', () => {
                 if (w === 'hail') hail.push({ x: crane.x, y: crane.y, vx: 0, vy: 0, life: 1 });
                 else addWind({ x: crane.x + 8, y: crane.y, still: true });
                 step(1 / 60);
-                const one = [lives, crane.safe > 1.5, hail.length, score];
+                const one = [lives, crane.safe > 1.5, hail.length, score, crane.y];
                 hail.push({ x: crane.x, y: crane.y, vx: 0, vy: 0, life: 1 });
                 step(1 / 60);
                 return [...one, lives, state];
             }, what);
-            expect(r).toEqual([2, true, 0, 0, 2, 'playing']);
+            expect(r).toEqual([2, true, 0, 0, 200, 2, 'playing']);
         });
     }
 
@@ -514,6 +532,38 @@ test.describe('pause', () => {
         await page.keyboard.press('p');
         expect(await page.evaluate(() => state)).toBe('over');
     });
+});
+
+test('everything the player must see is painted, in the view and on the map', async ({ page }) => {
+    await start(page);
+    const r = await page.evaluate(() => {
+        toCome = 0;
+        sheaves.forEach((s, i) => { s.x = wrapX(crane.x + 1000 + i * 20); });
+        // Whether anything in a box round a place changes when a thing is put there.
+        const box = (x, y) => {
+            const k = canvas.width / viewW;
+            return ctx.getImageData((x - 12) * k, (y - 12) * k, 24 * k, 24 * k).data.join();
+        };
+        const shows = (list, thing) => {
+            const at = [[screenX(thing.x), thing.y + MAP_H], [mapX(thing.x), mapY(thing.y)]];
+            draw();
+            const before = at.map(([x, y]) => box(x, y));
+            list.push(thing);
+            draw();
+            const seen = at.map(([x, y], i) => box(x, y) !== before[i]);
+            list.pop();
+            return seen;
+        };
+        const at = { x: wrapX(crane.x + 200), y: 120 };
+        return {
+            wind: shows(winds, { ...at, storm: false, turn: 0 }),
+            storm: shows(winds, { ...at, storm: true, turn: 0 }),
+            sheaf: shows(sheaves, { ...at, state: 'standing' }),
+            hail: shows(hail, { ...at })[0],
+            gust: shows(gusts, { ...at, dir: 1, life: 1 })[0],
+        };
+    });
+    expect(r).toEqual({ wind: [true, true], storm: [true, true], sheaf: [true, true], hail: true, gust: true });
 });
 
 test('every field draws without an error, and the board is not blank', async ({ page }) => {
