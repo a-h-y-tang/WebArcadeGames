@@ -1,50 +1,66 @@
-# Rally-X
+# Rocks of the Wild Goats
 
-A top-down maze driving game. Sweep every flag out of a scrolling maze while red
-chase cars hunt you down — and dump smoke to spin them out when they get close.
+> Then Saul took three thousand chosen men out of all Israel, and went to seek
+> David and his men upon the rocks of the wild goats. — 1 Samuel 24:2
 
-![Rally-X](screenshot.png)
+You run for David. Gather his friends out of twelve hiding places, from the stone
+Ezel to the hill of Hachilah, before Saul's searchers find you. Scatter a little
+grain and the wild goats crowd the path behind you.
 
-## Playing
+The places and verses are from 1 Samuel 20–27. The mazes, the runner and the goats
+that come for grain are made up for the game.
 
-Open `index.html` in any browser. No build step, no server.
+Open `index.html` in any browser. There is no build step and no server.
+
+![Rocks of the Wild Goats](screenshot.png)
+
+## How to play
+
+Reach every friend to clear a place. The maze is bigger than the board; the map
+shows all of it.
+
+- **The singer**, in gold, makes every friend after him count double, so look for
+  him first.
+- **Grain** is your food as well as your defence. The bag lasts about a minute.
+- **Goats** come to a handful of grain, behind you. A searcher who runs into them
+  is held for three seconds, and you can slip past him.
+- **Bread** puts back 40% of the bag.
+- **Caves** come in pairs of one colour. Go in at one and you come out at the
+  other. Searchers do not know the way.
+- **Searchers**, in red, come straight for you, but you are faster. **Scouts**, in
+  black, make for the road ahead of you.
+
+Being caught, or running out of grain, costs a life and sends you back to the
+middle with a full bag. Friends you have gathered stay gathered.
 
 ## Controls
 
-| Input | Action |
+| Key | Touch | Action |
+|---|---|---|
+| Arrows or `W` `A` `S` `D` | d-pad, or swipe on the board | run; the next turn is remembered |
+| `Space` or `Enter` | Grain | scatter grain |
+| `P` | ❚❚ | pause |
+
+It plays on a phone, upright or sideways, and on any size of window.
+
+## Scoring
+
+| | Points |
 |---|---|
-| Arrow keys / `WASD` | Steer |
-| `Space` | Start · drop a smoke screen |
-| `P` | Pause / resume |
+| A friend | 100 |
+| A friend after the singer | 200 |
+| Each 1% of grain left when a place is cleared | 10 |
 
-## How it works
+You have three lives, and gain one after the fourth and eighth places. Any place
+you have reached can be started from the menu.
 
-* **Flags.** Eight flags are hidden in each maze. Drive over one to bank 100
-  points. One of them is the purple **special flag** — grab it early and every
-  flag you collect afterwards is worth double.
-* **Chase cars.** Two red cars start in the far corners and path through the
-  maze straight at you; a third joins on level 2, up to five. They are slower
-  than you and only pick a new direction at tile centres, so tight corners are
-  your friend. One touch wrecks you.
-* **Smoke screen.** `Space` dumps a cloud behind your car for 6 fuel. Any
-  chaser that drives into it spins out for three seconds — long enough to grab
-  the flag it was guarding.
-* **Fuel.** The tank burns steadily while you drive and pays out `10 x` whatever
-  is left when you clear the level. Run it dry and you wreck the car, so the
-  smoke you spend is a real trade.
-* **Radar.** The panel on the right shows the whole maze at once: your car, the
-  flags still out there, the chasers, and the slice of the world currently on
-  screen.
+The best five scores are kept in the browser with the names you give them. Open
+them with **High scores** on the menu.
 
-Clearing every flag rolls into the next level: a fresh maze, a full tank and one
-more car on your tail. You get three cars; the best score is kept in the
-browser.
-
-## Development
-
-The design notes are in [DESIGN.md](DESIGN.md). Tests are Playwright specs in
-`tests/`:
+## Tests
 
 ```powershell
 npx playwright test RallyX/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how it works.

@@ -242,7 +242,7 @@ From the polish pass:
 
 - **Theme.** `CLAUDE.md` prefers a Christian theme where a game can take one. This
   one was already about gathering flags, so the twelve tribes' banners fit without
-  touching the rules. It also sets the game apart from Rally-X in this collection.
+  touching the rules. It also sets the game apart from Rocks of the Wild Goats (once Rally-X) in this collection.
 - **Name and ids unchanged.** Folder, title, storage key and catalogue id stay, so
   links and saved best scores still work.
 - **Twelve stages and an ending** replace endless levels. The pursuers' speed used
