@@ -522,6 +522,15 @@
     "thumbnail": "games/Hearts/screenshot.png"
   },
   {
+    "id": "lost-coin",
+    "name": "Lost Coin",
+    "description": "Sweep the house by lamplight for the coin that was lost - jump the beams, ride the scaffolds, gather every silver piece",
+    "category": "Action",
+    "dir": "LostCoin",
+    "path": "games/LostCoin/index.html",
+    "thumbnail": "games/LostCoin/screenshot.png"
+  },
+  {
     "id": "hex",
     "name": "Hex",
     "description": "Strategic hexagonal board game",
