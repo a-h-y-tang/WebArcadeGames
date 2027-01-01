@@ -7,6 +7,8 @@ const REACHED_KEY = 'rejoicing-reached';
 const SCORES_KEY = 'rejoicing-scores';
 const NAME_KEY = 'rejoicing-name';
 
+const PENDING_KEY = 'rejoicing-pending'; // in sessionStorage: see keepPending()
+
 const TOP = 5;
 const NAME_LENGTH = 12;
 const DEFAULT_NAME = 'Friend';
@@ -69,6 +71,25 @@ function addScore(name, points, placeNumber) {
 function loadBest() {
     const saved = [BEST_KEY, OLD_BEST_KEY].map((key) => Number(store.get(key))).filter(isCount);
     return Math.max(0, ...saved, ...loadScores().map((s) => s.score));
+}
+
+// A phone may throw a hidden page away without a word. The score it would have signed is
+// kept aside until it is in the list, and put there when the page comes back. It is kept
+// for this tab alone, so that another tab does not add it while this one plays on.
+
+function keepPending(pending) {
+    try {
+        if (pending) window.sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending));
+        else window.sessionStorage.removeItem(PENDING_KEY);
+    } catch (_) { /* blocked: then it cannot be kept */ }
+}
+
+function addPending() {
+    try {
+        const { score, place } = JSON.parse(window.sessionStorage.getItem(PENDING_KEY)) || {};
+        if (isCount(score) && place >= 1 && place <= PLACES.length) addScore(store.get(NAME_KEY), score, place);
+    } catch (_) { /* damaged or blocked */ }
+    keepPending(null);
 }
 
 /** How many stretches are open, from 1. */

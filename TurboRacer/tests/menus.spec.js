@@ -193,11 +193,46 @@ test.describe('saves', () => {
             .toEqual(['6', '4000', 6, 4000]);
     });
 
+    const hide = (page) => page.evaluate(() => {
+        Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    test('a page the browser throws away while hidden has its score in the list when it is back', async ({ page }) => {
+        await open(page, { 'rejoicing-name': 'Ruth' });
+        await start(page, 2);
+        await page.evaluate(() => { score = 900; });
+        await hide(page);
+        // Thrown away: no pagehide reaches the game.
+        await page.evaluate(() => window.addEventListener('pagehide', (e) => e.stopImmediatePropagation(), { capture: true }));
+        await page.evaluate(() => { state = 'idle'; });
+        await page.reload();
+        expect(await savedScores(page)).toEqual([{ name: 'Ruth', score: 900, place: 2 }]);
+        await page.reload();
+        expect(await savedScores(page)).toHaveLength(1);
+    });
+
+    test('a drive hidden and then gone on with is in the list once', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.evaluate(() => { score = 400; });
+        await hide(page);
+        await page.evaluate(() => resumeGame());
+        await finish(page, 600);
+        await hide(page);
+        await page.locator('#name-input').fill('Ruth');
+        await page.keyboard.press('Enter');
+        await hide(page);
+        await page.reload();
+        expect(await savedScores(page)).toEqual([{ name: 'Ruth', score: 600, place: 1 }]);
+    });
+
     test('the best score is saved as soon as the page is hidden', async ({ page }) => {
         await open(page);
         await start(page);
         await page.evaluate(() => { score = 900; window.dispatchEvent(new Event('blur')); });
         expect(await page.evaluate(() => localStorage.getItem('rejoicing-best'))).toBe('900');
+        await expect(page.locator('#best')).toHaveText('900');
     });
 });
 
@@ -312,6 +347,35 @@ test.describe('keys and buttons', () => {
         await page.keyboard.press('Space');
         expect(await stateNow(page)).toBe('idle');
         await expect(page.locator('#overlay-title')).toHaveText('High Scores');
+    });
+
+    test('a name typed outside its box starts nothing', async ({ page }) => {
+        await start(page);
+        await finish(page, 300);
+        await page.locator('#overlay-title').click();
+        await page.keyboard.type('Ruthwr');
+        expect(await stateNow(page)).toBe('over');
+        await expect(page.locator('#name-input')).toHaveValue('Ruthwr');
+    });
+
+    test('a steering key held on the menu steers once the drive starts', async ({ page }) => {
+        await page.keyboard.down('ArrowRight');
+        await page.keyboard.press('Space');
+        await advance(page, 100);
+        expect(await page.evaluate(() => player.x)).toBeGreaterThan(200);
+    });
+
+    test('Tab does not reach what the card covers', async ({ page }) => {
+        await page.keyboard.press('Tab');
+        await expect(page.locator('#btn-start')).toBeFocused();
+        await expect(page.locator('#btn-pause')).toBeDisabled();
+        await start(page);
+        await expect(page.locator('#btn-pause')).toBeEnabled();
+    });
+
+    test('a browser without roundRect draws the game all the same', async ({ page }) => {
+        await start(page);
+        await page.evaluate(() => { delete CanvasRenderingContext2D.prototype.roundRect; draw(); });
     });
 
     test('browser shortcuts are left alone', async ({ page }) => {

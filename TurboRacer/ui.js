@@ -59,7 +59,7 @@ function screenText(name) {
     case 'paused': return ['Paused', `${level}. ${place().name}`, 'Press P to resume', 'Resume'];
     case 'over': return ['Game Over', total, `Your last wheel went at ${place().name}, stretch ${level} of ${PLACES.length}.`, 'Try Again'];
     case 'won': return ['Home, rejoicing!', total, quote(place()), 'Play Again'];
-    default: return ['On His Way Rejoicing', '', TITLE_VERSE, 'Start Game'];
+    default: return ['On His Way Rejoicing', best ? `Best: ${best} pts` : '', TITLE_VERSE, 'Start Game'];
     }
 }
 
@@ -95,6 +95,7 @@ function showScreen(name) {
     showScores(name === 'scores' || (ended && !signing));
 
     overlay.classList.add('visible');
+    btnPause.disabled = true; // the card covers it
     overlay.scrollTop = 0;
     byId('live').textContent = [title, line, sub].filter(Boolean).join('. ');
     if (signing) {
@@ -106,6 +107,7 @@ function showScreen(name) {
 
 function hideOverlay() {
     overlay.classList.remove('visible');
+    btnPause.disabled = false;
     if (document.activeElement) document.activeElement.blur(); // keys go to the game
 }
 
@@ -135,6 +137,7 @@ function showScores(visible, mine = -1) {
 function signScore(name) {
     signing = false;
     nameForm.hidden = true;
+    keepPending(null);
     if (name && name.trim()) store.set(NAME_KEY, cleanName(name));
     return addScore(name, score, level);
 }
@@ -179,6 +182,7 @@ btnStart.addEventListener('click', proceed);
 btnAgain.addEventListener('click', startAgain);
 btnHome.addEventListener('click', () => { if (!settling()) goHome(); });
 btnScores.addEventListener('click', () => { showScreen('scores'); btnHome.focus(); });
+// Let go of first: once disabled it would swallow the keys.
 btnPause.addEventListener('click', () => { btnPause.blur(); pauseGame(); });
 
 function choose(e, by) {
@@ -228,17 +232,20 @@ const keyName = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
 function steeringKey(e, key) {
     e.preventDefault();
     const way = STEERING[key];
-    if (screen === 'menu' && state === 'idle') {
-        if (!e.repeat) (way === 'left' ? btnPrev : btnNext).click();
-        return;
-    }
     held.add(key);
     keys[way] = true;
+    if (screen === 'menu' && state === 'idle') {
+        if (!e.repeat) (way === 'left' ? btnPrev : btnNext).click();
+    }
 }
 
 document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target === nameInput) return;
     const key = keyName(e);
+    if (signing && !settling() && !e.repeat && key.length === 1 && key !== ' ') {
+        nameInput.focus(); // a name, begun outside its box: the letter lands in it
+        return;
+    }
     if (STEERING[key]) {
         steeringKey(e, key);
     } else if (GO.has(key)) {
@@ -290,7 +297,10 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
 function leave() {
     letGo();
     pauseGame();
-    if (state !== 'idle') keepBest(); // a phone may close a hidden page without another word
+    // A phone may throw a hidden page away without another word.
+    if (state === 'paused' || signing) keepPending({ score, place: level });
+    if (state !== 'idle') keepBest();
+    updateHud();
 }
 window.addEventListener('blur', leave);
 document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
@@ -307,16 +317,18 @@ const MAX_BOARD_H = 960;
  * touch buttons get a strip along the bottom; held sideways the board goes between them.
  */
 function fitBoard() {
+    // Read once: a page that is too wide for a moment makes a phone report a wider window.
+    const { innerWidth, innerHeight } = window;
     const bar = byId('tc-bar');
-    const upright = window.innerWidth <= window.innerHeight;
+    const upright = innerWidth <= innerHeight;
     const pad = { bottom: 0, left: 0, right: 0 };
     if (bar && upright) {
         pad.bottom = bar.offsetHeight;
     } else if (bar) {
         const groups = [...bar.children].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
         for (const r of groups) {
-            if (r.left + r.right < window.innerWidth) pad.left = Math.max(pad.left, r.right + 6);
-            else pad.right = Math.max(pad.right, window.innerWidth - r.left + 6);
+            if (r.left + r.right < innerWidth) pad.left = Math.max(pad.left, r.right + 6);
+            else pad.right = Math.max(pad.right, innerWidth - r.left + 6);
         }
     }
     const { style } = document.body;
@@ -326,8 +338,8 @@ function fitBoard() {
 
     const body = getComputedStyle(document.body);
     const num = (v) => parseFloat(v) || 0;
-    const roomH = window.innerHeight - num(body.paddingTop) - num(body.paddingBottom);
-    const roomW = window.innerWidth - num(body.paddingLeft) - num(body.paddingRight);
+    const roomH = innerHeight - num(body.paddingTop) - num(body.paddingBottom);
+    const roomW = innerWidth - num(body.paddingLeft) - num(body.paddingRight);
     // The hint below the board wraps differently at different widths, so its
     // height depends on the answer: settle in a few passes, only ever shrinking.
     let width = Infinity;

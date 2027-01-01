@@ -27,7 +27,8 @@ Assumptions for why the name is not.
 | `ui.js` | HUD, menus, input, fitting the screen, the frame loop |
 
 They are classic scripts loaded in that order, so the tests reach every name.
-`game.js` calls `showScreen`, `hideOverlay` and `updateHud` in `ui.js`.
+`game.js` calls `showScreen`, `hideOverlay` and `updateHud` in `ui.js`, and `draw.js` asks it
+whether the game is `playing()`.
 
 ## Mechanics
 
@@ -100,6 +101,10 @@ If the browser blocks storage they last as long as the page. A top five score no
 or a drive left halfway, is kept under the last name used. Hiding the page saves the best
 score at once, as a phone may then close it without warning. Another tab's progress is read
 again before anything is written over it.
+
+If the phone does close it, the score of that drive waits in `sessionStorage`
+(`rejoicing-pending`) and joins the top five when the tab is opened again. If the tab is gone
+for good, only the best score is left of it.
 
 ## Tests
 

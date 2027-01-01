@@ -60,12 +60,13 @@ test.describe('On His Way Rejoicing on a phone', () => {
 
     test('the board, the figures and the buttons keep clear of each other, upright or sideways', async ({ page }) => {
         await ride(page);
-        for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 320, height: 500 }, { width: 568, height: 320 }]) {
+        for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 320, height: 500 }, { width: 568, height: 320 }, { width: 480, height: 470 }, { width: 460, height: 440 }]) {
             await page.setViewportSize(size);
             await page.waitForTimeout(250);
             await T.expectPhoneReady(page);
             const where = `${size.width}×${size.height}`;
             const board = await page.locator('#canvas').boundingBox();
+            expect(board.width / board.height, where).toBeCloseTo(2 / 3, 2);
             expect(board.y, where).toBeGreaterThanOrEqual(0);
             expect(board.y + board.height, where).toBeLessThanOrEqual(size.height + 1);
             expect(board.height, where).toBeGreaterThan(size.height * 0.5);
@@ -80,6 +81,23 @@ test.describe('On His Way Rejoicing on a phone', () => {
                 }
             }
         }
+    });
+
+    for (const size of [{ width: 480, height: 470 }, { width: 500, height: 480 }]) {
+        test(`the board keeps its shape when opened at ${size.width}×${size.height}`, async ({ page }) => {
+            await page.setViewportSize(size);
+            await page.reload();
+            await page.waitForTimeout(400);
+            const board = await page.locator('#canvas').boundingBox();
+            expect(board.width / board.height).toBeCloseTo(2 / 3, 2);
+        });
+    }
+
+    test('the best score can be seen on the menu, sideways too', async ({ page }) => {
+        await page.evaluate(() => localStorage.setItem('turboRacerBest', '4820'));
+        await page.setViewportSize({ width: 750, height: 342 });
+        await page.reload();
+        await expect(page.locator('#overlay-score')).toHaveText('Best: 4820 pts');
     });
 
     test('sign a top five score by touch and find it on the menu', async ({ page }) => {

@@ -30,7 +30,13 @@ function oval(x, y, rx, ry, fill, line) {
 
 function box(x, y, w, h, r, fill, line) {
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
+    if (ctx.roundRect) {
+        ctx.roundRect(x, y, w, h, r);
+    } else { // Safari before 16
+        ctx.moveTo(x + w / 2, y);
+        for (const [x1, y1, x2, y2] of [[x + w, y, x + w, y + h], [x + w, y + h, x, y + h], [x, y + h, x, y], [x, y, x + w, y]]) ctx.arcTo(x1, y1, x2, y2, r);
+        ctx.closePath();
+    }
     paint(fill, line);
 }
 

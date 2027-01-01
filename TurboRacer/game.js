@@ -39,6 +39,7 @@ const KINDS = ['oxcart', 'camel', 'donkey'];
 let state = 'idle';          // idle, playing, paused or over
 let won = false;
 let score = 0;
+addPending();
 let best = loadBest();
 let reached = loadReached(); // how many stretches are open
 let level = 1;               // the stretch, from 1

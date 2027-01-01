@@ -76,6 +76,7 @@ button {
     touch-action: manipulation;
 }
 #btn-pause { min-height: 40px; padding: 4px 8px; }
+button:disabled { cursor: default; }
 button:hover { filter: brightness(1.15); }
 button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
