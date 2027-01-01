@@ -93,6 +93,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Calcudoku | [Calcudoku/](Calcudoku/) | Complete |
 | Pinball | [Pinball/](Pinball/) | Complete |
 | The Little Foxes | [FoxAndHounds/](FoxAndHounds/) | Complete |
+| Solomon's Quarry | [SolomonsQuarry/](SolomonsQuarry/) | Complete |
 | Hitori | [Hitori/](Hitori/) | Complete |
 | Golf Solitaire | [GolfSolitaire/](GolfSolitaire/) | Complete |
 | Chain Reaction | [ChainReaction/](ChainReaction/) | Complete |
