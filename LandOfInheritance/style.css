@@ -50,7 +50,8 @@ canvas:focus { outline: none; }
 canvas:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
 
 .foot { display: grid; gap: 8px; text-align: center; }
-#status { min-height: 2.6em; display: grid; place-items: center; font-size: 14px; line-height: 1.3; }
+/* Two lines, always: if it grew, the land would move under the finger. */
+#status { height: 2.6em; display: grid; place-items: center; font-size: 14px; line-height: 1.3; }
 .tools { display: flex; justify-content: center; gap: 6px; }
 .tools button { flex: 0 1 104px; padding: 4px 2px; }
 #controls-hint { font-size: 12px; line-height: 1.7; color: var(--muted); }
@@ -160,6 +161,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
     #stage { grid-area: 1 / 1 / 3 / 2; }
     .hud { flex-wrap: wrap; justify-content: flex-start; gap: 4px 14px; }
     .foot { align-content: end; gap: 6px; }
+    #status { height: auto; min-height: 2.6em; } /* beside the land, it cannot move it */
     .tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #btn-menu { grid-column: span 2; }
     #controls-hint { display: none; }

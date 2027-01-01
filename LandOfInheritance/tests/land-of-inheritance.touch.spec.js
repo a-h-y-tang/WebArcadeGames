@@ -56,6 +56,25 @@ test.describe('Land of Inheritance on a phone', () => {
         }
     });
 
+    test('the land does not move under the finger, whatever the status line says', async ({ page }) => {
+        for (const [width, height] of [[390, 664], [320, 500], [750, 342], [568, 320]]) {
+            await page.setViewportSize({ width, height });
+            const boxes = await page.evaluate(() => {
+                const spot = () => { const b = canvas.getBoundingClientRect(); return [b.x, b.y, b.width].map(Math.round).join(); };
+                const longest = 'Some of that ground has been given already.';
+                return ['', null, 'Free.', `12 squares. ${longest}`, '12 fields were not right, and have been taken away.',
+                    'Zareth-shahar: this is the only field of 6 that fits its stone.'].map((text) => {
+                    if (text === null) refresh(); // the help that stands there at first
+                    else byId('status').textContent = text;
+                    const { scrollHeight, clientHeight } = byId('status');
+                    return `${spot()}${scrollHeight > clientHeight + 1 ? ' too long' : ''}`;
+                });
+            });
+            expect(new Set(boxes).size, `${width}×${height}: ${boxes}`).toBe(1);
+            expect(boxes[0]).not.toContain('too long');
+        }
+    });
+
     test('sign a top five score by touch and find it on the menu', async ({ page }) => {
         await page.evaluate(() => { score = 1234; endJourney(); });
         await page.locator('#name-input').tap();

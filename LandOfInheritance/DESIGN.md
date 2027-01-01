@@ -77,7 +77,8 @@ The land is the largest square its grid row leaves free (`container-type: size`)
 script sizes it. In a short, wide window the figures and tools move beside it. A
 `ResizeObserver` gives the canvas real device pixels. While a field is being marked its
 count is drawn at the corner where it was begun, away from the finger, and the status line
-tells what the stone asks for. Wrong fields are told by a broken border as well as colour.
+tells what the stone asks for. That line is always two lines high below the land, so that it never moves during
+a drag. Wrong fields are told by a broken border as well as colour.
 
 ## Saves
 

@@ -61,8 +61,8 @@ function statusText() {
     if (choice) return choiceText(choice.field);
     if (note) return note;
     return onTouch()
-        ? 'Drag from corner to corner, or tap each corner. Every field needs one stone, and as many squares as its number.'
-        : 'Give every stone a field with as many squares as its number. No field may have two stones, and no square may be left.';
+        ? 'Drag a field, or tap its corners: one stone, and as many squares as its number.'
+        : 'Give every stone a field with as many squares as its number, and leave none over.';
 }
 
 function readBest() {
