@@ -1,413 +1,311 @@
+// The page on a computer: cards, mouse, keys, scores and window sizes.
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
+const { KEYS, five, open, begin, pass, strike, lose, clearPlace, settle, stored } = require('./helpers');
 
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
+test.afterEach(({ page }) => { expect(page.gameErrors).toEqual([]); });
 
-test.describe('Shield of Faith', () => {
-    test.beforeEach(async ({ page }) => {
-        await page.goto(GAME_URL);
+const get = (page, what) => page.evaluate(what);
+
+/** Where a point of the field is on the page. */
+async function onPage(page, x, y) {
+    const box = await page.locator('#canvas').boundingBox();
+    return [box.x + (x / 600) * box.width, box.y + (y / 500) * box.height];
+}
+
+test.describe('menu', () => {
+    test('says what to do, and starts the first place', async ({ page }) => {
+        await open(page);
+        await expect(page).toHaveTitle('Shield of Faith');
+        await expect(page.locator('h1')).toHaveText('Shield of Faith');
+        await expect(page.locator('#overlay-verse')).toContainText('fiery darts');
+        await expect(page.locator('#picker')).toBeHidden();
+        await page.locator('#btn-start').click();
+        await expect(page.locator('#overlay')).toBeHidden();
+        expect(await get(page, () => [screen, run.place, run.score, run.rays, run.beams.length])).toEqual(['playing', 0, 0, 25, 0]);
+        await expect(page.locator('#place')).toHaveText('1/12');
+        await expect(page.locator('#villages')).toHaveText('6');
+        await expect(page.locator('#rays')).toHaveText('25');
+        await expect(page.locator('#darts')).toHaveText('8');
     });
 
-    // -----------------------------------------------------------------------
-    // Initial state
-    // -----------------------------------------------------------------------
-    test.describe('initial state', () => {
-        test('page title is Shield of Faith', async ({ page }) => {
-            await expect(page).toHaveTitle('Shield of Faith');
-        });
-
-        test('start overlay is visible', async ({ page }) => {
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-        });
-
-        test('overlay prompts to start', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText(/Click|Press/);
-        });
-
-        test('score starts at 0', async ({ page }) => {
-            await expect(page.locator('#score')).toHaveText('0');
-        });
-
-        test('best score starts at 0 when localStorage is empty', async ({ page }) => {
-            await expect(page.locator('#best')).toHaveText('0');
-        });
-
-        test('all cities are present', async ({ page }) => {
-            const info = await page.evaluate(() => ({
-                total: cities.length,
-                alive: cities.filter(c => c.alive).length,
-                n: NUM_CITIES,
-            }));
-            expect(info.total).toBe(info.n);
-            expect(info.alive).toBe(info.n);
-        });
-
-        test('cities HUD shows the full count', async ({ page }) => {
-            await expect(page.locator('#cities')).toHaveText(String(await page.evaluate(() => NUM_CITIES)));
-        });
-
-        test('wave starts at 1', async ({ page }) => {
-            await expect(page.locator('#wave')).toHaveText('1');
-        });
-
-        test('ammo starts full', async ({ page }) => {
-            await expect(page.locator('#ammo')).toHaveText(String(await page.evaluate(() => AMMO_PER_WAVE)));
-        });
-
-        test('canvas is 600×500', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '600');
-            await expect(canvas).toHaveAttribute('height', '500');
-        });
-
-        test('state is idle before starting', async ({ page }) => {
-            const s = await page.evaluate(() => state);
-            expect(s).toBe('idle');
-        });
-
-        test('no missiles, interceptors or explosions before starting', async ({ page }) => {
-            const counts = await page.evaluate(() => ({
-                e: enemyMissiles.length,
-                i: interceptors.length,
-                x: explosions.length,
-            }));
-            expect(counts).toEqual({ e: 0, i: 0, x: 0 });
-        });
+    test('Space starts it too, without raising a shield', async ({ page }) => {
+        await open(page);
+        await page.keyboard.press('Space');
+        expect(await get(page, () => [screen, run.beams.length])).toEqual(['playing', 0]);
     });
 
-    // -----------------------------------------------------------------------
-    // Starting the game
-    // -----------------------------------------------------------------------
-    test.describe('starting the game', () => {
-        test('Space dismisses overlay', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-        });
-
-        test('Start button dismisses overlay', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-        });
-
-        test('state is running after start', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const s = await page.evaluate(() => state);
-            expect(s).toBe('running');
-        });
-
-        test('starting does not immediately fire an interceptor', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const n = await page.evaluate(() => interceptors.length);
-            expect(n).toBe(0);
-        });
+    test('shows the high scores, or says there are none', async ({ page }) => {
+        await open(page);
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#overlay-sub')).toContainText('No scores yet');
+        await open(page, { [KEYS.scores]: five });
+        await expect(page.locator('#best')).toHaveText('9000');
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#scores tbody tr')).toHaveCount(5);
+        await expect(page.locator('#scores tbody tr').first()).toHaveText(/Player 1\s*9000\s*1/);
+        await page.locator('#btn-home').click();
+        await expect(page.locator('h1')).toHaveText('Shield of Faith');
+        await expect(page.locator('#scores')).toBeHidden();
     });
 
-    // -----------------------------------------------------------------------
-    // Firing interceptors
-    // -----------------------------------------------------------------------
-    test.describe('firing interceptors', () => {
-        test('fireInterceptor launches from the battery', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const start = await page.evaluate(() => {
-                fireInterceptor(300, 100);
-                return { x: interceptors[0].x, y: interceptors[0].y, bx: BASE.x, by: BASE.y };
-            });
-            expect(start.x).toBeCloseTo(start.bx, 5);
-            expect(start.y).toBeCloseTo(start.by, 5);
-        });
+    test('starts from any place that has been reached, and no other', async ({ page }) => {
+        await open(page, { [KEYS.reached]: '3' });
+        await expect(page.locator('#pick-name')).toContainText('3.');
+        await page.locator('#btn-forward').click({ force: true }); // aria-disabled, not disabled
+        await expect(page.locator('#pick-name')).toContainText('3.');
+        await page.locator('#btn-back').click();
+        await page.locator('#btn-start').click();
+        await expect(page.locator('#place')).toHaveText('2/12');
+    });
+});
 
-        test('firing consumes one unit of ammo', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const { before, after } = await page.evaluate(() => {
-                const before = ammo;
-                fireInterceptor(300, 100);
-                return { before, after: ammo };
-            });
-            expect(after).toBe(before - 1);
-        });
+test.describe('mouse and keys', () => {
+    test.beforeEach(async ({ page }) => { await open(page); await begin(page); });
 
-        test('cannot fire with no ammo', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const n = await page.evaluate(() => {
-                ammo = 0;
-                fireInterceptor(300, 100);
-                return interceptors.length;
-            });
-            expect(n).toBe(0);
-        });
-
-        test('clicking the field while running fires an interceptor', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.locator('#canvas').click();
-            const n = await page.evaluate(() => interceptors.length);
-            expect(n).toBe(1);
-        });
-
-        test('an interceptor travels toward its target over time', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const moved = await page.evaluate(() => {
-                fireInterceptor(300, 100);
-                const y0 = interceptors[0].y;
-                step(50);
-                return interceptors[0].y < y0; // heading up toward the target
-            });
-            expect(moved).toBe(true);
-        });
-
-        test('an interceptor detonates into a blast on arrival', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const result = await page.evaluate(() => {
-                fireInterceptor(300, 100);
-                step(5000); // long enough to arrive
-                return { interceptors: interceptors.length, explosions: explosions.length };
-            });
-            expect(result.interceptors).toBe(0);
-            expect(result.explosions).toBeGreaterThanOrEqual(1);
-        });
+    test('a click raises a shield at the very point', async ({ page }) => {
+        for (const [x, y] of [[300, 100], [50, 300], [580, 20]]) {
+            await page.evaluate(() => { run.beams = []; });
+            await page.mouse.click(...await onPage(page, x, y));
+            const [b] = await get(page, () => run.beams.map((b) => [b.toX, b.toY]));
+            expect(Math.abs(b[0] - x) + Math.abs(b[1] - y)).toBeLessThan(3);
+        }
+        await expect(page.locator('#rays')).toHaveText('22');
     });
 
-    // -----------------------------------------------------------------------
-    // Explosions
-    // -----------------------------------------------------------------------
-    test.describe('explosions', () => {
-        test('a blast expands over time', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const grew = await page.evaluate(() => {
-                explosions.push({ x: 300, y: 200, r: 0, maxR: EXPLOSION_MAX_R, phase: 'grow' });
-                const r0 = explosions[0].r;
-                step(50);
-                return explosions[0].r > r0;
-            });
-            expect(grew).toBe(true);
-        });
-
-        test('a blast eventually fades away', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const gone = await page.evaluate(() => {
-                explosions.push({ x: 300, y: 200, r: 0, maxR: EXPLOSION_MAX_R, phase: 'grow' });
-                step(100000); // grow fully then shrink away
-                return explosions.length;
-            });
-            expect(gone).toBe(0);
-        });
+    test('the other mouse buttons raise nothing', async ({ page }) => {
+        const at = await onPage(page, 300, 100);
+        await page.mouse.click(...at, { button: 'right' });
+        await page.mouse.click(...at, { button: 'middle' });
+        expect(await get(page, () => run.beams.length)).toBe(0);
     });
 
-    // -----------------------------------------------------------------------
-    // Enemy missiles
-    // -----------------------------------------------------------------------
-    test.describe('enemy missiles', () => {
-        test('spawnEnemyMissile adds a missile heading down', async ({ page }) => {
+    test('arrows or W A S D move the aim, and Space raises a shield there', async ({ page }) => {
+        for (const keys of [['ArrowUp', 'ArrowLeft'], ['w', 'a']]) {
+            await page.evaluate(() => { aim.x = 300; aim.y = 250; run.beams = []; });
+            for (const k of keys) await page.keyboard.down(k);
+            await pass(page, 0.3);
+            for (const k of keys) await page.keyboard.up(k);
+            const at = await get(page, () => ({ ...aim }));
+            expect(at.x).toBeLessThan(260);
+            expect(at.y).toBeLessThan(210);
+            await pass(page, 0.3);
+            expect(await get(page, () => ({ ...aim }))).toEqual(at);
             await page.keyboard.press('Space');
-            const vy = await page.evaluate(() => {
-                spawnEnemyMissile();
-                return enemyMissiles[0].vy;
-            });
-            expect(vy).toBeGreaterThan(0);
-        });
-
-        test('an enemy missile advances over time', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const fell = await page.evaluate(() => {
-                spawnEnemyMissile();
-                const y0 = enemyMissiles[0].y;
-                step(50);
-                return enemyMissiles[0].y > y0;
-            });
-            expect(fell).toBe(true);
-        });
-
-        test('a missile reaching its city destroys it', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const aliveBefore = await page.evaluate(() => cities.filter(c => c.alive).length);
-            await page.evaluate(() => {
-                const c = cities[0];
-                enemyMissiles.push({
-                    x: c.x + c.w / 2, y: c.y, vx: 0, vy: 0.06,
-                    targetX: c.x + c.w / 2, targetY: c.y, cityIndex: 0,
-                });
-                step(1);
-            });
-            const aliveAfter = await page.evaluate(() => cities.filter(c => c.alive).length);
-            expect(aliveAfter).toBe(aliveBefore - 1);
-        });
+            expect(await get(page, () => run.beams.map((b) => ({ x: b.toX, y: b.toY })))).toMatchObject([{ x: at.x, y: at.y }]);
+        }
     });
 
-    // -----------------------------------------------------------------------
-    // Interception
-    // -----------------------------------------------------------------------
-    test.describe('interception', () => {
-        test('a blast destroys an enemy missile in its radius', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const n = await page.evaluate(() => {
-                explosions.push({ x: 300, y: 200, r: 40, maxR: EXPLOSION_MAX_R, phase: 'grow' });
-                enemyMissiles.push({ x: 300, y: 200, vx: 0, vy: 0.06, targetX: 300, targetY: 470, cityIndex: null });
-                step(1);
-                return enemyMissiles.length;
-            });
-            expect(n).toBe(0);
-        });
-
-        test('intercepting a missile increases the score', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => {
-                explosions.push({ x: 300, y: 200, r: 40, maxR: EXPLOSION_MAX_R, phase: 'grow' });
-                enemyMissiles.push({ x: 300, y: 200, vx: 0, vy: 0.06, targetX: 300, targetY: 470, cityIndex: null });
-                step(1);
-            });
-            const score = parseInt(await page.locator('#score').textContent());
-            expect(score).toBeGreaterThan(0);
-        });
-
-        test('a missile outside the blast radius survives', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const n = await page.evaluate(() => {
-                explosions.push({ x: 100, y: 100, r: 20, maxR: EXPLOSION_MAX_R, phase: 'grow' });
-                enemyMissiles.push({ x: 400, y: 300, vx: 0, vy: 0.06, targetX: 400, targetY: 470, cityIndex: null });
-                step(1);
-                return enemyMissiles.length;
-            });
-            expect(n).toBe(1);
-        });
+    test('the aim stays in the sky', async ({ page }) => {
+        for (const [key, want] of [['ArrowLeft', 'x === 0'], ['ArrowUp', 'y === 0'], ['ArrowRight', 'x === WIDTH'], ['ArrowDown', 'y < GROUND']]) {
+            await page.keyboard.down(key);
+            await pass(page, 5);
+            await page.keyboard.up(key);
+            expect(await page.evaluate((w) => { const { x, y } = aim; void x; void y; return eval(w); }, want), key).toBe(true);
+        }
     });
 
-    // -----------------------------------------------------------------------
-    // Waves
-    // -----------------------------------------------------------------------
-    test.describe('waves', () => {
-        test('nextWave increments the wave number', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => nextWave());
-            await expect(page.locator('#wave')).toHaveText('2');
-        });
-
-        test('nextWave refills ammo', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const refilled = await page.evaluate(() => {
-                ammo = 0;
-                nextWave();
-                return ammo === AMMO_PER_WAVE;
-            });
-            expect(refilled).toBe(true);
-        });
-
-        test('surviving cities earn a bonus at wave end', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const gained = await page.evaluate(() => {
-                score = 0;
-                const before = score;
-                nextWave();
-                return score > before;
-            });
-            expect(gained).toBe(true);
-        });
+    test('holding Space raises one shield, and never starts the game again', async ({ page }) => {
+        await page.evaluate(() => showCard('menu'));
+        await page.locator('#btn-start').click(); // leaves the focus on the button, as it used to
+        await page.evaluate(() => { run.score = 500; });
+        await page.keyboard.down('Space');
+        await page.keyboard.down('Space');
+        await page.keyboard.up('Space');
+        expect(await get(page, () => [screen, run.score, run.beams.length])).toEqual(['playing', 500, 1]);
     });
 
-    // -----------------------------------------------------------------------
-    // Game over
-    // -----------------------------------------------------------------------
-    test.describe('game over', () => {
-        test('destroying every city ends the game', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => {
-                cities.forEach(c => (c.alive = false));
-                step(1);
-            });
-            const s = await page.evaluate(() => state);
-            expect(s).toBe('over');
-        });
-
-        test('game over overlay is shown', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => endGame());
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText('Game Over');
-        });
-
-        test('game over score shows points', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => endGame());
-            await expect(page.locator('#overlay-score')).toContainText('pts');
-        });
-
-        test('Play Again button is shown after game over', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => endGame());
-            await expect(page.locator('#btn-start')).toHaveText('Play Again');
-        });
-
-        test('restarting resets score, cities, wave and ammo', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => {
-                score = 999;
-                wave = 5;
-                ammo = 1;
-                cities.forEach(c => (c.alive = false));
-                endGame();
-            });
-            await page.keyboard.press('Space');
-            await expect(page.locator('#score')).toHaveText('0');
-            await expect(page.locator('#wave')).toHaveText('1');
-            await expect(page.locator('#cities')).toHaveText(String(await page.evaluate(() => NUM_CITIES)));
-            await expect(page.locator('#ammo')).toHaveText(String(await page.evaluate(() => AMMO_PER_WAVE)));
-        });
-
-        test('best score updates on game over if higher', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => {
-                score = 500;
-                endGame();
-            });
-            const best = parseInt(await page.locator('#best').textContent());
-            expect(best).toBeGreaterThanOrEqual(500);
-        });
-
-        test('best score persists to localStorage', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => {
-                score = 750;
-                endGame();
-            });
-            const stored = await page.evaluate(() => localStorage.getItem('missile-command-best'));
-            expect(parseInt(stored)).toBeGreaterThanOrEqual(750);
-        });
+    test('browser shortcuts are left alone', async ({ page }) => {
+        const taken = await page.evaluate(() => ['r', 'p', 'a', 's', 'd', 'w'].map((key) => {
+            const e = new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true });
+            document.body.dispatchEvent(e);
+            return e.defaultPrevented;
+        }));
+        expect(taken).toEqual(Array(6).fill(false));
+        expect(await get(page, () => screen)).toBe('playing');
     });
 
-    // -----------------------------------------------------------------------
-    // Pause / resume
-    // -----------------------------------------------------------------------
-    test.describe('pause and resume', () => {
-        test('P pauses a running game', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.keyboard.press('p');
-            const s = await page.evaluate(() => state);
-            expect(s).toBe('paused');
-        });
+    test('P, Escape and the pause button pause; P and Escape go on', async ({ page }) => {
+        for (const key of ['p', 'Escape']) {
+            await page.keyboard.press(key);
+            await expect(page.locator('h1')).toHaveText('Paused');
+            await page.keyboard.press(key);
+            await expect(page.locator('#overlay')).toBeHidden();
+        }
+        await page.locator('#btn-pause').click();
+        await expect(page.locator('h1')).toHaveText('Paused');
+        await page.locator('#btn-start').click();
+        await expect(page.locator('#overlay')).toBeHidden();
+    });
 
-        test('pause overlay shows "Paused"', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.keyboard.press('p');
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText('Paused');
-        });
+    test('leaving the window pauses, and nothing moves until the game goes on', async ({ page }) => {
+        await page.evaluate(() => { run.darts.push(dartAt(100, 100)); autoRun = true; });
+        await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+        await expect(page.locator('h1')).toHaveText('Paused');
+        const y = await get(page, () => run.darts[0].y);
+        await page.waitForTimeout(150);
+        expect(await get(page, () => run.darts[0].y)).toBe(y);
+        await page.locator('#btn-start').click();
+        await expect.poll(() => get(page, () => run.darts[0].y)).toBeGreaterThan(y);
+    });
+});
 
-        test('P resumes a paused game', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.keyboard.press('p');
-            await page.keyboard.press('p');
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-            const s = await page.evaluate(() => state);
-            expect(s).toBe('running');
-        });
+test.describe('a journey', () => {
+    test.beforeEach(async ({ page }) => { await open(page); await begin(page); });
 
-        test('nothing moves while paused', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => spawnEnemyMissile());
-            await page.keyboard.press('p');
-            const before = await page.evaluate(() => ({ x: enemyMissiles[0].x, y: enemyMissiles[0].y }));
-            await page.evaluate(() => step(200));
-            const after = await page.evaluate(() => ({ x: enemyMissiles[0].x, y: enemyMissiles[0].y }));
-            expect(after).toEqual(before);
+    test('a dart that comes through darkens a village, and says so', async ({ page }) => {
+        await strike(page, 2);
+        await expect(page.locator('#villages')).toHaveText('5');
+        await expect(page.locator('#live')).toContainText('Villages left: 5');
+        expect(await get(page, () => screen)).toBe('playing');
+    });
+
+    test('a kept place shows its verse, what it paid, and leads to the next', async ({ page }) => {
+        await strike(page, 2);
+        await page.evaluate(() => { run.rays = 10; });
+        await clearPlace(page);
+        await expect(page.locator('h1')).toContainText('Hebron');
+        await expect(page.locator('#overlay-verse')).toContainText('I am thy shield');
+        await expect(page.locator('#overlay-score')).toHaveText('550 points');
+        await expect(page.locator('#overlay-sub')).toContainText('5 villages');
+        await settle(page);
+        await page.locator('#btn-start').click();
+        expect(await get(page, () => [screen, run.place, run.score, run.rays, run.lit.filter(Boolean).length])).toEqual(['playing', 1, 550, 25, 5]);
+    });
+
+    test('the third place lights a dark village again, and says so', async ({ page }) => {
+        await begin(page, 2);
+        await strike(page, 4);
+        await clearPlace(page);
+        await expect(page.locator('#overlay-sub')).toContainText('lit again');
+        await settle(page);
+        await page.locator('#btn-start').click();
+        await expect(page.locator('#villages')).toHaveText('6');
+    });
+
+    test('losing the last village says where, and trying again begins that place', async ({ page }) => {
+        await begin(page, 2);
+        await lose(page, 0);
+        await expect(page.locator('#overlay-sub')).toContainText('place 3, Goshen');
+        await expect(page.locator('#name-form')).toBeHidden();
+        expect(await stored(page, KEYS.save)).toBe(null);
+        await settle(page);
+        await page.locator('#btn-start').click();
+        expect(await get(page, () => [screen, run.place, run.score, run.lit.filter(Boolean).length])).toEqual(['playing', 2, 0, 6]);
+    });
+
+    test('the last place ends the journey', async ({ page }) => {
+        await begin(page, 11);
+        await clearPlace(page);
+        await expect(page.locator('#overlay-verse')).toContainText('Quenched the violence of fire');
+        await expect(page.locator('#name-form')).toBeVisible();
+        await expect(page.locator('#scores tbody tr')).toHaveCount(1);
+    });
+
+    test('clicks meant for the game do not press the card that comes up', async ({ page }) => {
+        await lose(page, 100);
+        const button = await page.locator('#btn-start').boundingBox();
+        await page.mouse.click(button.x + 5, button.y + 5);
+        await page.keyboard.press('Space');
+        expect(await get(page, () => screen)).toBe('over');
+        await expect(page.locator('#name-input')).toHaveValue('');
+    });
+});
+
+test.describe('saving', () => {
+    test('a game closed halfway goes on from the start of its place, without what was lost coming back', async ({ page }) => {
+        await open(page);
+        await begin(page, 1);
+        await page.evaluate(() => { run.score = 400; });
+        await strike(page, 0);
+        await clearPlace(page);
+        await settle(page);
+        await page.locator('#btn-start').click();
+        const score = await get(page, () => run.score);
+        await page.evaluate(() => { run.score += 75; });
+        await strike(page, 3);
+        await open(page);
+        await expect(page.locator('#btn-continue')).toBeVisible();
+        await page.locator('#btn-continue').click();
+        expect(await get(page, () => [run.place, run.score, run.lit])).toEqual([2, score, [false, true, true, false, true, true]]);
+    });
+
+    test('a game left for a new one still counts', async ({ page }) => {
+        await open(page, { [KEYS.save]: { place: 3, score: 1700, lit: Array(6).fill(true) } });
+        await expect(page.locator('#btn-start')).toHaveText('New game');
+        await page.locator('#btn-start').click();
+        expect(await stored(page, KEYS.scores)).toEqual([{ name: 'Watchman', score: 1700, place: 4 }]);
+    });
+});
+
+test.describe('signing', () => {
+    test('a top five score is stored at once and signed after', async ({ page }) => {
+        await open(page, { [KEYS.scores]: five });
+        await begin(page);
+        await lose(page, 7500);
+        expect((await stored(page, KEYS.scores))[2]).toEqual({ name: 'Watchman', score: 7500, place: 1 });
+        await expect(page.locator('#name-input')).toBeFocused();
+        await settle(page);
+        await page.keyboard.type('Deborah wasdp');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#name-form')).toBeHidden();
+        await expect(page.locator('#scores .mine')).toContainText('Deborah wasd');
+        await page.reload();
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#scores tbody tr').nth(2)).toContainText('Deborah wasd');
+        await expect(page.locator('#scores tbody tr')).toHaveCount(5);
+    });
+
+    test('a name typed but not saved is kept when the card is left', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await lose(page, 100);
+        await settle(page);
+        await page.locator('#name-input').fill('Ruth');
+        await page.locator('#btn-home').click();
+        expect((await stored(page, KEYS.scores))[0].name).toBe('Ruth');
+        await begin(page);
+        await lose(page, 50);
+        await expect(page.locator('#name-input')).toHaveValue('Ruth');
+    });
+
+    test('a score below the five asks for no name', async ({ page }) => {
+        await open(page, { [KEYS.scores]: five });
+        await begin(page);
+        await lose(page, 4000);
+        await expect(page.locator('#name-form')).toBeHidden();
+        expect((await stored(page, KEYS.scores)).map((s) => s.score)).toEqual(five.map((s) => s.score));
+    });
+
+    test('a name is text, whatever is in it', async ({ page }) => {
+        await open(page, { [KEYS.scores]: [{ name: '<b>x</b>', score: 10, place: 1 }] });
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#scores tbody td').nth(1)).toHaveText('<b>x</b>');
+    });
+});
+
+test.describe('any window', () => {
+    for (const [width, height] of [[1920, 1080], [1280, 720], [800, 1000], [700, 400]]) {
+        test(`${width}×${height}: all of it shows, as large as it can, and sharp`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await open(page);
+            await begin(page);
+            const box = await page.locator('#game').boundingBox();
+            expect(box.x).toBeGreaterThanOrEqual(0);
+            expect(box.y).toBeGreaterThanOrEqual(0);
+            expect(box.x + box.width).toBeLessThanOrEqual(width);
+            expect(box.y + box.height).toBeLessThanOrEqual(height);
+            const board = await page.locator('#canvas').boundingBox();
+            expect(board.width / board.height).toBeCloseTo(1.2, 1);
+            expect(Math.max(board.width / width, board.height / height)).toBeGreaterThan(0.8);
+            expect(await get(page, () => canvas.width / canvas.clientWidth / devicePixelRatio)).toBeCloseTo(1, 1);
         });
+    }
+
+    test('runs by itself', async ({ page }) => {
+        await open(page);
+        await page.locator('#btn-start').click();
+        await page.evaluate(() => { autoRun = true; });
+        await expect.poll(() => get(page, () => run.darts.length)).toBeGreaterThan(0);
+        await expect(page.locator('#darts')).toHaveText('8'); // those still to come and those in the sky
     });
 });
