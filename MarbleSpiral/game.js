@@ -1,684 +1,431 @@
-// ---------------------------------------------------------------------------
-// Marble Spiral — a path-based marble shooter.
+// Threefold Cord: the rules. works.js holds the works and their tracks, scores.js what
+// the browser remembers, draw.js the picture, and ui.js the menus and input.
 //
-// A train of coloured marbles crawls along a spiral track towards the pit in
-// the middle. The shooter sits in the eye of the spiral and fires marbles into
-// the train; three or more of a colour touching pops them. Clear the whole
-// train before its leading marble drops into the pit.
-//
-// Everything lives in the global scope on purpose: the Playwright suite drives
-// the simulation directly (startGame, step, spawnShot, setChain, ...).
-// ---------------------------------------------------------------------------
+// These are classic scripts, so the Playwright tests can reach every name here.
+// All motion is per second and goes through step(dt), so a test can play the
+// game without waiting for the clock.
 
-const CANVAS_W = 600;
-const CANVAS_H = 480;
+const R = 13;                // the radius of a ball of yarn
+const D = R * 2;             // how far apart they are held along the track
+const THROW_SPEED = 520;
+const CATCH_SPEED = 300;     // the yarn behind a gap closes it at this speed
+const HURRY_SPEED = 130;     // a line cut short comes on again at this one
+const MUZZLE = 22;           // how far from the middle a thrown ball starts
+const RELOAD = 0.25;
+const OPENING_BALLS = 14;    // on the track when a work begins
+const OPENING = (OPENING_BALLS - 1) * D;
 
-const BALL_R = 13;              // marble radius
-const SPACING = 26;             // gap between marble centres along the track
-const SHOT_SPEED = 520;         // px/s for a fired marble
-const CATCH_SPEED = 300;        // px/s a detached tail uses to close a gap
-const SHOOTER_MUZZLE = 22;      // how far from the shooter a marble is born
-const SEED_BALLS = 14;          // marbles already on the track when a level opens
+const CORD = 3;              // this many alike make a cord
+const BALL_POINTS = 10;
+const WORK_POINTS = 100;     // times the number of the work
+const LIFE_POINTS = 500;     // for each life left at the very end
+const GOLD_REST = 3;         // seconds the line rests for a cord with gold thread
+const DAY = 150;             // seconds in one work before the line starts to quicken
+const DUSK_RATE = 0.01;      // and by how much a second
 
-const CENTER = { x: 300, y: 240 };
-const R_OUT = 310;              // spiral radius at the track entrance
-const R_IN = 95;                // spiral radius at the pit
-const TURNS = 2.3;              // how many times the track winds around
-const Y_SCALE = 0.72;           // squash the spiral into the 600x480 canvas
+const START_LIVES = 3;
+const MAX_LIVES = 5;
+const EXTRA_LIFE_EVERY = 4;
+const FALL_TIME = 1.8;       // seconds the line rolls into the basket after a life is lost
+const FALL_SPEED = 700;
 
-const COLORS = ['#ff4d5a', '#ffd23f', '#3ddc84', '#4aa3ff', '#c46bff', '#ff8f3f'];
+const TURN_SLOW = 0.4;       // radians a second as an arrow key goes down,
+const TURN_FAST = 3.4;       // and once it has been held
+const TURN_RISE = 6;         // how fast one becomes the other
 
-const BEST_KEY = 'marble-spiral-best';
-
-// ---------------------------------------------------------------------------
-// The track
-//
-// The spiral is sampled densely and then re-sampled at one-pixel arc-length
-// steps, so `pathPoint(d)` is a plain array lookup and every marble position is
-// expressed as a single number: its distance travelled along the track.
-// ---------------------------------------------------------------------------
-
-const pathPts = [];
-
-(function buildPath() {
-    const raw = [];
-    const N = 6000;
-    for (let i = 0; i <= N; i++) {
-        const t = i / N;
-        const ang = t * TURNS * Math.PI * 2;
-        const r = R_OUT + (R_IN - R_OUT) * t;
-        raw.push({
-            x: CENTER.x + Math.cos(ang) * r,
-            y: CENTER.y + Math.sin(ang) * r * Y_SCALE,
-        });
-    }
-
-    pathPts.push(raw[0]);
-    let acc = 0;
-    let target = 1;
-    for (let i = 1; i < raw.length; i++) {
-        const a = raw[i - 1];
-        const b = raw[i];
-        const seg = Math.hypot(b.x - a.x, b.y - a.y);
-        while (seg > 0 && acc + seg >= target) {
-            const f = (target - acc) / seg;
-            pathPts.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
-            target += 1;
-        }
-        acc += seg;
-    }
-})();
-
-const PATH_LEN = pathPts.length - 1;
-
-function pathPoint(d) {
-    const i = Math.max(0, Math.min(PATH_LEN, Math.round(d)));
-    return pathPts[i];
-}
-
-/** Unit vector pointing "forwards" (towards the pit) at track distance `d`. */
-function pathDir(d) {
-    const a = pathPoint(Math.max(0, d - 4));
-    const b = pathPoint(Math.min(PATH_LEN, d + 4));
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    return { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
-}
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+let random = Math.random; // the tests put a seeded one here
+const pickFrom = (list) => list[Math.floor(random() * list.length)];
 
 // ---------------------------------------------------------------------------
 // State
 // ---------------------------------------------------------------------------
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-
-let state = 'idle';             // idle | running | paused | levelup | over
+let state = 'idle'; // idle, running, paused, cleared or over
+let won = false;
 let score = 0;
-let best = 0;
+let lives = START_LIVES;
 let level = 1;
-let combo = 1;
+let best = loadBest();
+let reached = loadReached();
 
-const balls = [];               // on the track, index 0 is the leading marble
-const queue = [];               // colours still waiting to enter the track
-const shots = [];               // marbles in flight
-const particles = [];           // pop effects
+let track = [];              // points one unit apart: see buildTrack()
+let LEN = 0;                 // its length; the basket is there
+let scoreBrought = 0;        // the score this work began with
+let spent = 0;               // seconds in this work
+let restFor = 0;             // seconds the line still rests
+let fallFor = 0;             // seconds it still rolls into the basket
+let reload = 0;              // seconds until the next throw
 
-const shooter = { x: CENTER.x, y: CENTER.y, angle: -Math.PI / 2, color: null, next: null };
+const line = [];             // { color, dist, gold, loose }, the leader first
+const queue = [];            // { color, gold }, still to come on
+const shots = [];            // { x, y, vx, vy, color }
+const effects = [];          // things only to look at: { kind, x, y, age, life, ... }
+const spindle = { angle: -Math.PI / 2, turning: 0, now: 0, next: 0 };
+const keys = { left: false, right: false };
 
-// ---------------------------------------------------------------------------
-// Level shape
-// ---------------------------------------------------------------------------
+const work = () => WORKS[level - 1];
+const yarnLeft = () => line.length + queue.length;
 
-function levelColors(l) {
-    return COLORS.slice(0, Math.min(COLORS.length, 3 + Math.floor((l - 1) / 2)));
-}
+const pathPoint = (d) => track[clamp(Math.round(d), 0, LEN)];
 
-function levelBallCount(l) {
-    return 30 + (l - 1) * 6;
-}
-
-function levelSpeed(l) {
-    return 24 + (l - 1) * 5;
-}
-
-function colorsInPlay() {
-    const set = new Set();
-    for (const b of balls) set.add(b.color);
-    for (const c of queue) set.add(c);
-    return [...set];
-}
-
-/** Pick a colour for the shooter — only colours the player can still use. */
-function pickColor() {
-    const pool = colorsInPlay();
-    const src = pool.length ? pool : levelColors(level);
-    return src[Math.floor(Math.random() * src.length)];
+/** The way forward along the track at distance `d`, as a unit vector. */
+function pathDir(d) {
+    const a = pathPoint(d - 4);
+    const b = pathPoint(d + 4);
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    return { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
 }
 
 // ---------------------------------------------------------------------------
-// Game flow
+// The course of a game
 // ---------------------------------------------------------------------------
 
-function startGame() {
-    score = 0;
-    startLevel(1);
+function loadWork(n) {
+    level = clamp(n, 1, WORKS.length);
+    track = buildTrack(work().track);
+    LEN = track.length - 1;
+    line.length = shots.length = effects.length = 0;
+    queue.splice(0, queue.length, ...deal());
+    for (let i = 0; i < OPENING_BALLS; i++) {
+        line.push({ ...queue.shift(), dist: OPENING - i * D, loose: 0 });
+    }
+    scoreBrought = score;
+    spent = restFor = fallFor = reload = 0;
+    spindle.now = pickColor();
+    spindle.next = pickColor();
 }
 
-function startLevel(l) {
-    level = l;
-    balls.length = 0;
-    queue.length = 0;
-    shots.length = 0;
-    particles.length = 0;
-    combo = 1;
-
-    const palette = levelColors(l);
-    const count = levelBallCount(l);
+/** The yarn of a work: every colour, and never three alike together. */
+function deal() {
+    const { count, colors, gold } = work();
+    const all = [];
     for (let i = 0; i < count; i++) {
-        queue.push(palette[Math.floor(Math.random() * palette.length)]);
+        const allowed = [...Array(colors).keys()].filter((c) => (i < colors
+            ? !all.some((b) => b.color === c) // the first few are one of each
+            : all[i - 1].color !== c || all[i - 2].color !== c));
+        all.push({ color: pickFrom(allowed), gold: false });
     }
+    // Spread through the line, one in each equal part of it.
+    for (let i = 0; i < gold; i++) all[Math.floor(((i + random()) * count) / gold)].gold = true;
+    return all;
+}
 
-    // Start with part of the train already on the track so the level opens with
-    // something to shoot at instead of a slow drip from the entrance.
-    const seeded = Math.min(count, SEED_BALLS);
-    for (let i = 0; i < seeded; i++) {
-        balls.push({ color: queue.shift(), dist: (seeded - 1 - i) * SPACING });
-    }
+function startGame(n = 1) {
+    score = 0;
+    lives = START_LIVES;
+    won = false;
+    enterWork(n);
+}
 
-    shooter.color = pickColor();
-    shooter.next = pickColor();
+function enterWork(n) {
+    loadWork(n);
+    state = 'running';
+    updateHud();
+    hideOverlay();
+}
+
+function nextWork() {
+    if (state === 'cleared') enterWork(level + 1);
+}
+
+function pauseGame() {
+    if (state !== 'running') return;
+    state = 'paused';
+    showScreen('paused');
+}
+
+function resumeGame() {
+    if (state !== 'paused') return;
     state = 'running';
     hideOverlay();
-    updateHud();
 }
 
-function nextLevel() {
-    startLevel(level + 1);
-}
-
-function completeLevel() {
-    score += 100 * level;
-    state = 'levelup';
-    updateHud();
-    showOverlay(`Level ${level} Cleared!`, `Score ${score}`, 'Next Level',
-        'Press Space for the next level');
+function keepBest() {
+    best = Math.max(best, loadBest(), score); // another tab may have saved a better one
+    store.set(BEST_KEY, best);
 }
 
 function endGame() {
     state = 'over';
-    if (score > best) {
-        best = score;
-        try { localStorage.setItem(BEST_KEY, String(best)); } catch (err) { /* ignore */ }
-    }
+    keepBest();
     updateHud();
-    showOverlay('Game Over', `Score ${score} · Level ${level}`, 'Play Again',
-        'Press Space to try again');
+    showScreen(won ? 'won' : 'over');
 }
 
-function togglePause() {
-    if (state === 'running') {
-        state = 'paused';
-        showOverlay('Paused', '', 'Resume', 'Press P to resume');
-    } else if (state === 'paused') {
-        state = 'running';
-        hideOverlay();
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Simulation
-// ---------------------------------------------------------------------------
-
-function step(dt) {
-    if (state !== 'running') return;
-    advanceTrain(dt);
-    feedFromQueue();
-    updateShots(dt);
-    updateParticles(dt);
-
-    if (balls.length && balls[0].dist >= PATH_LEN) {
+function clearWork() {
+    score += WORK_POINTS * level;
+    if (level === WORKS.length) {
+        score += LIFE_POINTS * lives;
+        won = true;
         endGame();
         return;
     }
-    // The level is only over once the track is empty and nothing is still in
-    // flight — a marble already fired deserves the chance to land.
-    if (!balls.length && !queue.length && !shots.length) completeLevel();
+    reached = Math.max(reached, loadReached(), level + 1);
+    store.set(REACHED_KEY, reached);
+    if (level % EXTRA_LIFE_EVERY === 0) lives = Math.min(MAX_LIVES, lives + 1);
+    state = 'cleared';
+    keepBest();
+    updateHud();
+    showScreen('cleared');
 }
 
-/**
- * Move the train. The leading marble crawls forwards; everything behind it is
- * either held at exactly SPACING behind the marble ahead, or — when a cleared
- * run has left a gap — catches up at CATCH_SPEED. A gap that closes on two
- * matching colours pops as a combo.
- */
-function advanceTrain(dt) {
-    if (!balls.length) return;
-    balls[0].dist += levelSpeed(level) * dt;
-
-    for (let i = 1; i < balls.length; i++) {
-        const target = balls[i - 1].dist - SPACING;
-        if (balls[i].dist >= target) {
-            balls[i].dist = target;
-            continue;
-        }
-        const closed = balls[i].dist + CATCH_SPEED * dt >= target;
-        balls[i].dist = Math.min(target, balls[i].dist + CATCH_SPEED * dt);
-        if (!closed) continue;
-
-        // Only a marble that a clear tore off the train can pop on contact —
-        // otherwise the runs the level starts with would burst on their own.
-        const detached = balls[i].detached;
-        balls[i].detached = false;
-        if (detached && balls[i].color === balls[i - 1].color) {
-            if (clearRunAt(i, combo + 1)) {
-                combo++;
-                break;      // the array shifted; the rest resolves next frame
-            }
-        }
-    }
+/** The leader is in the basket: the rest rolls in after it, and then the work begins again. */
+function loseLife() {
+    lives -= 1;
+    fallFor = FALL_TIME;
+    shots.length = 0;
 }
 
-function feedFromQueue() {
-    while (queue.length && (!balls.length || balls[balls.length - 1].dist >= SPACING)) {
-        balls.push({ color: queue.shift(), dist: 0 });
+function rollAway(dt) {
+    for (const b of line) b.dist += FALL_SPEED * dt;
+    while (line.length && line[0].dist >= LEN) line.shift();
+    fallFor -= dt;
+    if (fallFor > 0) return;
+    if (lives <= 0) {
+        endGame();
+        return;
     }
+    score = scoreBrought; // so failing cannot be used to collect points
+    loadWork(level);
 }
 
-function updateShots(dt) {
-    for (let i = shots.length - 1; i >= 0; i--) {
-        const s = shots[i];
-        // Sub-step so a fast marble cannot tunnel through the train.
-        const sub = Math.max(1, Math.ceil((Math.hypot(s.vx, s.vy) * dt) / BALL_R));
-        let hit = false;
-        for (let k = 0; k < sub && !hit; k++) {
-            s.x += (s.vx * dt) / sub;
-            s.y += (s.vy * dt) / sub;
-            hit = tryJoinTrain(s);
-        }
-        if (hit || s.x < -40 || s.x > CANVAS_W + 40 || s.y < -40 || s.y > CANVAS_H + 40) {
-            shots.splice(i, 1);
-        }
-    }
+// ---------------------------------------------------------------------------
+// The spindle
+// ---------------------------------------------------------------------------
+
+/** A colour still in play, or any of the work's if there is none. */
+function pickColor() {
+    const inPlay = [...new Set([...line, ...queue].map((b) => b.color))];
+    return pickFrom(inPlay.length ? inPlay : [...Array(work().colors).keys()]);
 }
 
-function updateParticles(dt) {
-    for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.vy += 220 * dt;
-        p.life -= dt;
-        if (p.life <= 0) particles.splice(i, 1);
-    }
+/** Changes loaded yarn whose colour has gone from the work. */
+function changeDeadYarn() {
+    if (!yarnLeft()) return;
+    const inPlay = new Set([...line, ...queue].map((b) => b.color));
+    if (!inPlay.has(spindle.now)) spindle.now = pickColor();
+    if (!inPlay.has(spindle.next)) spindle.next = pickColor();
 }
 
-/** Returns true when the flying marble `s` touched the train and joined it. */
-function tryJoinTrain(s) {
-    let hit = -1;
-    let bestDist = Infinity;
-    for (let i = 0; i < balls.length; i++) {
-        if (balls[i].dist < 0) continue;
-        const p = pathPoint(balls[i].dist);
-        const d = Math.hypot(p.x - s.x, p.y - s.y);
-        if (d < bestDist) { bestDist = d; hit = i; }
-    }
-    if (hit < 0 || bestDist > BALL_R * 2) return false;
-    joinTrain(hit, s);
+function aimAt(x, y) {
+    if (x !== CENTER.x || y !== CENTER.y) spindle.angle = Math.atan2(y - CENTER.y, x - CENTER.x);
+}
+
+function throwYarn() {
+    if (state !== 'running' || fallFor > 0 || reload > 0) return false;
+    const [cos, sin] = [Math.cos(spindle.angle), Math.sin(spindle.angle)];
+    shots.push({
+        x: CENTER.x + cos * MUZZLE,
+        y: CENTER.y + sin * MUZZLE,
+        vx: cos * THROW_SPEED,
+        vy: sin * THROW_SPEED,
+        color: spindle.now,
+    });
+    spindle.now = spindle.next;
+    spindle.next = pickColor();
+    reload = RELOAD;
     return true;
 }
 
-/**
- * Slot a marble into the train next to `hitIndex`. Insertion never pushes the
- * head forwards — the tail is what gets shoved backwards.
- */
-function joinTrain(hitIndex, s) {
-    const hd = balls[hitIndex].dist;
-    const p = pathPoint(hd);
-    const dir = pathDir(hd);
-    const ahead = (s.x - p.x) * dir.x + (s.y - p.y) * dir.y > 0;
-
-    const index = ahead ? hitIndex : hitIndex + 1;
-    const dist = ahead ? hd : hd - SPACING;
-    balls.splice(index, 0, { color: s.color, dist });
-    resolveSpacing();
-
-    combo = 1;
-    clearRunAt(index, 1);
-    updateHud();
-}
-
-/** Push every marble back so nothing overlaps the marble ahead of it. */
-function resolveSpacing() {
-    for (let i = 1; i < balls.length; i++) {
-        const target = balls[i - 1].dist - SPACING;
-        if (balls[i].dist > target) balls[i].dist = target;
-    }
-}
-
-/**
- * Pop the run of same-coloured marbles containing `index`, if it is long
- * enough. Returns the number of marbles cleared (0 when nothing popped).
- */
-function clearRunAt(index, multiplier) {
-    if (index < 0 || index >= balls.length) return 0;
-    const color = balls[index].color;
-    let a = index;
-    let b = index;
-    while (a > 0 && balls[a - 1].color === color) a--;
-    while (b < balls.length - 1 && balls[b + 1].color === color) b++;
-
-    const n = b - a + 1;
-    if (n < 3) return 0;
-
-    for (let i = a; i <= b; i++) burst(balls[i]);
-    balls.splice(a, n);
-    // Whatever now trails the hole is loose: if it catches up on a matching
-    // colour it pops again as a combo.
-    if (a > 0 && a < balls.length) balls[a].detached = true;
-    score += n * 10 * multiplier;
-    updateHud();
-    return n;
-}
-
-function burst(ball) {
-    const p = pathPoint(ball.dist);
-    for (let i = 0; i < 8; i++) {
-        const ang = (Math.PI * 2 * i) / 8 + Math.random();
-        const sp = 60 + Math.random() * 110;
-        particles.push({
-            x: p.x, y: p.y,
-            vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
-            life: 0.45 + Math.random() * 0.25,
-            color: ball.color,
-        });
-    }
-}
-
-// ---------------------------------------------------------------------------
-// The shooter
-// ---------------------------------------------------------------------------
-
-function aimAt(x, y) {
-    shooter.angle = Math.atan2(y - shooter.y, x - shooter.x);
-}
-
-function spawnShot(x, y, color, vx, vy) {
-    const s = { x, y, color, vx, vy };
-    shots.push(s);
-    return s;
-}
-
-function shoot() {
-    if (state !== 'running' || !shooter.color) return null;
-    const s = spawnShot(
-        shooter.x + Math.cos(shooter.angle) * SHOOTER_MUZZLE,
-        shooter.y + Math.sin(shooter.angle) * SHOOTER_MUZZLE,
-        shooter.color,
-        Math.cos(shooter.angle) * SHOT_SPEED,
-        Math.sin(shooter.angle) * SHOT_SPEED,
-    );
-    shooter.color = shooter.next;
-    shooter.next = pickColor();
-    return s;
-}
-
-function swapBall() {
+function swapYarn() {
     if (state !== 'running') return;
-    const c = shooter.color;
-    shooter.color = shooter.next;
-    shooter.next = c;
+    [spindle.now, spindle.next] = [spindle.next, spindle.now];
 }
 
-/** Test seam: lay out a known train, packed head-first from `headDist`. */
-function setChain(colors, headDist) {
-    balls.length = 0;
-    colors.forEach((color, i) => balls.push({ color, dist: headDist - i * SPACING }));
-    updateHud();
-    return balls;
-}
-
-// ---------------------------------------------------------------------------
-// HUD & overlay
-// ---------------------------------------------------------------------------
-
-function updateHud() {
-    document.getElementById('score').textContent = String(score);
-    document.getElementById('level').textContent = String(level);
-    document.getElementById('left').textContent = String(balls.length + queue.length);
-    document.getElementById('best').textContent = String(best);
-}
-
-function showOverlay(title, scoreLine, button, sub) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreLine || '';
-    overlaySub.textContent = sub || '';
-    btnStart.textContent = button;
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
-
-function drawTrack() {
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    const trace = (width, style) => {
-        ctx.beginPath();
-        ctx.moveTo(pathPts[0].x, pathPts[0].y);
-        for (let d = 8; d <= PATH_LEN; d += 8) {
-            const p = pathPts[d];
-            ctx.lineTo(p.x, p.y);
-        }
-        ctx.lineWidth = width;
-        ctx.strokeStyle = style;
-        ctx.stroke();
-    };
-
-    trace(SPACING + 10, 'rgba(8, 12, 28, 0.85)');
-    trace(SPACING + 2, 'rgba(30, 40, 74, 0.9)');
-
-    // dashed centre line
-    ctx.setLineDash([6, 12]);
-    trace(2, 'rgba(140, 165, 220, 0.25)');
-    ctx.setLineDash([]);
-    ctx.restore();
-}
-
-function drawPit() {
-    const p = pathPoint(PATH_LEN);
-    const danger = balls.length ? Math.max(0, 1 - (PATH_LEN - balls[0].dist) / 260) : 0;
-    const g = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, 26);
-    g.addColorStop(0, '#000');
-    g.addColorStop(0.6, danger > 0 ? `rgba(${120 + danger * 135}, 30, 40, 0.9)` : 'rgba(20, 10, 30, 0.9)');
-    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 26, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = danger > 0 ? `rgba(255, 90, 90, ${0.4 + danger * 0.6})` : 'rgba(150, 160, 200, 0.35)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
-    ctx.stroke();
-}
-
-function drawMarble(x, y, color, r) {
-    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.15, x, y, r);
-    g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.25, color);
-    g.addColorStop(1, shade(color, -0.45));
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-    ctx.beginPath();
-    ctx.ellipse(x - r * 0.32, y - r * 0.38, r * 0.26, r * 0.18, -0.6, 0, Math.PI * 2);
-    ctx.fill();
-}
-
-function shade(hex, amount) {
-    const n = parseInt(hex.slice(1), 16);
-    const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
-    const r = clamp(((n >> 16) & 255) * (1 + amount));
-    const g = clamp(((n >> 8) & 255) * (1 + amount));
-    const b = clamp((n & 255) * (1 + amount));
-    return `rgb(${r}, ${g}, ${b})`;
-}
-
-function drawShooter() {
-    const { x, y, angle } = shooter;
-
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.fillStyle = '#2b3557';
-    ctx.strokeStyle = '#8fa4d8';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(4, -11);
-    ctx.lineTo(30, -7);
-    ctx.lineTo(30, 7);
-    ctx.lineTo(4, 11);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.fillStyle = '#1b2340';
-    ctx.strokeStyle = '#8fa4d8';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(x, y, 20, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    if (shooter.color) drawMarble(x, y, shooter.color, BALL_R);
-    if (shooter.next) {
-        drawMarble(x + 30, y + 30, shooter.next, BALL_R * 0.62);
-        ctx.fillStyle = 'rgba(180, 195, 235, 0.7)';
-        ctx.font = '9px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('NEXT', x + 30, y + 48);
+/** Turning by keys starts slowly, for small corrections, and gathers speed. */
+function turnSpindle(dt) {
+    const way = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (!way) {
+        spindle.turning = 0;
+        return;
     }
-
-    // aim guide
-    ctx.save();
-    ctx.setLineDash([4, 8]);
-    ctx.strokeStyle = 'rgba(160, 190, 255, 0.35)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x + Math.cos(shooter.angle) * 34, y + Math.sin(shooter.angle) * 34);
-    ctx.lineTo(x + Math.cos(shooter.angle) * 340, y + Math.sin(shooter.angle) * 340);
-    ctx.stroke();
-    ctx.restore();
+    spindle.turning = Math.min(TURN_FAST, Math.max(TURN_SLOW, spindle.turning) + TURN_RISE * dt);
+    spindle.angle += way * spindle.turning * dt;
 }
 
-function draw() {
-    ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+/** Whether a ball can be seen on the track, and so be hit. */
+const onTrack = (b) => b.dist >= 0 && onBoard(pathPoint(b.dist));
+const onBoard = ({ x, y }) => x > -R && x < VIEW_W + R && y > -R && y < VIEW_H + R;
 
-    const bg = ctx.createRadialGradient(CENTER.x, CENTER.y, 40, CENTER.x, CENTER.y, 420);
-    bg.addColorStop(0, '#151d38');
-    bg.addColorStop(1, '#070a18');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    drawTrack();
-    drawPit();
-
-    for (let i = balls.length - 1; i >= 0; i--) {
-        const b = balls[i];
-        if (b.dist < 0) continue;
+/** Where a throw at this angle would meet the line if it stood still. `hit` is -1 for nowhere. */
+function castRay(angle) {
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    let far = Infinity;
+    let hit = -1;
+    line.forEach((b, i) => {
+        if (!onTrack(b)) return;
         const p = pathPoint(b.dist);
-        drawMarble(p.x, p.y, b.color, BALL_R);
-    }
-
-    for (const s of shots) drawMarble(s.x, s.y, s.color, BALL_R);
-
-    for (const p of particles) {
-        ctx.globalAlpha = Math.max(0, p.life * 1.6);
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    if (state !== 'idle') drawShooter();
+        const along = (p.x - CENTER.x) * cos + (p.y - CENTER.y) * sin;
+        const aside = (p.x - CENTER.x) * sin - (p.y - CENTER.y) * cos;
+        if (along < 0 || Math.abs(aside) >= D) return;
+        const reach = along - Math.sqrt(D * D - aside * aside);
+        if (reach < far) [far, hit] = [reach, i];
+    });
+    if (hit < 0) far = VIEW_W;
+    return { x: CENTER.x + cos * far, y: CENTER.y + sin * far, far, hit };
 }
 
 // ---------------------------------------------------------------------------
-// Main loop
+// The line
 // ---------------------------------------------------------------------------
 
-let lastTime = 0;
+/** Whether the balls at `i` and `i + 1` touch. */
+const touches = (i) => line[i].dist - line[i + 1].dist < D + 0.5;
 
-function frame(now) {
-    const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0;
-    lastTime = now;
-    step(dt);
-    draw();
-    requestAnimationFrame(frame);
+function crawlSpeed() {
+    if (restFor > 0) return 0;
+    if (line[0].dist < OPENING) return HURRY_SPEED;
+    return work().speed * (1 + Math.max(0, spent - DAY) * DUSK_RATE);
+}
+
+/**
+ * The leader crawls. Each other ball is held just behind the one ahead or, across a
+ * gap, catches up. Loose yarn that catches up on its own colour may make a cord.
+ */
+function advanceLine(dt) {
+    if (!line.length) return;
+    line[0].dist += crawlSpeed() * dt;
+    line[0].loose = 0; // nothing ahead to meet
+    for (let i = 1; i < line.length; i++) {
+        line[i].dist = Math.min(line[i - 1].dist - D, line[i].dist + CATCH_SPEED * dt);
+    }
+    // Only now is every ball in its place, and a run can be counted.
+    for (let i = 1; i < line.length; i++) {
+        const b = line[i];
+        if (!b.loose || !touches(i - 1)) continue;
+        const chain = b.loose + 1;
+        b.loose = 0;
+        if (b.color === line[i - 1].color && twistAt(i, chain)) return; // any others next step
+    }
+}
+
+function feedLine() {
+    while (queue.length && (!line.length || line[line.length - 1].dist >= D)) {
+        const dist = line.length ? line[line.length - 1].dist - D : 0;
+        line.push({ ...queue.shift(), dist, loose: 0 });
+    }
+}
+
+function pushBack() {
+    for (let i = 1; i < line.length; i++) {
+        line[i].dist = Math.min(line[i].dist, line[i - 1].dist - D);
+    }
+}
+
+/** Sets a flying ball into the line if it touches it. Says whether it did. */
+function joinLine(shot) {
+    let hit = -1;
+    let near = D;
+    line.forEach((b, i) => {
+        if (!onTrack(b)) return;
+        const p = pathPoint(b.dist);
+        const away = Math.hypot(p.x - shot.x, p.y - shot.y);
+        if (away <= near) [near, hit] = [away, i];
+    });
+    if (hit < 0) return false;
+
+    const { dist, loose } = line[hit];
+    const p = pathPoint(dist);
+    const dir = pathDir(dist);
+    const ahead = (shot.x - p.x) * dir.x + (shot.y - p.y) * dir.y > 0;
+    const ball = { color: shot.color, dist: dist - D, gold: false, loose: 0 };
+    let at = hit + 1;
+    if (ahead) {
+        at = hit;
+        // As far forward as there is room, but never into the basket.
+        const room = hit === 0 ? LEN - 1 : line[hit - 1].dist - D;
+        ball.dist = Math.max(dist, Math.min(dist + D, room));
+        ball.loose = loose; // on the front of a closing part, it carries the chain on
+        line[hit].loose = 0;
+    }
+    line.splice(at, 0, ball);
+    pushBack();
+    twistAt(at, 1);
+    return true;
+}
+
+/** Twists the run of one colour that touches ball `at` into a cord, if it is long enough. */
+function twistAt(at, chain) {
+    const { color } = line[at];
+    let first = at;
+    let last = at;
+    while (first > 0 && line[first - 1].color === color && touches(first - 1)) first -= 1;
+    while (last < line.length - 1 && line[last + 1].color === color && touches(last)) last += 1;
+    if (last - first + 1 < CORD) return false;
+
+    const cord = line.splice(first, last - first + 1);
+    if (first > 0 && first < line.length) line[first].loose = Math.max(chain, line[first].loose);
+    const gold = cord.some((b) => b.gold);
+    if (gold) restFor = GOLD_REST;
+    const points = cord.length * BALL_POINTS * chain * (gold ? 2 : 1);
+    score += points;
+    showCord(cord, points, chain, gold);
+    changeDeadYarn();
+    return true;
+}
+
+function showCord(cord, points, chain, gold) {
+    const at = cord.map((b) => pathPoint(b.dist));
+    const middle = at[Math.floor(at.length / 2)];
+    effects.push({ kind: 'cord', color: cord[0].color, points: at, age: 0, life: 0.6 });
+    effects.push({ kind: 'text', text: `+${points}${chain > 1 ? ` ×${chain}` : ''}`, gold, x: middle.x, y: middle.y, age: 0, life: 1.1 });
+}
+
+function moveShots(dt) {
+    drop(shots, (shot) => {
+        // In short hops, so a quick ball cannot pass through the line.
+        const hops = Math.max(1, Math.ceil((THROW_SPEED * dt) / (R / 2)));
+        for (let i = 0; i < hops; i++) {
+            shot.x += (shot.vx * dt) / hops;
+            shot.y += (shot.vy * dt) / hops;
+            if (joinLine(shot)) return true;
+        }
+        return !onBoard(shot);
+    });
+}
+
+/** Takes out of a list, in place, everything that `gone` says yes to. */
+function drop(list, gone) {
+    for (let i = list.length - 1; i >= 0; i--) if (gone(list[i])) list.splice(i, 1);
 }
 
 // ---------------------------------------------------------------------------
-// Input
+// A step
 // ---------------------------------------------------------------------------
 
-function primaryAction() {
-    if (state === 'idle' || state === 'over') startGame();
-    else if (state === 'levelup') nextLevel();
-    else if (state === 'paused') togglePause();
+function updateEffects(dt) {
+    for (const e of effects) e.age += dt;
+    drop(effects, (e) => e.age >= e.life);
 }
 
-window.addEventListener('keydown', (e) => {
-    if (e.key === 'p' || e.key === 'P') {
-        if (state === 'running' || state === 'paused') { togglePause(); e.preventDefault(); }
-        return;
-    }
-    if (e.key === ' ' || e.key === 'Spacebar') {
-        if (state === 'running') shoot();
-        else primaryAction();
-        e.preventDefault();
-        return;
-    }
-    if (e.key === 's' || e.key === 'S') {
-        swapBall();
-        e.preventDefault();
-    }
-});
-
-function canvasPoint(e) {
-    const rect = canvas.getBoundingClientRect();
-    return {
-        x: (e.clientX - rect.left) * (CANVAS_W / rect.width),
-        y: (e.clientY - rect.top) * (CANVAS_H / rect.height),
-    };
+/** The clocks of a work: the day, the rest after gold thread, and the next throw. */
+function passTime(dt) {
+    const dusk = spent < DAY && spent + dt >= DAY;
+    spent += dt;
+    restFor = Math.max(0, restFor - dt);
+    reload = Math.max(0, reload - dt);
+    if (dusk) effects.push({ kind: 'text', text: 'The day wears on', x: CENTER.x, y: CENTER.y - 40, age: 0, life: 3 });
 }
 
-canvas.addEventListener('mousemove', (e) => {
-    const p = canvasPoint(e);
-    aimAt(p.x, p.y);
-});
+function step(dt) {
+    dt = Math.min(dt, 0.05); // a long gap must not carry anything through anything
+    if (state !== 'paused') updateEffects(dt); // the last cord fades behind the card
+    if (state !== 'running') return;
 
-canvas.addEventListener('click', (e) => {
-    const p = canvasPoint(e);
-    aimAt(p.x, p.y);
-    if (state === 'running') shoot();
-    else primaryAction();
-});
+    if (fallFor > 0) {
+        rollAway(dt);
+    } else {
+        turnSpindle(dt);
+        advanceLine(dt);
+        feedLine();
+        moveShots(dt); // after the line, so a throw can save it at the last moment
+        passTime(dt);
+        if (line.length && line[0].dist >= LEN) loseLife();
+        // A ball still in the air may yet land.
+        else if (!yarnLeft() && !shots.length) clearWork();
+    }
+    updateHud();
+}
 
-canvas.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    swapBall();
-});
-
-btnStart.addEventListener('click', primaryAction);
-
-// ---------------------------------------------------------------------------
-// Init
-// ---------------------------------------------------------------------------
-
-best = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
-state = 'idle';
-score = 0;
-level = 1;
-updateHud();
-requestAnimationFrame(frame);
+loadWork(level);

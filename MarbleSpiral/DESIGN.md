@@ -1,141 +1,137 @@
-# Marble Spiral — Design
+# Threefold Cord: design
 
 ## Concept
 
-Marble Spiral is a path-based marble shooter in the lineage of *Puzz Loop* and
-*Zuma*. A train of coloured marbles crawls along a spiral track that winds
-inwards towards a pit in the middle of the board. The player sits in the eye of
-the spiral, aiming a shooter in any direction and firing marbles into the train.
-Three or more marbles of the same colour touching each other pop; clear every
-marble in the level before the leading marble drops into the pit.
+> And all the women that were wise hearted did spin with their hands.
+> — Exodus 35:25
 
-It is deliberately *not* a grid game: unlike the repo's existing Bubble Shooter
-and Match-3, marbles live on a one-dimensional track, and the interesting
-mechanics — insertion, shoving the tail back, gaps closing into combos — all
-come from that.
+> A threefold cord is not quickly broken. — Ecclesiastes 4:12
+
+Balls of yarn roll along a winding groove towards the tangle basket in the middle. The
+player sits at the spindle in the eye of the spiral and throws yarn into the line. Three
+or more alike that touch are twisted into a cord. Use all the yarn before the first ball
+drops into the basket.
+
+It was called Marble Spiral: one track that sped up without end, and one saved score. It
+is now twelve works of the tabernacle, from the ten curtains to the finished tent. The
+rules, points and controls it had are kept, apart from the fixes below. The folder and
+the first saved key keep the old name.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `works.js` | the twelve works as data, the yarns, and `buildTrack()` |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules: `step(dt)` and all state |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | HUD, menus, input, fitting the screen, the frame loop |
+
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `showScreen`, `hideOverlay` and `updateHud` in `ui.js`.
 
 ## Mechanics
 
-### The track
+**The track.** `buildTrack()` draws a spiral and samples it one unit apart, so a place on
+it is one number, the distance from the entrance, and `pathPoint(d)` is a lookup. A work
+chooses the turns, the direction, the side it enters from, how square it is and whether
+its edge is scalloped.
 
-The spiral is generated once at load time from a parametric curve (radius
-shrinking from 310 px to 95 px over 2.3 turns, squashed vertically by 0.72 to
-fit the 600×480 canvas) and then **re-sampled at one-pixel arc-length steps**.
-That single trick keeps the rest of the code simple: `pathPoint(d)` is an array
-lookup, and every marble's position is just one number — the distance `d` it has
-travelled along the track. Distance 0 is the entrance (off the right edge of the
-canvas, so marbles slide into view); `PATH_LEN` is the pit.
+**The line.** `line` is ordered leader first. The leader crawls at the work's speed and
+each other ball is held `D` (26, one ball) behind the one ahead, or closes a gap at
+`CATCH_SPEED`. Yarn still to come waits in `queue`. A line cut short hurries to where
+lines begin (`OPENING`), so nobody waits for one ball to crawl in.
 
-### The train
+**Throwing.** A thrown ball joins beside the ball it touches, ahead or behind by the
+side it arrived on. It pushes the yarn behind it back, never forward. Ahead of the leader
+it becomes the new leader. There is a quarter of a second between throws.
 
-`balls` is ordered head-first: index 0 is the leading marble, closest to the pit.
-Each frame:
+**Cords and chains.** `twistAt()` clears a run of three or more that touch, for
+`count × 10 × chain`. The ball behind the hole is marked `loose` with the number of its
+chain. When it catches up on its own colour, and makes three, that cord counts one
+higher. A ball thrown on to the front of a loose part takes the mark over.
 
-1. The leading marble advances at `levelSpeed(level)` px/s.
-2. Every other marble is held at exactly `SPACING` (26 px, one marble diameter)
-   behind the marble ahead of it. If it is further back than that — a gap left by
-   a clear — it closes the gap at `CATCH_SPEED` (300 px/s).
+**Gold thread.** From the fourth work some balls are wound with gold (Exodus 39:3). A
+cord with gold in it counts double and the line rests for three seconds.
 
-So the train is a pure follow-the-leader chain; no physics, no per-marble
-velocity. Marbles waiting to enter live in `queue` and are fed onto the track at
-distance 0 as soon as there is room for them. A level opens with its first
-`SEED_BALLS` (14) marbles already packed onto the track, so there is something to
-shoot at immediately rather than a slow drip from the entrance.
+**The day wears on.** After two and a half minutes in one work the line quickens by one
+per cent a second. Without this a careful player could go on for ever for points.
 
-### Shooting and insertion
+**Loaded yarn** is always a colour still in play. If its last ball goes, it is changed.
 
-The shooter is fixed at the centre of the spiral and always holds a *current*
-and a *next* marble, both drawn only from colours still in play — once the last
-red is gone the shooter will never hand you a red again.
+**Losing a life.** The line rolls into the basket for a moment, and the work begins again
+with the score brought to it, so failing cannot be used to collect points. There are
+three lives, and one more after the fourth and eighth works, up to five.
 
-A fired marble flies in a straight line (sub-stepped so it cannot tunnel through
-the train) and joins the train when it comes within one marble diameter of a
-marble on the track. Which side it joins on is decided by projecting the shot
-onto the track's forward direction at the marble it touched: in front, or behind.
+**States.** `idle`, `running`, `paused`, `cleared` (the card between works) and `over`,
+with `won` for the last. The moment after a loss is `fallFor > 0` inside `running`, so it
+can be paused like the rest.
 
-**Insertion never pushes the head forwards** — the new marble takes the track
-position it landed at and everything behind it is shoved back. Shooting can
-therefore never lose you the game.
+## Screen
 
-### Popping, gaps and combos
+The board is 600 by 480 units. `fitBoard()` tries it as it is and turned a quarter, and
+keeps the larger, so a phone held upright is filled. Only drawing and `boardPoint()` know
+about the turn. The cloth and the balls are painted once for each size and then copied.
 
-After an insertion the run of same-coloured marbles containing the new one is
-measured; three or more pop and score `count × 10 × multiplier`.
+The dotted sight line (`castRay()`) uses the same contact distance as a real throw.
+Every colour has its own sign, so nobody has to tell the colours apart.
 
-A pop leaves a hole in the train. The marble now trailing that hole is flagged
-`detached`, and when it catches up with the front section:
+## Input
 
-- if the colours across the junction match, that run pops too and the combo
-  multiplier goes up (2×, 3×, …) — this is where the big scores come from;
-- if not, the train simply becomes whole again.
+A mouse aims as it moves and throws on the press. A finger aims while it is down and
+throws when it lifts, since it hides what it points at. Bringing it back to the spindle
+throws nothing, and a tap on the spindle swaps. The arrow keys turn slowly at first, for
+small corrections.
 
-The `detached` flag matters: without it, any three-in-a-row the level happened to
-start with would pop by itself, because the leading marble's advance opens a
-sub-pixel "gap" behind it every single frame.
+## Saves
 
-### Levels, winning and losing
-
-| Quantity           | Formula                            | Level 1 |
-|--------------------|------------------------------------|---------|
-| Marbles in a level | `30 + (level - 1) × 6`             | 30      |
-| Colours in play    | `min(6, 3 + floor((level - 1) / 2))` | 3     |
-| Train speed (px/s) | `24 + (level - 1) × 5`             | 24      |
-
-Clear the track and the queue (and nothing still in flight) and the level is
-complete: a `100 × level` bonus is awarded and the overlay offers the next level.
-The score carries across levels. If the leading marble reaches `PATH_LEN` the
-game is over and the best score is written to `localStorage` under
-`marble-spiral-best`.
-
-## Controls
-
-| Input | Action |
+| Key | Value |
 |---|---|
-| Mouse move | Aim the shooter |
-| Click | Fire |
-| Space | Fire (or start / continue when the overlay is up) |
-| S or right-click | Swap the current and next marble |
-| P | Pause / resume |
+| `marble-spiral-best` | best score; the old key, so earlier bests still count |
+| `marble-spiral-scores` | the top five: `[{ name, score, work }]` |
+| `marble-spiral-reached` | how many works are open |
+| `marble-spiral-name` | the last name used |
+| `marble-spiral-pending` | the score of a game whose tab is hidden, in case it is never come back to |
 
-## Code map
+If the browser blocks storage they last as long as the page. A top five score nobody
+signs, or a game left halfway, is kept under the last name used.
 
-| File | Contents |
-|---|---|
-| `index.html` | HUD (score, level, marbles left, best), canvas, overlay, help line |
-| `style.css` | Dark arcade panel styling shared in spirit with the other games |
-| `game.js` | Track generation, simulation (`step`), rendering, input |
-| `tests/marblespiral.spec.js` | 66 Playwright tests driving the globals directly |
+## Tests
 
-`game.js` keeps its state in plain globals (`state`, `score`, `level`, `balls`,
-`queue`, `shots`, `shooter`) and exposes `step(dt)` separately from the
-`requestAnimationFrame` loop, matching the convention used by the other games in
-this repo. The tests advance the simulation deterministically by calling
-`step(dt)` themselves rather than waiting on real frames. `setChain(colors,
-headDist)` and `spawnShot(x, y, color, vx, vy)` are deliberate test seams for
-laying out a known train and dropping a marble at a known spot.
+`threefold-cord.spec.js` has the rules, `works.spec.js` the works, scores, saves, keys and
+window sizes, and `threefold-cord.touch.spec.js` the phone. Tests turn `autoStep` off and
+call `step()` themselves.
+
+`playWork` in `helpers.js` plays a whole work as a careful person might, with slow
+decisions and an aim that is a little out. Every work must be finished with most of its
+seeds, so a change that makes one impossible fails. New works in `WORKS` are checked by
+the same tests: on the board, clear of themselves and of the spindle.
+
+## Bugs fixed
+
+- Balls on either side of a gap were counted as touching, and cleared together.
+- A throw that landed while a gap was closing put the chain back to one, and one that
+  landed on the front of the closing part stopped the chain.
+- Throwing at the front of the leader pushed the whole line back, so it could be held off
+  for ever.
+- The loaded yarn could be a colour no longer on the track, though it said never.
+- After the visible line was cleared, the rest crept in from the entrance one by one.
+- `Ctrl+S` and other browser shortcuts were taken as play.
+- `Space` pressed as the game ended skipped the result.
+- The game ran on behind other windows, and stopped with an error if storage is blocked.
+- It could not be played by keyboard alone: nothing turned the aim.
 
 ## Assumptions
 
-These were decisions taken while building the game with nobody to ask; the
-simpler reading was chosen each time.
-
-- **Branch name.** The task asked for a branch named after the game
-  (`marble-spiral`), but this session is required to develop on its designated
-  branch `claude/loving-euler-eqrtcg`, so the work lives there instead.
-- **No power-ups.** The genre traditionally has slow-down, reverse, accuracy and
-  bomb marbles. They are omitted; the core loop is insertion, matching and
-  combos.
-- **No reverse/backwards momentum.** After a pop, real Zuma briefly rolls the
-  front section *backwards*. Here the front section simply keeps crawling
-  forwards and only the tail moves, which is easier to reason about and to test.
-- **One track shape for every level.** Difficulty comes from speed, marble count
-  and colour count rather than from new track layouts.
-- **Unlimited marbles in flight.** There is no cap on simultaneous shots and no
-  reload delay; rapid clicking is allowed.
-- **Fixed shooter position.** The shooter never moves — only its angle changes.
-- **The pit is instant death.** A single marble reaching the pit ends the run;
-  there are no lives.
-- **Colours are hex strings** (`'#ff4d5a'`, …) used both as identity and as fill
-  colour, so tests can assert on them directly.
-- **`localStorage` may be unavailable** (e.g. some `file://` sandboxes); writes
-  are wrapped in `try`/`catch` and the game carries on without a stored best.
+1. **The verses are real; rolling yarn, the spindle's throws and the basket are made up.**
+   Verses are from the King James Version, which can be quoted freely. Some are part of a
+   longer verse. Saffron is not among the tabernacle's yarns; a game needs six colours
+   that can be told apart.
+2. **Twelve works instead of levels without end.** An endless game cannot be finished.
+3. **Three lives instead of one.** One ball in the basket used to end the whole game.
+4. **A game over offers the same work again** with the score back at zero.
+5. **Starting from a later work can reach the high scores.** It means fewer works to score
+   in, and the table shows the work each game ended on.
+6. **A game open in a hidden tab, and a second opened beside it,** can put the first one's
+   halfway score in the list as well as its final one. That is better than losing it.
+7. **Marble Loop and Marble Shooter are similar games here.** They are left alone.

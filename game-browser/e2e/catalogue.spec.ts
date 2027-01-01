@@ -69,7 +69,7 @@ test.describe('Catalogue data', () => {
     'Peg Pop': 'Puzzle',
     'Air Hockey': 'Sports',
     'Marble Shooter': 'Puzzle',
-    'Marble Spiral': 'Puzzle',
+    'Threefold Cord': 'Puzzle',
   };
   for (const [name, category] of Object.entries(expected)) {
     test(`${name} is filed under ${category}`, () => {

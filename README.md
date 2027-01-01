@@ -122,7 +122,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Tower Defense | [TowerDefense/](TowerDefense/) | Complete |
 | Marble Shooter | [MarbleShooter/](MarbleShooter/) | Complete |
 | Slime Volley | [SlimeVolley/](SlimeVolley/) | Complete |
-| Marble Spiral | [MarbleSpiral/](MarbleSpiral/) | Complete |
+| Threefold Cord | [MarbleSpiral/](MarbleSpiral/) | Complete |
 | Barrel Climb | [BarrelClimb/](BarrelClimb/) | Complete |
 | Joseph's Storehouse | [BurgerTime/](BurgerTime/) | Complete |
 | Peg Pop | [PegPop/](PegPop/) | Complete |
