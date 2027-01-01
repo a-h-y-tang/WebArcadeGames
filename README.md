@@ -157,7 +157,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Joyful Noise | [JoyfulNoise/](JoyfulNoise/) | Complete |
 | Hearts | [Hearts/](Hearts/) | Complete |
 | Chinese Checkers | [ChineseCheckers/](ChineseCheckers/) | Complete |
-| Geo Dash | [GeoDash/](GeoDash/) | Complete |
+| Leaped over a Wall | [GeoDash/](GeoDash/) | Complete |
 | Dominoes | [Dominoes/](Dominoes/) | Complete |
 
 ## Playing

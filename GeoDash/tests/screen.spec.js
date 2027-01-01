@@ -9,9 +9,8 @@ async function open(page) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(GAME);
-    // `state` is a script-scoped `let`, so it is a global binding but not a
-    // property of `window`.
-    await page.waitForFunction(() => typeof state !== 'undefined' && state.isMenuOpen);
+    // These are script-scoped, so they are global bindings but not properties of `window`.
+    await page.waitForFunction(() => typeof menu !== 'undefined' && menu === 'level');
     await page.waitForTimeout(250);
     page.__errors = errors;
     return errors;
@@ -20,7 +19,7 @@ async function open(page) {
 /** Leaves the level menu and starts level `n` (0-based). */
 async function startLevel(page, n = 0) {
     await page.locator('.level-card').nth(n).click();
-    await expect.poll(() => page.evaluate(() => state.isMenuOpen)).toBe(false);
+    await expect.poll(() => page.evaluate(() => menu !== null)).toBe(false);
 }
 
 /** The visible bounding boxes of the HUD elements that are on screen. */
@@ -55,18 +54,18 @@ function overlappingPairs(boxes) {
     return bad;
 }
 
-test.describe('Geo Dash', () => {
+test.describe('Leaped over a Wall on the screen', () => {
     test('boots into the level menu with no errors', async ({ page }) => {
         const errors = await open(page);
         await expect(page.locator('#level-select-overlay')).toBeVisible();
-        expect(await page.evaluate(() => state.isMenuOpen)).toBe(true);
+        expect(await page.evaluate(() => menu !== null)).toBe(true);
         expect(errors).toEqual([]);
     });
 
     test('offers all 110 levels', async ({ page }) => {
         await open(page);
         await expect(page.locator('.level-card')).toHaveCount(110);
-        expect(await page.evaluate(() => LEVELS.filter((l) => l.isSecret).length)).toBe(10);
+        expect(await page.evaluate(() => LEVELS.filter((l) => l.secret).length)).toBe(10);
     });
 
     for (const size of [
@@ -98,7 +97,7 @@ test.describe('Geo Dash', () => {
         await open(page);
         const first = await page.evaluate(() => LEVELS.slice(0, 5).map((l) => l.name));
         await page.reload();
-        await page.waitForFunction(() => typeof state !== 'undefined' && state.isMenuOpen);
+        await page.waitForFunction(() => typeof menu !== 'undefined' && menu === 'level');
         expect(await page.evaluate(() => LEVELS.slice(0, 5).map((l) => l.name))).toEqual(first);
     });
 
@@ -138,13 +137,13 @@ test.describe('Geo Dash', () => {
     test('clicking the play area starts the run and presses', async ({ page }) => {
         await open(page);
         await startLevel(page);
-        expect(await page.evaluate(() => state.hasStarted)).toBe(false);
+        expect(await page.evaluate(() => state.status === 'running')).toBe(false);
         const box = await page.locator('#gameCanvas').boundingBox();
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await page.mouse.down();
-        await expect.poll(() => page.evaluate(() => state.hasStarted && state.isPressing)).toBe(true);
+        await expect.poll(() => page.evaluate(() => state.status === 'running' && state.holding)).toBe(true);
         await page.mouse.up();
-        await expect.poll(() => page.evaluate(() => state.isPressing)).toBe(false);
+        await expect.poll(() => page.evaluate(() => state.holding)).toBe(false);
     });
 
     test('clicking the letterbox band outside the playfield also jumps', async ({ page }) => {
@@ -156,7 +155,7 @@ test.describe('Geo Dash', () => {
         const y = Math.min(898, box.y + box.height + 20);
         await page.mouse.move(450, y);
         await page.mouse.down();
-        await expect.poll(() => page.evaluate(() => state.hasStarted && state.isPressing)).toBe(true);
+        await expect.poll(() => page.evaluate(() => state.status === 'running' && state.holding)).toBe(true);
         await page.mouse.up();
     });
 
@@ -164,8 +163,8 @@ test.describe('Geo Dash', () => {
         await open(page);
         await startLevel(page);
         await page.keyboard.press('Space');
-        await expect.poll(() => page.evaluate(() => state.hasStarted)).toBe(true);
-        await expect.poll(() => page.evaluate(() => state.scrollX), { timeout: 4000 }).toBeGreaterThan(200);
+        await expect.poll(() => page.evaluate(() => state.status === 'running')).toBe(true);
+        await expect.poll(() => page.evaluate(() => state.run.scroll), { timeout: 4000 }).toBeGreaterThan(200);
         await expect.poll(() => page.evaluate(() => Number(document.getElementById('perc').innerText.replace('%', ''))), {
             timeout: 6000,
         }).toBeGreaterThan(0);
@@ -175,28 +174,28 @@ test.describe('Geo Dash', () => {
         await open(page);
         await startLevel(page);
         await page.keyboard.press('Space');
-        await expect.poll(() => page.evaluate(() => state.hasStarted)).toBe(true);
+        await expect.poll(() => page.evaluate(() => state.status === 'running')).toBe(true);
         await page.keyboard.press('Escape');
-        await expect.poll(() => page.evaluate(() => state.isPaused)).toBe(true);
+        await expect.poll(() => page.evaluate(() => state.paused)).toBe(true);
         await expect(page.locator('#pause-overlay')).toBeVisible();
-        const frozen = await page.evaluate(() => state.scrollX);
+        const frozen = await page.evaluate(() => state.run.scroll);
         await page.waitForTimeout(400);
-        expect(await page.evaluate(() => state.scrollX)).toBe(frozen);
+        expect(await page.evaluate(() => state.run.scroll)).toBe(frozen);
         await page.locator('#pause-resume-btn').click();
-        await expect.poll(() => page.evaluate(() => state.isPaused)).toBe(false);
-        await expect.poll(() => page.evaluate(() => state.scrollX)).toBeGreaterThan(frozen);
+        await expect.poll(() => page.evaluate(() => state.paused)).toBe(false);
+        await expect.poll(() => page.evaluate(() => state.run.scroll)).toBeGreaterThan(frozen);
     });
 
     test('the pause button and the menu button work', async ({ page }) => {
         await open(page);
         await startLevel(page);
         await page.keyboard.press('Space');
-        await expect.poll(() => page.evaluate(() => state.hasStarted)).toBe(true);
+        await expect.poll(() => page.evaluate(() => state.status === 'running')).toBe(true);
         await page.locator('#pause-btn').click();
         await expect(page.locator('#pause-overlay')).toBeVisible();
         await page.locator('#pause-exit-btn').click();
         await expect(page.locator('#level-select-overlay')).toBeVisible();
-        expect(await page.evaluate(() => state.isMenuOpen)).toBe(true);
+        expect(await page.evaluate(() => menu !== null)).toBe(true);
     });
 
     // --- HUD ------------------------------------------------------------------
@@ -281,9 +280,8 @@ test.describe('Geo Dash', () => {
             { id: 'toast', visible: false },
         ]);
 
-        await page.evaluate(() => showNewBestBanner(42));
-        await page.waitForTimeout(100);
-        expect((await shown()).find((x) => x.id === 'new-best-banner').visible).toBe(true);
+        await page.evaluate(() => showBest(42));
+        await expect.poll(async () => (await shown()).find((x) => x.id === 'new-best-banner').visible).toBe(true);
     });
 
     test('the page never scrolls', async ({ page }) => {
@@ -299,14 +297,57 @@ test.describe('Geo Dash', () => {
         expect(m.h).toBeLessThanOrEqual(m.ih + 1);
     });
 
+    for (const size of [
+        { width: 1280, height: 720 },
+        { width: 844, height: 390 },
+        { width: 667, height: 375 },
+        { width: 320, height: 568 },
+    ]) {
+        test(`every menu can be read and left at ${size.width}x${size.height}`, async ({ page }) => {
+            await page.setViewportSize(size);
+            await open(page);
+            for (const name of ['level', 'pause', 'shop', 'achievements', 'settings', 'stats', 'scores', 'clear']) {
+                await page.evaluate((n) => showMenu(n), name);
+                const overlay = page.locator('.overlay:visible');
+                await expect(overlay).toHaveCount(1);
+                const m = await overlay.evaluate((el) => ({ wide: el.scrollWidth - el.clientWidth, size: el.clientWidth }));
+                expect(m.wide, `${name} scrolls sideways`).toBeLessThanOrEqual(1);
+                const buttons = overlay.locator('button:visible');
+                const last = buttons.nth((await buttons.count()) - 1);
+                await last.scrollIntoViewIfNeeded();
+                await expect(last, `the way out of ${name}`).toBeInViewport({ ratio: 0.9 });
+            }
+            await page.evaluate(() => showMenu('level'));
+            const list = await page.locator('#level-list-wrapper').boundingBox();
+            expect(list.height, 'room for the levels').toBeGreaterThan(120);
+        });
+    }
+
+    test('is drawn sharply, but never with more dots than it needs', async ({ browser }) => {
+        for (const [scale, wide] of [[1, 1280], [2, 1920]]) {
+            const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: scale });
+            await open(page);
+            expect(await page.evaluate(() => [canvas.width, canvas.width / canvas.height])).toEqual([wide, 16 / 9]);
+            await page.close();
+        }
+    });
+
+    test('has its own name', async ({ page }) => {
+        await open(page);
+        await expect(page).toHaveTitle('Leaped over a Wall');
+        await expect(page.locator('#level-select-overlay')).toContainText('Psalm 18:29');
+        const text = (await page.content()).replace(/GeoDash/g, '');
+        expect(text).not.toMatch(/geo ?dash|geometry|matrix|ufo\b|alien/i);
+    });
+
     // --- content policy -------------------------------------------------------
 
     test('no wording that breaks the family-friendly content policy', async ({ page }) => {
         await open(page);
         const text = await page.evaluate(() => {
             const bits = [document.body.innerText];
-            bits.push(Object.values(SHOP_DATA).flat().map((i) => i.name).join(' '));
-            bits.push(ACHIEVEMENTS_DATA.map((a) => a.name + ' ' + a.desc).join(' '));
+            bits.push(Object.values(SHOP).flat().map((i) => i.name).join(' '));
+            bits.push(TROPHIES.map((a) => a.name + ' ' + a.desc).join(' '));
             bits.push(LEVELS.map((l) => l.name).join(' '));
             return bits.join(' ').toUpperCase();
         });
