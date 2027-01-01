@@ -623,7 +623,7 @@
   {
     "id": "land-of-inheritance",
     "name": "Land of Inheritance",
-    "description": "Joshua divides Canaan by lot - mark out a field of the right size around every boundary stone until no land is left over",
+    "description": "Joshua divides Canaan by lot - give every boundary stone a field of the right size, through twelve lands",
     "category": "Puzzle",
     "dir": "LandOfInheritance",
     "path": "games/LandOfInheritance/index.html",
