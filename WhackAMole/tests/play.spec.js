@@ -70,6 +70,16 @@ test.describe('play', () => {
         }
     });
 
+    test('the number row works where it types other signs, and so does the number pad', async ({ page }) => {
+        await begin(page, 11);
+        await bring(page, 2, 5);
+        const press = (key, code) => page.evaluate((k) => document.body.dispatchEvent(new KeyboardEvent('keydown', { ...k, bubbles: true })), { key, code });
+        await press('é', 'Digit2'); // a French keyboard
+        await expect(page.locator('#score')).toHaveText('10');
+        await press('Clear', 'Numpad5'); // Num Lock is off
+        await expect(page.locator('#score')).toHaveText('20');
+    });
+
     test('holding a key down does not feed whoever comes next', async ({ page }) => {
         await begin(page);
         await page.keyboard.down('5');

@@ -95,6 +95,7 @@ sideways the figures stand to the left of the board. Scenery is painted once for
 4. The game ran on behind other windows.
 5. The board was a fixed 500 pixels and was blurred on phones.
 6. Space or Enter pressed in the last moment of a round skipped the result.
+7. On a French keyboard the number row did nothing without Shift.
 
 ## Tests
 

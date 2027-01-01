@@ -302,6 +302,9 @@ canvas.addEventListener('pointerdown', (e) => {
 // Keys. The touch button for pausing sends the same one.
 // ---------------------------------------------------------------------------
 
+/** The number on a key, 1 to 9, or 0. By its place too, since a French number row types other signs. */
+const numberOf = (e) => Number(/^[1-9]$/.test(e.key) ? e.key : (/^(?:Digit|Numpad)([1-9])$/.exec(e.code) || [0, 0])[1]);
+
 const held = new Set();       // keys that went down during play and have not come up since
 document.addEventListener('keyup', (e) => held.delete(e.key));
 window.addEventListener('blur', () => held.clear());
@@ -323,8 +326,8 @@ document.addEventListener('keydown', (e) => {
         if (e.repeat) return;
         if (screen === 'playing') pause();
         else if (screen === 'paused') resume();
-    } else if (screen === 'playing' && /^[1-9]$/.test(e.key)) {
-        if (!e.repeat) toss(Number(e.key) - 1);
+    } else if (screen === 'playing' && numberOf(e)) {
+        if (!e.repeat) toss(numberOf(e) - 1);
     } else if (screen !== 'playing' && (e.key === ' ' || e.key === 'Enter')) {
         if (e.target instanceof HTMLButtonElement) return; // the button answers itself
         e.preventDefault();
