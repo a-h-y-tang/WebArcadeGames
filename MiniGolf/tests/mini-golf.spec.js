@@ -178,6 +178,22 @@ test.describe('playing', () => {
         await expect(page.locator('#btn-putt')).toHaveAttribute('aria-disabled', 'true');
     });
 
+    test('Enter on a button aims too, even after a finger slid off it', async ({ page }) => {
+        await open(page);
+        await page.locator('#btn-start').click();
+        await page.locator('#btn-right').hover();
+        await page.mouse.down();
+        await page.mouse.move(5, 5);
+        await page.mouse.up();
+        const a = await read(page, 'aim.angle');
+        await page.clock.runFor(1000);
+        expect(await read(page, 'aim.angle')).toBe(a); // sliding off let go of it
+        await page.locator('#btn-right').focus();
+        await page.keyboard.press('Enter');
+        expect(await read(page, 'aim.angle')).toBeGreaterThan(a);
+        expect(await read(page, 'game.strokes')).toBe(0);
+    });
+
     test('Space putts once, however long it is held', async ({ page }) => {
         await open(page);
         await page.locator('#btn-start').click();
@@ -217,6 +233,7 @@ test.describe('playing', () => {
         await expect(page.locator('#overlay-title')).toHaveText('Hole in one!');
         await expect(page.locator('#overlay-verse')).toContainText('Psalm 23:2');
         await expect(page.locator('#card-table')).toBeVisible();
+        await expect(page.locator('#overlay-sub')).toHaveText('1 stroke so far, 1 under par.');
         await page.keyboard.press('Enter');
         await expect(page.locator('#hole')).toHaveText('2/12');
         await expect(page.locator('#strokes')).toHaveText('0');
@@ -270,7 +287,7 @@ test.describe('the end of a round', () => {
         await open(page, { [KEYS.scores]: five.slice(0, 4) });
         await lastPutt(page); // 33 on the first eleven, and 3 on the last
         await tapIn(page);
-        await expect(page.locator('#overlay-score')).toContainText('36 strokes');
+        await expect(page.locator('#overlay-score')).toHaveText('36 strokes, 4 under par');
         await page.locator('#name-input').fill('Miriam');
         await page.keyboard.press('Enter');
         await expect(page.locator('#scores .mine')).toHaveText(/5\s*Miriam\s*36/); // after the older 36

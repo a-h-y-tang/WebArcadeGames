@@ -184,6 +184,34 @@ test.describe('the course', () => {
         }
     });
 
+    // One line of play for each hole, as [angle, power], found by a search.
+    const LINES = [
+        [[4.7124, 0.8]],
+        [[5.6549, 0.8], [4.5553, 0.46]],
+        [[5.9167, 0.8], [4.2935, 0.664]],
+        [[5.3931, 0.8], [4.8171, 0.664]],
+        [[5.236, 0.8], [3.7699, 0.256]],
+        [[4.7124, 0.8], [4.66, 0.732]],
+        [[5.6549, 0.8], [3.7699, 0.664]],
+        [[4.2412, 0.8], [0.3142, 0.732], [0.0524, 0.8]],
+        [[1.0996, 0.732], [4.4506, 0.664], [5.6549, 0.8]],
+        [[5.969, 0.732], [3.5081, 0.664], [6.0737, 0.596], [3.8223, 0.732]],
+        [[5.7072, 0.8], [4.3982, 0.8]],
+        [[4.9218, 0.8], [0.4712, 0.8], [0.733, 0.596]],
+    ];
+
+    test('every hole can be done in less than its par', async ({ page }) => {
+        const r = await page.evaluate((lines) => lines.map((line, hole) => {
+            practise(hole);
+            for (const [angle, power] of line) { putt(angle, power); advance(9000); }
+            return { name: HOLES[hole].name, phase: game.phase, under: HOLES[hole].par - game.strokes };
+        }), LINES);
+        for (const { name, phase, under } of r) {
+            expect(phase, name).toBe('sunk');
+            expect(under, name).toBeGreaterThan(0);
+        }
+    });
+
     test('no tee or cup lies on anything', async ({ page }) => {
         const bad = await page.evaluate(() => HOLES.flatMap((h) => [h.tee, h.cup].filter(({ x, y }) => {
             const margin = 12;
