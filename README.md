@@ -27,7 +27,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Whack-a-Mole | [WhackAMole/](WhackAMole/) | Complete |
 | Clusters of Eshcol | [BubbleShooter/](BubbleShooter/) | Complete |
 | Gleaning Fields | [GleaningFields/](GleaningFields/) | Complete |
-| Fallow Ground | [Bomberman/](Bomberman/) | In Progress |
+| Fallow Ground | [Bomberman/](Bomberman/) | Complete |
 | Vineyard Keeper | [VineyardKeeper/](VineyardKeeper/) | Complete |
 | Tron Light Cycles | [Tron/](Tron/) | Complete |
 | Lunar Lander | [LunarLander/](LunarLander/) | Complete |
