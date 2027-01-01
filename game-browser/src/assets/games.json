@@ -342,6 +342,15 @@
     "thumbnail": "games/Farkle/screenshot.png"
   },
   {
+    "id": "spider-solitaire",
+    "name": "Spider Solitaire",
+    "description": "The two-deck patience: build eight King-to-Ace suits across ten columns",
+    "category": "Cards & Dice",
+    "dir": "SpiderSolitaire",
+    "path": "games/SpiderSolitaire/index.html",
+    "thumbnail": "games/SpiderSolitaire/screenshot.png"
+  },
+  {
     "id": "feast-of-booths",
     "name": "Feast of Booths",
     "description": "Pitch a booth beside every palm in twelve camps from Succoth to Jerusalem, in this logic puzzle",
