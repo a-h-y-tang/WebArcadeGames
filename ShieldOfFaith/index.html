@@ -2,41 +2,66 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Shield of Faith</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Shield of Faith</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
-            <span>Cities: <strong id="cities">6</strong></span>
-            <span>Ammo: <strong id="ammo">25</strong></span>
-            <span>Wave: <strong id="wave">1</strong></span>
-        </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="600" height="500"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Shield of Faith</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space to start</p>
-                <button id="btn-start">Start Game</button>
+    <main id="game" inert>
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Place</span><strong id="place">1/12</strong></div>
+            <div class="stat"><span class="label">Villages</span><strong id="villages">6</strong></div>
+            <div class="stat"><span class="label">Rays</span><strong id="rays">25</strong></div>
+            <div class="stat"><span class="label">Darts</span><strong id="darts">8</strong></div>
+            <div class="stat best"><span class="label">Best</span><strong id="best">0</strong></div>
+            <button id="btn-pause" type="button" aria-label="Pause">❚❚</button>
+        </header>
+        <canvas id="canvas" role="img" aria-label="A night sky over six villages with a watchtower between them, and fiery darts coming down"></canvas>
+        <p id="controls-hint">Click the sky to raise a shield, or aim with <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> and press <kbd>Space</kbd> &nbsp; <kbd>P</kbd> pause</p>
+    </main>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <div class="card">
+            <h1 id="overlay-title">Shield of Faith</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Watchman" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Place</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div class="actions">
+                <button id="btn-continue" type="button" hidden>Continue</button>
+                <button id="btn-start" type="button">Start</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+            <div id="picker" hidden>
+                <button id="btn-back" type="button" aria-label="Previous place">◀</button>
+                <span>Start from <strong id="pick-name" aria-live="polite"></strong></span>
+                <button id="btn-forward" type="button" aria-label="Next place">▶</button>
             </div>
         </div>
-        <p id="controls-hint">Click to raise a shield of light &nbsp;·&nbsp; P to pause</p>
-        <p class="verse">&ldquo;Take up the shield of faith, with which you can extinguish all the flaming arrows of the evil one.&rdquo; &mdash; Ephesians 6:16</p>
     </div>
+
+    <script src="places.js"></script>
     <script src="game.js"></script>
+    <script src="scores.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            drag: '#canvas',
-            buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Tap to raise a shield of light · ❚❚ pause',
-            say: [[/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
-        });
+        // No buttons: the sky itself is tapped. And the game sizes its own field: see fitBoard() in ui.js.
+        TouchControls.init({ fit: false, hide: '#controls-hint' });
     </script>
 </body>
 </html>

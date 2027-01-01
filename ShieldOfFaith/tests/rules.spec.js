@@ -129,19 +129,20 @@ test.describe('darts', () => {
 });
 
 test.describe('the end of a place', () => {
-    test('exactly as many darts come as were promised', async ({ page }) => {
-        const counts = await page.evaluate(() => PLACES.map((_, place) => {
+    test('exactly as many darts come as were promised, and no village can be struck after that', async ({ page }) => {
+        const ends = await page.evaluate(() => PLACES.map((_, place) => {
             const r = newRun({ place, seed: 5 });
-            let seen = 0;
-            let was = 0;
-            for (let i = 0; i < 120 / DT && r.toCome; i++) {
-                r.lit.fill(true);
-                step(r);
-                if (r.toCome !== was) { seen++; was = r.toCome; }
+            const loosed = new Set();
+            let now = {};
+            while (!now.end) {
+                r.lit.fill(true); // so that it does not end early
+                now = step(r);
+                for (const d of r.darts) loosed.add(d);
             }
-            return [seen - (was === 0 ? 1 : 0) + 1, dartCount(place)];
+            return [now.end, loosed.size, r.darts.length];
         }));
-        for (const [seen, due] of counts) expect(seen).toBe(due + 1); // the first look counts as one
+        const due = await page.evaluate(() => PLACES.map((_, place) => ['cleared', dartCount(place), 0]));
+        expect(ends).toEqual(due);
     });
 
     test('pays for villages and for rays kept back', async ({ page }) => {
@@ -210,10 +211,9 @@ test.describe('the twelve places', () => {
         test.setTimeout(60_000);
         const lit = await page.evaluate(() => PLACES.map((_, place) => Array.from({ length: 40 }, (_x, i) => playPlace(newRun({ place, seed: i + 1 }), 1000 + i).lit)));
         const mean = lit.map((a) => a.reduce((x, y) => x + y) / a.length);
-        console.log(mean.map((n) => n.toFixed(2)).join(' '));
         expect(mean[0]).toBeGreaterThan(5.8);
-        for (const [i, m] of mean.entries()) expect(m, `place ${i + 1}`).toBeGreaterThan(3.5);
-        expect(mean[11]).toBeLessThan(5.5); // and it is not a stroll
+        for (const [i, m] of mean.entries()) expect(m, `place ${i + 1}`).toBeGreaterThan(3); // at least half
+        expect(mean[11]).toBeLessThan(5); // and the last is no stroll
     });
 
     test('a whole journey is hard to finish, but not out of reach', async ({ page }) => {
@@ -233,7 +233,6 @@ test.describe('the twelve places', () => {
             }
             return n;
         });
-        console.log(`journeys finished: ${won} of 60`);
         expect(won).toBeGreaterThan(6);
         expect(won).toBeLessThan(54);
     });

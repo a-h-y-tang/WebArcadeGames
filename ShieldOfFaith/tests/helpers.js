@@ -66,7 +66,7 @@ function installHelpers() {
      * Plays a place as an ordinary player might: one shield for one dart, half a
      * second apart or so, some way off the mark. Changes the run it is given.
      */
-    window.playPlace = (r, seed, { pace = 0.45, miss = 11 } = {}) => {
+    window.playPlace = (r, seed, { pace = 0.55, miss = 14 } = {}) => {
         let luck = seed;
         const roll = () => { luck = (Math.imul(luck, 1664525) + 1013904223) >>> 0; return luck / 2 ** 32; };
         const off = () => (roll() + roll() + roll() - 1.5) * 2 * miss;

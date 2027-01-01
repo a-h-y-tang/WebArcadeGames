@@ -1082,7 +1082,7 @@
   {
     "id": "shield-of-faith",
     "name": "Shield of Faith",
-    "description": "Raise shields of faith to quench the fiery darts before they reach the six villages",
+    "description": "Raise shields of faith to quench the fiery darts over six villages, through twelve places of the Bible, with a top five to sign",
     "category": "Action",
     "dir": "ShieldOfFaith",
     "path": "games/ShieldOfFaith/index.html",

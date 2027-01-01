@@ -1,514 +1,157 @@
-// --- Field & object dimensions ---
+// Shield of Faith: the rules. Nothing here knows about the page or the time of day.
+// Lengths are in field units (600 × 500, whatever size it is drawn) and times in seconds.
+
 const WIDTH = 600;
 const HEIGHT = 500;
-const GROUND_Y = HEIGHT - 30;
+const GROUND = 470;
+const ROOF = 444;                       // where a dart meets a village
+const VILLAGES = [63, 143, 223, 379, 459, 539]; // the middle of each
+const TOWER = { x: 300, y: 440 };       // where the rays leave from
+const LOWEST = GROUND - 10;             // the lowest a shield can be raised
 
-const NUM_CITIES = 6;
-const CITY_W = 46;
-const CITY_H = 26;
-// Six cities: three on each side of the central battery.
-const CITY_XS = [40, 120, 200, 356, 436, 516];
+const DT = 1 / 120;
+const RAYS = 25;                        // for each place
+const RAY_SPEED = 550;
+const SHIELD_RADIUS = 42;
+const SHIELD_TIME = 14 / 15;            // half of it growing, half shrinking
 
-const BASE = { x: WIDTH / 2, y: GROUND_Y };
+const DART_POINTS = 25;
+const VILLAGE_POINTS = 100;             // for each that is lit at the end of a place
+const RAY_POINTS = 5;                   // and for each ray kept back
 
-// Motion is expressed in pixels-per-millisecond so it is frame-rate independent.
-const INTERCEPTOR_SPEED = 0.55; // player counter-missiles
-const ENEMY_BASE_SPEED = 0.055; // falling enemy missiles at wave 1
-const EXPLOSION_MAX_R = 42;     // maximum blast radius
-const EXPLOSION_GROW = 0.09;    // blast radius change per millisecond
+const FIRST_DART = 1;
+const DART_GAP = [0.6, 1.5];            // the shortest and the longest time between two darts at the first place
+// From place to place there are more darts, which fall faster and closer together.
+const DARTS = [8, 11, 13, 15, 17, 18, 19, 20, 21, 22, 23, 24];
 
-const AMMO_PER_WAVE = 25;
-const MISSILE_POINTS = 25; // points per intercepted missile
-const CITY_BONUS = 100;    // end-of-wave bonus per surviving city
-const BASE_WAVE_MISSILES = 8;
+const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+const isLast = (place) => place === PLACES.length - 1;
+const dartCount = (place) => DARTS[place];
+const dartSpeed = (place) => 55 * (1 + 0.1 * place);
+const gapScale = (place) => 1 - 0.045 * place;
+const litCount = (run) => run.lit.filter(Boolean).length;
+const dartsLeft = (run) => run.toCome + run.darts.length;
 
-// Random enemy spawn cadence (ms) — used only by the animation loop, never step().
-const FIRST_SPAWN_DELAY = 1000;
-const SPAWN_INTERVAL_MIN = 600;
-const SPAWN_INTERVAL_MAX = 1500;
-
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const citiesEl = document.getElementById('cities');
-const ammoEl = document.getElementById('ammo');
-const waveEl = document.getElementById('wave');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-
-// --- State ---
-let cities, enemyMissiles, interceptors, explosions;
-let score, best, wave, ammo, state, lastTime, animId;
-let spawnedThisWave, waveTotal, spawnTimer;
-let mouse = { x: WIDTH / 2, y: HEIGHT / 2 };
-
-// -----------------------------------------------------------------------
-// Setup helpers
-// -----------------------------------------------------------------------
-function buildCities() {
-    cities = CITY_XS.map(x => ({
-        x,
-        y: GROUND_Y - CITY_H,
-        w: CITY_W,
-        h: CITY_H,
-        alive: true,
-    }));
-}
-
-function enemySpeed() {
-    return ENEMY_BASE_SPEED * (1 + (wave - 1) * 0.15);
-}
-
-function citiesAlive() {
-    return cities.filter(c => c.alive).length;
-}
-
-function updateCitiesHud() {
-    citiesEl.textContent = citiesAlive();
-}
-
-// -----------------------------------------------------------------------
-// Actions
-// -----------------------------------------------------------------------
-function fireInterceptor(tx, ty) {
-    if (state !== 'running') return;
-    if (ammo <= 0) return;
-    const dx = tx - BASE.x;
-    const dy = ty - BASE.y;
-    const d = Math.hypot(dx, dy) || 1;
-    interceptors.push({
-        x: BASE.x,
-        y: BASE.y,
-        tx,
-        ty,
-        vx: (dx / d) * INTERCEPTOR_SPEED,
-        vy: (dy / d) * INTERCEPTOR_SPEED,
-    });
-    ammo--;
-    ammoEl.textContent = ammo;
-}
-
-function spawnExplosion(x, y) {
-    explosions.push({ x, y, r: 0, maxR: EXPLOSION_MAX_R, phase: 'grow' });
-}
-
-// Launch an enemy missile from the top toward a random surviving city (or the
-// bare ground if none remain). Uses randomness, so it is only ever called from
-// the animation loop (or directly by tests).
-function spawnEnemyMissile() {
-    const sx = Math.random() * WIDTH;
-    const alive = cities.map((c, i) => ({ c, i })).filter(o => o.c.alive);
-    let tx, ty, cityIndex;
-    if (alive.length > 0) {
-        const pick = alive[Math.floor(Math.random() * alive.length)];
-        tx = pick.c.x + pick.c.w / 2;
-        ty = pick.c.y;
-        cityIndex = pick.i;
-    } else {
-        tx = Math.random() * WIDTH;
-        ty = GROUND_Y;
-        cityIndex = null;
-    }
-    const dx = tx - sx;
-    const dy = ty - 0;
-    const d = Math.hypot(dx, dy) || 1;
-    const spd = enemySpeed();
-    enemyMissiles.push({
-        x: sx,
-        y: 0,
-        sx,
-        sy: 0,
-        vx: (dx / d) * spd,
-        vy: (dy / d) * spd,
-        targetX: tx,
-        targetY: ty,
-        cityIndex,
-    });
-}
-
-// -----------------------------------------------------------------------
-// Game lifecycle
-// -----------------------------------------------------------------------
-function startGame() {
-    score = 0;
-    wave = 1;
-    ammo = AMMO_PER_WAVE;
-    buildCities();
-    enemyMissiles = [];
-    interceptors = [];
-    explosions = [];
-    spawnedThisWave = 0;
-    waveTotal = BASE_WAVE_MISSILES;
-    spawnTimer = FIRST_SPAWN_DELAY;
-    state = 'running';
-
-    scoreEl.textContent = score;
-    waveEl.textContent = wave;
-    ammoEl.textContent = ammo;
-    updateCitiesHud();
-    overlay.classList.remove('visible');
-
-    lastTime = null;
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
-}
-
-function nextWave() {
-    // Bonus for every city still standing.
-    score += citiesAlive() * CITY_BONUS;
-    scoreEl.textContent = score;
-
-    wave++;
-    waveEl.textContent = wave;
-    ammo = AMMO_PER_WAVE;
-    ammoEl.textContent = ammo;
-    spawnedThisWave = 0;
-    waveTotal = BASE_WAVE_MISSILES + (wave - 1) * 3;
-    spawnTimer = FIRST_SPAWN_DELAY;
-}
-
-function endGame() {
-    state = 'over';
-    if (score > best) {
-        best = score;
-        bestEl.textContent = best;
-        localStorage.setItem('missile-command-best', best);
-    }
-    overlayTitle.textContent = 'Game Over';
-    overlayScore.textContent = `${score} pts`;
-    overlaySub.textContent = 'Press Space to play again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
-}
-
-function pauseGame() {
-    state = 'paused';
-    overlayTitle.textContent = 'Paused';
-    overlayScore.textContent = '';
-    overlaySub.textContent = 'Press P to resume';
-    btnStart.textContent = 'Resume';
-    overlay.classList.add('visible');
-}
-
-function resumeGame() {
-    state = 'running';
-    overlay.classList.remove('visible');
-    lastTime = null;
-    animId = requestAnimationFrame(loop);
-}
-
-// -----------------------------------------------------------------------
-// Simulation — advance the world by dt milliseconds. Fully deterministic.
-// -----------------------------------------------------------------------
-function updateExplosions(dt) {
-    for (let i = explosions.length - 1; i >= 0; i--) {
-        const e = explosions[i];
-        if (e.phase === 'grow') {
-            e.r += EXPLOSION_GROW * dt;
-            if (e.r >= e.maxR) {
-                // Carry any leftover time straight into the shrink phase so a
-                // single large dt can fully resolve the blast.
-                const overshoot = (e.r - e.maxR) / EXPLOSION_GROW;
-                e.r = e.maxR - EXPLOSION_GROW * overshoot;
-                e.phase = 'shrink';
-            }
-        } else {
-            e.r -= EXPLOSION_GROW * dt;
-        }
-        if (e.phase === 'shrink' && e.r <= 0) {
-            explosions.splice(i, 1);
-        }
-    }
-}
-
-function moveInterceptors(dt) {
-    for (let i = interceptors.length - 1; i >= 0; i--) {
-        const m = interceptors[i];
-        const remaining = Math.hypot(m.tx - m.x, m.ty - m.y);
-        const travel = INTERCEPTOR_SPEED * dt;
-        if (travel >= remaining) {
-            spawnExplosion(m.tx, m.ty);
-            interceptors.splice(i, 1);
-        } else {
-            m.x += m.vx * dt;
-            m.y += m.vy * dt;
-        }
-    }
-}
-
-function step(dt) {
-    if (state !== 'running') return;
-
-    // Advance existing blasts first; interceptors that detonate this frame
-    // create fresh blasts that only become active next frame.
-    updateExplosions(dt);
-    moveInterceptors(dt);
-
-    // Enemy missiles: caught by a blast, else fall and possibly hit a city.
-    for (let i = enemyMissiles.length - 1; i >= 0; i--) {
-        const m = enemyMissiles[i];
-
-        let caught = false;
-        for (const e of explosions) {
-            if (Math.hypot(m.x - e.x, m.y - e.y) <= e.r) {
-                caught = true;
-                break;
-            }
-        }
-        if (caught) {
-            enemyMissiles.splice(i, 1);
-            score += MISSILE_POINTS;
-            scoreEl.textContent = score;
-            continue;
-        }
-
-        m.x += m.vx * dt;
-        m.y += m.vy * dt;
-
-        if (m.y >= m.targetY) {
-            if (m.cityIndex != null && cities[m.cityIndex].alive) {
-                cities[m.cityIndex].alive = false;
-                updateCitiesHud();
-            }
-            enemyMissiles.splice(i, 1);
-        }
-    }
-
-    if (citiesAlive() === 0) {
-        endGame();
-        return;
-    }
-
-    maybeAdvanceWave();
-}
-
-function maybeAdvanceWave() {
-    if (
-        spawnedThisWave >= waveTotal &&
-        enemyMissiles.length === 0 &&
-        explosions.length === 0
-    ) {
-        nextWave();
-    }
-}
-
-// -----------------------------------------------------------------------
-// Non-deterministic timing (enemy spawning) — loop-only, never in step().
-// -----------------------------------------------------------------------
-function updateSpawning(dt) {
-    if (spawnedThisWave >= waveTotal) return;
-    spawnTimer -= dt;
-    if (spawnTimer <= 0) {
-        spawnEnemyMissile();
-        spawnedThisWave++;
-        spawnTimer = SPAWN_INTERVAL_MIN + Math.random() * (SPAWN_INTERVAL_MAX - SPAWN_INTERVAL_MIN);
-    }
-}
-
-// -----------------------------------------------------------------------
-// Main loop
-// -----------------------------------------------------------------------
-function loop(timestamp) {
-    if (!lastTime) lastTime = timestamp;
-    const elapsed = Math.min(50, timestamp - lastTime); // clamp big frame gaps
-    lastTime = timestamp;
-
-    if (state === 'running') {
-        updateSpawning(elapsed);
-        step(elapsed);
-    }
-
-    draw();
-
-    if (state === 'running') {
-        animId = requestAnimationFrame(loop);
-    }
-}
-
-// -----------------------------------------------------------------------
-// Rendering
-// -----------------------------------------------------------------------
-function draw() {
-    // Sky
-    const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-    sky.addColorStop(0, '#0b0a1f');
-    sky.addColorStop(1, '#2a1f3d');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    // Ground
-    ctx.fillStyle = '#5c4630';            // hillside
-    ctx.fillRect(0, GROUND_Y, WIDTH, HEIGHT - GROUND_Y);
-
-    // Cities
-    for (const c of cities) {
-        drawCity(c);
-    }
-
-    // Battery
-    drawBattery();
-
-    // The fiery darts (Ephesians 6:16)
-    ctx.lineWidth = 2;
-    for (const m of enemyMissiles) {
-        const sx = m.sx ?? m.x;
-        const sy = m.sy ?? 0;
-        ctx.strokeStyle = '#f97316';
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(m.x, m.y);
-        ctx.stroke();
-        ctx.fillStyle = '#fde047';
-        ctx.beginPath();
-        ctx.arc(m.x, m.y, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // Interceptor trails
-    for (const m of interceptors) {
-        ctx.strokeStyle = '#fde68a';
-        ctx.beginPath();
-        ctx.moveTo(BASE.x, BASE.y);
-        ctx.lineTo(m.x, m.y);
-        ctx.stroke();
-        ctx.fillStyle = '#fffbeb';
-        ctx.beginPath();
-        ctx.arc(m.x, m.y, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // Shields of faith: golden domes of light that quench the darts
-    for (const e of explosions) {
-        const alpha = e.phase === 'grow' ? 0.85 : 0.85 * (e.r / e.maxR);
-        ctx.fillStyle = `rgba(253, 224, 138, ${Math.max(0, alpha)})`;
-        ctx.beginPath();
-        ctx.arc(e.x, e.y, Math.max(0, e.r), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = `rgba(255, 255, 255, ${Math.max(0, alpha * 0.6)})`;
-        ctx.beginPath();
-        ctx.arc(e.x, e.y, Math.max(0, e.r * 0.45), 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // Targeting reticle
-    if (state === 'running') {
-        ctx.strokeStyle = '#fde68aaa';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(mouse.x - 8, mouse.y);
-        ctx.lineTo(mouse.x + 8, mouse.y);
-        ctx.moveTo(mouse.x, mouse.y - 8);
-        ctx.lineTo(mouse.x, mouse.y + 8);
-        ctx.stroke();
-    }
-}
-
-function drawCity(c) {
-    if (c.alive) {
-        ctx.fillStyle = '#e8d3a8';
-        ctx.shadowColor = '#fde68a66';
-        ctx.shadowBlur = 6;
-        // A little village: flat-roofed sandstone houses.
-        ctx.fillRect(c.x, c.y + 10, c.w, c.h - 10);
-        ctx.fillRect(c.x + 4, c.y + 2, 10, c.h - 2);
-        ctx.fillRect(c.x + c.w / 2 - 5, c.y, 10, c.h);
-        ctx.fillRect(c.x + c.w - 14, c.y + 6, 10, c.h - 6);
-        // doorways and windows
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = '#5c4630';
-        ctx.fillRect(c.x + 7, c.y + c.h - 7, 4, 7);
-        ctx.fillRect(c.x + c.w / 2 - 2, c.y + 4, 4, 4);
-        ctx.fillRect(c.x + c.w - 10, c.y + c.h - 7, 4, 7);
-    } else {
-        // Rubble
-        ctx.fillStyle = '#374151';
-        ctx.fillRect(c.x, c.y + c.h - 6, c.w, 6);
-        ctx.fillRect(c.x + 6, c.y + c.h - 11, 12, 5);
-        ctx.fillRect(c.x + c.w - 18, c.y + c.h - 10, 12, 4);
-    }
-}
-
-// The watchman's post: a golden shield bearing a cross.
-function drawBattery() {
-    ctx.fillStyle = '#d4a017';
-    ctx.beginPath();
-    ctx.moveTo(BASE.x - 13, BASE.y - 20);
-    ctx.lineTo(BASE.x + 13, BASE.y - 20);
-    ctx.lineTo(BASE.x + 13, BASE.y - 8);
-    ctx.quadraticCurveTo(BASE.x + 12, BASE.y - 1, BASE.x, BASE.y + 2);
-    ctx.quadraticCurveTo(BASE.x - 12, BASE.y - 1, BASE.x - 13, BASE.y - 8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#fffbeb';
-    ctx.fillRect(BASE.x - 1.5, BASE.y - 17, 3, 15);
-    ctx.fillRect(BASE.x - 6, BASE.y - 13, 12, 3);
-}
-
-// -----------------------------------------------------------------------
-// Input
-// -----------------------------------------------------------------------
-const START_KEYS = [' ', 'Enter'];
-
-function canvasPoint(e) {
-    const rect = canvas.getBoundingClientRect();
+/** A place at its beginning. `lit` says which villages are; `seed` decides where the darts come. */
+function newRun({ place = 0, score = 0, lit = VILLAGES.map(() => true), seed = 1 } = {}) {
     return {
-        x: (e.clientX - rect.left) * (WIDTH / rect.width),
-        y: (e.clientY - rect.top) * (HEIGHT / rect.height),
+        place,
+        score,
+        lit: [...lit],
+        begun: score,                   // what a saved game goes back to
+        rays: RAYS,
+        toCome: dartCount(place),
+        wait: FIRST_DART,               // until the next dart
+        darts: [],                      // { x, y, fromX, vx, vy, village }
+        beams: [],                      // rays on their way: { x, y, toX, toY }
+        shields: [],                    // { x, y, age }
+        luck: seed >>> 0,
     };
 }
 
-document.addEventListener('keydown', e => {
-    const k = e.key;
+/** The next number from 0 up to 1 of this run's own chance (mulberry32). */
+function chance(run) {
+    run.luck = (run.luck + 0x6d2b79f5) >>> 0;
+    let t = run.luck;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+}
 
-    if (k === 'p' || k === 'P') {
-        if (state === 'running') pauseGame();
-        else if (state === 'paused') resumeGame();
-        return;
+/** The nearest point where a shield can be raised. */
+const inSky = (x, y) => ({ x: clamp(x, 0, WIDTH), y: clamp(y, 0, LOWEST) });
+
+/** How large a shield is at that age. */
+const shieldRadius = (age) => SHIELD_RADIUS * Math.max(0, 1 - Math.abs((2 * age) / SHIELD_TIME - 1));
+
+/** Sends a ray up to open a shield there. False if there is no ray, or nothing left to shield from. */
+function raiseShield(run, x, y) {
+    if (run.rays < 1 || !dartsLeft(run)) return false;
+    const to = inSky(x, y);
+    run.beams.push({ x: TOWER.x, y: TOWER.y, toX: to.x, toY: to.y });
+    run.rays--;
+    return true;
+}
+
+/** Looses a dart at a village that is still lit. */
+function looseDart(run) {
+    const lit = VILLAGES.flatMap((_, i) => (run.lit[i] ? [i] : []));
+    const village = lit[Math.floor(chance(run) * lit.length)];
+    const x = chance(run) * WIDTH;
+    const dx = VILLAGES[village] - x;
+    const scale = dartSpeed(run.place) / Math.hypot(dx, ROOF);
+    run.darts.push({ x, y: 0, fromX: x, vx: dx * scale, vy: ROOF * scale, village });
+    run.toCome--;
+    run.wait = (DART_GAP[0] + chance(run) * (DART_GAP[1] - DART_GAP[0])) * gapScale(run.place);
+}
+
+function moveBeams(run, now) {
+    const reach = RAY_SPEED * DT;
+    run.beams = run.beams.filter((b) => {
+        const dx = b.toX - b.x;
+        const dy = b.toY - b.y;
+        const left = Math.hypot(dx, dy);
+        if (left <= reach) {
+            const shield = { x: b.toX, y: b.toY, age: 0 };
+            run.shields.push(shield);
+            now.opened.push(shield);
+            return false;
+        }
+        b.x += (dx / left) * reach;
+        b.y += (dy / left) * reach;
+        return true;
+    });
+}
+
+function moveDarts(run, now) {
+    run.darts = run.darts.filter((d) => {
+        d.x += d.vx * DT;
+        d.y += d.vy * DT;
+        // The shield comes first: a dart it meets at the very roof does no harm.
+        if (run.shields.some((s) => Math.hypot(d.x - s.x, d.y - s.y) <= shieldRadius(s.age))) {
+            run.score += DART_POINTS;
+            now.quenched.push(d);
+            return false;
+        }
+        if (d.y < ROOF) return true;
+        if (run.lit[d.village]) {
+            run.lit[d.village] = false;
+            now.struck.push(d.village);
+        }
+        return false;
+    });
+}
+
+/** After the third, sixth and ninth place one dark village is lit again. Returns which, or null. */
+function relight(run) {
+    const dark = run.lit.indexOf(false);
+    if (dark < 0 || isLast(run.place) || (run.place + 1) % 3) return null;
+    run.lit[dark] = true;
+    return dark;
+}
+
+/**
+ * One step of DT. Says what came of it: darts quenched, shields opened, villages
+ * struck, and how the place ended ('cleared' or 'over') if it did. A cleared place
+ * also says what it paid for, and which village is lit again.
+ */
+function step(run) {
+    const now = { quenched: [], opened: [], struck: [], end: null, villages: 0, rays: 0, relit: null };
+    for (const s of run.shields) s.age += DT;
+    run.shields = run.shields.filter((s) => s.age < SHIELD_TIME);
+    moveBeams(run, now);
+    run.wait -= DT;
+    if (run.toCome && run.wait <= 0) looseDart(run);
+    moveDarts(run, now);
+
+    if (!litCount(run)) {
+        now.end = 'over';
+    } else if (!dartsLeft(run) && !run.beams.length && !run.shields.length) {
+        now.end = 'cleared';
+        now.villages = litCount(run);
+        now.rays = run.rays;
+        run.score += now.villages * VILLAGE_POINTS + now.rays * RAY_POINTS;
+        now.relit = relight(run);
     }
-
-    if (state !== 'running' && state !== 'paused' && START_KEYS.includes(k)) {
-        startGame();
-        e.preventDefault();
-    }
-});
-
-canvas.addEventListener('mousemove', e => {
-    mouse = canvasPoint(e);
-});
-
-canvas.addEventListener('mousedown', e => {
-    const p = canvasPoint(e);
-    mouse = p;
-    if (state === 'running') {
-        fireInterceptor(p.x, p.y);
-    }
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') resumeGame();
-    else startGame();
-});
-
-// -----------------------------------------------------------------------
-// Init (idle screen)
-// -----------------------------------------------------------------------
-best = parseInt(localStorage.getItem('missile-command-best') || '0', 10);
-bestEl.textContent = best;
-score = 0;
-wave = 1;
-ammo = AMMO_PER_WAVE;
-state = 'idle';
-enemyMissiles = [];
-interceptors = [];
-explosions = [];
-spawnedThisWave = 0;
-waveTotal = BASE_WAVE_MISSILES;
-spawnTimer = FIRST_SPAWN_DELAY;
-buildCities();
-updateCitiesHud();
-ammoEl.textContent = ammo;
-draw();
+    return now;
+}
