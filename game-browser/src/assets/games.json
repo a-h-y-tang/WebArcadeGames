@@ -612,6 +612,15 @@
     "thumbnail": "games/Klotski/screenshot.png"
   },
   {
+    "id": "pauls-voyage",
+    "name": "Paul's Voyage",
+    "description": "Sail Paul's ship west to Rome - read the wind, tack across it and make every port before the glass runs out",
+    "category": "Action",
+    "dir": "PaulsVoyage",
+    "path": "games/PaulsVoyage/index.html",
+    "thumbnail": "games/PaulsVoyage/screenshot.png"
+  },
+  {
     "id": "lamp-unto-my-feet",
     "name": "Lamp unto My Feet",
     "description": "Turn the mirrors so one light reaches every clay lamp and stays out of the dark pits - sixteen boards, and a top five to sign",
