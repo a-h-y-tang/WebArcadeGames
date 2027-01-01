@@ -106,7 +106,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Hashi (Bridges) | [Hashi/](Hashi/) | Complete |
 | Mahjong Solitaire | [MahjongSolitaire/](MahjongSolitaire/) | Complete |
 | TriPeaks Solitaire | [TriPeaks/](TriPeaks/) | Complete |
-| Kakuro | [Kakuro/](Kakuro/) | In Progress |
+| Kakuro | [Kakuro/](Kakuro/) | Complete |
 | Manna Catch | [MannaCatch/](MannaCatch/) | Complete |
 | Ski Slalom | [SkiSlalom/](SkiSlalom/) | Complete |
 | River Raid | [RiverRaid/](RiverRaid/) | Complete |

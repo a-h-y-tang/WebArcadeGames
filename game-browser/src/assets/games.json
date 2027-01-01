@@ -596,7 +596,7 @@
   {
     "id": "kakuro",
     "name": "Kakuro",
-    "description": "Number logic puzzle combining crosswords and sudoku",
+    "description": "Fill each run of squares so that it adds up to its sum with no number twice",
     "category": "Puzzle",
     "dir": "Kakuro",
     "path": "games/Kakuro/index.html",

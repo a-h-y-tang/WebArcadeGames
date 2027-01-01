@@ -1,54 +1,66 @@
 # Kakuro
 
-**Kakuro** (also known as *Cross Sums*) is a number-crossword logic puzzle.
-Fill every white cell with a digit **1–9** so that each horizontal and vertical
-run of cells adds up to the clue printed in the black cell at its start — using
-**no repeated digit** within a run.
+> Behold, this have I found, saith the preacher, counting one by one, to find out the
+> account.
+> — Ecclesiastes 7:27
 
-![Kakuro puzzle](screenshot.png)
+A crossword made of sums. There are twelve boards, from 5×5 to 8×8, each with a Bible
+verse and each with exactly one answer.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Kakuro](screenshot.png)
 
 ## How to play
 
-- A black clue cell shows the target sum for the run to its **right** (the number
-  above the diagonal) and/or the run **below** it (the number below the diagonal).
-- Click a white cell to select it, then type a digit **1–9**.
-- A run turns **green** when it is completely and correctly filled, and **red**
-  the moment it is full but wrong, or as soon as it contains a repeated digit —
-  so mistakes show up immediately.
-- Solve every run and the puzzle is complete; your time is recorded and the best
-  (fastest) time for each puzzle is kept.
+- Fill every white square with a number from 1 to 9.
+- **Each run of white squares, across or down, adds up to the sum in the black cell
+  before it.** A sum above the slant is for the run to its right, and a sum below the
+  slant is for the run beneath.
+- **No number comes twice in one run.**
+- A square turns green when both of its runs are full and right. A run turns red as soon
+  as it repeats a number, goes over its sum, or is full and does not make it.
+- The line under the board says what the two runs of the chosen square still need.
+- **Notes** are small numbers for what a square might hold. They cost nothing. Writing a
+  number rubs it out of the notes in its runs.
 
-The bundle ships three puzzles of increasing size — *Warm-up* (5×5),
-*Crossroads* (6×6), and *Lattice* (7×7) — each with a single, unique solution.
+| Mouse or touch | Key | Action |
+|---|---|---|
+| Click or tap a white square | Arrows | choose a square |
+| Number pad | `1` to `9` | write a number |
+| Notes, then the number pad | `N`, or `Shift` and a number | write or rub out a note |
+| Erase | `Backspace`, `Delete` or `0` | empty the square |
+| Undo | `U` or `Ctrl`+`Z` | take back a move |
+| Hint | `H` | fill one square and say why |
+| Restart | `R` | clear the board, except numbers set by hints |
+| Menu | `Esc` or `M` | leave the board; the journey is kept |
 
-## Controls
+## Scoring
 
-| Input | Action |
+| | Points |
 |---|---|
-| Click a white cell | Select it |
-| <kbd>1</kbd>–<kbd>9</kbd> | Enter a digit |
-| <kbd>0</kbd> / <kbd>Backspace</kbd> / <kbd>Delete</kbd> | Clear the cell |
-| <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> | Move the selection |
-| <kbd>N</kbd> / Next Puzzle | Load the next puzzle |
-| Restart | Clear the current puzzle |
+| For each white square | 50 |
+| Care, for each white square | 50 |
+| Each number written over the fewest needed | −10, from care only |
+| Each hint | −100, but a board never pays less than 0 |
 
-## Running
+Undo and Restart are free, but numbers already written still count. If something on the
+board is wrong, a hint takes that away instead of filling a square.
 
-Open `index.html` directly in any modern browser — no build step or server
-required.
+The clock does not change the score. Your fastest time for each board, without hints, is
+shown beside the board's name on the menu.
+
+The journey is saved as you play. **End and keep score** on the menu finishes it early.
+The first three boards are open from the start, and finishing a board opens the next. Any
+open board can be the start of a new journey.
+
+The best five scores are kept in the browser with the names you give them. Open them with
+**High scores** on the menu.
 
 ## Tests
-
-Playwright tests live in `tests/`. From the repo root:
 
 ```powershell
 npx playwright test Kakuro/tests/
 ```
 
-The puzzle logic is exposed as plain globals and the timer is advanced through a
-dedicated `tick(dt)` function, so the tests exercise selection, entry, run
-validation, solving, and best-time persistence deterministically — including an
-integrity check that every bundled puzzle's solution is valid, repeat-free, and
-actually solves the board.
-
-See [DESIGN.md](DESIGN.md) for the full design, mechanics, and assumptions.
+[DESIGN.md](DESIGN.md) explains how it works.

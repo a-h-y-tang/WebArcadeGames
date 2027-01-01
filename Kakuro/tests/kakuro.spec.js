@@ -70,7 +70,7 @@ test.describe('Kakuro', () => {
             await page.evaluate(() => writeNumber(5, 5)); // 7 across, 6 down
             expect(await wrongSquares(page)).toEqual([]);
             await page.evaluate(() => writeNumber(6, 3)); // 8 across, 7 down
-            expect(await wrongSquares(page)).toEqual([5, 6]);
+            expect(await wrongSquares(page)).toEqual([5, 6, 7]); // the whole run is marked
             await expect(page.locator('#status')).toHaveText('The run of 7 across adds up to 8.');
             await page.evaluate(() => { writeNumber(5, 1); writeNumber(6, 2); writeNumber(7, 3); });
             expect(await wrongSquares(page)).toEqual([5, 6, 7]);
@@ -216,12 +216,13 @@ test.describe('Kakuro', () => {
         });
 
         test('restart clears the board but for hints, and can be undone', async ({ page }) => {
+            await start(page, 2); // the small board has more than one answer, so no hints
             const hinted = await page.evaluate(() => giveHint().square);
-            await page.evaluate(() => writeNumber(map.squares.at(-1), 3));
+            const own = await page.evaluate(() => { const i = map.squares.findLast(isFree); writeNumber(i, 3); return i; });
             await page.locator('#btn-restart').click();
             expect(await page.evaluate(() => numbers.flatMap((v, i) => (v ? [i] : [])))).toEqual([hinted]);
             await page.keyboard.press('u');
-            expect((await board(page)).at(-1)).toBe(3);
+            expect((await board(page))[own]).toBe(3);
         });
 
         test('keys with Ctrl or Alt are left to the browser', async ({ page }) => {

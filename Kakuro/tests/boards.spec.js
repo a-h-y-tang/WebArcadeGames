@@ -45,8 +45,8 @@ test.describe('the boards', () => {
     test('the sums printed are those of the squares after them', async ({ page }) => {
         const runs = await page.evaluate(() => readBoard(BOARDS[0]).map.runs.map(({ at, down, squares, sum }) => [at, down, squares, sum]));
         expect(runs).toEqual([
-            [1, true, [6, 11, 16], 7], [2, true, [7, 12, 17, 22], 25], [3, true, [13, 18, 23], 18],
-            [5, false, [6, 7], 13], [10, false, [11, 12, 13], 6], [15, false, [16, 17, 18], 19], [21, false, [22, 23], 12],
+            [1, true, [6, 11, 16], 7], [2, true, [7, 12, 17, 22], 25], [5, false, [6, 7], 13], [8, true, [13, 18, 23], 18],
+            [10, false, [11, 12, 13], 6], [15, false, [16, 17, 18], 19], [21, false, [22, 23], 12],
         ]);
     });
 
