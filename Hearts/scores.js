@@ -108,10 +108,6 @@ function saveGame() {
     store.set(GAME_KEY, JSON.stringify(game));
 }
 
-function forgetGame() {
-    store.set(GAME_KEY, 'null');
-}
-
 const isFour = (list, check) => Array.isArray(list) && list.length === 4 && list.every(check);
 
 /** The saved game, with its cards read, or null if it could not be a real one. */

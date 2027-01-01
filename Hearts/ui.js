@@ -307,7 +307,8 @@ function moveCursor(step) {
 
 /** R asks before giving up a game; on the menu or a result it starts one. */
 function newGameKey() {
-    if (!inGame()) proceed();
+    if (!screen && state === 'over') showMenu(); // the result comes first
+    else if (!inGame()) proceed();
     else if (screen !== 'quit') showScreen('quit');
 }
 

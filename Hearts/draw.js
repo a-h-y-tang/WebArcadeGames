@@ -82,7 +82,7 @@ function handLayout() {
     });
 }
 
-/** The middle of the part of a card that the next one does not cover. */
+/** The middle of the part of a card that the next one does not cover: where the tests click. */
 function handCardCentre(code) {
     const spot = handLayout().find((s) => cardName(s.card) === code);
     if (!spot) return null;
@@ -131,7 +131,13 @@ function sideStack(player) {
 
 function box(x, y, w, h, r) {
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
+    // Not roundRect(), which iPhones have only had since iOS 16.
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
 }
 
 function drawBack(x, y, w, h) {

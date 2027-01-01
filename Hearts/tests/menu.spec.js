@@ -363,6 +363,34 @@ test.describe('the menus and the keys', () => {
         expect(await page.evaluate(() => scores)).toEqual([0, 0, 0, 0]);
     });
 
+    test('R while the last trick is in view does not skip the result', async ({ page }) => {
+        await open(page);
+        await page.evaluate(() => { pace.trick = 60_000; });
+        await setupHands(page, [['2C'], ['3C'], ['4C'], ['5H']], { leader: 0, trickNumber: 13 });
+        await page.evaluate(() => { scores = [0, 49, 49, 49]; });
+        for (const [p, c] of [[0, '2C'], [1, '3C'], [2, '4C'], [3, '5H']]) await play(page, p, c);
+        expect(await page.evaluate(() => state)).toBe('over');
+        await page.keyboard.press('r');
+        await expect(page.locator('#overlay-title')).toHaveText('You win!');
+        await expect(page.locator('#name-form')).toBeVisible();
+    });
+
+    test('your turn comes after a trick even if the clock stands still', async ({ page }) => {
+        await open(page);
+        await setupHands(page, DEAL);
+        await page.evaluate(() => { const now = Date.now(); Date.now = () => now; pace.trick = 50; });
+        for (const [p, c] of [[0, '2C'], [1, '6C'], [2, '9C'], [3, 'QC'], [3, 'JS'], [0, '2S'], [1, '5S'], [2, '8S']]) await play(page, p, c);
+        await page.evaluate(() => { turn = 0; });
+        await expect(page.locator('#status')).toHaveText('Your lead');
+        expect(await page.evaluate(() => yourTurn())).toBe(true);
+    });
+
+    test('the cards are drawn in browsers without roundRect', async ({ page }) => {
+        await page.addInitScript(() => { delete CanvasRenderingContext2D.prototype.roundRect; });
+        await open(page);
+        await setupHands(page, DEAL); // any error fails the test
+    });
+
     test('Ctrl+R is left to the browser', async ({ page }) => {
         await open(page);
         await setupHands(page, DEAL);

@@ -14,7 +14,7 @@ let hands = [[], [], [], []];
 let taken = [[], [], [], []];
 let scores = [0, 0, 0, 0];
 let trick = [];          // [{ player, card }] in the order played
-let lastTrick = null;    // { winner, plays, shownAt }: the one before, for a moment
+let lastTrick = null;    // { winner, plays }: the one just finished, while it is in view
 let lastHand = null;     // what each player scored in the hand just finished
 let turn = 0;
 let trickNumber = 1;     // 1 is the first trick of the hand
@@ -200,7 +200,7 @@ function playCard(player, card) {
         // the next play and the score screen hold back while it is in view.
         const winner = trickWinner(trick);
         taken[winner].push(...trick.map((t) => t.card));
-        lastTrick = { winner, plays: trick, shownAt: Date.now() };
+        lastTrick = { winner, plays: trick };
         say(trickText());
         trick = [];
         turn = winner;
@@ -209,7 +209,10 @@ function playCard(player, card) {
             return true;
         }
         trickNumber++;
-        later(changed, pace.trick);
+        later(() => {
+            lastTrick = null;
+            changed();
+        }, pace.trick);
         scheduleAi(pace.trick + pace.play);
     }
     changed();
@@ -218,7 +221,7 @@ function playCard(player, card) {
 
 /** True while the finished trick is still in view. */
 function holdingTrick() {
-    return !!lastTrick && Date.now() - lastTrick.shownAt < pace.trick;
+    return Boolean(lastTrick);
 }
 
 /** Adds up the hand. The scores come up once the last trick has been seen. */
