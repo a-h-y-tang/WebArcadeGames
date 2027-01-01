@@ -1,499 +1,402 @@
-// ===========================================================================
-// Joust — flap-to-fly combat arcade game
-// ---------------------------------------------------------------------------
-// Top-level bindings (state, player, enemies, eggs, step, flap, …) are
-// intentionally global so the Playwright suite can drive the game
-// deterministically, exactly as the other games in this repo do.
-// ===========================================================================
+// As Birds Flying: the rules. Everything moves in step(ms); nothing here draws.
+// Positions are centres, in units of a sky W wide that joins up at the sides.
 
-// --- Dimensions ------------------------------------------------------------
-const WIDTH = 700;
-const HEIGHT = 500;
-const LAVA_Y = 476; // feet at or below this = lava death
+const W = 700;
+const WATER_Y = 476;
+const CEILING = 16; // as high as the swallow can go
+const LEDGE_H = 16;
 
-// --- Physics (pixels & milliseconds) --------------------------------------
-const GRAVITY = 0.0016;      // px/ms²
-const FLAP_IMPULSE = 0.44;   // px/ms subtracted from vy per flap
-const MAX_UP = 0.75;         // px/ms cap on rise speed
-const ACCEL = 0.0022;        // horizontal acceleration
-const MAX_VX = 0.34;         // horizontal speed cap
-const FRICTION = 0.0018;     // horizontal coast-down
-const BOUNCE = 0.26;         // knock-apart speed on an equal joust
+// Units and milliseconds.
+const TICK = 10; // the longest slice of time worked out in one go
+const GRAVITY = 0.0016;
+const FLAP = 0.44;
+const MAX_UP = 0.75;
+const MAX_FALL = 0.6;
+const ACCEL = 0.0022;
+const MAX_VX = 0.34;
+const FRICTION = 0.0018;
+const KNOCK = 0.26; // how hard two birds at one height are sent back
 
-const ENEMY_ACCEL = 0.0012;
-const ENEMY_MAX_VX = 0.22;
-const ENEMY_FLAP = 0.4;
-const ENEMY_BOUNCE = 0.22;
-
-const COMBAT_THRESHOLD = 8;  // centre-height difference that decides a joust
-const ENEMY_POINTS = 500;
-const EGG_POINTS = 250;
-const HATCH_TIME = 4000;     // ms a landed egg survives before hatching
+const HEIGHT_EDGE = 8; // this much higher wins a meeting
 const START_LIVES = 3;
-const MAX_ENEMIES = 5;
+const EXTRA_LIFE_EVERY = 4;
+const SHELTER_MS = 2000;
+const SWING_MS = 7000;
+const FLOOD_RATE = 0.0008; // units each ms
 
-// --- Layout ----------------------------------------------------------------
-const platforms = [
-    { x: 270, y: 330, w: 160, h: 16 }, // central start ledge
-    { x: 20,  y: 410, w: 190, h: 16 }, // low left
-    { x: 490, y: 410, w: 190, h: 16 }, // low right
-    { x: 55,  y: 235, w: 160, h: 16 }, // high left
-    { x: 485, y: 235, w: 160, h: 16 }, // high right
-    { x: 290, y: 140, w: 120, h: 16 }, // top
-];
+const EGG_H = 24;
+const EGG_FALL = 0.3;
+const EGG_FRESH_MS = 350; // a dropped egg gets clear of the swallow first
+const ROW_POINTS = [250, 500, 750, 1000];
+const AIR_POINTS = 250;
+const ALL_SAFE_POINTS = 1000;
+const LIFE_POINTS = 2000;
 
-const SPAWN_POINTS = [
-    { x: 120, y: 180 }, { x: 545, y: 180 }, { x: 330, y: 80 },
-    { x: 90, y: 360 }, { x: 560, y: 360 },
-];
+// above: how far over the swallow it tries to fly. rest: ms between flaps, at least.
+const BIRDS = {
+    raven: { points: 500, speed: 0.19, above: 0, rest: 420, w: 34, h: 28 },
+    kite: { points: 750, speed: 0.17, above: 34, rest: 300, w: 40, h: 26 },
+    hawk: { points: 1000, speed: 0.24, above: 6, rest: 260, w: 32, h: 26 },
+};
+const BIRD_FLAP = 0.34;
+const BIRD_GLIDE = 0.15; // as fast as they sink
+const BIRD_TOP = 40;     // lower than CEILING, so there is always room above one
 
-const START = { x: 333, y: 298 };
-
-// --- Colours ---------------------------------------------------------------
-const BG = '#0d1117';
-const LAVA = '#e5484d';
-
-// --- Mutable state ---------------------------------------------------------
-let state = 'idle'; // 'idle' | 'running' | 'paused' | 'over'
+let state = 'idle'; // idle | playing | paused | cleared | over
+let won = false;
+let level = 1;
 let score = 0;
 let lives = START_LIVES;
-let wave = 1;
-let best = 0;
+let best = loadBest();
+let reached = loadReached();
 
-let player = { x: START.x, y: START.y, w: 34, h: 32, vx: 0, vy: 0, facing: 1, onGround: true };
-let enemies = [];
+let ledges = [];
+let water = WATER_Y;
+let clock = 0;     // ms since this place began
+let waiting = [];  // birds still to come
+let nextBird = 0;  // ms until the next
+let birds = [];
 let eggs = [];
+let gathered = 0;  // eggs home in this place
+let lost = 0;      // and in the water
+let streak = 0;    // eggs since the last was lost
+let effects = [];  // for the picture only
 
 const input = { left: false, right: false };
+const swallow = { x: 350, y: 300, w: 32, h: 30, vx: 0, vy: 0, facing: 1, ledge: null, shelter: 0, flapped: 1e9 };
 
-// Seeded RNG: play varies but logic stays deterministic for tests.
-let seed = 0x51ed270b;
-function rng() {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 0x100000000;
+const place = () => PLACES[level - 1];
+const nestLedge = () => ledges[0];
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** Any x, brought back on to the sky. */
+const acrossWrap = (x) => ((x % W) + W) % W;
+
+/** The shorter way from one x to another, left being negative. */
+const acrossTo = (from, to) => acrossWrap(to - from + W / 2) - W / 2;
+
+const touching = (a, b) => Math.abs(acrossTo(a.x, b.x)) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2;
+
+let seed = (Date.now() % 2147483646) + 1;
+function seedRng(n) { seed = (n % 2147483646) + 1; }
+function random() {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
 }
 
-// --- DOM -------------------------------------------------------------------
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const livesEl = document.getElementById('lives');
-const waveEl = document.getElementById('wave');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+// ---------------------------------------------------------------------------
+// Places, lives and the end
+// ---------------------------------------------------------------------------
 
-// ===========================================================================
-// Helpers
-// ===========================================================================
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-
-function overlap(a, b) {
-    return a.x + a.w > b.x && a.x < b.x + b.w && a.y + a.h > b.y && a.y < b.y + b.h;
+/** Lays out a place. The menu shows one too, behind its card. */
+function openPlace(n) {
+    level = n;
+    ledges = place().ledges.map(([x, y, w, swing = 0]) => ({ x, y, w, swing, home: x, moved: 0 }));
+    water = WATER_Y;
+    clock = 0;
+    birds = [];
+    eggs = [];
+    effects = [];
+    gathered = 0;
+    lost = 0;
+    streak = 0;
+    waiting = flockFor(place());
+    nextBird = 1200;
+    toNest();
 }
 
-function wrapX(o) {
-    if (o.x + o.w < 0) o.x = WIDTH;
-    else if (o.x > WIDTH) o.x = -o.w;
-}
-
-function makeEnemy(x, y) {
-    return {
-        x, y, w: 34, h: 30,
-        vx: (rng() - 0.5) * 0.2,
-        vy: 0,
-        facing: rng() < 0.5 ? -1 : 1,
-        flapT: 0,
-        flapInterval: 480 + rng() * 420,
-    };
-}
-
-// ===========================================================================
-// Spawning / waves
-// ===========================================================================
-function spawnWave() {
-    const n = Math.min(2 + wave, MAX_ENEMIES);
-    for (let i = 0; i < n; i++) {
-        const p = SPAWN_POINTS[i % SPAWN_POINTS.length];
-        enemies.push(makeEnemy(p.x, p.y));
+/** The flock in a random order, but always beginning with a raven. */
+function flockFor({ flock }) {
+    const rest = Object.entries(flock).flatMap(([kind, n]) => Array(n).fill(kind));
+    const first = rest.shift();
+    for (let i = rest.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [rest[i], rest[j]] = [rest[j], rest[i]];
     }
+    return [first, ...rest];
 }
 
-function nextWave() {
-    wave++;
-    spawnWave();
-    updateHUD();
+function toNest() {
+    const nest = nestLedge();
+    Object.assign(swallow, {
+        x: nest.x + nest.w / 2, y: nest.y - swallow.h / 2, vx: 0, vy: 0, ledge: nest, shelter: SHELTER_MS,
+    });
 }
 
-function spawnEgg(x, y) {
-    eggs.push({ x, y, vx: 0, vy: 0, w: 22, h: 24, landed: false, hatchT: 0 });
+function startGame(n = 1) {
+    score = 0;
+    lives = START_LIVES;
+    won = false;
+    openPlace(n);
+    beginPlay();
 }
 
-// ===========================================================================
-// Player
-// ===========================================================================
-function flap() {
-    if (state !== 'running') return;
-    player.vy = Math.max(player.vy - FLAP_IMPULSE, -MAX_UP);
-    player.onGround = false;
+function nextPlace() {
+    openPlace(level + 1);
+    beginPlay();
 }
 
-function respawn() {
-    player.x = START.x;
-    player.y = START.y;
-    player.vx = 0;
-    player.vy = 0;
-    player.onGround = true;
-    input.left = false;
-    input.right = false;
+function beginPlay() {
+    state = 'playing';
+    hideOverlay();
+    updateHud();
+}
+
+function pauseGame() {
+    if (state !== 'playing') return;
+    state = 'paused';
+    showScreen('paused');
+}
+
+function resumeGame() {
+    if (state === 'paused') beginPlay();
 }
 
 function loseLife() {
-    lives--;
-    updateHUD();
-    if (lives <= 0) {
-        endGame();
+    lives -= 1;
+    streak = 0;
+    addEffect('feathers', swallow.x, swallow.y);
+    if (lives > 0) toNest();
+    else endGame(false);
+    updateHud();
+}
+
+function clearPlace() {
+    if (lost === 0) score += ALL_SAFE_POINTS;
+    if (level === PLACES.length) {
+        score += lives * LIFE_POINTS;
+        endGame(true);
         return;
     }
-    respawn();
+    if (level % EXTRA_LIFE_EVERY === 0) lives += 1;
+    reached = Math.max(reached, level + 1);
+    store.set(REACHED_KEY, reached);
+    state = 'cleared';
+    keepBest();
+    updateHud();
+    showScreen('cleared');
 }
 
-function landOnPlatforms(o, prevBottom, bounceVy) {
-    if (o.vy < 0) return false;
-    for (const p of platforms) {
-        const overlapX = o.x + o.w > p.x && o.x < p.x + p.w;
-        const bottom = o.y + o.h;
-        if (overlapX && prevBottom <= p.y + 2 && bottom >= p.y && bottom <= p.y + p.h + 12) {
-            o.y = p.y - o.h;
-            o.vy = bounceVy;
-            return true;
-        }
-    }
-    return false;
+function endGame(victory) {
+    won = victory;
+    state = 'over';
+    keepBest();
+    updateHud();
+    showScreen(won ? 'won' : 'over');
 }
 
-function updatePlayer(dt) {
-    if (input.left && !input.right) { player.vx -= ACCEL * dt; player.facing = -1; }
-    else if (input.right && !input.left) { player.vx += ACCEL * dt; player.facing = 1; }
-    else if (player.vx > 0) { player.vx = Math.max(0, player.vx - FRICTION * dt); }
-    else if (player.vx < 0) { player.vx = Math.min(0, player.vx + FRICTION * dt); }
-    player.vx = clamp(player.vx, -MAX_VX, MAX_VX);
-
-    player.vy += GRAVITY * dt;
-    const prevBottom = player.y + player.h;
-    player.x += player.vx * dt;
-    player.y += player.vy * dt;
-    wrapX(player);
-
-    player.onGround = landOnPlatforms(player, prevBottom, 0);
+function keepBest() {
+    if (score <= best) return;
+    best = score;
+    store.set(BEST_KEY, best);
 }
 
-// ===========================================================================
-// Enemies
-// ===========================================================================
-function updateEnemies(dt) {
-    for (const e of enemies) {
-        const dir = player.x > e.x ? 1 : -1;
-        e.vx = clamp(e.vx + dir * ENEMY_ACCEL * dt, -ENEMY_MAX_VX, ENEMY_MAX_VX);
-        e.facing = e.vx >= 0 ? 1 : -1;
-
-        e.vy += GRAVITY * dt;
-        e.flapT += dt;
-        if (e.flapT >= e.flapInterval) {
-            e.flapT = 0;
-            if (player.y < e.y - 4) e.vy = Math.max(e.vy - ENEMY_FLAP, -MAX_UP);
-        }
-
-        const prevBottom = e.y + e.h;
-        e.x += e.vx * dt;
-        e.y += e.vy * dt;
-        wrapX(e);
-
-        landOnPlatforms(e, prevBottom, -ENEMY_BOUNCE);
-
-        // Enemies never die in the lava; they bounce back up off it.
-        if (e.y + e.h >= LAVA_Y) {
-            e.y = LAVA_Y - e.h;
-            e.vy = -ENEMY_FLAP;
-        }
-    }
+function pay(points, x, y) {
+    score += points;
+    if (points) addEffect('points', x, y, { text: `+${points}` });
 }
 
-// ===========================================================================
-// Combat
-// ===========================================================================
-function combatOutcome(e) {
-    const py = player.y + player.h / 2;
-    const ey = e.y + e.h / 2;
-    if (py < ey - COMBAT_THRESHOLD) return 'win';
-    if (py > ey + COMBAT_THRESHOLD) return 'lose';
-    return 'bounce';
+function addEffect(type, x, y, more = {}) {
+    effects.push({ type, x, y, age: 0, ...more });
 }
 
-function resolveCombat() {
-    for (let i = enemies.length - 1; i >= 0; i--) {
-        const e = enemies[i];
-        if (!overlap(player, e)) continue;
-        const outcome = combatOutcome(e);
-        if (outcome === 'win') {
-            enemies.splice(i, 1);
-            spawnEgg(e.x, e.y);
-            addScore(ENEMY_POINTS);
-        } else if (outcome === 'lose') {
-            loseLife();
-            return;
-        } else {
-            const dir = player.x < e.x ? -1 : 1;
-            player.vx = dir * BOUNCE;
-            e.vx = -dir * BOUNCE;
-        }
-    }
+// ---------------------------------------------------------------------------
+// Moving
+// ---------------------------------------------------------------------------
+
+function step(ms) {
+    const ticks = Math.ceil(ms / TICK);
+    for (let i = 0; i < ticks && state === 'playing'; i++) tick(ms / ticks);
+    if (state === 'playing') updateHud();
 }
 
-// ===========================================================================
-// Eggs
-// ===========================================================================
-function updateEggs(dt) {
-    for (let i = eggs.length - 1; i >= 0; i--) {
-        const g = eggs[i];
-        if (!g.landed) {
-            g.vy += GRAVITY * dt;
-            const prevBottom = g.y + g.h;
-            g.y += g.vy * dt;
-            if (landOnPlatforms(g, prevBottom, 0)) g.landed = true;
-            if (g.y + g.h >= LAVA_Y) { eggs.splice(i, 1); continue; } // lost in the lava
-        } else {
-            g.hatchT += dt;
-            if (g.hatchT >= HATCH_TIME) {
-                eggs.splice(i, 1);
-                enemies.push(makeEnemy(g.x, g.y - 6));
-                continue;
-            }
-        }
-        if (overlap(player, g)) {
-            eggs.splice(i, 1);
-            addScore(EGG_POINTS);
-        }
-    }
-}
-
-// ===========================================================================
-// Simulation step (the deterministic testing seam)
-// ===========================================================================
-function step(dt) {
-    if (state !== 'running') return;
-
-    updatePlayer(dt);
-
-    if (player.y + player.h >= LAVA_Y) {
+function tick(ms) {
+    clock += ms;
+    moveLedges();
+    if (place().flood) water = Math.max(place().flood, water - FLOOD_RATE * ms);
+    moveSwallow(ms);
+    if (swallow.y + swallow.h / 2 >= water) {
+        addEffect('splash', swallow.x, water);
         loseLife();
         return;
     }
-
-    updateEnemies(dt);
-    updateEggs(dt);
-    resolveCombat();
-
-    if (enemies.length === 0 && eggs.length === 0) nextWave();
+    sendBirds(ms);
+    for (const b of birds) moveBird(b, ms);
+    moveEggs(ms);
+    meetBirds();
+    gatherEggs();
+    for (const e of effects) e.age += ms;
+    effects = effects.filter((e) => e.age < 1200);
+    if (state === 'playing' && !waiting.length && !birds.length && !eggs.length) clearPlace();
 }
 
-// ===========================================================================
-// Scoring / HUD / overlay
-// ===========================================================================
-function addScore(n) {
-    score += n;
-    updateHUD();
-}
-
-function updateHUD() {
-    scoreEl.textContent = score;
-    livesEl.textContent = lives;
-    waveEl.textContent = wave;
-    bestEl.textContent = best;
-}
-
-function showOverlay(title, scoreText, sub, btnLabel) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreText;
-    overlaySub.textContent = sub;
-    btnStart.textContent = btnLabel;
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// ===========================================================================
-// Game flow
-// ===========================================================================
-function startGame() {
-    score = 0;
-    lives = START_LIVES;
-    wave = 1;
-    enemies = [];
-    eggs = [];
-    respawn();
-    spawnWave();
-    state = 'running';
-    hideOverlay();
-    updateHUD();
-}
-
-function endGame() {
-    state = 'over';
-    if (score > best) {
-        best = score;
-        try { localStorage.setItem('joust-best', String(best)); } catch (e) { /* ignore */ }
-    }
-    updateHUD();
-    showOverlay('Game Over', score + ' pts', 'Press Space to play again', 'Play Again');
-}
-
-function togglePause() {
-    if (state === 'running') {
-        state = 'paused';
-        showOverlay('Paused', '', 'Press P to resume', 'Resume');
-    } else if (state === 'paused') {
-        state = 'running';
-        hideOverlay();
+function moveLedges() {
+    for (const l of ledges) {
+        const x = l.home + l.swing * Math.sin((clock / SWING_MS) * 2 * Math.PI);
+        l.moved = x - l.x;
+        l.x = x;
     }
 }
 
-// ===========================================================================
-// Input
-// ===========================================================================
-const START_KEYS = new Set([
-    ' ', 'Spacebar', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-    'w', 'W', 'a', 'A', 's', 'S', 'd', 'D',
-]);
-
-window.addEventListener('keydown', (e) => {
-    const k = e.key;
-
-    if (state === 'idle' || state === 'over') {
-        if (START_KEYS.has(k)) { e.preventDefault(); startGame(); }
-        return;
+/** Moves a thing by its speed. One that falls on to a ledge stands there, and is carried. */
+function glide(o, ms) {
+    const feet = o.y + o.h / 2;
+    o.x = acrossWrap(o.x + o.vx * ms + (o.ledge ? o.ledge.moved : 0));
+    o.y += o.vy * ms;
+    o.ledge = null;
+    if (o.vy < 0) return;
+    for (const l of ledges) {
+        const over = Math.abs(acrossTo(l.x + l.w / 2, o.x)) < (l.w + o.w) / 2;
+        if (over && feet <= l.y + 0.01 && o.y + o.h / 2 >= l.y) {
+            o.y = l.y - o.h / 2;
+            o.vy = 0;
+            o.ledge = l;
+            return;
+        }
     }
+}
 
-    if (k === 'p' || k === 'P') { togglePause(); return; }
-    if (state !== 'running') return;
+function flap() {
+    if (state !== 'playing') return;
+    swallow.vy = Math.max(swallow.vy - FLAP, -MAX_UP);
+    swallow.ledge = null;
+    swallow.flapped = 0;
+}
 
-    if (k === ' ' || k === 'Spacebar' || k === 'ArrowUp' || k === 'w' || k === 'W') {
-        e.preventDefault();
-        if (!e.repeat) flap();
-        return;
+function moveSwallow(ms) {
+    const s = swallow;
+    const way = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    if (way) {
+        s.vx = clamp(s.vx + way * ACCEL * ms, -MAX_VX, MAX_VX);
+        s.facing = way;
+    } else {
+        s.vx = Math.sign(s.vx) * Math.max(0, Math.abs(s.vx) - FRICTION * ms);
     }
-    if (k === 'ArrowLeft' || k === 'a' || k === 'A') { input.left = true; e.preventDefault(); }
-    else if (k === 'ArrowRight' || k === 'd' || k === 'D') { input.right = true; e.preventDefault(); }
-});
-
-window.addEventListener('keyup', (e) => {
-    const k = e.key;
-    if (k === 'ArrowLeft' || k === 'a' || k === 'A') input.left = false;
-    else if (k === 'ArrowRight' || k === 'd' || k === 'D') input.right = false;
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') togglePause();
-    else startGame();
-});
-
-// ===========================================================================
-// Rendering
-// ===========================================================================
-function drawPlatform(p) {
-    ctx.fillStyle = '#3d4c63';
-    ctx.fillRect(p.x, p.y, p.w, p.h);
-    ctx.fillStyle = '#59708f';
-    ctx.fillRect(p.x, p.y, p.w, 4);
+    s.vy = Math.min(s.vy + GRAVITY * ms, MAX_FALL);
+    glide(s, ms);
+    if (s.y < CEILING) {
+        s.y = CEILING;
+        s.vy = Math.max(0, s.vy);
+    }
+    s.shelter = Math.max(0, s.shelter - ms);
+    s.flapped += ms;
 }
 
-function drawRider(x, y, w, h, facing, bodyColor, mountColor) {
-    const cx = x + w / 2;
-    // mount body
-    ctx.fillStyle = mountColor;
-    ctx.beginPath();
-    ctx.ellipse(cx, y + h - 8, w / 2, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // neck + head
-    const hx = facing >= 0 ? x + w - 6 : x + 6;
-    ctx.strokeStyle = mountColor;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(cx, y + h - 10);
-    ctx.lineTo(hx, y + 6);
-    ctx.stroke();
-    ctx.fillStyle = mountColor;
-    ctx.beginPath();
-    ctx.arc(hx, y + 6, 5, 0, Math.PI * 2);
-    ctx.fill();
-    // beak
-    ctx.fillStyle = '#f2b90c';
-    ctx.beginPath();
-    ctx.moveTo(hx + facing * 3, y + 4);
-    ctx.lineTo(hx + facing * 12, y + 6);
-    ctx.lineTo(hx + facing * 3, y + 9);
-    ctx.closePath();
-    ctx.fill();
-    // rider
-    ctx.fillStyle = bodyColor;
-    ctx.fillRect(cx - 4, y, 8, 12);
+// ---------------------------------------------------------------------------
+// The other birds
+// ---------------------------------------------------------------------------
+
+function addBird(kind, x, y, points = BIRDS[kind].points) {
+    const { w, h } = BIRDS[kind];
+    const bird = {
+        kind, x, y, w, h, points, vx: 0, vy: 0, facing: random() < 0.5 ? -1 : 1, ledge: null,
+        boldness: place().bold, bold: false, think: 0, cruise: 150, flapped: 0, age: 0,
+    };
+    birds.push(bird);
+    return bird;
 }
 
-function drawEgg(g) {
-    ctx.fillStyle = '#f0ead6';
-    ctx.beginPath();
-    ctx.ellipse(g.x + g.w / 2, g.y + g.h / 2, g.w / 2, g.h / 2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#cbbf9a';
-    ctx.beginPath();
-    ctx.ellipse(g.x + g.w / 2 + 3, g.y + g.h / 2 + 3, g.w / 4, g.h / 5, 0, 0, Math.PI * 2);
-    ctx.fill();
+/** Birds come down from the top of the sky, on the far side from the swallow. */
+function sendBirds(ms) {
+    nextBird -= ms;
+    if (nextBird > 0 || !waiting.length || birds.length >= place().air) return;
+    addBird(waiting.shift(), acrossWrap(swallow.x + W / 2 + (random() - 0.5) * 300), -20);
+    nextBird = place().every;
 }
 
-function render() {
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+function moveBird(b, ms) {
+    const nature = BIRDS[b.kind];
+    b.age += ms;
+    b.flapped += ms;
+    b.think -= ms;
+    if (b.think <= 0) {
+        b.think = 700 + random() * 900;
+        b.bold = random() < b.boldness;
+        b.cruise = 80 + random() * 250;
+        if (!b.bold && random() < 0.25) b.facing = -b.facing;
+    }
+    const goal = clamp(b.bold ? swallow.y - nature.above : b.cruise, BIRD_TOP, water - 60);
+    // On a ledge over the swallow it walks straight on until it is off the end.
+    const walkingOff = b.ledge && goal > b.y + 20;
+    const gap = acrossTo(b.x, swallow.x);
+    if (b.bold && !walkingOff && Math.abs(gap) > 12) b.facing = Math.sign(gap);
 
-    // lava
-    const lavaGrad = ctx.createLinearGradient(0, LAVA_Y, 0, HEIGHT);
-    lavaGrad.addColorStop(0, '#ff7a1a');
-    lavaGrad.addColorStop(1, LAVA);
-    ctx.fillStyle = lavaGrad;
-    ctx.fillRect(0, LAVA_Y, WIDTH, HEIGHT - LAVA_Y);
-
-    for (const p of platforms) drawPlatform(p);
-    for (const g of eggs) drawEgg(g);
-    for (const e of enemies) drawRider(e.x, e.y, e.w, e.h, e.facing, '#c9d1d9', '#e5484d');
-    if (state !== 'idle') drawRider(player.x, player.y, player.w, player.h, player.facing, '#0d1117', '#f2b90c');
+    const top = nature.speed * place().pace;
+    b.vx = clamp(b.vx + b.facing * 0.0011 * ms, -top, top);
+    b.vy = Math.min(b.vy + GRAVITY * ms, BIRD_GLIDE);
+    if (b.y > goal && b.flapped >= nature.rest) {
+        b.vy = -BIRD_FLAP;
+        b.flapped = 0;
+    }
+    glide(b, ms);
 }
 
-// ===========================================================================
-// Main loop
-// ===========================================================================
-let last = 0;
-function loop(ts) {
-    if (!last) last = ts;
-    let dt = ts - last;
-    last = ts;
-    if (dt > 50) dt = 50; // clamp long frames
-    step(dt);
-    render();
-    requestAnimationFrame(loop);
+/** Whoever is higher has the better of it. At one height both are sent back. */
+function meetBirds() {
+    if (swallow.shelter > 0) return;
+    for (const b of [...birds]) {
+        if (!touching(swallow, b)) continue;
+        const drop = b.y - swallow.y;
+        if (drop > HEIGHT_EDGE) {
+            birds.splice(birds.indexOf(b), 1);
+            addEffect('leaving', b.x, b.y, { kind: b.kind, facing: b.facing });
+            addEgg(b.x, b.y, EGG_FRESH_MS).vx = b.vx / 2;
+            pay(b.points, b.x, b.y - 20);
+            swallow.vy = Math.min(swallow.vy, -0.2);
+        } else if (drop < -HEIGHT_EDGE) {
+            loseLife();
+            return;
+        } else {
+            const side = Math.sign(acrossTo(b.x, swallow.x)) || 1;
+            swallow.vx = side * KNOCK;
+            b.vx = -side * KNOCK;
+            b.facing = -side;
+            b.bold = false;
+            b.think = 600;
+        }
+    }
 }
 
-// ===========================================================================
-// Boot
-// ===========================================================================
-function init() {
-    best = parseInt(localStorage.getItem('joust-best'), 10) || 0;
-    updateHUD();
-    render();
-    requestAnimationFrame(loop);
+// ---------------------------------------------------------------------------
+// Eggs
+// ---------------------------------------------------------------------------
+
+function addEgg(x, y, fresh = 0) {
+    const egg = { x, y, w: 20, h: EGG_H, vx: 0, vy: 0, ledge: null, lain: 0, fresh };
+    eggs.push(egg);
+    return egg;
 }
 
-init();
+function moveEggs(ms) {
+    for (const e of [...eggs]) {
+        e.fresh = Math.max(0, e.fresh - ms);
+        e.vy = Math.min(e.vy + GRAVITY * ms, EGG_FALL);
+        glide(e, ms);
+        if (e.ledge) {
+            e.vx = 0;
+            e.lain += ms;
+        }
+        if (e.y + e.h / 2 >= water) {
+            eggs.splice(eggs.indexOf(e), 1);
+            lost += 1;
+            streak = 0;
+            addEffect('splash', e.x, water);
+        } else if (e.lain >= place().snatch) {
+            // This raven has been paid for already, so letting eggs lie earns nothing.
+            eggs.splice(eggs.indexOf(e), 1);
+            addBird('raven', e.x, e.y, 0);
+        }
+    }
+}
+
+function gatherEggs() {
+    if (state !== 'playing') return;
+    for (const e of [...eggs]) {
+        if (e.fresh > 0 || !touching(swallow, e)) continue;
+        eggs.splice(eggs.indexOf(e), 1);
+        const row = ROW_POINTS[Math.min(streak, ROW_POINTS.length - 1)];
+        streak += 1;
+        gathered += 1;
+        pay(row + (e.ledge ? 0 : AIR_POINTS), e.x, e.y - 16);
+    }
+}

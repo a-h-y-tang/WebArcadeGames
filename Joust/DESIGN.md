@@ -1,103 +1,119 @@
-# Joust — Design Notes
+# As Birds Flying: design
 
 ## Concept
 
-Joust is a flap-to-fly combat arcade game on an HTML5 canvas. You ride a flying
-mount over a lava-floored arena dotted with stone platforms. Enemy riders share
-the sky; you defeat them by colliding **from above** — the higher rider wins the
-joust. A defeated enemy drops an egg; grab the egg before it hatches into a fresh
-enemy. Clear every enemy (and egg) to advance to the next, tougher wave. Touch
-the lava, or lose a joust, and you lose one of your three lives.
+Flap to fly, and win a meeting by being higher. The game was Joust, with riders over
+lava; the name belongs to an arcade game, so it has a new one. The flight, the
+height rule, the eggs and the controls are the same.
+
+Isaiah 31:5 likens the LORD's care of Jerusalem to birds flying over it. The swallow
+that nests at the altars (Psalm 84:3) wins back eggs that birds of prey have taken.
+The twelve places, the kite and the hawk, moving ledges, rising water, shelter, the
+row of eggs, the menus and the high scores are new. The folder and the `joust-`
+storage keys keep the old name, so links and saved best scores still work.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `places.js` | the twelve places: verse, ledges, flock, pace, light |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules: `step(ms)` and all state |
+| `draw.js` | the picture; reads state, never changes it (it owns the camera) |
+| `ui.js` | HUD, menus, input, fitting the screen, the frame loop |
+
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `showScreen`, `hideOverlay` and `updateHud` in `ui.js`.
 
 ## Mechanics
 
-### Flap physics
+**World.** 700 by 500 units, joined at the sides. Positions are centres.
+`acrossTo(a, b)` is the shorter way round, and everything that compares two places
+uses it, so meetings and ledges work across the seam.
 
-Motion is expressed in pixels-per-millisecond and pixels-per-millisecond², so it
-is frame-rate independent (the same approach the other games in this repo use).
+**Time.** `step(ms)` is cut into ticks of 10 ms at most. Nothing can move further in
+a tick than a ledge is thick.
 
-- **Gravity** pulls the mount down every frame.
-- **Flapping** (a discrete key press) subtracts a fixed impulse from the vertical
-  velocity, capped at a maximum rise speed. Repeated flaps let you climb or hover;
-  stop flapping and you sink.
-- **Horizontal** movement accelerates toward a maximum speed while a direction key
-  is held and coasts to a stop with friction when released.
-- The arena **wraps horizontally**: fly off one side and you reappear on the other,
-  exactly like the original.
+**Ledges** are solid from above only. `glide()` moves the swallow, the birds and the
+eggs alike, lands them, and carries them on a ledge that swings.
 
-### Platforms & lava
+**Birds** come down from the top, on the far side from the swallow, up to `air` at
+once. Every second or so a bird decides whether to make for the swallow (`bold`) or
+go its own way. Its kind says how far above the swallow it aims to be. Birds never
+fly above `BIRD_TOP`, and the swallow can, so there is always room to get above one.
 
-Stone platforms are solid from above: while falling you land on the first platform
-your feet cross and horizontally overlap, stopping your descent. Walking off an
-edge drops you back into free flight. The bottom of the arena is **lava** — if the
-mount's feet reach the lava line you lose a life and respawn.
+**Meetings.** More than `HEIGHT_EDGE` (8) higher wins. A win lifts the swallow
+slightly, and the egg cannot be gathered for the first 350 ms, so it has to be
+followed.
 
-### The joust
+**Eggs.** One left lying for `snatch` ms becomes a raven worth nothing. Its egg still
+counts, once. So the points in a place are limited, and waiting never pays.
 
-When you overlap an enemy, the outcome is decided purely by **who is higher**,
-measured by sprite centre:
+**Losing.** The swallow goes back to its nest with `SHELTER_MS` of shelter. The birds
+and eggs stay as they were.
 
-| Situation | Outcome |
+**Chance.** Everything random goes through `random()`, so `seedRng(n)` replays a place.
+
+**States.** `idle`, `playing`, `paused`, `cleared` (the card between places) and
+`over`, with `won` after the last place.
+
+## Screen
+
+The board always shows the full height of the sky. A wide window shows its full
+width too. A narrow one shows down to 440 units of it, and the camera follows the
+swallow; otherwise a bird on an upright phone would be 19 pixels wide. `wrapped()`
+paints each thing wherever it shows, and the hills and waves are whole sine waves,
+so the seam cannot be seen. Upright phones have the touch buttons below the board,
+and sideways ones have them either side.
+
+## Saves
+
+| Key | Value |
 |---|---|
-| You are clearly higher (`COMBAT_THRESHOLD` px) | **Win** — enemy defeated, an egg drops, you score |
-| The enemy is clearly higher | **Lose** — you lose a life and respawn |
-| Heights are within the threshold | **Bounce** — both riders are knocked apart, nobody is defeated |
+| `joust-best` | best score, from before the list existed |
+| `joust-scores` | the top five: `[{ name, score, place }]` |
+| `joust-reached` | how many places are open |
+| `joust-name` | the last name used |
 
-This single, symmetric rule is the whole combat system, which keeps it both
-readable and fully testable.
+If the browser blocks storage they last as long as the page. A top five score
+nobody signs, or a game left halfway, is kept under the last name used.
 
-### Eggs
+## Tests
 
-A defeated enemy leaves an egg that falls until it rests on a platform. Touch it to
-collect it for points. Leave it too long (`HATCH_TIME`) and it hatches into a new
-enemy that rejoins the wave. An egg that falls into the lava is simply lost.
+`rules.spec.js` has the rules of play, `places.spec.js` the twelve places,
+`menus.spec.js` menus, scores, keys and window sizes, and
+`as-birds-flying.touch.spec.js` the phone. Tests turn `autoStep` off and call
+`step()` themselves.
 
-### Waves & scoring
+`playPlace` in `helpers.js` plays through the controls with slow reactions and a poor
+eye for height. It must clear every place in at least three of 24 tries. It clears
+the first nearly nine times in ten and the last about once in seven, which is how
+the flocks and their pace were set.
 
-- Defeating an enemy scores `ENEMY_POINTS`; collecting an egg scores `EGG_POINTS`.
-- A wave is cleared when **no enemies and no eggs remain**. The next wave increments
-  the wave counter and spawns more enemies (up to a cap).
-- The best score is saved to `localStorage` under `joust-best`.
+## Bugs fixed
 
-### Lives & game over
-
-You start with **3 lives**. Losing a joust or touching the lava costs one life and
-respawns the mount on the central platform. When the last life is gone the game
-ends and the game-over overlay shows the final score.
-
-## Controls
-
-| Action | Keys |
-|---|---|
-| Flap (fly up) | **Space**, **↑**, or **W** |
-| Move left / right | **←** / **→** or **A** / **D** |
-| Start | **Space**, an arrow key, or the **Start** button |
-| Pause / resume | **P** |
-
-## State model
-
-`state` is one of `idle`, `running`, `paused`, `over`. The main loop only advances
-the world while `running`. `step(dt)` is the deterministic testing seam the
-Playwright suite drives directly; `flap()`, `resolveCombat()`, `combatOutcome()`
-and `spawnWave()` are the other seams the tests exercise. Tests place the player,
-enemies and eggs directly (as the Doodle Jump and Breakout suites do) so the
-enemy AI can stay lively in real play without making assertions flaky.
+- The swallow could fly out of the top of the board and stay there.
+- After a lost life a bird could be waiting on the start ledge and take the next one.
+- An egg dropped on to the player and was gathered at once.
+- On a slow frame a fast fall went through a ledge.
+- Birds on opposite sides of the seam passed through each other.
+- Leaving eggs to hatch and beating the bird again paid without limit.
+- A steering key still held was forgotten after a lost life.
+- Switching window with a key down left the player steering, and the game running.
+- A key pressed just as the game ended skipped the result.
+- The birds came in the same way every time the page was opened.
+- The board was a fixed 700 pixels wide.
 
 ## Assumptions
 
-- **Canvas 700×500 (landscape).** A flight arena reads better wide than tall or
-  square; the value is asserted in the tests as a stable contract.
-- **Combat is decided by centre height alone.** The simpler of the readings — no
-  facing, momentum or lance-length factors — so a single comparison covers every
-  case and each outcome is a direct function of two positions.
-- **Enemy AI is deliberately simple and seeded.** Enemies drift toward the player
-  and flap to gain height on a fixed cadence, driven by a seeded RNG so play varies
-  but the logic is deterministic. Tests never depend on AI behaviour; they position
-  entities directly.
-- **Eggs hatch on a fixed timer once landed; lava-bound eggs are lost.** This keeps
-  the egg lifecycle a single timer plus a collect/into-lava terminal, with nothing
-  frame-timing-dependent to assert.
-- **One mount type, no "pterodactyl" boss.** The classic game adds an
-  invulnerable-except-from-one-angle boss on later waves; it is out of scope here
-  to keep the combat rule uniform. Difficulty scales through enemy count and speed
-  instead.
+1. **The simplest story that fits the rules:** robbed nests. Isaiah's verse is about
+   the LORD's care; the swallow does not stand for him.
+2. **Verses are from the King James Version,** which can be quoted freely. Some are
+   cut short.
+3. **The places are real, and their layouts are not.** Water runs below all of them.
+4. **Twelve places replace the endless waves,** so a game can be finished. The old
+   best score is kept, though it was earned under other rules.
+5. **Starting from a later place is allowed to reach the high scores.** It means
+   fewer places to score in, so it is no advantage.
+6. **`Space` starts, goes on and flaps.** Presses in the half second after play stops
+   are ignored, as is a key held from before.

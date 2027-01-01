@@ -576,9 +576,9 @@
     "thumbnail": "games/BurgerTime/screenshot.png"
   },
   {
-    "id": "joust",
-    "name": "Joust",
-    "description": "Arcade action game - defeat flying enemies",
+    "id": "as-birds-flying",
+    "name": "As Birds Flying",
+    "description": "Flap a swallow over Jerusalem, come at the ravens from above and win back the eggs they took - twelve places and a top five to sign",
     "category": "Action",
     "dir": "Joust",
     "path": "games/Joust/index.html",
