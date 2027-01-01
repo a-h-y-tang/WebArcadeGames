@@ -1,558 +1,305 @@
-// =======================================================================
-// Bomberman — a self-contained HTML5 canvas game.
-//
-// State and helpers live on the global scope (the pattern the other games in
-// this repo use) so the Playwright suite can drive the simulation
-// deterministically: set the grid, place bombs/enemies at exact tiles, and
-// advance step(dt) by known amounts — no test depends on Math.random.
-// =======================================================================
+// Fallow Ground: the rules. They work on a plain `run` object and touch
+// neither the page nor the clock, so the tests can play without a screen.
 
-// --- Grid & tile dimensions ---
-const CELL = 40;
 const COLS = 13;
 const ROWS = 11;
-const WIDTH = COLS * CELL;   // 520
-const HEIGHT = ROWS * CELL;  // 440
+const DT = 1 / 120;           // one step of the clock, in seconds
 
-// --- Timings (milliseconds) — motion/timers are frame-rate independent ---
-const MOVE_CD = 130;         // per-tile cooldown for held-key movement
-const ENEMY_MOVE_CD = 420;   // per-tile cooldown for enemies
-const BOMB_FUSE = 2000;      // fuse before a bomb detonates
-const BLAST_LIFE = 500;      // how long an explosion tile stays lethal
-const RESPAWN_INVULN = 2000; // invulnerability after (re)spawning
+const OPEN = 0;
+const THORNS = 1;             // burn
+const STONE = 2;              // does not
+
+const HOME = [1, 1];          // where the farmer begins
+const WAYS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+const FARMER_STEP = 0.13;     // seconds from one cell to the next
+const FUSE = 2;               // seconds before a bundle blazes up
+const FLAME = 0.5;            // seconds that it burns
+const SHELTER = 2;            // seconds the farmer cannot be hurt after coming back
+const TOUCH = 0.6;            // farmer and serpent touch when they are nearer than this, in cells
+
+const GROWN = 0.72;           // how likely thorns are where the plan leaves it to chance
+const GIFTS = ['oil', 'sticks', 'oil', 'sticks', 'oil']; // hidden in each field
+const MOST = 6;               // no more reach, and no more bundles, than this
+const CLEAR_OF_HOME = 6;      // steps from home within which no serpent begins
 
 const START_LIVES = 3;
-const BRICK_DENSITY = 0.72;
-const SCORE_BRICK = 10;
-const SCORE_POWERUP = 50;
-const SCORE_ENEMY = 100;
-const BASE_SEED = 0x1b873593;
+const MAX_LIVES = 5;
+const THORN_POINTS = 10;
+const GIFT_POINTS = 50;
+const SERPENT_POINTS = 100;
+const LIFE_POINTS = 500;      // for each life left after the last field
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const livesEl = document.getElementById('lives');
-const levelEl = document.getElementById('level');
-const enemiesEl = document.getElementById('enemies');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+const isLast = (field) => field === FIELDS.length - 1;
 
-// --- State ---
-let grid, player, enemies, bombs, explosions, powerups, brickPowerups;
-let score, best, lives, level, state, lastTime, animId;
-const keys = {};
+// How hard a field is. Fields are counted from 0 here.
+const serpentsIn = (field) => 3 + field;
+const serpentStep = (field) => 0.42 - field * 0.008;
 
-// -----------------------------------------------------------------------
-// Seeded PRNG (mulberry32) — reproducible levels; tests never rely on it.
-// -----------------------------------------------------------------------
-let rngState = 1;
-function seedRng(seed) { rngState = seed >>> 0; }
-function rng() {
-    rngState |= 0;
-    rngState = (rngState + 0x6d2b79f5) | 0;
-    let t = Math.imul(rngState ^ (rngState >>> 15), 1 | rngState);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+/** A number from 0 up to 1. The run carries its own chance, so a seed always plays the same. */
+function chance(run) {
+    run.seed = (Math.imul(run.seed, 1664525) + 1013904223) >>> 0;
+    return run.seed / 2 ** 32;
 }
-function rngRange(min, max) { return min + rng() * (max - min); }
-function shuffle(arr) {
-    for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(rng() * (i + 1));
-        [arr[i], arr[j]] = [arr[j], arr[i]];
+
+function shuffle(run, list) {
+    for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(chance(run) * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
     }
-    return arr;
+    return list;
 }
 
-// -----------------------------------------------------------------------
-// Grid helpers
-// -----------------------------------------------------------------------
-function cellAt(c, r) {
-    if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return 'wall';
-    return grid[r][c];
-}
-function isSolid(c, r) {
-    const v = cellAt(c, r);
-    return v === 'wall' || v === 'brick';
-}
-function bombAt(c, r) { return bombs.find(b => b.col === c && b.row === r); }
-function enemyAt(c, r) { return enemies.find(e => e.col === c && e.row === r); }
-function explosionAt(c, r) { return explosions.some(x => x.col === c && x.row === r); }
-function canWalk(c, r) { return cellAt(c, r) === 'empty' && !bombAt(c, r); }
+// ---------------------------------------------------------------------------
+// A field at its beginning
+// ---------------------------------------------------------------------------
 
-function setEntityPixel(e) {
-    e.x = e.col * CELL + CELL / 2;
-    e.y = e.row * CELL + CELL / 2;
+/** The map of a field: its plan mirrored, with stone all round, and thorns where chance puts them. */
+function buildGrid(run, { half }) {
+    const tile = (ch) => {
+        if (ch === '.') return chance(run) < GROWN ? THORNS : OPEN;
+        return { _: OPEN, '#': THORNS, o: STONE }[ch];
+    };
+    const wall = Array(COLS).fill(STONE);
+    const rows = half.map((row) => [STONE, ...[...row, ...[...row.slice(0, -1)].reverse()].map(tile), STONE]);
+    const grid = [wall, ...rows, [...wall]];
+    // The first corner has room to lay a bundle and step round out of the fire.
+    const [x, y] = HOME;
+    for (const [cx, cy] of [[x, y], [x + 1, y], [x, y + 1]]) grid[cy][cx] = OPEN;
+    return grid;
 }
 
-function enemiesForLevel(lvl) { return 2 + lvl; }
+/** All [col, row] of the field with something to be said for them. */
+const cellsWhere = (grid, test) => grid.flatMap((row, y) => row.map((tile, x) => [x, y]).filter(([x]) => test(row[x], x, y)));
 
-// -----------------------------------------------------------------------
-// Level construction
-// -----------------------------------------------------------------------
-function makePlayer() {
-    const p = { col: 1, row: 1, x: 0, y: 0, range: 1, maxBombs: 1,
-        invuln: 0, moveCooldown: 0, facing: { dc: 0, dr: 1 } };
-    setEntityPixel(p);
-    return p;
+const walker = (col, row) => ({
+    col, row,                 // the cell it is going to, or standing on
+    from: [col, row],         // the cell it comes from
+    left: 0,                  // seconds until it is there
+    time: 1,                  // seconds that the whole step takes
+    dir: null,
+});
+
+/** `seed` settles everything that is left to chance. */
+function newRun(field, score = 0, lives = START_LIVES, seed = 1, reach = 1, most = 1) {
+    const run = {
+        field,
+        score,
+        lives,
+        reach,                // cells the fire goes each way
+        most,                 // bundles that may lie at once
+        begun: { score, reach, most }, // as the field began, to be saved
+        seed: seed >>> 0,
+        clock: 0,
+        farmer: { ...walker(...HOME), dir: 'down', shield: SHELTER },
+        bundles: [],          // { col, row, fuse, reach }
+        flames: [],           // { col, row, left }
+        gifts: new Map(),     // 'col,row' to 'oil' or 'sticks', under thorns or in the open
+    };
+    const grid = run.grid = buildGrid(run, FIELDS[field]);
+
+    const far = (tile, x, y) => tile !== STONE && x - HOME[0] + y - HOME[1] >= CLEAR_OF_HOME;
+    run.serpents = shuffle(run, cellsWhere(grid, far)).slice(0, serpentsIn(field)).map(([x, y]) => {
+        grid[y][x] = OPEN;
+        const time = serpentStep(field);
+        return { ...walker(x, y), left: chance(run) * time, time };
+    });
+
+    const thorns = shuffle(run, cellsWhere(grid, (tile) => tile === THORNS));
+    GIFTS.forEach((kind, i) => run.gifts.set(String(thorns[i]), kind));
+    return run;
 }
 
-function spawnEnemy(c, r) {
-    const e = { col: c, row: r, x: 0, y: 0, dir: null, moveCooldown: rngRange(0, ENEMY_MOVE_CD) };
-    setEntityPixel(e);
-    enemies.push(e);
-    return e;
+// ---------------------------------------------------------------------------
+// Walking
+// ---------------------------------------------------------------------------
+
+/** What is in a cell. Outside the field it is all stone. */
+const tileAt = (grid, x, y) => grid[y]?.[x] ?? STONE;
+
+const isAt = (x, y) => (thing) => thing.col === x && thing.row === y;
+const canWalk = (run, x, y) => tileAt(run.grid, x, y) === OPEN && !run.bundles.some(isAt(x, y));
+
+/** Where a walker is now, in cells, somewhere between two of them. */
+function place({ col, row, from, left, time }) {
+    const back = clamp(left / time, 0, 1);
+    return { x: col + (from[0] - col) * back, y: row + (from[1] - row) * back };
 }
 
-function buildLevel() {
-    seedRng(BASE_SEED + level);
-    grid = [];
-    for (let r = 0; r < ROWS; r++) {
-        const row = [];
-        for (let c = 0; c < COLS; c++) {
-            const border = r === 0 || c === 0 || r === ROWS - 1 || c === COLS - 1;
-            const pillar = r % 2 === 0 && c % 2 === 0;
-            if (border || pillar) row.push('wall');
-            else row.push(rng() < BRICK_DENSITY ? 'brick' : 'empty');
-        }
-        grid.push(row);
-    }
+const cellAt = ({ x, y }) => [Math.round(x), Math.round(y)];
 
-    // Keep the spawn corner and its two neighbours clear.
-    for (const [c, r] of [[1, 1], [2, 1], [1, 2]]) grid[r][c] = 'empty';
-
-    // Hide a few power-ups under bricks.
-    brickPowerups = {};
-    const brickCells = [];
-    for (let r = 0; r < ROWS; r++)
-        for (let c = 0; c < COLS; c++)
-            if (grid[r][c] === 'brick') brickCells.push([c, r]);
-    shuffle(brickCells);
-    const nPow = Math.min(5, brickCells.length);
-    for (let i = 0; i < nPow; i++) {
-        const [c, r] = brickCells[i];
-        brickPowerups[`${c},${r}`] = i % 2 === 0 ? 'flame' : 'extraBomb';
-    }
-
-    // Spawn enemies on cleared cells away from the player.
-    enemies = [];
-    const spots = [];
-    for (let r = 1; r < ROWS - 1; r++)
-        for (let c = 1; c < COLS - 1; c++) {
-            if (grid[r][c] === 'wall') continue;
-            if (Math.abs(c - 1) + Math.abs(r - 1) < 6) continue;
-            spots.push([c, r]);
-        }
-    shuffle(spots);
-    const count = enemiesForLevel(level);
-    for (let i = 0; i < count && i < spots.length; i++) {
-        const [c, r] = spots[i];
-        grid[r][c] = 'empty';
-        spawnEnemy(c, r);
-    }
-
-    // Reset the player to the corner (keeps range/maxBombs across levels).
-    player.col = 1;
-    player.row = 1;
-    setEntityPixel(player);
-    player.moveCooldown = 0;
-    player.invuln = RESPAWN_INVULN;
-
-    bombs = [];
-    explosions = [];
-    powerups = [];
-}
-
-// -----------------------------------------------------------------------
-// Lifecycle
-// -----------------------------------------------------------------------
-function startGame() {
-    score = 0;
-    lives = START_LIVES;
-    level = 1;
-    player = makePlayer();
-    buildLevel();
-    state = 'running';
-
-    overlay.classList.remove('visible');
-    updateHud();
-
-    lastTime = null;
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
-}
-
-function nextLevel() {
-    level++;
-    buildLevel();
-    updateHud();
-}
-
-function loseLife() {
-    lives--;
-    if (lives <= 0) {
-        endGame();
-        return;
-    }
-    player.col = 1;
-    player.row = 1;
-    setEntityPixel(player);
-    player.invuln = RESPAWN_INVULN;
-    player.moveCooldown = 0;
-    updateHud();
-}
-
-function endGame() {
-    state = 'over';
-    if (score > best) {
-        best = score;
-        try { localStorage.setItem('bomberman-best', best); } catch (e) {}
-    }
-    overlayTitle.textContent = 'Game Over';
-    overlayScore.textContent = `${score} pts`;
-    overlaySub.textContent = 'Press Space to play again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
-    updateHud();
-}
-
-function pauseGame() {
-    state = 'paused';
-    overlayTitle.textContent = 'Paused';
-    overlayScore.textContent = '';
-    overlaySub.textContent = 'Press P to resume';
-    btnStart.textContent = 'Resume';
-    overlay.classList.add('visible');
-}
-
-function resumeGame() {
-    state = 'running';
-    overlay.classList.remove('visible');
-    lastTime = null;
-    animId = requestAnimationFrame(loop);
-}
-
-function updateHud() {
-    scoreEl.textContent = score;
-    bestEl.textContent = best;
-    livesEl.textContent = Math.max(0, lives);
-    levelEl.textContent = level;
-    enemiesEl.textContent = enemies.length;
-}
-
-// -----------------------------------------------------------------------
-// Actions (also called directly by tests)
-// -----------------------------------------------------------------------
-function movePlayer(dc, dr) {
-    if (state !== 'running') return false;
-    player.facing = { dc, dr };
-    const c = player.col + dc, r = player.row + dr;
-    if (!canWalk(c, r)) return false;
-    player.col = c;
-    player.row = r;
-    setEntityPixel(player);
-    player.moveCooldown = MOVE_CD;
+/** Sets a walker off to the next cell that way, if it can go there. */
+function setOff(run, w, dir, time) {
+    const [dx, dy] = WAYS[dir];
+    if (!canWalk(run, w.col + dx, w.row + dy)) return false;
+    w.from = [w.col, w.row];
+    w.col += dx;
+    w.row += dy;
+    w.dir = dir;
+    w.time = time;
+    w.left += time; // what was left over from the last step counts, so the speed is even
     return true;
 }
 
-function placeBomb() {
-    if (state !== 'running') return false;
-    if (bombs.length >= player.maxBombs) return false;
-    if (bombAt(player.col, player.row)) return false;
-    bombs.push({ col: player.col, row: player.row, fuse: BOMB_FUSE, range: player.range });
-    return true;
+/** Brings a walker nearer to its cell. Returns whether it is there. */
+function arrive(w) {
+    w.left -= DT;
+    return w.left <= 1e-9;
 }
 
-// -----------------------------------------------------------------------
-// Explosions
-// -----------------------------------------------------------------------
-function addExplosion(c, r) {
-    const existing = explosions.find(x => x.col === c && x.row === r);
-    if (existing) existing.life = BLAST_LIFE;
-    else explosions.push({ col: c, row: r, life: BLAST_LIFE });
+/** Lays a bundle in the cell the farmer is over, if one more may lie and none is there. */
+function layBundle(run) {
+    const [col, row] = cellAt(place(run.farmer));
+    if (run.bundles.length >= run.most || run.bundles.some(isAt(col, row))) return;
+    run.bundles.push({ col, row, fuse: FUSE, reach: run.reach });
 }
 
-function destroyBrick(c, r) {
-    grid[r][c] = 'empty';
-    score += SCORE_BRICK;
-    const key = `${c},${r}`;
-    if (brickPowerups[key]) {
-        powerups.push({ col: c, row: r, type: brickPowerups[key] });
-        delete brickPowerups[key];
-    }
-}
-
-function explodeBomb(bomb, exploded) {
-    if (exploded.has(bomb)) return;
-    exploded.add(bomb);
-    const idx = bombs.indexOf(bomb);
-    if (idx >= 0) bombs.splice(idx, 1);
-
-    addExplosion(bomb.col, bomb.row);
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    for (const [dc, dr] of dirs) {
-        for (let d = 1; d <= bomb.range; d++) {
-            const c = bomb.col + dc * d, r = bomb.row + dr * d;
-            if (cellAt(c, r) === 'wall') break;
-            addExplosion(c, r);
-            if (cellAt(c, r) === 'brick') { destroyBrick(c, r); break; }
-            const other = bombAt(c, r);
-            if (other) explodeBomb(other, exploded); // chain reaction
+/** `ways` are the ways asked for, the one wanted most first. */
+function moveFarmer(run, ways) {
+    const { farmer } = run;
+    if (arrive(farmer)) {
+        if (!ways.some((dir) => setOff(run, farmer, dir, FARMER_STEP))) {
+            farmer.left = 0;
+            if (ways.length) [farmer.dir] = ways;
         }
     }
 }
 
-function applyPowerup(p) {
-    if (p.type === 'flame') player.range++;
-    else if (p.type === 'extraBomb') player.maxBombs++;
-    score += SCORE_POWERUP;
+/** Straight on, or if that is shut any way that is open. */
+function moveSerpent(run, serpent) {
+    if (!arrive(serpent)) return;
+    const time = serpentStep(run.field);
+    if (serpent.dir && setOff(run, serpent, serpent.dir, time)) return;
+    const open = Object.keys(WAYS).filter((dir) => canWalk(run, serpent.col + WAYS[dir][0], serpent.row + WAYS[dir][1]));
+    if (open.length) setOff(run, serpent, open[Math.floor(chance(run) * open.length)], time);
+    else serpent.left = 0;
 }
 
-// -----------------------------------------------------------------------
-// Simulation — advance the world by dt milliseconds
-// -----------------------------------------------------------------------
-function moveEnemy(e) {
-    if (e.dir && canWalk(e.col + e.dir[0], e.row + e.dir[1])) {
-        e.col += e.dir[0];
-        e.row += e.dir[1];
-        setEntityPixel(e);
+// ---------------------------------------------------------------------------
+// Fire
+// ---------------------------------------------------------------------------
+
+/** The cells a bundle sets alight, as the field is now. Thorns are the last that way; stone is not reached. */
+function blazeCells(run, { col, row, reach }) {
+    const cells = [[col, row]];
+    for (const [dx, dy] of Object.values(WAYS)) {
+        for (let d = 1; d <= reach; d++) {
+            const cell = [col + dx * d, row + dy * d];
+            const tile = tileAt(run.grid, ...cell);
+            if (tile === STONE) break;
+            cells.push(cell);
+            if (tile === THORNS) break;
+        }
+    }
+    return cells;
+}
+
+/** Sets off every bundle whose time has come, and every one their fire touches. */
+function blaze(run, now) {
+    const lit = run.bundles.filter((b) => b.fuse <= 1e-9);
+    if (!lit.length) return;
+    const alight = new Map();
+    for (const bundle of lit) { // grows as it goes
+        for (const cell of blazeCells(run, bundle)) {
+            alight.set(String(cell), cell);
+            const other = run.bundles.find(isAt(...cell));
+            if (other && !lit.includes(other)) lit.push(other);
+        }
+    }
+    run.bundles = run.bundles.filter((b) => !lit.includes(b));
+    now.lit = lit;
+    for (const [x, y] of alight.values()) {
+        run.flames = run.flames.filter((f) => !isAt(x, y)(f));
+        run.flames.push({ col: x, row: y, left: FLAME });
+        // Thorns go only now, when every fire of this moment has been stopped by them.
+        if (run.grid[y][x] === THORNS) {
+            run.grid[y][x] = OPEN;
+            run.score += THORN_POINTS;
+            now.burnt.push([x, y]);
+        }
+    }
+}
+
+const inFire = (run, at) => run.flames.some(isAt(...cellAt(at)));
+
+// ---------------------------------------------------------------------------
+// One step of the clock
+// ---------------------------------------------------------------------------
+
+/**
+ * Moves the run on by DT. `input` is { ways, lay }. Returns what happened:
+ *   lit      bundles that blazed up
+ *   burnt    cells of thorns that burnt, as [col, row]
+ *   caught   where serpents were driven off, as { x, y }
+ *   found    gifts picked up, as { kind, x, y }
+ *   hurt     where the farmer lost a life, as { x, y }, or null
+ *   end      null, 'cleared' or 'hurt' (no lives left)
+ *   gained   whether the cleared field gave a life
+ */
+function step(run, input) {
+    const now = { lit: [], burnt: [], caught: [], found: [], hurt: null, end: null, gained: false };
+    run.clock += DT;
+    if (input.lay) layBundle(run);
+    moveFarmer(run, input.ways);
+    for (const serpent of run.serpents) moveSerpent(run, serpent);
+
+    for (const flame of run.flames) flame.left -= DT;
+    run.flames = run.flames.filter((f) => f.left > 1e-9);
+    for (const bundle of run.bundles) bundle.fuse -= DT;
+    blaze(run, now);
+
+    run.serpents = run.serpents.filter((serpent) => {
+        const at = place(serpent);
+        if (!inFire(run, at)) return true;
+        run.score += SERPENT_POINTS;
+        now.caught.push(at);
+        return false;
+    });
+    pickUp(run, now);
+    harm(run, now);
+    if (!now.end && !run.serpents.length) finishField(run, now);
+    return now;
+}
+
+function pickUp(run, now) {
+    const [col, row] = cellAt(place(run.farmer));
+    const cell = `${col},${row}`;
+    const kind = run.gifts.get(cell);
+    if (!kind || tileAt(run.grid, col, row) !== OPEN) return;
+    run.gifts.delete(cell);
+    run.score += GIFT_POINTS;
+    if (kind === 'oil') run.reach = Math.min(MOST, run.reach + 1);
+    else run.most = Math.min(MOST, run.most + 1);
+    now.found.push({ kind, x: col, y: row });
+}
+
+function harm(run, now) {
+    const { farmer } = run;
+    const at = place(farmer);
+    const burning = inFire(run, at);
+    if (farmer.shield > 0) {
+        // The shelter holds until the fire is out.
+        farmer.shield = Math.max(burning ? DT : 0, farmer.shield - DT);
         return;
     }
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    const valid = dirs.filter(d => canWalk(e.col + d[0], e.row + d[1]));
-    if (valid.length === 0) { e.dir = null; return; }
-    const d = valid[Math.floor(rng() * valid.length)];
-    e.dir = d;
-    e.col += d[0];
-    e.row += d[1];
-    setEntityPixel(e);
+    const bitten = run.serpents.some((serpent) => {
+        const s = place(serpent);
+        return Math.hypot(s.x - at.x, s.y - at.y) < TOUCH;
+    });
+    if (!burning && !bitten) return;
+    now.hurt = at;
+    run.lives--;
+    if (run.lives === 0) now.end = 'hurt';
+    else Object.assign(farmer, walker(...HOME), { dir: 'down', shield: SHELTER });
 }
 
-function step(dt) {
-    if (state !== 'running') return;
-
-    // Player timers
-    if (player.moveCooldown > 0) player.moveCooldown = Math.max(0, player.moveCooldown - dt);
-    if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
-
-    // Enemy movement (at most one tile per step call)
-    for (const e of enemies) {
-        e.moveCooldown -= dt;
-        if (e.moveCooldown <= 0) {
-            moveEnemy(e);
-            e.moveCooldown = ENEMY_MOVE_CD;
-        }
-    }
-
-    // Age existing explosions first, so blasts created this step stay lethal.
-    for (const x of explosions) x.life -= dt;
-    explosions = explosions.filter(x => x.life > 0);
-
-    // Detonate bombs whose fuse has run out (with chain reactions).
-    for (const b of bombs) b.fuse -= dt;
-    const exploded = new Set();
-    for (const b of [...bombs]) if (b.fuse <= 0) explodeBomb(b, exploded);
-
-    // Enemies caught in a blast are destroyed.
-    const survivors = [];
-    for (const e of enemies) {
-        if (explosionAt(e.col, e.row)) score += SCORE_ENEMY;
-        else survivors.push(e);
-    }
-    enemies = survivors;
-
-    // Player death: caught in a blast or touching an enemy.
-    if (player.invuln <= 0 && state === 'running') {
-        if (explosionAt(player.col, player.row) || enemyAt(player.col, player.row)) {
-            loseLife();
-        }
-    }
-
-    // Collect any power-up the player is standing on.
-    for (let i = powerups.length - 1; i >= 0; i--) {
-        const p = powerups[i];
-        if (p.col === player.col && p.row === player.row) {
-            applyPowerup(p);
-            powerups.splice(i, 1);
-        }
-    }
-
-    // Clearing every enemy advances the level.
-    if (state === 'running' && enemies.length === 0) {
-        nextLevel();
-    }
-
-    updateHud();
-}
-
-// -----------------------------------------------------------------------
-// Main loop
-// -----------------------------------------------------------------------
-function readInput() {
-    if (player.moveCooldown > 0) return;
-    let dc = 0, dr = 0;
-    if (keys['ArrowLeft'] || keys['a'] || keys['A']) dc = -1;
-    else if (keys['ArrowRight'] || keys['d'] || keys['D']) dc = 1;
-    else if (keys['ArrowUp'] || keys['w'] || keys['W']) dr = -1;
-    else if (keys['ArrowDown'] || keys['s'] || keys['S']) dr = 1;
-    if (dc !== 0 || dr !== 0) movePlayer(dc, dr);
-}
-
-function loop(timestamp) {
-    if (!lastTime) lastTime = timestamp;
-    const elapsed = Math.min(50, timestamp - lastTime);
-    lastTime = timestamp;
-
-    if (state === 'running') {
-        readInput();
-        step(elapsed);
-    }
-
-    draw();
-
-    if (state === 'running') {
-        animId = requestAnimationFrame(loop);
+function finishField(run, now) {
+    now.end = 'cleared';
+    if (isLast(run.field)) {
+        run.score += run.lives * LIFE_POINTS;
+    } else if ((run.field + 1) % 4 === 0 && run.lives < MAX_LIVES) {
+        run.lives++;
+        now.gained = true;
     }
 }
-
-// -----------------------------------------------------------------------
-// Rendering
-// -----------------------------------------------------------------------
-function draw() {
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    // Tiles
-    for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-            const v = grid[r][c];
-            const x = c * CELL, y = r * CELL;
-            if (v === 'wall') {
-                ctx.fillStyle = '#30363d';
-                ctx.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
-                ctx.fillStyle = '#3f4650';
-                ctx.fillRect(x + 4, y + 4, CELL - 12, CELL - 12);
-            } else if (v === 'brick') {
-                ctx.fillStyle = '#8b5a2b';
-                ctx.fillRect(x + 2, y + 2, CELL - 4, CELL - 4);
-                ctx.strokeStyle = '#0d1117';
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.moveTo(x + 2, y + CELL / 2); ctx.lineTo(x + CELL - 2, y + CELL / 2);
-                ctx.moveTo(x + CELL / 2, y + 2); ctx.lineTo(x + CELL / 2, y + CELL / 2);
-                ctx.moveTo(x + CELL / 4, y + CELL / 2); ctx.lineTo(x + CELL / 4, y + CELL - 2);
-                ctx.moveTo(x + 3 * CELL / 4, y + CELL / 2); ctx.lineTo(x + 3 * CELL / 4, y + CELL - 2);
-                ctx.stroke();
-            } else {
-                ctx.fillStyle = '#161b22';
-                ctx.fillRect(x, y, CELL, CELL);
-            }
-        }
-    }
-
-    // Power-ups
-    for (const p of powerups) {
-        const x = p.col * CELL, y = p.row * CELL;
-        ctx.fillStyle = p.type === 'flame' ? '#f97316' : '#38bdf8';
-        ctx.fillRect(x + 8, y + 8, CELL - 16, CELL - 16);
-        ctx.fillStyle = '#0d1117';
-        ctx.font = 'bold 16px system-ui';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(p.type === 'flame' ? 'F' : 'B', x + CELL / 2, y + CELL / 2 + 1);
-    }
-
-    // Bombs
-    for (const b of bombs) {
-        const pulse = 1 + 0.12 * Math.sin((BOMB_FUSE - b.fuse) / 90);
-        ctx.fillStyle = '#e6edf3';
-        ctx.beginPath();
-        ctx.arc(b.col * CELL + CELL / 2, b.row * CELL + CELL / 2, (CELL / 2 - 6) * pulse, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#fb923c';
-        ctx.fillRect(b.col * CELL + CELL / 2 - 2, b.row * CELL + 5, 4, 6);
-    }
-
-    // Explosions
-    for (const x of explosions) {
-        const a = Math.max(0.25, x.life / BLAST_LIFE);
-        ctx.fillStyle = `rgba(251, 146, 60, ${a})`;
-        ctx.fillRect(x.col * CELL + 3, x.row * CELL + 3, CELL - 6, CELL - 6);
-        ctx.fillStyle = `rgba(254, 240, 138, ${a})`;
-        ctx.fillRect(x.col * CELL + 10, x.row * CELL + 10, CELL - 20, CELL - 20);
-    }
-
-    // Enemies
-    for (const e of enemies) {
-        ctx.fillStyle = '#f472b6';
-        ctx.fillRect(e.x - CELL / 2 + 6, e.y - CELL / 2 + 6, CELL - 12, CELL - 12);
-        ctx.fillStyle = '#0d1117';
-        ctx.fillRect(e.x - 6, e.y - 3, 4, 4);
-        ctx.fillRect(e.x + 2, e.y - 3, 4, 4);
-    }
-
-    // Player (blink while invulnerable)
-    if (player && !(player.invuln > 0 && Math.floor(player.invuln / 120) % 2 === 0)) {
-        ctx.fillStyle = '#fb923c';
-        ctx.fillRect(player.x - CELL / 2 + 5, player.y - CELL / 2 + 5, CELL - 10, CELL - 10);
-        ctx.fillStyle = '#0d1117';
-        ctx.fillRect(player.x - 5, player.y - 4, 3, 4);
-        ctx.fillRect(player.x + 2, player.y - 4, 3, 4);
-    }
-}
-
-// -----------------------------------------------------------------------
-// Input
-// -----------------------------------------------------------------------
-const MOVE_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
-    'a', 'A', 'd', 'D', 'w', 'W', 's', 'S'];
-const START_KEYS = [' ', 'Spacebar', ...MOVE_KEYS];
-
-document.addEventListener('keydown', e => {
-    const k = e.key;
-
-    if (k === 'p' || k === 'P') {
-        if (state === 'running') pauseGame();
-        else if (state === 'paused') resumeGame();
-        return;
-    }
-
-    if (state !== 'running' && state !== 'paused' && START_KEYS.includes(k)) {
-        startGame();
-        e.preventDefault();
-        return;
-    }
-
-    if (state === 'running') {
-        if (k === ' ' || k === 'Spacebar') {
-            placeBomb();
-            e.preventDefault();
-            return;
-        }
-        keys[k] = true;
-        if (MOVE_KEYS.includes(k)) e.preventDefault();
-    }
-});
-
-document.addEventListener('keyup', e => { keys[e.key] = false; });
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') resumeGame();
-    else startGame();
-});
-
-// -----------------------------------------------------------------------
-// Init (idle screen)
-// -----------------------------------------------------------------------
-best = parseInt((typeof localStorage !== 'undefined' && localStorage.getItem('bomberman-best')) || '0', 10);
-score = 0;
-lives = START_LIVES;
-level = 1;
-state = 'idle';
-player = makePlayer();
-buildLevel();
-updateHud();
-draw();

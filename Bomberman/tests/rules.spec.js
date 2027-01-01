@@ -168,7 +168,7 @@ test.describe('serpents', () => {
             runFor(r, 2);
             const shut = [r.serpents[0].col, r.serpents[0].row];
             r.grid[5][6] = OPEN;
-            runFor(r, 0.5);
+            runFor(r, 0.3);
             return [shut, r.serpents[0].col];
         })).toEqual([[5, 5], 6]);
     });
