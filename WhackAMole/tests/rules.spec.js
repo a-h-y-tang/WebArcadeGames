@@ -185,18 +185,20 @@ test.describe('the twelve rocks', () => {
         }
     });
 
-    test('can all be cleared by an ordinary hand, the last less often, and the first by a slow one', async ({ page }) => {
+    test('can all be cleared by a quick hand, the first six by an ordinary one, and the first three by a slow one', async ({ page }) => {
         const rate = (reach) => page.evaluate((s) => ROCKS.map((_, rock) => {
             let won = 0;
             for (let seed = 1; seed <= 40; seed++) won += playRock(rock, seed, { reach: s }).end === 'cleared';
             return won / 40;
         }), reach);
-        const ordinary = await rate(0.42);
+        const ordinary = await rate(0.5);
         for (const r of ordinary.slice(0, 6)) expect(r, `ordinary ${ordinary}`).toBeGreaterThanOrEqual(0.9);
-        for (const r of ordinary) expect(r, `ordinary ${ordinary}`).toBeGreaterThanOrEqual(0.3);
-        expect(ordinary[11], `ordinary ${ordinary}`).toBeLessThan(0.9);
+        for (const r of ordinary) expect(r, `ordinary ${ordinary}`).toBeGreaterThanOrEqual(0.2);
+        expect(ordinary[11], `ordinary ${ordinary}`).toBeLessThan(0.7);
+        const quick = await rate(0.4);
+        for (const r of quick) expect(r, `quick ${quick}`).toBeGreaterThanOrEqual(0.95);
         const slow = await rate(0.7);
-        for (const r of slow.slice(0, 2)) expect(r, `slow ${slow}`).toBeGreaterThanOrEqual(0.9);
+        for (const r of slow.slice(0, 3)) expect(r, `slow ${slow}`).toBeGreaterThanOrEqual(0.9);
     });
 });
 

@@ -62,7 +62,7 @@ function installHelpers() {
      * Plays a round as a person might: a cony is noticed `notice` seconds after it shows,
      * the one that has waited longest is fed first, and every toss takes about `reach` seconds.
      */
-    window.playRock = (rock, seed, { notice = 0.28, reach = 0.42 } = {}) => {
+    window.playRock = (rock, seed, { notice = 0.28, reach = 0.5 } = {}) => {
         const chance = seeded(seed);
         const r = newRun(rock, 0, chance);
         let aim = -1;

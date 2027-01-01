@@ -132,7 +132,7 @@ test.describe('the journey', () => {
         await page.getByRole('button', { name: 'On to rock 2' }).click();
         await expect(page.locator('#rock')).toHaveText('2/12');
         await expect(page.locator('#score')).toHaveText('250');
-        await expect(page.locator('#fed')).toHaveText('0/20');
+        await expect(page.locator('#fed')).toHaveText('0/18');
     });
 
     test('presses left over from play do not skip the card', async ({ page }) => {
@@ -147,7 +147,7 @@ test.describe('the journey', () => {
         await begin(page, 2);
         await lose(page, 90);
         await expect(title(page)).toHaveText('Time is up');
-        await expect(page.locator('#overlay-sub')).toContainText('0 of 24');
+        await expect(page.locator('#overlay-sub')).toContainText('0 of 21');
         await settle(page);
         await page.getByRole('button', { name: 'Try again' }).click();
         await expect(page.locator('#rock')).toHaveText('3/12');
@@ -166,7 +166,7 @@ test.describe('the journey', () => {
         await expect(page.locator('#picker')).toBeHidden();
         await open(page, { [KEYS.reached]: '3' });
         await expect(page.locator('#pick-name')).toHaveText('3. The Rock Etam');
-        await page.locator('#btn-forward').click();
+        await page.locator('#btn-forward').click({ force: true }); // it says it is disabled, and is
         await expect(page.locator('#pick-name')).toHaveText('3. The Rock Etam');
         await page.locator('#btn-back').click();
         await page.getByRole('button', { name: 'Start' }).click();
@@ -243,8 +243,8 @@ test.describe('high scores', () => {
     test('a number key held from play does not get into the name', async ({ page }) => {
         await open(page);
         await begin(page);
-        await lose(page, 130);
         await page.keyboard.down('5');
+        await lose(page, 130);
         await settle(page);
         await page.keyboard.down('5');
         await expect(page.locator('#name-input')).toHaveValue('');

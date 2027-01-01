@@ -1,33 +1,52 @@
-# Whack-a-Mole
+# Conies in the Rocks
 
-The classic fairground reflex game on an HTML5 canvas. Moles pop out of a 3×3
-grid of holes — bop each one before it ducks back down and rack up the highest
-score before the 30-second clock runs out.
+> The high hills are a refuge for the wild goats; and the rocks for the conies.
+> — Psalm 104:18
+
+Hungry conies look out of the clefts of a rock. Toss each one a handful of green before it
+ducks back in. Feed enough of them in 30 seconds and go on to the next rock: twelve of them,
+from Mount Carmel to the snow of Lebanon, each with a verse of its own.
+
+A cony, in the King James Version, is the rock hyrax: a small brown animal that still lives
+among the rocks at En-gedi. The layouts of the rocks are made up for the game.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Conies in the Rocks](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any modern browser — no build step or server required.
+| Key | Mouse or touch | Action |
+|---|---|---|
+| `1` to `9` | press or tap a cleft | toss green to it. `1` is the top left, `9` the bottom right |
+| `P` or `Esc` | ❚❚ | pause |
+| `Space` or `Enter` | a button | the main button of a card |
 
-Press **Space** to start.
+It plays on a phone, upright or sideways, and on any size of window. Two thumbs work.
 
-| Input | Action |
+- A round lasts 30 seconds and quickens after 10 and after 20.
+- At the first rocks conies come one at a time. Later they come in pairs, in families of three
+  in a line, and in trails, one after another.
+- When you have fed enough, keep going: every cony counts until the time is up.
+- Green tossed at an empty cleft costs nothing.
+
+| | Points |
 |---|---|
-| Mouse click | Whack the mole in the clicked hole |
-| Keys 1–9 | Whack the corresponding hole (top-left = 1, bottom-right = 9) |
-| Space | Start / restart |
-| P | Pause / resume |
+| A cony fed | 10 |
+| A rock cleared with none gone in hungry | 50 |
 
-## Rules
+If too few are fed the journey is over, and you can try again from that rock. Any rock you
+have reached can be started from the menu, and a journey you leave can be continued.
 
-- Each mole you bop scores **10** points.
-- A mole that ducks back down before you hit it is a **miss**.
-- The game speeds up: every 10 seconds the level rises, moles appear more
-  often and stay up for less time.
-- You have **30 seconds** per round. When the clock hits zero, it's game over.
-- Your best score is saved in the browser (`localStorage`).
+The best five scores are kept in the browser with the names you give them. Open them with
+**High scores** on the menu.
 
-## Under the hood
+## Tests
 
-See [DESIGN.md](DESIGN.md) for the architecture, the simulation model, and the
-assumptions made. The game is covered by a Playwright test suite in
-[`tests/`](tests/); run it from the repo root with `npm test`.
+From the repository's root:
+
+```
+npx playwright test WhackAMole
+```
+
+[DESIGN.md](DESIGN.md) explains how it works.

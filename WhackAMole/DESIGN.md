@@ -44,8 +44,9 @@ They are plain scripts that share one scope, so the game opens from a file with 
 - **Pausing** hides the conies, so that it cannot be used to look around.
 
 **Difficulty** was set with a simulated player, `playRock` in the test helpers. It notices a
-cony after 0.28 s and needs about 0.42 s for each toss. The tests hold that it clears each of
-the first six rocks nine times in ten, and the last less often, but not rarely. No person has
+cony after 0.28 s and then needs so long for each toss. The tests hold that 0.4 s is enough
+for every rock, that 0.5 s clears the first six nine times in ten and the last less than seven
+in ten, and that 0.7 s clears the first three. No person has
 play-tested the balance.
 
 ## Controls
@@ -89,12 +90,11 @@ sideways the figures stand to the left of the board. Scenery is painted once for
 1. Holding a number key down hit whatever came up in that hole.
 2. A press counted only when the button was let go, and only inside a circle smaller than the
    hole's own third of the board. The top of a mole's head was outside it.
-3. Any mouse drift between press and release onto the overlay or page lost the hit.
-4. `Ctrl+1` to `Ctrl+9` played the game and stopped the browser from changing tabs, and
+3. `Ctrl+1` to `Ctrl+9` played the game and stopped the browser from changing tabs, and
    `Ctrl+P` paused it.
-5. The game ran on behind other windows.
-6. The board was a fixed 500 pixels and was blurred on phones.
-7. Space or Enter pressed in the last moment of a round skipped the result.
+4. The game ran on behind other windows.
+5. The board was a fixed 500 pixels and was blurred on phones.
+6. Space or Enter pressed in the last moment of a round skipped the result.
 
 ## Tests
 

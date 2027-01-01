@@ -1,354 +1,153 @@
-// --- Field & grid ---
-const WIDTH = 500;
-const HEIGHT = 500;
-const GRID = 3;                 // 3×3
-const HOLE_COUNT = GRID * GRID; // 9
+// Conies in the Rocks: the rules. Nothing here touches the page, and all chance comes from run.rng.
 
-// --- Tuning (time in milliseconds) ---
-const GAME_TIME = 30000;        // total round length
-const HIT_POINTS = 10;          // points per successful whack
-const MOLE_UP_TIME = 1200;      // how long a mole stays up at level 1
-const HIT_FLASH = 160;          // how long a bopped mole shows before clearing
-const SPAWN_BASE = 900;         // base gap between spawns at level 1
-const LEVEL_EVERY = 10000;      // a new level every 10s of play
+const W = 600;
+const H = 600;
+const GRID = 3;
+const CLEFTS = GRID * GRID;
+const DT = 1 / 120;
 
-// --- DOM ---
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const timeEl = document.getElementById('time');
-const levelEl = document.getElementById('level');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const ROUND_TIME = 30;        // seconds at each rock
+const QUICKEN_EVERY = 10;
+const PACES = [1, 0.9, 0.8];  // what is left of every wait, in each part of the round
+const FIRST_COMING = 0.8;
+const EAT_TIME = 0.35;        // how long a fed cony keeps its cleft
+const TRAIL_GAP = 0.25;       // between two conies of a trail
 
-// --- State ---
-let holes, score, best, timeLeft, level, misses, elapsed, state;
-let spawnTimer, autoSpawn, lastTime, animId;
+const FEED_POINTS = 10;
+const FULL_POINTS = 50;       // for a rock where none went in hungry
 
-// -----------------------------------------------------------------------
-// Difficulty curves
-// -----------------------------------------------------------------------
-function moleUpTime() {
-    return Math.max(500, MOLE_UP_TIME - (level - 1) * 180);
+const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+const isLast = (rock) => rock === ROCKS.length - 1;
+
+function newRun(rock, score = 0, rng = Math.random) {
+    return {
+        rock, score, rng,
+        base: score,          // what it was when the round began
+        fed: 0,
+        hungry: 0,            // how many went in with nothing
+        left: ROUND_TIME,
+        nextComing: FIRST_COMING,
+        due: [],              // on their way: { cleft, after }, with `after` in seconds
+        clefts: Array.from({ length: CLEFTS }, (_, i) => ({
+            open: ROCKS[rock].clefts.includes(i + 1),
+            state: 'empty',   // 'empty' | 'up' | 'fed'
+            age: 0,           // seconds in this state
+            stay: 0,          // seconds until it changes
+        })),
+    };
 }
 
-function spawnInterval() {
-    return Math.max(350, SPAWN_BASE - (level - 1) * 150);
+/** What the waits are multiplied by now. */
+const pace = (run) => PACES[clamp(Math.floor((ROUND_TIME - run.left) / QUICKEN_EVERY), 0, PACES.length - 1)];
+
+const goalMet = (run) => run.fed >= ROCKS[run.rock].goal;
+const noneHungry = (run) => goalMet(run) && run.hungry === 0;
+
+// ---------------------------------------------------------------------------
+// Where the clefts are. Each is given by the middle of its lower edge.
+// ---------------------------------------------------------------------------
+
+const cleftSpot = (i) => ({ x: 100 + 200 * (i % GRID), y: 192 + 182 * Math.floor(i / GRID) });
+
+/** The cleft that a press at a point of the board is meant for: the whole third around it counts. */
+function cleftAt(x, y) {
+    const column = clamp(Math.floor(x / 200), 0, GRID - 1);
+    const row = clamp(Math.floor((y - 32) / 182), 0, GRID - 1);
+    return row * GRID + column;
 }
 
-function levelForElapsed(ms) {
-    return 1 + Math.floor(ms / LEVEL_EVERY);
+// ---------------------------------------------------------------------------
+// Coming out
+// ---------------------------------------------------------------------------
+
+const pickOne = (rng, list) => list[Math.floor(rng() * list.length)];
+
+/** So many of a list, in any order. */
+function pickSome(rng, list, count) {
+    const rest = [...list];
+    const some = [];
+    while (rest.length && some.length < count) some.push(...rest.splice(Math.floor(rng() * rest.length), 1));
+    return some;
 }
 
-// -----------------------------------------------------------------------
-// Grid setup
-// -----------------------------------------------------------------------
-function buildHoles() {
-    holes = [];
-    const cellW = WIDTH / GRID;
-    const cellH = HEIGHT / GRID;
-    const r = Math.min(cellW, cellH) * 0.3;
-    for (let i = 0; i < HOLE_COUNT; i++) {
-        const row = Math.floor(i / GRID);
-        const col = i % GRID;
-        holes.push({
-            index: i,
-            x: (col + 0.5) * cellW,
-            y: (row + 0.5) * cellH,
-            r,
-            state: 'empty', // 'empty' | 'up' | 'hit'
-            timer: 0,
-        });
-    }
+const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8]];
+
+/** Each takes the free clefts and says who comes, and how long after the first. */
+const COMINGS = {
+    one: (rng, free) => pickSome(rng, free, 1).map((cleft) => ({ cleft, after: 0 })),
+    pair: (rng, free) => pickSome(rng, free, 2).map((cleft) => ({ cleft, after: 0 })),
+    trail: (rng, free) => pickSome(rng, free, 3).map((cleft, i) => ({ cleft, after: i * TRAIL_GAP })),
+    /** Three in a line; if no line is free, a pair. */
+    family(rng, free) {
+        const lines = LINES.filter((line) => line.every((i) => free.includes(i)));
+        if (!lines.length) return COMINGS.pair(rng, free);
+        return pickOne(rng, lines).map((cleft) => ({ cleft, after: 0 }));
+    },
+};
+
+/** The open clefts with nobody in them and nobody on the way. */
+function freeClefts(run) {
+    const free = [];
+    run.clefts.forEach((c, i) => {
+        if (c.open && c.state === 'empty' && !run.due.some((d) => d.cleft === i)) free.push(i);
+    });
+    return free;
 }
 
-function holeAt(x, y) {
-    for (const h of holes) {
-        if (Math.hypot(x - h.x, y - h.y) <= h.r) return h.index;
-    }
-    return -1;
+function turn(cleft, state, stay) {
+    Object.assign(cleft, { state, age: 0, stay });
 }
 
-// -----------------------------------------------------------------------
-// Moles
-// -----------------------------------------------------------------------
-function popMole(i) {
-    const h = holes[i];
-    if (!h || h.state !== 'empty') return;
-    h.state = 'up';
-    h.timer = moleUpTime();
-}
-
-function spawnRandomMole() {
-    const empty = holes.filter(h => h.state === 'empty');
-    if (empty.length === 0) return;
-    const h = empty[Math.floor(Math.random() * empty.length)];
-    popMole(h.index);
-}
-
-function whack(i) {
-    if (state !== 'running') return false;
-    const h = holes[i];
-    if (!h || h.state !== 'up') return false;
-    h.state = 'hit';
-    h.timer = HIT_FLASH;
-    score += HIT_POINTS;
-    scoreEl.textContent = score;
+/** A cony looks out of a cleft. Returns whether it could. */
+function comeOut(run, i) {
+    const cleft = run.clefts[i];
+    if (!cleft.open || cleft.state !== 'empty') return false;
+    turn(cleft, 'up', ROCKS[run.rock].stay * pace(run));
     return true;
 }
 
-// -----------------------------------------------------------------------
-// Game lifecycle
-// -----------------------------------------------------------------------
-function updateTime() {
-    timeEl.textContent = Math.ceil(timeLeft / 1000);
+// ---------------------------------------------------------------------------
+// Time and feeding
+// ---------------------------------------------------------------------------
+
+/** Tosses green to a cleft. Returns whether a cony was there to take it. */
+function feed(run, i) {
+    const cleft = run.clefts[i];
+    if (!cleft || cleft.state !== 'up') return false;
+    turn(cleft, 'fed', EAT_TIME);
+    run.fed += 1;
+    run.score += FEED_POINTS;
+    return true;
 }
 
-function startGame() {
-    score = 0;
-    level = 1;
-    misses = 0;
-    timeLeft = GAME_TIME;
-    elapsed = 0;
-    autoSpawn = true;
-    spawnTimer = spawnInterval();
-    buildHoles();
-    state = 'running';
+/** Moves everything on by DT. Returns the clefts where a cony went in hungry, and how the round ended, if it did. */
+function step(run) {
+    const hungry = [];
+    run.left -= DT;
+    if (run.left <= 0) {
+        run.left = 0;
+        if (noneHungry(run)) run.score += FULL_POINTS;
+        return { hungry, end: goalMet(run) ? 'cleared' : 'over' };
+    }
 
-    scoreEl.textContent = score;
-    levelEl.textContent = level;
-    updateTime();
-    overlay.classList.remove('visible');
+    run.clefts.forEach((cleft, i) => {
+        if (cleft.state === 'empty') return;
+        cleft.age += DT;
+        if (cleft.age < cleft.stay) return;
+        if (cleft.state === 'up') hungry.push(i);
+        turn(cleft, 'empty', 0);
+    });
+    run.hungry += hungry.length;
 
-    lastTime = null;
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
+    run.nextComing -= DT;
+    if (run.nextComing <= 0) {
+        const rock = ROCKS[run.rock];
+        const coming = COMINGS[pickOne(run.rng, rock.comes)](run.rng, freeClefts(run));
+        run.due.push(...coming);
+        run.nextComing = rock.every * pace(run) * (1 + Math.max(0, coming.length - 1) / 2);
+    }
+    for (const d of run.due) d.after -= DT;
+    for (const d of run.due) if (d.after <= 0) comeOut(run, d.cleft);
+    run.due = run.due.filter((d) => d.after > 0);
+    return { hungry, end: null };
 }
-
-function endGame() {
-    state = 'over';
-    if (score > best) {
-        best = score;
-        bestEl.textContent = best;
-        localStorage.setItem('whack-a-mole-best', best);
-    }
-    overlayTitle.textContent = 'Game Over';
-    overlayScore.textContent = `${score} pts`;
-    overlaySub.textContent = 'Press Space to play again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
-}
-
-function pauseGame() {
-    state = 'paused';
-    overlayTitle.textContent = 'Paused';
-    overlayScore.textContent = '';
-    overlaySub.textContent = 'Press P to resume';
-    btnStart.textContent = 'Resume';
-    overlay.classList.add('visible');
-}
-
-function resumeGame() {
-    state = 'running';
-    overlay.classList.remove('visible');
-    lastTime = null;
-    animId = requestAnimationFrame(loop);
-}
-
-// -----------------------------------------------------------------------
-// Simulation — advance everything by dt milliseconds
-// -----------------------------------------------------------------------
-function step(dt) {
-    if (state !== 'running') return;
-
-    // Game clock
-    timeLeft -= dt;
-    if (timeLeft <= 0) {
-        timeLeft = 0;
-        updateTime();
-        endGame();
-        return;
-    }
-    updateTime();
-
-    // Level progression
-    elapsed += dt;
-    const lvl = levelForElapsed(elapsed);
-    if (lvl !== level) {
-        level = lvl;
-        levelEl.textContent = level;
-    }
-
-    // Mole timers
-    for (const h of holes) {
-        if (h.state === 'up') {
-            h.timer -= dt;
-            if (h.timer <= 0) {
-                h.state = 'empty';
-                misses++;
-            }
-        } else if (h.state === 'hit') {
-            h.timer -= dt;
-            if (h.timer <= 0) h.state = 'empty';
-        }
-    }
-
-    // Spawning
-    if (autoSpawn) {
-        spawnTimer -= dt;
-        if (spawnTimer <= 0) {
-            spawnRandomMole();
-            spawnTimer = spawnInterval();
-        }
-    }
-}
-
-// -----------------------------------------------------------------------
-// Main loop
-// -----------------------------------------------------------------------
-function loop(timestamp) {
-    if (!lastTime) lastTime = timestamp;
-    const frameDt = Math.min(50, timestamp - lastTime); // clamp big gaps
-    lastTime = timestamp;
-
-    if (state === 'running') step(frameDt);
-    draw();
-
-    if (state === 'running') animId = requestAnimationFrame(loop);
-}
-
-// -----------------------------------------------------------------------
-// Rendering
-// -----------------------------------------------------------------------
-function draw() {
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    for (const h of holes) {
-        drawHole(h);
-    }
-}
-
-function drawHole(h) {
-    // Pit
-    ctx.fillStyle = '#161b22';
-    ctx.beginPath();
-    ctx.ellipse(h.x, h.y + h.r * 0.35, h.r, h.r * 0.72, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#21262d';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    if (h.state === 'up' || h.state === 'hit') {
-        drawMole(h);
-    }
-
-    // Faint number key hint
-    ctx.fillStyle = '#30363d';
-    ctx.font = '600 13px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(String(h.index + 1), h.x, h.y + h.r + 18);
-}
-
-function drawMole(h) {
-    const hit = h.state === 'hit';
-    const bodyR = h.r * 0.72;
-    const cy = h.y - h.r * 0.15;
-
-    // Body
-    ctx.fillStyle = hit ? '#f59e0b' : '#a3e635';
-    ctx.shadowColor = hit ? '#f59e0baa' : '#a3e63588';
-    ctx.shadowBlur = 12;
-    ctx.beginPath();
-    ctx.arc(h.x, cy, bodyR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-
-    // Snout
-    ctx.fillStyle = '#fde68a';
-    ctx.beginPath();
-    ctx.ellipse(h.x, cy + bodyR * 0.35, bodyR * 0.5, bodyR * 0.35, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Eyes
-    const eyeDx = bodyR * 0.35;
-    const eyeY = cy - bodyR * 0.2;
-    ctx.strokeStyle = '#0d1117';
-    ctx.lineWidth = 3;
-    if (hit) {
-        // dizzy X eyes
-        for (const dx of [-eyeDx, eyeDx]) {
-            ctx.beginPath();
-            ctx.moveTo(h.x + dx - 4, eyeY - 4);
-            ctx.lineTo(h.x + dx + 4, eyeY + 4);
-            ctx.moveTo(h.x + dx + 4, eyeY - 4);
-            ctx.lineTo(h.x + dx - 4, eyeY + 4);
-            ctx.stroke();
-        }
-    } else {
-        ctx.fillStyle = '#0d1117';
-        for (const dx of [-eyeDx, eyeDx]) {
-            ctx.beginPath();
-            ctx.arc(h.x + dx, eyeY, 3.2, 0, Math.PI * 2);
-            ctx.fill();
-        }
-    }
-}
-
-// -----------------------------------------------------------------------
-// Input
-// -----------------------------------------------------------------------
-document.addEventListener('keydown', e => {
-    const k = e.key;
-
-    if (k === 'p' || k === 'P') {
-        if (state === 'running') pauseGame();
-        else if (state === 'paused') resumeGame();
-        return;
-    }
-
-    if (state !== 'running' && state !== 'paused' && k === ' ') {
-        startGame();
-        e.preventDefault();
-        return;
-    }
-
-    if (state === 'running' && k >= '1' && k <= '9') {
-        whack(parseInt(k, 10) - 1);
-        e.preventDefault();
-    }
-});
-
-canvas.addEventListener('click', e => {
-    if (state !== 'running') return;
-    const rect = canvas.getBoundingClientRect();
-    const mx = (e.clientX - rect.left) * (WIDTH / rect.width);
-    const my = (e.clientY - rect.top) * (HEIGHT / rect.height);
-    const idx = holeAt(mx, my);
-    if (idx >= 0) whack(idx);
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') resumeGame();
-    else startGame();
-});
-
-// -----------------------------------------------------------------------
-// Init (idle screen)
-// -----------------------------------------------------------------------
-best = parseInt(localStorage.getItem('whack-a-mole-best') || '0', 10);
-bestEl.textContent = best;
-score = 0;
-level = 1;
-misses = 0;
-timeLeft = GAME_TIME;
-elapsed = 0;
-autoSpawn = true;
-state = 'idle';
-buildHoles();
-updateTime();
-draw();
