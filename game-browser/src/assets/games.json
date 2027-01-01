@@ -919,8 +919,8 @@
   },
   {
     "id": "planet-defender",
-    "name": "Planet Defender",
-    "description": "Side-scrolling rescue shooter - stop the aliens abducting the humanoids",
+    "name": "On Eagles' Wings",
+    "description": "Fly as an eagle and guard the lambs from birds of prey, from Egypt to Sinai",
     "category": "Action",
     "dir": "PlanetDefender",
     "path": "games/PlanetDefender/index.html",

@@ -137,7 +137,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Sky Climber | [SkyClimber/](SkyClimber/) | Complete |
 | Robot Arena | [RobotArena/](RobotArena/) | Complete |
 | Scramble | [Scramble/](Scramble/) | Complete |
-| Planet Defender | [PlanetDefender/](PlanetDefender/) | Complete |
+| On Eagles' Wings | [PlanetDefender/](PlanetDefender/) | Complete |
 | Canyon Raider | [CanyonRaider/](CanyonRaider/) | Complete |
 | Air Traffic Control | [AirTrafficControl/](AirTrafficControl/) | Complete |
 | Ophir Gold | [OphirGold/](OphirGold/) | Complete |
