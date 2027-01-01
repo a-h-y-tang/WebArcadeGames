@@ -1,57 +1,53 @@
-# Blob Drop
+# Dew of Hermon
 
-A falling-piece action-puzzle in the spirit of *Puyo Puyo*. Coloured **blobs**
-drop from the top of a narrow well in joined **pairs**. Slide and rotate each
-pair onto the pile, and whenever **four or more blobs of the same colour connect**
-(up/down/left/right) they pop and vanish. Blobs above a pop fall into the gap,
-which can set off *more* pops — a **chain reaction**, and the real source of big
-scores. The well slowly fills; when a new pair has no room to appear, it's game
-over.
+*"As the dew of Hermon, and as the dew that descended upon the mountains of
+Zion"* (Psalm 133:3)
 
-Unlike the repo's other stacking games (Tetris clears lines, Columns/match-3
-clear runs), Blob Drop clears **connected groups of one colour** and rewards
-cascading chains.
+Dew falls two drops at a time. Join **four or more alike**, side to side, and
+they are gathered. Whatever was above them falls, and may join up in its turn:
+that is a **chain**, and chains are where the points are. Gather enough dew to go
+on to the next of twelve places, south from Mount Hermon to Mount Zion.
+
+![Dew of Hermon](screenshot.png)
+
+This game used to be called Blob Drop.
 
 ## How to play
 
-- A pair of blobs falls into the well. Position it, then let it land (or slam it
-  down).
-- Connect **4+ of the same colour** to pop them.
-- Popped blobs let the blobs above fall — engineer setups where one pop triggers
-  the next for **chain reactions** and multiplied scores.
-- Survive as long as you can; the game ends when the well tops out.
+Open `index.html` in a browser. There is nothing to install or build.
 
-The sidebar shows the **next** pair, your **score**, your **best**, and the
-length of your **last chain**.
+| | Keyboard | Phone | On the board |
+|---|---|---|---|
+| Move | ← → or A D | ◀ ▶ | Drag sideways |
+| Turn | ↑, W or X (Z the other way) | Turn | Tap or click |
+| Lower a row | ↓ or S | | Drag down |
+| Drop | Space | Drop | |
+| Pause | P | ❚❚ | |
+| Restart the run | R | | |
 
-## Controls
+- The outlines show where each drop will come to rest, and **Next** shows what follows.
+- Each colour has its own sign: a flower, a sun, a leaf and a moon.
+- From the fourth place on there is **dry ground**. Gather dew beside it to water it away.
+- If there is no room for the next pair you lose one of three lives and the place
+  starts again.
+- Once you have reached a place you can start from it on the menu.
 
-| Input                     | Action                       |
-|---------------------------|------------------------------|
-| **← / →** or **A / D**    | Move the pair left / right    |
-| **↑ / X** or **W**        | Rotate clockwise             |
-| **Z**                     | Rotate counter-clockwise     |
-| **↓** or **S**            | Soft drop (one row)          |
-| **Space**                 | Hard drop (slam down)        |
-| **P**                     | Pause / resume               |
-| **R**                     | Restart                      |
+## Scoring
 
-## Playing locally
+| For | Points |
+|---|---|
+| Each drop gathered, and each patch of ground watered | 10 × the length of the chain |
+| Clearing a place | 250 |
+| Each life left after the twelfth place | 1000 |
 
-Open `index.html` directly in any modern browser — no build step or server
-required.
+A chain's length counts for everything in it, the first group too. The best five
+scores are kept in your browser with the name you give, and open from **High
+scores** on the home screen.
 
-## Design & implementation
+## Development
 
-See [`DESIGN.md`](DESIGN.md) for the full write-up of the concept, mechanics,
-the pure clearing engine, the testable API, and the assumptions made. The
-clearing engine — `settleGravity`, `findGroups`, and `resolveBoard` — is a set
-of pure functions, which makes the game fully deterministic and drives the
-Playwright test suite in [`tests/`](tests/).
-
-## Running the tests
-
-From the repository root:
+[`DESIGN.md`](DESIGN.md) explains how it works. To run its tests, from the root
+of the repository:
 
 ```powershell
 npx playwright test BlobDrop/tests/

@@ -2,57 +2,93 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Blob Drop</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Dew of Hermon</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Blob Drop</h1>
-        <div id="layout">
-            <div id="canvas-wrapper">
-                <canvas id="canvas" width="240" height="480" tabindex="0"></canvas>
-                <div id="overlay" class="visible">
-                    <p id="overlay-title">Blob Drop</p>
-                    <p id="overlay-sub">Match 4+ same-colour blobs to pop them — line up chain reactions for big scores! Arrows move, ↑/Z rotate, Space to slam.</p>
-                    <button id="btn-start">Start Game</button>
-                </div>
+    <main id="game">
+        <header class="info">
+            <h1>Dew of Hermon</h1>
+            <div class="stats">
+                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
+                <div class="stat"><span class="label">Place</span><span id="level">1/12</span></div>
+                <div class="stat"><span class="label">To gather</span><span id="left">0</span></div>
+                <div class="stat"><span class="label">Lives</span><span id="lives">3</span></div>
+                <div class="stat stat-best"><span class="label">Best</span><span id="best">0</span></div>
             </div>
-            <aside id="sidebar">
-                <div class="panel">
-                    <span class="label">Next</span>
-                    <canvas id="next" width="72" height="84"></canvas>
-                </div>
-                <div class="panel stat">
-                    <span class="label">Score</span>
-                    <strong id="score">0</strong>
-                </div>
-                <div class="panel stat">
-                    <span class="label">Best</span>
-                    <strong id="best">0</strong>
-                </div>
-                <div class="panel stat">
-                    <span class="label">Last chain</span>
-                    <strong id="chain">0</strong>
-                </div>
-            </aside>
+        </header>
+
+        <div class="side">
+            <div class="stat"><span class="label">Next</span><canvas id="next" width="30" height="60" role="img" aria-label="The next pair"></canvas></div>
+            <button id="btn-pause" type="button" aria-label="Pause">❚❚</button>
         </div>
-        <p id="controls-hint">
-            ← → move &nbsp;·&nbsp; ↑ / Z / X rotate &nbsp;·&nbsp; ↓ soft drop &nbsp;·&nbsp; Space hard drop &nbsp;·&nbsp; P pause &nbsp;·&nbsp; R restart
-        </p>
-    </div>
+
+        <div id="board-wrap">
+            <canvas id="canvas" width="240" height="480" role="img" aria-label="Pairs of coloured dew drops falling into a tall, narrow well"></canvas>
+        </div>
+
+        <div class="notes">
+            <p id="tip"></p>
+            <p class="help">
+                <kbd>←</kbd> <kbd>→</kbd> move<br>
+                <kbd>↑</kbd> <kbd>Z</kbd> turn<br>
+                <kbd>↓</kbd> lower<br>
+                <kbd>Space</kbd> drop<br>
+                <kbd>P</kbd> pause<br>
+                <kbd>R</kbd> restart
+            </p>
+        </div>
+        <p id="live" class="sr-only" role="status"></p>
+
+        <div id="overlay" class="visible" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="overlay-title">
+            <div class="card">
+                <h2 id="overlay-title"></h2>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Place</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous place">◀</button>
+                    <div aria-live="polite"><strong id="pick-name"></strong><span id="pick-note"></span></div>
+                    <button id="btn-next" type="button" aria-label="Next place">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="home-verse" class="verse">&ldquo;As the dew of Hermon, and as the dew that descended upon the mountains of Zion.&rdquo; Psalm 133:3</p>
+            </div>
+        </div>
+    </main>
+
+    <script src="places.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            pad: 'dpad',
-            padRepeat: 110,
+            fit: false, // the game sizes its own board: see fitBoard()
+            pad: 'leftright',
             buttons: [
+                { label: 'Turn', key: 'ArrowUp' },
                 { label: 'Drop', key: ' ' },
-                { label: '❚❚', key: 'p', aria: 'Pause', small: true },
             ],
-            hint: '◀ ▶ move · ▲ rotate · ▼ soft drop · Drop slams · ❚❚ pause',
-            say: [['Press R or Start to play again', 'Tap Start to play again'], ['Arrows move, ↑/Z rotate, Space to slam.', 'Arrows move, ▲ rotates, Drop slams.'], [/Press Space( or Enter)?/g, 'Tap Drop'], [/Press P/g, 'Tap ❚❚'], [/press Space/g, 'tap Drop']],
+            barStyle: { fontSize: 'min(16px, 5vw)', padding: '0.4em 0.4em calc(0.4em + env(safe-area-inset-bottom))' },
+            hide: ['.help'],
+            say: [['Press Space or click Start to play', 'Tap Start to play']],
         });
     </script>
 </body>

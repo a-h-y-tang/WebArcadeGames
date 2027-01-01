@@ -118,8 +118,8 @@
   },
   {
     "id": "blob-drop",
-    "name": "Blob Drop",
-    "description": "Drop colorful blobs to clear the board",
+    "name": "Dew of Hermon",
+    "description": "Join four drops alike and set off chains, in twelve places from Hermon to Zion",
     "category": "Puzzle",
     "dir": "BlobDrop",
     "path": "games/BlobDrop/index.html",
