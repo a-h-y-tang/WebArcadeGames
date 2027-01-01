@@ -80,7 +80,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Sudoku | [Sudoku/](Sudoku/) | Complete |
 | Balm in Gilead | [PillDrop/](PillDrop/) | Complete |
 | Road Racer | [RoadRacer/](RoadRacer/) | Complete |
-| Turbo Racer | [TurboRacer/](TurboRacer/) | Complete |
+| On His Way Rejoicing | [TurboRacer/](TurboRacer/) | Complete |
 | Twelve Foundations | [Columns/](Columns/) | Complete |
 | Dots and Boxes | [DotsAndBoxes/](DotsAndBoxes/) | Complete |
 | Wilderness Wanderings | [WildernessWanderings/](WildernessWanderings/) | Complete |

@@ -1,240 +1,168 @@
-/* Turbo Racer.
-   The road is drawn in its own 400 x 600 world units and the canvas is sized
-   by fitRoad() in game.js to the largest 2:3 box the window has room for, so
-   everything here is about the furniture around it: the title, the HUD, the
-   stage name, the buttons and the hint line. --view-w is published on the
-   wrapper by fitRoad() so the overlay's text scales with the road. */
-
-* {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
+:root {
+    --bg: #10232a;
+    --panel: #1c363d;
+    --line: #4c7177;
+    --ink: #fbf3e2;
+    --muted: #b9cfcb;
+    --accent: #f4b942;
 }
 
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
 body {
+    margin: 0;
     min-height: 100vh;
-    padding: 12px 12px 14px;
+    min-height: 100dvh;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
     display: flex;
-    align-items: safe center;
+    align-items: center;
     justify-content: center;
-    background: radial-gradient(circle at 50% 20%, #1e293b, #0f172a 70%);
-    color: #e2e8f0;
+    background: radial-gradient(circle at 50% -20%, #2f6a6b, var(--bg)) fixed;
+    color: var(--ink);
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
-#container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    max-width: 460px;
+p, h1 { margin: 0; }
+
+/* --view and --view-h, the size of the board, are set by fitBoard() in ui.js. */
+#game { position: relative; width: var(--view, 400px); }
+
+/* The board can be narrower than the figures and the hint need, so they may stand out past it. */
+.hud, #controls-hint {
+    --out: calc((var(--view, 400px) - max(var(--view, 400px), var(--least, 400px))) / 2);
+    margin-left: var(--out);
+    margin-right: var(--out);
 }
+.hud { display: flex; justify-content: space-between; gap: 8px; padding-bottom: 6px; }
+.stat { display: flex; flex-direction: column; line-height: 1.2; white-space: nowrap; }
+.stat .label { font-size: 12px; color: var(--muted); }
+.stat strong { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-h1 {
-    font-size: 26px;
-    line-height: 1.15;
-    letter-spacing: 2px;
-    color: #fbbf24;
-    text-shadow: 0 0 12px rgba(251, 191, 36, 0.4);
-}
+#board-wrap { height: var(--view-h, 600px); }
 
-/* --- HUD ------------------------------------------------------------- */
-
-#hud {
-    display: flex;
-    justify-content: center;
-    gap: 6px;
-    width: 100%;
-}
-
-.stat {
-    flex: 1 1 0;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1px;
-    padding: 5px 4px;
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.stat .label {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #94a3b8;
-}
-
-.stat strong {
-    font-size: 16px;
-    line-height: 1.1;
-    color: #fbbf24;
-    font-variant-numeric: tabular-nums;
-}
-
-#stage-name {
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 1.1;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: #cbd5e1;
-}
-
-/* --- The road -------------------------------------------------------- */
-
-#canvas-wrapper {
-    position: relative;
-    line-height: 0;
-    border-radius: 10px;
-    overflow: hidden;
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
-}
-
-#canvas {
+canvas {
     display: block;
-    background: #334155;
+    width: 100%;
+    height: 100%;
+    border-radius: 8px;
     touch-action: none;
 }
 
-#overlay {
-    position: absolute;
-    inset: 0;
-    display: none;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: calc(var(--view-w, 400px) * 0.03);
-    padding: calc(var(--view-w, 400px) * 0.06);
-    text-align: center;
-    line-height: 1.3;
-    background: rgba(15, 23, 42, 0.86);
-}
+#controls-hint { padding-top: 6px; font-size: 12px; line-height: 1.7; text-align: center; color: var(--muted); }
 
-#overlay.visible {
-    display: flex;
-}
-
-#overlay-title {
-    font-size: clamp(18px, calc(var(--view-w, 400px) * 0.075), 30px);
-    font-weight: 700;
-    color: #fbbf24;
-    letter-spacing: 2px;
-}
-
-#overlay-score {
-    font-size: clamp(12px, calc(var(--view-w, 400px) * 0.045), 18px);
-    color: #e2e8f0;
-}
-
-#overlay-sub {
-    font-size: clamp(11px, calc(var(--view-w, 400px) * 0.038), 15px);
-    color: #94a3b8;
-}
-
-#btn-start {
-    margin-top: 2px;
-}
-
-/* --- Buttons --------------------------------------------------------- */
-
-#controls {
-    display: flex;
-    gap: 10px;
+kbd {
+    padding: 0 5px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    font: inherit;
 }
 
 button {
-    padding: 8px 20px;
-    font-size: 14px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 18px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #2c5057;
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
     font-weight: 600;
-    color: #0f172a;
-    background: #fbbf24;
-    border: none;
-    border-radius: 8px;
+    line-height: 1.2;
     cursor: pointer;
-    transition: transform 0.1s ease, background 0.15s ease;
+    touch-action: manipulation;
 }
+#btn-pause { min-height: 40px; padding: 4px 8px; }
+button:disabled { cursor: default; }
+button:hover { filter: brightness(1.15); }
+button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #2b1a02; }
 
-button:hover {
-    background: #fcd34d;
-    transform: translateY(-1px);
+#overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10000; /* over the touch buttons */
+    display: none;
+    overflow-y: auto;
+    padding: 12px;
+    background: rgba(8, 20, 24, 0.55);
 }
+#overlay.visible { display: flex; }
 
-button:active {
-    transform: translateY(0);
-}
-
-#controls-hint {
-    font-size: 12px;
-    line-height: 1.3;
+.card {
+    margin: auto;
+    width: min(420px, 100%);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
     text-align: center;
-    color: #64748b;
+    line-height: 1.4;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+}
+.card p:empty { display: none; }
+.card h1 { font-size: 26px; line-height: 1.2; color: var(--accent); }
+#overlay-score { font-size: 22px; font-weight: 600; }
+#overlay-goal { font-size: 14px; }
+#overlay-help { font-size: 13px; color: var(--muted); }
+
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+
+#picker { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+
+#name-form { width: 100%; }
+#name-form div { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
+#name-input {
+    width: 170px;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid var(--muted);
+    border-radius: 10px;
+    background: #10232a;
+    color: var(--ink);
+    font: inherit;
+    font-size: 16px; /* smaller, and iPhones zoom in on it */
+    -webkit-user-select: text; /* the touch layer turns selection off */
+    user-select: text;
 }
 
-/* --- Narrow screens --------------------------------------------------
-   Phones. The road already scales itself, so all this does is stop the
-   furniture around it eating the height. */
+#scores { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#scores th { font-size: 12px; font-weight: 400; color: var(--muted); }
+#scores th, #scores td { padding: 4px 6px; text-align: right; }
+#scores th:nth-child(2), #scores td:nth-child(2) { text-align: left; overflow-wrap: anywhere; }
+#scores tbody tr { border-top: 1px solid var(--line); }
+#scores .mine { color: var(--accent); font-weight: 600; }
 
-@media (max-width: 460px) {
-    body { padding: 8px 8px 10px; }
-    h1 { font-size: 20px; letter-spacing: 1px; }
-    #container { gap: 6px; }
-    .stat { padding: 4px 3px; }
-    .stat strong { font-size: 15px; }
-    #controls-hint { font-size: 11px; }
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
 }
 
-/* --- Short, wide windows ---------------------------------------------
-   A phone on its side, or a shallow desktop window. The road is 2:3 and has
-   only the window's height to grow into, so stacking the HUD on top of it
-   leaves it tiny. Instead the furniture moves into a column beside the road
-   and the road takes the whole height.
-
-   --panel-w is the one source of truth for the width of that column: this
-   query sets it, and fitRoad() in game.js reads it back to know how much
-   width the road has left and that it may use the full height. The threshold
-   is in CSS pixels of the layout viewport, which the touch layer widens on a
-   phone — an iPhone 13 on its side ends up around 1150 x 530 — so 760 is what
-   catches a phone held sideways as well as a shallow desktop window. */
-
-@media (orientation: landscape) and (max-height: 760px) {
-    #container {
-        --panel-w: 180px;
-        display: grid;
-        grid-template-columns: var(--panel-w) auto;
-        /* The road spans all four rows, so the last one soaks up whatever
-           height the furniture in the column does not need. */
-        grid-template-rows: auto auto auto 1fr;
-        align-items: start;
-        align-content: center;
-        justify-content: center;
-        column-gap: 12px;
-        row-gap: 6px;
-        width: auto;
-        max-width: none;
-    }
-
-    h1 { grid-area: 1 / 1; font-size: 20px; letter-spacing: 1px; }
-    #hud { grid-area: 2 / 1; flex-wrap: wrap; }
-    #stage-name { grid-area: 3 / 1; }
-    #controls { grid-area: 4 / 1; justify-content: center; margin-top: 4px; }
-    #canvas-wrapper { grid-area: 1 / 2 / 5 / 3; }
-    #controls-hint { display: none; }
-
-    .stat { flex: 1 1 40%; padding: 4px 3px; }
-    .stat .label { font-size: 9px; }
+/* A narrow phone: room for six figures in each of the scores. */
+@media (max-width: 385px) {
+    .hud { gap: 4px; }
+    .stat .label { font-size: 11px; }
     .stat strong { font-size: 14px; }
-    button { padding: 6px 14px; font-size: 13px; }
 }
 
-/* Really shallow windows — a small phone on its side. Give the column back
-   another few pixels of width. */
-
-@media (orientation: landscape) and (max-height: 420px) {
-    #container { --panel-w: 150px; column-gap: 8px; row-gap: 4px; }
-    h1 { font-size: 17px; }
-    .stat strong { font-size: 13px; }
+/* A short, wide window. With touch buttons either side of the board, as on a phone
+   held sideways, there is room above the left ones for the HUD. */
+@media (max-height: 480px) and (min-aspect-ratio: 4/3) {
+    .tc-touch body { align-items: flex-start; } /* so that the HUD starts at the top */
+    .tc-touch .hud { position: absolute; top: 0; right: 100%; display: grid; grid-template-columns: auto auto; margin: 0 12px 0 0; padding: 0; gap: 4px 14px; }
+    .tc-touch .stat .label { font-size: 11px; }
+    .tc-touch .stat strong { font-size: 15px; }
+    .tc-touch .stat:nth-child(4) { display: none; } /* the best score is on the menu */
+    #controls-hint { display: none; }
+    .card { padding: 12px 16px; gap: 8px; width: min(560px, 100%); }
 }
