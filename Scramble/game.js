@@ -1,785 +1,479 @@
-// ---------------------------------------------------------------------------
-// Scramble — fly a jet through a scrolling cavern, bomb the fuel dumps that
-// keep you airborne and reach the base at the end of the run.
-//
-// Everything lives in the top-level script scope so the Playwright suite can
-// poke at the simulation directly (`step(dt)`, `ship`, `terrain`, ...) instead
-// of racing the animation loop.
-// ---------------------------------------------------------------------------
+// Ravens of Cherith: the rules. step(dt) moves everything on; nothing here draws.
 
-// --- World -----------------------------------------------------------------
-const CANVAS_W = 640;
-const CANVAS_H = 400;
-const COL_W = 20;                       // terrain is a heightmap of columns
-const LEVEL_COLS = 320;
-const LEVEL_LENGTH = LEVEL_COLS * COL_W;
-const FINISH_X = LEVEL_LENGTH - 120;    // the landing strip at the far end
-const MIN_GAP = 130;                    // the cave is never tighter than this
-const INTRO_COLS = 10;                  // flat, open runway to take off from
-const OUTRO_COLS = 10;                  // ...and to land on
-const TERRAIN_EASE = 0.16;              // how fast the rock walks to its target
-const TERRAIN_STEP = 8;                 // columns between new rock targets
-const LEVEL_SEED = 1337;                // one fixed cave, so runs are learnable
+const COL_W = 20;
+const VIEW_H = 400;
+const INTRO_COLS = 10;       // level ground to set out over
+const OUTRO_COLS = 10;       // and to land on
+const LANDING = 120;         // Elijah is this far from the end of the ravine
+const GROUND = 70;           // the height of both
+const ROCK_EASE = 0.16;      // how fast the rock moves to its next height
+const ROCK_STEP = 8;         // columns from one such height to the next
+const LEDGE_W = 60 * COL_W;  // from one resting place to the next
+const FIG_EVERY = 20;        // columns without a fig tree before one must come
 
-const ZONES = ['CAVERNS', 'PEAKS', 'TUNNEL', 'CITY'];
-const ZONE_COLS = LEVEL_COLS / ZONES.length;
-const ZONE_PROFILES = [
-    { groundMin: 40, groundMax: 105, ceilMin: 0, ceilMax: 18 },
-    { groundMin: 60, groundMax: 170, ceilMin: 0, ceilMax: 34 },
-    { groundMin: 45, groundMax: 115, ceilMin: 40, ceilMax: 110 },
-    { groundMin: 70, groundMax: 155, ceilMin: 8, ceilMax: 55 },
-];
-
-// --- Ship ------------------------------------------------------------------
-const SHIP_W = 30;
-const SHIP_H = 14;
-const SHIP_SPEED = 168;                 // px/s of pilot input
-const SCROLL_SPEED = 92;                // px/s the world drags you forward
-const SHIP_MIN_SCREEN = 40;             // how far back you may drop
-const SHIP_MAX_SCREEN = 400;            // ...and how far forward you may push
+const RAVEN_W = 30;
+const RAVEN_H = 14;
+const RAVEN_SPEED = 168;
+const RAVEN_MIN = 40;        // how far back in the view it may drop
+const RAVEN_MAX = 400;       // and how far forward it may push
 const START_X = 140;
+const SET_OUT = 100;         // where in the view a raven sets out
 
-// --- Fuel ------------------------------------------------------------------
-const FUEL_MAX = 100;
-const FUEL_RATE = 2.2;                  // units burned per second
-const FUEL_PER_TANK = 22;               // only bombs crack a tank open
+const FULL = 100;
+const LOW = 25;
+const FIG_MEAL = 22;
 
-// --- Weapons ---------------------------------------------------------------
-const LASER_SPEED = 430;
-const LASER_MAX = 4;
-const LASER_COOLDOWN = 0.16;
-const BOMB_MAX = 3;
-const BOMB_COOLDOWN = 0.3;
-const BOMB_VX = 80;
-const BOMB_VY = 30;
-const BOMB_GRAVITY = 400;
+const CALL_SPEED = 430;
+const CALL_MAX = 4;
+const CALL_REST = 0.16;
+const CALL_REACH = 640;      // from the back of the view, on every screen
+const PEBBLE_MAX = 3;
+const PEBBLE_REST = 0.3;
+const PEBBLE_LAG = 12;       // how much slower than the raven a pebble goes forward
+const PEBBLE_VY = 30;
+const GRAVITY = 400;
 
-// --- Enemies ---------------------------------------------------------------
-const TANK_W = 22;
-const TANK_H = 16;
-const ROCKET_W = 14;
-const ROCKET_H = 20;
-const ROCKET_TRIGGER = 210;             // rockets wake when you get this close
-const ROCKET_SPEED = 78;
-const UFO_W = 26;
-const UFO_H = 12;
-const UFO_SPEED = 55;
-const ACTIVE_RANGE = 900;               // enemies only think near the camera
+const KINDS = {
+    fig: { w: 22, h: 20, points: 80 },
+    partridge: { w: 16, h: 16, points: 50 },
+    hawk: { w: 26, h: 12, points: 100 },
+};
+const TRIGGER = 210;         // a partridge is startled when a raven is this near
+const RISE_SPEED = 78;
+const HAWK_SPEED = 55;
+const ACTIVE_RANGE = 900;    // birds further off than this wait their turn
 
-// --- Scoring ---------------------------------------------------------------
-const SCORE_TANK = 80;
-const SCORE_ROCKET = 50;
-const SCORE_UFO = 100;
-const SCORE_FINISH = 1000;
-const FUEL_BONUS = 5;                   // points per unit of fuel left over
-const LIVES_START = 3;
-const DEATH_DELAY = 1.2;
-const BEST_KEY = 'scramble-best';
+const FLIGHT_POINTS = 1000;
+const STRENGTH_POINTS = 5;
+const START_LIVES = 3;
+const EXTRA_LIFE_EVERY = 4;
+const DOWN_TIME = 1.2;
+const SAFE_TIME = 1.5;
+const MAX_STEP = 1 / 60;     // small enough that nothing can pass through anything
 
-// ---------------------------------------------------------------------------
-// DOM
-// ---------------------------------------------------------------------------
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const livesEl = document.getElementById('lives');
-const zoneEl = document.getElementById('zone');
-const fuelEl = document.getElementById('fuel');
-const fuelBar = document.getElementById('fuel-bar');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
-// ---------------------------------------------------------------------------
-// Mutable state
-// ---------------------------------------------------------------------------
-let state;                              // idle | running | paused | dead | over | won
-let score, best, lives, fuel;
-let camX, checkpointX, zoneIndex, deathTimer;
-let laserCooldown, bombCooldown;
-let keyX = 0, keyY = 0;
+let state = 'idle';          // idle, playing, down, paused, cleared, over
+let resumeTo = 'playing';    // what a pause goes back to
+let won = false;
+let level = 1;               // the flight, from 1
+let lives = START_LIVES;
+let score = 0;
+let best = loadBest();
+let reached = loadReached();
+let strength = FULL;
+let camX = 0;
+let ledge = 0;               // the last resting place reached; 0 is the start
+let downFor = 0;
+let callRest = 0;
+let pebbleRest = 0;
+let restBonus = 0;           // what the last flight paid for strength left
 
-const ship = { x: START_X, y: CANVAS_H / 2, alive: true };
-const bullets = [];
-const bombs = [];
-const sparks = [];
-let terrain = { ceiling: [], ground: [] };
-let entities = [];
-let stars = [];
+const keys = { up: false, down: false, left: false, right: false, call: false, drop: false };
+const raven = { x: START_X, y: 0, safe: 0 };
+const ravine = { floor: [], roof: [] };
+const things = [];           // fig trees, partridges and hawks
+const calls = [];
+const pebbles = [];
+const leaving = [];          // for the picture only: birds flying off
+const motes = [];            // feathers, figs and dust
+const notes = [];            // points, where they were won
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const flight = () => FLIGHTS[level - 1];
+const finishX = () => flight().cols * COL_W - LANDING;
 
 // ---------------------------------------------------------------------------
-// Level generation — a tiny LCG keeps the cave identical between runs (and
-// between test assertions) while still looking hand-carved.
+// The ravine
 // ---------------------------------------------------------------------------
-function makeRng(seed) {
-    let s = (seed >>> 0) || 1;
+
+/** Numbers from 0 to 1 that are the same every time for the same seed. */
+function makeRandom(seed) {
+    let s = seed >>> 0;
     return () => {
-        s = (s * 1664525 + 1013904223) >>> 0;
+        s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
         return s / 4294967296;
     };
 }
 
-function generateTerrain(seed) {
-    const rnd = makeRng(seed);
-    const ceiling = new Array(LEVEL_COLS);
-    const ground = new Array(LEVEL_COLS);
-    let g = 70, c = 0, gTarget = 70, cTarget = 0;
-
-    for (let i = 0; i < LEVEL_COLS; i++) {
-        const profile = ZONE_PROFILES[Math.min(ZONES.length - 1, Math.floor(i / ZONE_COLS))];
-        if (i % TERRAIN_STEP === 0) {
-            gTarget = profile.groundMin + rnd() * (profile.groundMax - profile.groundMin);
-            cTarget = profile.ceilMin + rnd() * (profile.ceilMax - profile.ceilMin);
+function makeRavine({ cols, seed, floor, roof, gap }) {
+    const random = makeRandom(seed);
+    const pick = ([lo, hi]) => lo + random() * (hi - lo);
+    let f = GROUND;
+    let r = 0;
+    let nextF = f;
+    let nextR = r;
+    ravine.floor.length = 0;
+    ravine.roof.length = 0;
+    for (let i = 0; i <= cols; i++) {
+        if (i % ROCK_STEP === 0) {
+            nextF = pick(floor);
+            nextR = pick(roof);
         }
-        g += (gTarget - g) * TERRAIN_EASE;
-        c += (cTarget - c) * TERRAIN_EASE;
-
-        if (i < INTRO_COLS || i >= LEVEL_COLS - OUTRO_COLS) { g = 70; c = 0; }
-
-        let gg = Math.round(g);
-        let cc = Math.round(c);
-        // Never carve a passage the jet cannot physically fit through.
-        const squeeze = MIN_GAP - (CANVAS_H - cc - gg);
-        if (squeeze > 0) {
-            const fromCeiling = Math.min(cc, Math.ceil(squeeze / 2));
-            cc -= fromCeiling;
-            gg -= squeeze - fromCeiling;
+        if (i >= cols - OUTRO_COLS - ROCK_STEP) { // down to the landing place
+            nextF = GROUND;
+            nextR = 0;
         }
-        ceiling[i] = Math.max(0, cc);
-        ground[i] = Math.max(0, gg);
+        if (i >= INTRO_COLS) {
+            f += (nextF - f) * ROCK_EASE;
+            r += (nextR - r) * ROCK_EASE;
+        }
+        // Where the rock would come too close, both sides give way.
+        const squeeze = Math.max(0, gap - (VIEW_H - f - r));
+        const fromRoof = Math.min(r, squeeze / 2);
+        ravine.roof.push(r - fromRoof);
+        ravine.floor.push(f - (squeeze - fromRoof));
     }
-    return { ceiling, ground };
 }
 
-function generateEntities(seed, terr) {
-    const rnd = makeRng(seed ^ 0x9e3779b9);
-    const list = [];
-    for (let i = INTRO_COLS + 4; i < LEVEL_COLS - OUTRO_COLS; i += 2) {
+/** The height of a side of the ravine at x, straight from column to column. */
+function heightAt(side, x) {
+    const at = clamp(x / COL_W, 0, side.length - 1);
+    const i = Math.min(Math.floor(at), side.length - 2);
+    return side[i] + (side[i + 1] - side[i]) * (at - i);
+}
+const roofAt = (x) => heightAt(ravine.roof, x);
+const floorAt = (x) => VIEW_H - heightAt(ravine.floor, x);
+
+/** The lowest roof and the highest floor over a width. */
+function openingAt(x, w) {
+    let top = Math.max(roofAt(x), roofAt(x + w));
+    let bottom = Math.min(floorAt(x), floorAt(x + w));
+    // Between the two sides the rock can only be nearest at a column.
+    for (let i = Math.ceil(x / COL_W); i * COL_W < x + w; i++) {
+        top = Math.max(top, roofAt(i * COL_W));
+        bottom = Math.min(bottom, floorAt(i * COL_W));
+    }
+    return { top, bottom };
+}
+
+function hitsRock(x, y, w, h) {
+    const { top, bottom } = openingAt(x, w);
+    return y < top || y + h > bottom;
+}
+
+/** Adds something to the ravine at x: on the ground, unless a height is given. */
+function addThing(type, x, y) {
+    const { w, h } = KINDS[type];
+    const thing = { type, x, w, h, y: y ?? floorAt(x + w / 2) - h, gone: false };
+    if (type === 'partridge') thing.up = false;
+    if (type === 'hawk') Object.assign(thing, { base: thing.y, phase: 0 });
+    things.push(thing);
+    return thing;
+}
+
+function fillRavine({ cols, seed, figs, partridges, hawks }) {
+    const random = makeRandom(seed + 1);
+    let lastFig = INTRO_COLS;
+    things.length = 0;
+    for (let i = INTRO_COLS + 4; i < cols - OUTRO_COLS; i += 2) {
         const x = i * COL_W;
-        const groundY = CANVAS_H - terr.ground[i];
-        const ceilingY = terr.ceiling[i];
-        const roll = rnd();
-
-        if (roll < 0.17) {
-            list.push({ type: 'tank', x, y: groundY - TANK_H, w: TANK_W, h: TANK_H, alive: true });
-        } else if (roll < 0.32) {
-            list.push({
-                type: 'rocket', x: x + 3, y: groundY - ROCKET_H,
-                w: ROCKET_W, h: ROCKET_H, alive: true, launched: false,
-            });
-        } else if (roll < 0.39 && i > ZONE_COLS) {
-            const top = ceilingY + 16;
-            const bottom = groundY - UFO_H - 34;
-            const y = bottom > top ? top + rnd() * (bottom - top) : top;
-            list.push({
-                type: 'ufo', x, y, w: UFO_W, h: UFO_H, alive: true,
-                baseY: y, phase: rnd() * Math.PI * 2,
-            });
+        const roll = random();
+        if (Math.abs(x - Math.round(x / LEDGE_W) * LEDGE_W) <= COL_W * 2) continue; // a resting place
+        if (roll < figs || i - lastFig >= FIG_EVERY) {
+            addThing('fig', x);
+            lastFig = i;
+        } else if (roll < figs + partridges) {
+            addThing('partridge', x);
+        } else if (roll < figs + partridges + hawks && i > cols / 4) {
+            const middle = x + KINDS.hawk.w / 2;
+            const top = roofAt(middle) + 24;
+            const bottom = floorAt(middle) - KINDS.hawk.h - 34;
+            addThing('hawk', x, top + random() * (bottom - top)).phase = random() * Math.PI * 2;
         }
     }
-    return list;
-}
-
-function generateStars(seed) {
-    const rnd = makeRng(seed ^ 0x2545f491);
-    const list = [];
-    for (let i = 0; i < 140; i++) {
-        list.push({
-            x: rnd() * LEVEL_LENGTH,
-            y: rnd() * (CANVAS_H - 120),
-            depth: 0.25 + rnd() * 0.45,
-            size: rnd() < 0.8 ? 1 : 2,
-        });
-    }
-    return list;
-}
-
-function generateLevel(seed) {
-    terrain = generateTerrain(seed);
-    entities = generateEntities(seed, terrain);
-    stars = generateStars(seed);
 }
 
 // ---------------------------------------------------------------------------
-// Terrain queries
+// Setting out
 // ---------------------------------------------------------------------------
-function colIndex(worldX) {
-    return clamp(Math.floor(worldX / COL_W), 0, LEVEL_COLS - 1);
+
+function clearAir() {
+    calls.length = 0;
+    pebbles.length = 0;
+    callRest = 0;
+    pebbleRest = 0;
 }
 
-function terrainAt(worldX) {
-    const i = colIndex(worldX);
-    return { ceilingY: terrain.ceiling[i], groundY: CANVAS_H - terrain.ground[i] };
+function setOut(x) {
+    raven.x = x;
+    raven.y = (roofAt(x + RAVEN_W / 2) + floorAt(x + RAVEN_W / 2) - RAVEN_H) / 2;
+    raven.safe = 0;
+    camX = x - SET_OUT;
+    strength = FULL;
+    clearAir();
 }
 
-function hitsTerrain(x, y, w, h) {
-    const from = colIndex(x);
-    const to = colIndex(x + w);
-    for (let i = from; i <= to; i++) {
-        if (y < terrain.ceiling[i] || y + h > CANVAS_H - terrain.ground[i]) return true;
-    }
-    return false;
+function loadFlight(n) {
+    level = n;
+    makeRavine(flight());
+    fillRavine(flight());
+    ledge = 0;
+    for (const list of [leaving, motes, notes]) list.length = 0;
+    setOut(START_X);
 }
 
-function overlaps(ax, ay, aw, ah, bx, by, bw, bh) {
-    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+function play() {
+    state = 'playing';
+    hideOverlay();
+    updateHud();
+}
+
+function startGame(n = 1) {
+    score = 0;
+    lives = START_LIVES;
+    won = false;
+    loadFlight(n);
+    play();
+}
+
+function nextFlight() {
+    loadFlight(level + 1);
+    play();
 }
 
 // ---------------------------------------------------------------------------
-// Ship placement
+// Calls, pebbles and what they reach
 // ---------------------------------------------------------------------------
-function placeShipAt(worldX) {
-    ship.x = worldX;
-    ship.y = middleOfCave(worldX);
-    ship.alive = true;
-    camX = worldX - 100;
-}
 
-function middleOfCave(worldX) {
-    const t = terrainAt(worldX + SHIP_W / 2);
-    return (t.ceilingY + t.groundY) / 2 - SHIP_H / 2;
-}
-
-// ---------------------------------------------------------------------------
-// Weapons
-// ---------------------------------------------------------------------------
-function fireLaser() {
-    if (state !== 'running' || laserCooldown > 0 || bullets.length >= LASER_MAX) return false;
-    bullets.push({ x: ship.x + SHIP_W, y: ship.y + SHIP_H / 2, vx: LASER_SPEED });
-    laserCooldown = LASER_COOLDOWN;
+function call() {
+    if (state !== 'playing' || callRest > 0 || calls.length >= CALL_MAX) return false;
+    calls.push({ x: raven.x + RAVEN_W, y: raven.y + RAVEN_H / 2 });
+    callRest = CALL_REST;
     return true;
 }
 
-function dropBomb() {
-    if (state !== 'running' || bombCooldown > 0 || bombs.length >= BOMB_MAX) return false;
-    bombs.push({ x: ship.x + SHIP_W / 2, y: ship.y + SHIP_H, vx: BOMB_VX, vy: BOMB_VY });
-    bombCooldown = BOMB_COOLDOWN;
+function dropPebble() {
+    if (state !== 'playing' || pebbleRest > 0 || pebbles.length >= PEBBLE_MAX) return false;
+    pebbles.push({
+        x: raven.x + RAVEN_W / 2, y: raven.y + RAVEN_H, vx: flight().speed - PEBBLE_LAG, vy: PEBBLE_VY,
+    });
+    pebbleRest = PEBBLE_REST;
     return true;
 }
 
-function burst(x, y, colour, count) {
+function scatter(x, y, colour, count) {
     for (let i = 0; i < count; i++) {
         const a = (Math.PI * 2 * i) / count;
-        const speed = 60 + (i % 4) * 34;
-        sparks.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 0.5, colour });
+        const speed = 40 + (i % 4) * 25;
+        motes.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed - 30, life: 0.7, colour });
     }
 }
 
-function killEntity(e, byBomb) {
-    e.alive = false;
-    if (e.type === 'tank') {
-        score += SCORE_TANK;
-        if (byBomb) fuel = Math.min(FUEL_MAX, fuel + FUEL_PER_TANK);
-        burst(e.x + e.w / 2, e.y + e.h / 2, byBomb ? '#ffd166' : '#ff8f4d', 12);
-    } else if (e.type === 'rocket') {
-        score += SCORE_ROCKET;
-        burst(e.x + e.w / 2, e.y + e.h / 2, '#ff6b6b', 10);
-    } else {
-        score += SCORE_UFO;
-        burst(e.x + e.w / 2, e.y + e.h / 2, '#9af7ff', 10);
+/** The first thing, going from left to right, that this box touches. */
+function thingAt(x, y, w, h) {
+    let first = null;
+    for (const t of things) {
+        if (t.gone || x >= t.x + t.w || x + w <= t.x || y >= t.y + t.h || y + h <= t.y) continue;
+        if (!first || t.x < first.x) first = t;
+    }
+    return first;
+}
+
+/** Takes a thing out of the way: figs fall, and a bird flies off. */
+function moveOn(thing) {
+    thing.gone = true;
+    const x = thing.x + thing.w / 2;
+    const y = thing.y + thing.h / 2;
+    if (thing.type === 'fig') scatter(x, y, '#7a3f8c', 10);
+    else {
+        scatter(x, y, '#f1e4cc', 5);
+        leaving.push({ type: thing.type, x: thing.x, y: thing.y, w: thing.w, h: thing.h, life: 1.2 });
     }
 }
 
-function hitEntityAt(x, y, w, h, byBomb) {
-    for (const e of entities) {
-        if (!e.alive) continue;
-        if (overlaps(x, y, w, h, e.x, e.y, e.w, e.h)) {
-            killEntity(e, byBomb);
-            return true;
-        }
-    }
-    return false;
+function pay(thing, byPebble) {
+    const { points } = KINDS[thing.type];
+    const meal = byPebble && thing.type === 'fig';
+    score += points;
+    if (meal) strength = Math.min(FULL, strength + FIG_MEAL);
+    notes.push({ x: thing.x + thing.w / 2, y: thing.y, text: meal ? `+${points}  A meal!` : `+${points}`, meal, life: 1 });
+    moveOn(thing);
 }
 
 // ---------------------------------------------------------------------------
-// Simulation
+// One step
 // ---------------------------------------------------------------------------
+
+/** Moves the game on by dt seconds, in pieces of at most MAX_STEP. */
 function step(dt) {
-    if (state === 'dead') {
-        updateSparks(dt);
-        deathTimer -= dt;
-        if (deathTimer <= 0) respawn();
+    const time = Math.min(dt, 0.05);
+    const pieces = Math.max(1, Math.ceil(time / MAX_STEP - 1e-6));
+    for (let i = 0; i < pieces && (state === 'playing' || state === 'down'); i++) tick(time / pieces);
+}
+
+function tick(dt) {
+    moveSights(dt);
+    if (state === 'down') {
+        downFor -= dt;
+        if (downFor <= 0) comeBack();
         return;
     }
-    if (state !== 'running') return;
+    moveRaven(dt);
+    strength = Math.max(0, strength - flight().burn * dt);
+    callRest = Math.max(0, callRest - dt);
+    pebbleRest = Math.max(0, pebbleRest - dt);
+    if (keys.call) call();
+    if (keys.drop) dropPebble();
+    moveThings(dt);
+    moveCalls(dt);
+    movePebbles(dt);
 
-    camX += SCROLL_SPEED * dt;
-    ship.x += (SCROLL_SPEED + keyX * SHIP_SPEED) * dt;
-    ship.y += keyY * SHIP_SPEED * dt;
-    ship.x = clamp(ship.x, camX + SHIP_MIN_SCREEN, camX + SHIP_MAX_SCREEN);
-    ship.y = clamp(ship.y, 0, CANVAS_H - SHIP_H);
-
-    fuel -= FUEL_RATE * dt;
-    if (fuel <= 0) {
-        fuel = 0;
-        crash();
-        return;
-    }
-
-    laserCooldown = Math.max(0, laserCooldown - dt);
-    bombCooldown = Math.max(0, bombCooldown - dt);
-
-    updateBullets(dt);
-    updateBombs(dt);
-    updateEntities(dt);
-    updateSparks(dt);
-    updateCheckpoint();
-
-    if (hitsTerrain(ship.x, ship.y, SHIP_W, SHIP_H)
-        || hitEntityAt(ship.x, ship.y, SHIP_W, SHIP_H, false)) {
-        crash();
-        return;
-    }
-
-    if (ship.x >= FINISH_X) {
-        winMission();
-        return;
-    }
-
+    if (strength <= 0) fall();
+    else if (raven.safe <= 0) meetTrouble();
+    if (state === 'playing' && raven.x >= finishX()) finishFlight();
     updateHud();
 }
 
-function updateBullets(dt) {
-    for (let i = bullets.length - 1; i >= 0; i--) {
-        const b = bullets[i];
-        b.x += b.vx * dt;
-        const t = terrainAt(b.x);
-        const gone = b.x > camX + CANVAS_W + 24 || b.x < camX - 24
-            || b.y <= t.ceilingY || b.y >= t.groundY;
-        if (gone || hitEntityAt(b.x - 3, b.y - 1, 6, 3, false)) bullets.splice(i, 1);
+function moveRaven(dt) {
+    const { speed } = flight();
+    camX += speed * dt;
+    raven.x += (speed + (keys.right - keys.left) * RAVEN_SPEED) * dt;
+    raven.x = clamp(raven.x, camX + RAVEN_MIN, camX + RAVEN_MAX);
+    raven.y = clamp(raven.y + (keys.down - keys.up) * RAVEN_SPEED * dt, 0, VIEW_H - RAVEN_H);
+    if (raven.safe > 0) {
+        raven.safe = Math.max(0, raven.safe - dt);
+        const { top, bottom } = openingAt(raven.x, RAVEN_W); // it keeps off the rock by itself
+        raven.y = clamp(raven.y, top, bottom - RAVEN_H);
     }
+    ledge = Math.max(ledge, Math.floor(raven.x / LEDGE_W));
 }
 
-function updateBombs(dt) {
-    for (let i = bombs.length - 1; i >= 0; i--) {
-        const b = bombs[i];
-        b.vy += BOMB_GRAVITY * dt;
-        b.x += b.vx * dt;
-        b.y += b.vy * dt;
-
-        if (hitEntityAt(b.x - 4, b.y - 4, 8, 8, true)) {
-            bombs.splice(i, 1);
-            continue;
-        }
-        const t = terrainAt(b.x);
-        if (b.y >= t.groundY || b.y <= t.ceilingY
-            || b.x < camX - 24 || b.x > camX + CANVAS_W + 40) {
-            burst(b.x, b.y, '#ffb020', 8);
-            bombs.splice(i, 1);
-        }
-    }
+function meetTrouble() {
+    const met = thingAt(raven.x, raven.y, RAVEN_W, RAVEN_H);
+    if (met) moveOn(met); // for nothing: points are for calls and pebbles
+    if (met || hitsRock(raven.x, raven.y, RAVEN_W, RAVEN_H)) fall();
 }
 
-function updateEntities(dt) {
-    for (const e of entities) {
-        if (!e.alive) continue;
-        if (e.x < camX - 200 || e.x > camX + ACTIVE_RANGE) continue;
-
-        if (e.type === 'rocket') {
-            if (!e.launched && Math.abs(e.x - ship.x) < ROCKET_TRIGGER) e.launched = true;
-            if (e.launched) {
-                e.y -= ROCKET_SPEED * dt;
-                if (e.y + e.h < -10) e.alive = false;
-            }
-        } else if (e.type === 'ufo') {
-            e.x -= UFO_SPEED * dt;
-            e.phase += dt * 2.2;
-            const t = terrainAt(e.x + e.w / 2);
-            e.y = clamp(e.baseY + Math.sin(e.phase) * 26,
-                t.ceilingY + 4, t.groundY - e.h - 4);
-            if (e.x + e.w < camX - 60) e.alive = false;
+function moveThings(dt) {
+    for (const t of things) {
+        if (t.gone || t.x < camX - 200 || t.x > camX + ACTIVE_RANGE) continue;
+        if (t.type === 'partridge') {
+            t.up = t.up || Math.abs(t.x - raven.x) < TRIGGER;
+            if (t.up) t.y -= RISE_SPEED * dt;
+            t.gone = t.y + t.h < 0;
+        } else if (t.type === 'hawk') {
+            t.x -= HAWK_SPEED * dt;
+            t.phase += dt * 2.2;
+            const { top, bottom } = openingAt(t.x, t.w);
+            t.y = clamp(t.base + Math.sin(t.phase) * 26, top + 4, bottom - t.h - 4);
+            t.gone = t.x + t.w < camX - 60;
         }
     }
 }
 
-function updateSparks(dt) {
-    for (let i = sparks.length - 1; i >= 0; i--) {
-        const s = sparks[i];
-        s.life -= dt;
-        s.x += s.vx * dt;
-        s.y += s.vy * dt;
-        s.vy += 180 * dt;
-        if (s.life <= 0) sparks.splice(i, 1);
+function moveCalls(dt) {
+    for (let i = calls.length - 1; i >= 0; i--) {
+        const c = calls[i];
+        c.x += CALL_SPEED * dt;
+        const met = thingAt(c.x - 4, c.y - 2, 8, 4);
+        if (met) pay(met, false);
+        if (met || c.x > camX + CALL_REACH || hitsRock(c.x, c.y, 0, 0)) calls.splice(i, 1);
     }
 }
 
-function updateCheckpoint() {
-    const zone = Math.min(ZONES.length - 1, Math.floor(colIndex(ship.x) / ZONE_COLS));
-    if (zone > zoneIndex) {
-        zoneIndex = zone;
-        checkpointX = zone * ZONE_COLS * COL_W + 40;
+function movePebbles(dt) {
+    for (let i = pebbles.length - 1; i >= 0; i--) {
+        const p = pebbles[i];
+        p.vy += GRAVITY * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        const met = thingAt(p.x - 4, p.y - 4, 8, 8);
+        const landed = !met && hitsRock(p.x, p.y, 0, 0);
+        if (met) pay(met, true);
+        if (landed) scatter(p.x, p.y, '#e6d2ac', 5);
+        if (met || landed) pebbles.splice(i, 1);
     }
+}
+
+/** What is only there to be looked at. It moves between ravens too. */
+function moveSights(dt) {
+    for (const list of [leaving, motes, notes]) {
+        for (let i = list.length - 1; i >= 0; i--) {
+            list[i].life -= dt;
+            if (list[i].life <= 0) list.splice(i, 1);
+        }
+    }
+    for (const b of leaving) { b.x += 90 * dt; b.y -= 150 * dt; }
+    for (const n of notes) n.y -= 25 * dt;
+    for (const m of motes) { m.vy += 180 * dt; m.x += m.vx * dt; m.y += m.vy * dt; }
 }
 
 // ---------------------------------------------------------------------------
-// Life cycle
+// Mishaps, and the end of a flight or a game
 // ---------------------------------------------------------------------------
-function crash() {
-    if (state !== 'running') return;
-    ship.alive = false;
+
+function fall() {
+    if (state !== 'playing') return;
     lives -= 1;
-    state = 'dead';
-    deathTimer = DEATH_DELAY;
-    bullets.length = 0;
-    bombs.length = 0;
-    burst(ship.x + SHIP_W / 2, ship.y + SHIP_H / 2, '#ff5a5a', 18);
+    state = 'down';
+    downFor = DOWN_TIME;
+    clearAir();
+    scatter(raven.x + RAVEN_W / 2, raven.y + RAVEN_H / 2, '#2b2b3a', 12);
     updateHud();
 }
 
-function respawn() {
+/** Another raven sets out from the last resting place, if there is one. */
+function comeBack() {
     if (lives <= 0) {
-        gameOver();
+        endGame();
         return;
     }
-    placeShipAt(checkpointX);
-    fuel = FUEL_MAX;
-    laserCooldown = 0;
-    bombCooldown = 0;
-    bullets.length = 0;
-    bombs.length = 0;
-    for (const e of entities) {
-        if (e.alive && e.type === 'rocket' && e.launched) {
-            e.launched = false;
-            e.y = terrainAt(e.x + e.w / 2).groundY - e.h;
-        }
+    setOut(Math.max(START_X, ledge * LEDGE_W));
+    raven.safe = SAFE_TIME;
+    for (const t of things) {
+        if (t.gone || !t.up) continue;
+        t.up = false;
+        t.y = floorAt(t.x + t.w / 2) - t.h;
     }
-    state = 'running';
-    hideOverlay();
+    state = 'playing';
     updateHud();
 }
 
-function startGame() {
-    generateLevel(LEVEL_SEED);
-    score = 0;
-    lives = LIVES_START;
-    fuel = FUEL_MAX;
-    zoneIndex = 0;
-    checkpointX = START_X;
-    laserCooldown = 0;
-    bombCooldown = 0;
-    deathTimer = 0;
-    bullets.length = 0;
-    bombs.length = 0;
-    sparks.length = 0;
-    placeShipAt(START_X);
-    state = 'running';
-    hideOverlay();
-    updateHud();
+function keepBest() {
+    if (score <= best) return;
+    best = score;
+    store.set(BEST_KEY, String(best));
 }
 
-function gameOver() {
+function endGame() {
     state = 'over';
-    lives = 0;
-    saveBest();
+    keepBest();
     updateHud();
-    showOverlay('GAME OVER', `Score ${score}`, 'Press Space to fly again', 'Fly Again');
+    showScreen(won ? 'won' : 'over');
 }
 
-function winMission() {
-    state = 'won';
-    score += SCORE_FINISH + Math.round(fuel) * FUEL_BONUS;
-    saveBest();
-    updateHud();
-    showOverlay('MISSION COMPLETE', `Score ${score}`, 'Press Space to fly again', 'Fly Again');
-}
-
-function togglePause() {
-    if (state === 'running') {
-        state = 'paused';
-        showOverlay('PAUSED', `Score ${score}`, 'Press P to resume', 'Resume');
-    } else if (state === 'paused') {
-        state = 'running';
-        hideOverlay();
-    }
-}
-
-function saveBest() {
-    if (score > best) {
-        best = score;
-        try { localStorage.setItem(BEST_KEY, String(best)); } catch (err) { /* private mode */ }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// HUD / overlay
-// ---------------------------------------------------------------------------
-function updateHud() {
-    scoreEl.textContent = score;
-    bestEl.textContent = best;
-    livesEl.textContent = Math.max(0, lives);
-    zoneEl.textContent = ZONES[zoneIndex];
-    fuelEl.textContent = Math.round(fuel);
-    fuelBar.style.width = `${clamp(fuel / FUEL_MAX, 0, 1) * 100}%`;
-    fuelBar.classList.toggle('low', fuel <= 25);
-}
-
-function showOverlay(title, scoreText, sub, buttonText) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreText;
-    overlaySub.textContent = sub;
-    btnStart.textContent = buttonText;
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
-function draw() {
-    ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-    drawSky();
-    drawStars();
-    drawTerrain();
-    drawEntities();
-    drawBombs();
-    drawBullets();
-    if (ship.alive && state !== 'idle') drawShip();
-    drawSparks();
-    if (state === 'idle') drawTitleHint();
-}
-
-function drawSky() {
-    const grad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-    grad.addColorStop(0, '#0a1730');
-    grad.addColorStop(1, '#050a16');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-}
-
-function drawStars() {
-    ctx.fillStyle = '#8fa8d8';
-    for (const s of stars) {
-        const x = s.x - camX * s.depth;
-        const wrapped = ((x % LEVEL_LENGTH) + LEVEL_LENGTH) % LEVEL_LENGTH;
-        if (wrapped > CANVAS_W) continue;
-        ctx.globalAlpha = 0.25 + s.depth * 0.6;
-        ctx.fillRect(wrapped, s.y, s.size, s.size);
-    }
-    ctx.globalAlpha = 1;
-}
-
-function drawTerrain() {
-    const first = colIndex(camX) - 1;
-    const last = colIndex(camX + CANVAS_W) + 1;
-
-    ctx.fillStyle = '#1d3a2a';
-    ctx.strokeStyle = '#4ce08a';
-    ctx.lineWidth = 2;
-
-    // Ground
-    ctx.beginPath();
-    ctx.moveTo(first * COL_W - camX, CANVAS_H);
-    for (let i = Math.max(0, first); i <= Math.min(LEVEL_COLS - 1, last); i++) {
-        const x = i * COL_W - camX;
-        const y = CANVAS_H - terrain.ground[i];
-        ctx.lineTo(x, y);
-        ctx.lineTo(x + COL_W, y);
-    }
-    ctx.lineTo(last * COL_W - camX, CANVAS_H);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Ceiling
-    ctx.fillStyle = '#26243d';
-    ctx.strokeStyle = '#7a76c8';
-    ctx.beginPath();
-    ctx.moveTo(first * COL_W - camX, 0);
-    for (let i = Math.max(0, first); i <= Math.min(LEVEL_COLS - 1, last); i++) {
-        const x = i * COL_W - camX;
-        const y = terrain.ceiling[i];
-        ctx.lineTo(x, y);
-        ctx.lineTo(x + COL_W, y);
-    }
-    ctx.lineTo(last * COL_W - camX, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Landing strip
-    const padX = FINISH_X - camX;
-    if (padX < CANVAS_W && padX > -200) {
-        ctx.fillStyle = '#58e2ff';
-        ctx.fillRect(padX, CANVAS_H - terrain.ground[colIndex(FINISH_X)] - 4, 120, 4);
-    }
-}
-
-function drawEntities() {
-    for (const e of entities) {
-        if (!e.alive) continue;
-        const x = e.x - camX;
-        if (x < -60 || x > CANVAS_W + 60) continue;
-
-        if (e.type === 'tank') {
-            ctx.fillStyle = '#ffb020';
-            ctx.fillRect(x, e.y, e.w, e.h);
-            ctx.fillStyle = '#7a4a00';
-            ctx.fillRect(x + 4, e.y + 4, e.w - 8, 4);
-            ctx.fillStyle = '#fff3d0';
-            ctx.font = 'bold 9px monospace';
-            ctx.fillText('F', x + e.w / 2 - 3, e.y + e.h - 3);
-        } else if (e.type === 'rocket') {
-            ctx.fillStyle = e.launched ? '#ff8f8f' : '#c8d2e8';
-            ctx.beginPath();
-            ctx.moveTo(x + e.w / 2, e.y);
-            ctx.lineTo(x + e.w, e.y + e.h);
-            ctx.lineTo(x, e.y + e.h);
-            ctx.closePath();
-            ctx.fill();
-            if (e.launched) {
-                ctx.fillStyle = '#ffcf6b';
-                ctx.fillRect(x + e.w / 2 - 2, e.y + e.h, 4, 6);
-            }
-        } else {
-            ctx.fillStyle = '#9af7ff';
-            ctx.beginPath();
-            ctx.ellipse(x + e.w / 2, e.y + e.h / 2, e.w / 2, e.h / 2, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#2a6f88';
-            ctx.fillRect(x + 6, e.y + e.h / 2 - 1, e.w - 12, 2);
-        }
-    }
-}
-
-function drawBullets() {
-    ctx.fillStyle = '#fdfd96';
-    for (const b of bullets) ctx.fillRect(b.x - camX, b.y - 1, 10, 2);
-}
-
-function drawBombs() {
-    ctx.fillStyle = '#ffb020';
-    for (const b of bombs) {
-        ctx.beginPath();
-        ctx.arc(b.x - camX, b.y, 4, 0, Math.PI * 2);
-        ctx.fill();
-    }
-}
-
-function drawShip() {
-    const x = ship.x - camX;
-    const y = ship.y;
-
-    // exhaust
-    ctx.fillStyle = '#ff9f43';
-    ctx.beginPath();
-    ctx.moveTo(x - 2, y + SHIP_H / 2);
-    ctx.lineTo(x - 12 - Math.random() * 5, y + SHIP_H / 2);
-    ctx.lineTo(x - 2, y + SHIP_H / 2 + 3);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#e7edf9';
-    ctx.beginPath();
-    ctx.moveTo(x + SHIP_W, y + SHIP_H / 2);
-    ctx.lineTo(x + 6, y);
-    ctx.lineTo(x, y + SHIP_H / 2);
-    ctx.lineTo(x + 6, y + SHIP_H);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#58e2ff';
-    ctx.fillRect(x + 8, y + SHIP_H / 2 - 2, 10, 4);
-}
-
-function drawSparks() {
-    for (const s of sparks) {
-        ctx.globalAlpha = clamp(s.life / 0.5, 0, 1);
-        ctx.fillStyle = s.colour;
-        ctx.fillRect(s.x - camX - 1, s.y - 1, 3, 3);
-    }
-    ctx.globalAlpha = 1;
-}
-
-function drawTitleHint() {
-    ctx.fillStyle = 'rgba(88, 226, 255, 0.35)';
-    ctx.font = 'bold 13px monospace';
-    ctx.fillText('BOMB THE FUEL DUMPS', 20, 30);
-}
-
-// ---------------------------------------------------------------------------
-// Main loop
-// ---------------------------------------------------------------------------
-let lastTime = 0;
-function frame(now) {
-    const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0;
-    lastTime = now;
-    step(dt);
-    draw();
-    requestAnimationFrame(frame);
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-const held = new Set();
-const UP_KEYS = ['ArrowUp', 'w', 'W'];
-const DOWN_KEYS = ['ArrowDown', 's', 'S'];
-const LEFT_KEYS = ['ArrowLeft', 'a', 'A'];
-const RIGHT_KEYS = ['ArrowRight', 'd', 'D'];
-const MOVE_KEYS = [...UP_KEYS, ...DOWN_KEYS, ...LEFT_KEYS, ...RIGHT_KEYS];
-
-function refreshInput() {
-    const any = (keys) => keys.some((k) => held.has(k));
-    keyY = (any(DOWN_KEYS) ? 1 : 0) - (any(UP_KEYS) ? 1 : 0);
-    keyX = (any(RIGHT_KEYS) ? 1 : 0) - (any(LEFT_KEYS) ? 1 : 0);
-}
-
-window.addEventListener('keydown', (e) => {
-    if (MOVE_KEYS.includes(e.key)) {
-        held.add(e.key);
-        refreshInput();
-        e.preventDefault();
+function finishFlight() {
+    restBonus = Math.round(strength) * STRENGTH_POINTS;
+    score += FLIGHT_POINTS + restBonus;
+    raven.x = finishX();
+    clearAir();
+    if (level === FLIGHTS.length) {
+        won = true;
+        endGame();
         return;
     }
-    if (e.key === ' ' || e.code === 'Space') {
-        if (state === 'running') fireLaser();
-        else if (state !== 'paused' && state !== 'dead') startGame();
-        e.preventDefault();
-    } else if (e.key === 'b' || e.key === 'B' || e.key === 'x' || e.key === 'X') {
-        dropBomb();
-        e.preventDefault();
-    } else if (e.key === 'p' || e.key === 'P') {
-        togglePause();
-        e.preventDefault();
+    state = 'cleared';
+    if (level % EXTRA_LIFE_EVERY === 0) lives += 1;
+    if (level + 1 > reached) {
+        reached = level + 1;
+        store.set(REACHED_KEY, String(reached));
     }
-});
+    keepBest();
+    updateHud();
+    showScreen('cleared');
+}
 
-window.addEventListener('keyup', (e) => {
-    if (held.has(e.key)) {
-        held.delete(e.key);
-        refreshInput();
-    }
-});
+function pauseGame() {
+    if (state !== 'playing' && state !== 'down') return;
+    resumeTo = state;
+    state = 'paused';
+    showScreen('paused');
+}
 
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') togglePause();
-    else startGame();
-});
+function resumeGame() {
+    if (state !== 'paused') return;
+    state = resumeTo;
+    hideOverlay();
+}
 
-// ---------------------------------------------------------------------------
-// Init
-// ---------------------------------------------------------------------------
-best = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
-generateLevel(LEVEL_SEED);
-state = 'idle';
-score = 0;
-lives = LIVES_START;
-fuel = FUEL_MAX;
-zoneIndex = 0;
-checkpointX = START_X;
-deathTimer = 0;
-laserCooldown = 0;
-bombCooldown = 0;
-camX = START_X - 100;
-ship.x = START_X;
-ship.y = middleOfCave(START_X);
-updateHud();
-requestAnimationFrame(frame);
+loadFlight(reached);

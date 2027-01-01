@@ -1,64 +1,55 @@
-# Scramble
+# Ravens of Cherith
 
-Fly a jet through a scrolling cavern. Your fuel is always draining — the only
-way to reach the base at the far end is to bomb the fuel dumps on the cave
-floor along the way.
+> And it shall be, that thou shalt drink of the brook; and I have commanded the
+> ravens to feed thee there.
+> — 1 Kings 17:4
 
-![Scramble](screenshot.png)
+Fly a raven down the ravine of the brook Cherith, with bread for Elijah. Its strength
+runs down all the way, and there is only one way to win it back.
+
+![Ravens of Cherith](screenshot.png)
 
 ## How to play
 
-Open `index.html` in a browser and press <kbd>Space</kbd>.
+Open `index.html` in a browser, or play it from the [game browser](../game-browser/).
 
-| Input | Action |
-|---|---|
-| <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> | Fly |
-| <kbd>Space</kbd> | Fire laser (also starts the game) |
-| <kbd>B</kbd> or <kbd>X</kbd> | Drop bomb |
-| <kbd>P</kbd> | Pause / resume |
-
-## The catch
-
-A full tank lasts about **45 seconds**. The run takes about **65**. You cannot
-fly your way out of that — you have to go down into the cave and bomb fuel
-tanks to stay in the air.
-
-- **Bombing** a fuel tank gives you **+22 fuel** and 80 points.
-- **Shooting** a fuel tank gives you the 80 points and *burns the fuel away*.
-
-The laser is the safe weapon. It is also the wrong one when the gauge is low.
-
-## What is out there
-
-| | Threat | Points |
+| | Keyboard | Phone |
 |---|---|---|
-| **Fuel tank** | Refuels you when bombed | 80 |
-| **Rocket** | Sits on the floor, launches straight up when you get close | 50 |
-| **UFO** | Drifts through the cave, bobbing | 100 |
+| Fly | arrow keys, or `W` `A` `S` `D` | the pad |
+| Call | `Space` | Call |
+| Drop a pebble | `B` or `X` | Drop |
+| Pause | `P` | ❚❚ |
 
-Rockets rise in a narrow column — change altitude to slip past one, or shoot it
-once it climbs into your lane.
+Hold Call or Drop to keep on. `Space` also starts the game and goes on to the next flight.
 
-## Zones
+- **Drop pebbles on the fig trees** to shake down a meal. It gives back 22 strength.
+- **Calling at a fig tree** clears it out of the way for the same points, but the figs are
+  lost. The call is the safe choice, and the wrong one for a hungry raven.
+- **Partridges** sit on the ground and fly straight up when you come near. **Hawks** glide
+  towards you. Call to move them on, or fly round them.
+- Rock, trees, birds and hunger each cost you a raven. You have three, and one more after
+  every fourth flight. The next sets out from the last heap of stones you passed.
 
-Four stretches of cave, each rougher than the last: **CAVERNS** → **PEAKS** →
-**TUNNEL** (low roof) → **CITY**. The start of each zone is a checkpoint. Crash
-and you restart from there with a full tank, keeping everything you already
-destroyed.
+## Points
 
-## Scoring
+| | |
+|---|---|
+| Partridge | 50 |
+| Fig tree | 80 |
+| Hawk | 100 |
+| Bread brought to Elijah | 1000, and 5 for each part of strength left |
 
-Reaching the base pays **1000 points plus 5 per unit of fuel left over**, so
-efficient bombing beats cautious hoarding. Your best score is kept in
-`localStorage`.
+There are twelve flights, each down a ravine of its own that is always the same. They get
+longer, narrower and hungrier as the brook dries up. Once you have reached a flight you
+can start from it.
 
-You start with 3 ships.
+The top five scores are kept in your browser with your name. **High scores** on the menu
+shows them.
+
+This game used to be called Scramble. See [DESIGN.md](DESIGN.md) for how it works.
 
 ## Tests
 
-```powershell
-npx playwright test Scramble/tests/
 ```
-
-70 Playwright tests cover level generation, flight, fuel, both weapons, every
-enemy, crashing and checkpoints, pausing, and the win condition.
+npx playwright test Scramble/
+```
