@@ -577,7 +577,7 @@ function foxTouchesPlayer() {
     });
 }
 
-// --- the brushfire --------------------------------------------------------------
+// --- the brushfire ---------------------------------------------------------
 
 function resetFire() {
     fire.active = false;

@@ -150,7 +150,7 @@ function keepUnsignedScore() {
 /** The land to offer once the game in hand is over: the next one, if this one is claimed. */
 function landAhead() {
     if (won) return 1;
-    return state === 'levelclear' ? level + 1 : level;
+    return claimedPercent() >= TARGET_PERCENT ? level + 1 : level;
 }
 
 function goHome() {

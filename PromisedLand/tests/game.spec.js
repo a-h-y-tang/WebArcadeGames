@@ -270,6 +270,17 @@ test.describe('high scores', () => {
         expect(await read(page, () => [screen, state, loadScores().length])).toEqual(['menu', 'idle', 1]);
     });
 
+    test('leaving after clearing a land offers the next one', async ({ page }) => {
+        await open(page);
+        await startFrozen(page);
+        await clearLand(page);
+        await page.waitForTimeout(SETTLE);
+        await page.locator('#btn-home').click(); // a top five score: asks for a name first
+        await page.waitForTimeout(SETTLE);
+        await page.locator('#btn-home').click();
+        await expect(page.locator('#pick-name')).toHaveText(/^2\. /);
+    });
+
     test('closing the page in play keeps the score', async ({ page }) => {
         await open(page, { 'promised-land-name': 'Caleb' });
         await startFrozen(page);
