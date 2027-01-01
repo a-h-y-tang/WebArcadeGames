@@ -97,10 +97,11 @@ kbd {
 
 .palette { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 8px; }
 .towers, .commands { display: flex; gap: 6px; }
-.towers { flex: 1 1 280px; }
-.commands { flex: 1 1 230px; justify-content: flex-end; }
+.towers { flex: 1 1 auto; }
+.commands { flex: 1 1 auto; justify-content: flex-end; }
 
 .tower-btn { display: flex; align-items: center; gap: 6px; padding: 4px 10px; }
+.tower-btn span { white-space: nowrap; }
 .tower-btn canvas { width: 32px; height: 32px; }
 .tower-btn.selected { border-color: var(--accent); background: #66501f; box-shadow: 0 0 0 1px var(--accent); }
 .tower-btn.unaffordable { opacity: 0.55; }

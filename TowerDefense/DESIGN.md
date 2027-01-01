@@ -172,3 +172,5 @@ page, so there is no second bar of them over the board.
 8. The old best score counts points the same way, so it still shows as the best until it is
    beaten. It has no name, so it is not in the list.
 9. Towers still cannot be sold or moved.
+10. The review guide named in the task (skills.addy.ie) could not be reached. The review went
+    over correctness, readability, architecture, security and performance instead.

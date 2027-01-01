@@ -320,3 +320,34 @@ test('the menu fits, and every part of it can be reached, in a small window', as
         await expect(page.locator('#btn-scores')).toBeInViewport();
     }
 });
+
+test('the pause screen says the game is saved only when it is', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('Space');
+    await page.keyboard.press('p');
+    await expect(page.locator('#overlay-goal')).toHaveText('');
+    await page.keyboard.press('p');
+    await read(page, () => { placeTower(0, 0, 'arrow'); });
+    await page.keyboard.press('p');
+    await expect(page.locator('#overlay-goal')).toContainText('saved');
+});
+
+test('the buttons stay on one line each, and on the page, at every width', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('Space');
+    await expect(page.locator('.help')).toContainText('Enter');
+    for (const width of [1280, 900, 760, 660, 621, 620, 480, 360, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.waitForTimeout(100);
+        const m = await read(page, () => ({
+            page: document.documentElement.scrollWidth,
+            bottom: document.querySelector('.game').getBoundingClientRect().bottom,
+            labels: [...document.querySelectorAll('.tower-btn span')].map((s) => s.getBoundingClientRect().height),
+            right: Math.max(...[...document.querySelectorAll('.palette button')].map((b) => b.getBoundingClientRect().right)),
+        }));
+        expect(m.page, `${width}`).toBeLessThanOrEqual(width);
+        expect(m.right, `${width}`).toBeLessThanOrEqual(width);
+        expect(m.bottom, `${width}`).toBeLessThanOrEqual(800);
+        for (const h of m.labels) expect(h, `${width}`).toBeLessThan(28);
+    }
+});

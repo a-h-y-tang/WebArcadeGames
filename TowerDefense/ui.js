@@ -143,7 +143,7 @@ function screenText(name) {
         title: 'Paused',
         line: `${here}, wave ${wave} of ${MAX_WAVES}`,
         sub: quote(PLACES[place - 1]),
-        goal: waveActive ? 'Your game is saved as it was when this wave set out.' : 'Your game is saved.',
+        goal: !loadSave() ? '' : waveActive ? 'Your game is saved as it was when this wave set out.' : 'Your game is saved.',
         action: 'Resume',
         help: 'Press P to resume',
     };
