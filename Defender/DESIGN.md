@@ -1,136 +1,149 @@
-# Defender — Design
+# Bringing in the Sheaves: design
 
-A side-scrolling rescue shooter on an HTML5 canvas, inspired by Williams'
-1981 arcade game *Defender*. Plain HTML/CSS/JS — no build step, no
-dependencies — matching the conventions of every other game in this repo.
+## Concept
 
-## Game concept
+> He that goeth forth and weepeth, bearing precious seed, shall doubtless come again
+> with rejoicing, bringing his sheaves with him.
+> — Psalm 126:6
 
-You pilot a ship patrolling a wrap-around planet surface. Alien **Landers**
-descend from orbit, grab the **Humanoids** walking on the ground and haul them
-skywards. A lander that reaches the top of the sky with a humanoid mutates into
-a fast, aggressive **Mutant**. Shoot the landers, catch the humanoids they drop
-and carry them back to the ground. Lose every humanoid and the planet dies:
-the surface turns to rubble and every remaining lander mutates at once.
+Ten sheaves stand on a harvest field four screens round. Whirlwinds come down to carry
+them off. Fly a crane, still the winds with the beat of its wings, catch the sheaves as
+they fall and set them down again. You cannot see the whole field, so the game is
+reading the map, choosing what to save, and getting there in time.
 
-The world is much wider than the screen (3200 px vs an 800 px view) and wraps
-around, so the **scanner** strip at the top of the screen — a squashed map of
-the entire planet — is how you find trouble that is off-screen.
+The game was Defender, which is the name of a 1981 arcade game: a spaceship, aliens that
+abducted people, endless waves and one saved score. The rules, points and controls are
+the same. The name, the theme, the twelve fields, the menus and the high scores are new.
+The folder, the game browser id and the `defender-` storage keys keep the old name, so
+links and saved best scores still work.
 
-## World model
-
-| Concept | Value |
+| Was | Now |
 |---|---|
-| World width | 3200 px, wraps at both ends |
-| Main view | 800 × 400 px |
-| Scanner | 800 × 60 px strip above the view |
-| Ground line | y = 360 |
-| Sky ceiling | y = 20 (a lander that lifts a humanoid past y = 12 mutates) |
+| ship, bolt | crane, gust of wind |
+| humanoid 500 | sheaf 500 |
+| lander 150 | whirlwind 150 |
+| mutant 150 | storm 150, which chases the crane |
+| enemy bullet | hail |
+| smart bomb | a calm, which stills all in view |
+| planet lost | the field stripped bare |
+| scanner | the map along the top |
 
-All horizontal positions are *world* coordinates. `wrapX(x)` folds a coordinate
-into `[0, WORLD_W)`; `worldDx(from, to)` returns the shortest signed distance
-between two world coordinates, which is what every AI, camera and collision
-check uses so that objects near the seam behave correctly.
+## Files
 
-The camera leads the ship: it sits roughly a third of the way in from the edge
-the ship is facing, so you can see where you are going. `camera.x` is smoothed
-towards that target each frame and is itself a wrapped world coordinate.
+| File | What it holds |
+|---|---|
+| `fields.js` | the twelve fields: name, verse, difficulty, colours |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules: `step(dt)` and all state |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | HUD, menus, input, fitting the screen, the frame loop |
 
-The terrain is a jagged mountain line generated once from a fixed seeded PRNG,
-so the planet looks the same on every run and the tests are deterministic. The
-terrain is cosmetic — the ship is clamped above the ground line rather than
-colliding with individual peaks (see Assumptions).
-
-## Entities
-
-**Player ship** — thrusts horizontally with acceleration and drag (so it
-drifts, like the original) and moves vertically at a fixed rate. Firing sends a
-fast, short-lived bolt in the direction the ship faces. The ship is clamped
-between the sky ceiling and the ground.
-
-**Humanoids** (`state`: `ground` → `carried` → `falling` → `held` → `ground`)
-— ten of them, wandering slowly along the surface. A lander grabs one, a
-destroyed lander drops one, the ship can catch a faller and fly it down.
-
-**Landers** — descend towards the nearest grounded humanoid, grab it, then
-climb. While alive they occasionally fire an aimed shot at the ship. Worth 150
-points; 500 more if it was carrying a humanoid you then rescue.
-
-**Mutants** — what a lander becomes when it reaches the top with a humanoid, or
-what every lander becomes when the planet dies. They chase the ship with a
-jittery, erratic drift and fire more often. Worth 150 points.
-
-**Bullets** — `from: 'player' | 'enemy'`, each with a lifetime so shots do not
-circle the world forever.
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `showScreen`, `hideOverlay` and `updateHud` in `ui.js`.
 
 ## Mechanics
 
-- **Scoring**: lander 150, mutant 150, smart-bombed enemy 150, humanoid
-  returned to the ground 500. Clearing a wave pays `100 × wave × humanoids
-  still alive`.
-- **Falling humanoids**: a humanoid released above y = 240 falls too far and
-  dies on impact; released lower, it picks itself up and keeps walking. Catch
-  one by flying into it, then descend to the ground to set it down for 500.
-- **Planet death**: when the last humanoid dies, `planetDead` is set, every
-  lander instantly mutates, and the ground is drawn as rubble. The next wave
-  restocks the planet with a fresh set of humanoids.
-- **Waves**: wave *n* spawns `min(5 + 2(n − 1), 15)` landers. Clearing every
-  enemy advances the wave, pays the bonus and grants a smart bomb (cap 6).
-- **Lives & smart bombs**: 3 lives, 3 smart bombs. A smart bomb destroys every
-  enemy currently on screen. Being hit by a bullet or an enemy costs a life and
-  grants 2 seconds of invulnerability; at zero lives the game ends.
-- **Best score** persists in `localStorage` under `defender-best`.
+**The land** goes round: an `x` is in `[0, 3200)`. `worldDx(from, to)` is the short way
+between two, and every chase, hit and drawing uses it. It is 400 units high, under a map
+60 high.
+
+**The crane** pushes and glides: speed builds while a key is held and fades after. It
+climbs and dives at a fixed rate. The view looks ahead of it.
+
+**Sheaves** are `standing`, `lifted`, `falling`, `held` or `lost`. A fall of more than
+120 units loses the sheaf unless it is caught. One that was caught pays 500 when it
+touches the ground again.
+
+**Whirlwinds** go to the nearest standing sheaf, lift it and climb. At the top of the sky
+the sheaf is lost and the whirlwind becomes a **storm**, which chases the crane and throws
+hail more often. Each pays 150. They throw hail only from where they can be seen.
+
+**Stripped.** When the last sheaf is lost every whirlwind becomes a storm.
+
+**A calm** stills every wind in view, and melts the hail. There are three, one more for
+each field, and six at most.
+
+**The end of a field** comes two seconds after the last wind, and waits for a falling
+sheaf, since it can still be caught. A sheaf the crane holds is set down and paid for.
+Then the field pays 100 × its number for each sheaf left. Every fourth field gives a
+crane more.
+
+**Fields.** Each has ten sheaves of its own. `winds` goes from 4 to 15 and `pace`, the
+speed of the winds and how often they throw, from 0.8 to 1.3.
+
+**States.** `idle`, `playing`, `paused`, `cleared` (the card between fields) and `over`,
+with `won` after the twelfth.
+
+**Time.** `step()` counts a frame as 1/20 s at most and splits it into parts of at most
+1/60 s, so a gust cannot jump over a whirlwind.
 
 ## Controls
 
-| Key | Action |
+| Keyboard | Phone | |
+|---|---|---|
+| arrows or `W` `A` `S` `D` | pad | fly |
+| `Space` | Gust | beat the wings; hold to go on |
+| `B` or `X` | Calm | still all in view |
+| `P` | ❚❚ | pause |
+
+## Screen
+
+`fitBoard()` makes the board as large as fits. It always shows the full height, and
+spare width shows more of the land (`viewW`, 480 to 800). Upright phones have the touch
+buttons below the board, sideways ones either side. The canvas uses real device pixels,
+up to three per CSS pixel.
+
+## Saves
+
+| Key | Value |
 |---|---|
-| ← / A | Thrust left (ship turns to face left) |
-| → / D | Thrust right (ship turns to face right) |
-| ↑ / W | Climb |
-| ↓ / S | Dive |
-| Space | Fire |
-| B | Smart bomb |
-| P | Pause / resume |
-| Enter | Start / restart |
+| `defender-best` | best score, from before the list existed |
+| `defender-scores` | the top five: `[{ name, score, field }]` |
+| `defender-reached` | how many fields are open |
+| `defender-name` | the last name used |
 
-## Code structure
+If the browser blocks storage they last as long as the page. A top five score nobody
+signs, or a game left halfway, is kept under the last name used.
 
-`game.js` is a single classic (non-module) script, so its state and helpers are
-plain globals reachable from the Playwright specs — the same pattern used by
-Kaboom!, Snake and Tetris here. All motion is expressed per second and advanced
-by `step(dt)`, so tests simulate frames deterministically without depending on
-`requestAnimationFrame` wall-clock timing.
+## Tests
 
-Public surface used by the tests: `startGame`, `endGame`, `togglePause`,
-`step`, `fire`, `smartBomb`, `setThrust`, `setVertical`, `spawnLander`,
-`spawnMutant`, `spawnHumanoid`, `spawnBullet`, `killPlayer`, `wrapX`,
-`worldDx`, `isOnScreen`, `humanoidsAlive`, `landersForWave`, plus the state
-globals `state`, `score`, `best`, `wave`, `lives`, `smartBombs`, `planetDead`,
-`player`, `enemies`, `humanoids`, `bullets`, `camera`.
+`bringing-in-the-sheaves.spec.js` has the rules, `fields.spec.js` the fields, scores,
+saves, keys and window sizes, and `bringing-in-the-sheaves.touch.spec.js` the phone.
+Tests turn `autoStep` off and call `step()` themselves.
+
+`keepField` in `helpers.js` plays a whole field as a careful person might, a fifth of a
+second late. It must keep every field with three cranes, most times it tries, so a change
+that makes a field unfair fails.
+
+## Bugs fixed
+
+- On a phone, holding Fire fired once.
+- After losing a ship, a direction still held did nothing until it was pressed again.
+- Holding `Space` when the last life went started a new game before the score was read.
+- Switching window left the game running.
+- `Ctrl` with a letter was taken as steering.
+- A slow frame could carry a shot past an enemy without touching it.
+- The stars jumped each time the ship crossed the place where the world joins.
+- A smart bomb destroyed the people it was meant to save.
+- A best score was lost if the page closed before the game ended.
+- On a phone the page was shrunk to fit, which made its text tiny.
 
 ## Assumptions
 
-Decisions made autonomously where the brief was ambiguous; the simpler reading
-was taken each time.
-
-1. **Branch name.** The task asked for a branch named after the game
-   (`defender`), but this session is pinned to the branch
-   `claude/loving-euler-g2d3m6` and must not push elsewhere. Work is committed
-   there; the game folder name (`Defender/`) carries the identity instead.
-2. **Design doc filename.** The repo README asks for `design.md` while the task
-   asked for `DESIGN.md`. Recent games (Kaboom!, Calcudoku, Pinball) all ship
-   `DESIGN.md`, so this file follows them.
-3. **Terrain is cosmetic.** Real Defender lets you crash into mountains. Here
-   the ship is clamped above a flat ground line and the jagged terrain is
-   decoration — it keeps the flight model simple and the tests stable.
-4. **No hyperspace and no baiters.** The original's random-teleport panic
-   button and the timer-driven Baiter enemy are omitted; landers and mutants
-   give the wave enough shape without them.
-5. **Simplified lander AI.** Landers home in on the nearest grounded humanoid
-   in world-wrapped distance rather than reproducing the arcade's exact
-   descent-and-hover pattern.
-6. **Fixed terrain seed.** The mountain profile is generated from a constant
-   seed rather than randomly per run, so screenshots and tests are repeatable.
-7. **Smart bombs affect only the visible screen**, matching the arcade, and
-   award the same points as shooting each enemy.
+1. **The verses are from the King James Version,** which can be quoted freely. Some are
+   part of a longer verse. The places are real harvest fields and threshing floors of the
+   Bible; the whirlwinds and the crane are made up.
+2. **Nobody is hurt.** The winds are weather and the things to save are sheaves. A crane
+   that is hit turns for home, and another comes.
+3. **Sheaves stand still.** The people they replace wandered a few steps; sheaves that
+   walked would look wrong, and it makes no difference to play.
+4. **A calm drops a sheaf instead of losing it.** This is the one rule that is different,
+   and it is listed under the bugs.
+5. **The endless waves became twelve fields,** each with fresh sheaves. The first is
+   gentler than the old first wave so that a new player can finish one.
+6. **A game over offers the same field again** with the score back at zero. Starting from
+   a later field is allowed to reach the high scores.
+7. **`Space` starts, goes on and beats the wings.** Presses in the half second after a
+   game stops are ignored, as is a key held from before.
+8. **No sound,** as before.
+9. **The branch** is named after the game's new name, as the old one is being retired.
