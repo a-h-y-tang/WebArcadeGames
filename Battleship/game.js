@@ -1,398 +1,436 @@
-// ---------------------------------------------------------------------------
-// Battleship — place a fleet, then trade single shots with a CPU that hunts on
-// a checkerboard parity and switches to finishing a ship the moment it lands a
-// hit. Every rule (placement validity, hit/miss/sunk, fleet defeat, CPU target
-// choice) is a pure function of the board state — no wall-clock time, and the
-// only randomness is fleet placement — so tests drive it all deterministically.
-// ---------------------------------------------------------------------------
+// A Draught of Fishes: the rules, the other crew, and all state. Nothing here draws.
 
-const BOARD = 10;
-const CELL = 30;
-const BOARD_PX = BOARD * CELL;         // 300
-const LX = 20;                         // enemy board origin x
-const RX = LX + BOARD_PX + 40;         // your board origin x  (= 360)
-const BY = 44;                         // both boards' origin y
-const W = RX + BOARD_PX + 20;          // 660
-const H = BY + BOARD_PX + 16;          // 360
+const START_LIVES = 3;
+const MOST_LIVES = 5;
+const STAGE = 4;           // something new, and a life, after every four waters
+const WATER_POINTS = 100;  // each of these times the water's number
+const KEPT_POINTS = 10;    // for a fish of yours not found
+const SPARE_POINTS = 2;    // for a square of theirs you had no need to cast at
+const LIFE_POINTS = 500;
 
-const SHIP_DEFS = [
-    { name: 'Carrier', size: 5 },
-    { name: 'Battleship', size: 4 },
-    { name: 'Cruiser', size: 3 },
-    { name: 'Submarine', size: 3 },
-    { name: 'Destroyer', size: 2 },
-];
-
-// DOM -----------------------------------------------------------------------
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const enemyShipsEl = document.getElementById('enemy-ships');
-const yourShipsEl = document.getElementById('your-ships');
-const shotsEl = document.getElementById('shots');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-const btnRandom = document.getElementById('btn-random');
-const hintEl = document.getElementById('hint');
-
-// State ---------------------------------------------------------------------
-let enemyBoard, playerBoard;
-let state, result, placingIndex, orient, aiQueue, shotsFired, best;
-let hover = null;
+const THEIR_WAIT = 900;    // ms between your cast and theirs, long enough to see both
+const NEXT_WAIT = 700;     // between their two nets
+const END_WAIT = 1800;     // to look at the board before the card
 
 // ---------------------------------------------------------------------------
-// Board model
+// A crew's half of the water
 // ---------------------------------------------------------------------------
-function makeBoard() {
-    const grid = [];
-    const shot = [];
-    for (let r = 0; r < BOARD; r++) {
-        grid.push(new Array(BOARD).fill(null));
-        shot.push(new Array(BOARD).fill(false));
-    }
-    return { grid, shot, ships: [] };
+
+const squares = (n, value) => Array.from({ length: n }, () => new Array(n).fill(value));
+
+/** `grid` holds the number of the shoal on a square, or null. */
+function newBoard({ size, shoals }, rocks) {
+    const board = {
+        size,
+        grid: squares(size, null),
+        cast: squares(size, false),
+        rock: squares(size, false),
+        shoals: shoals.map((n) => ({ size: n, cells: [], found: 0, along: true })),
+    };
+    for (const { r, c } of rocks) board.rock[r][c] = true;
+    return board;
 }
 
-function shipCells(size, r, c, o) {
-    const cells = [];
-    for (let i = 0; i < size; i++) cells.push(o === 'h' ? { r, c: c + i } : { r: r + i, c });
-    return cells;
+const onBoard = (board, r, c) => r >= 0 && c >= 0 && r < board.size && c < board.size;
+
+const lineOf = (n, r, c, along) => Array.from({ length: n }, (_, i) => (along ? { r, c: c + i } : { r: r + i, c }));
+
+/** The squares a line of n covers from (r, c), or null if one of them is not free. */
+function fits(size, n, r, c, along, free) {
+    if (r < 0 || c < 0 || (along ? c : r) + n > size || (along ? r : c) >= size) return null;
+    const cells = lineOf(n, r, c, along);
+    return cells.every(free) ? cells : null;
 }
 
-function canPlace(board, size, r, c, o) {
-    for (const cell of shipCells(size, r, c, o)) {
-        if (cell.r < 0 || cell.r >= BOARD || cell.c < 0 || cell.c >= BOARD) return false;
-        if (board.grid[cell.r][cell.c] !== null) return false;
+/** Every way a line of n can lie with all its squares free. */
+function waysToLie(size, n, free) {
+    const ways = [];
+    for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+            for (const along of [true, false]) {
+                const cells = fits(size, n, r, c, along, free);
+                if (cells) ways.push({ r, c, along, cells });
+            }
+        }
     }
+    return ways;
+}
+
+const freeOn = (board) => ({ r, c }) => board.grid[r][c] === null && !board.rock[r][c];
+
+/** Lays shoal i from (r, c), if there is room. */
+function lay(board, i, r, c, isAlong) {
+    const shoal = board.shoals[i];
+    const cells = fits(board.size, shoal.size, r, c, isAlong, freeOn(board));
+    if (!cells) return false;
+    for (const cell of cells) board.grid[cell.r][cell.c] = i;
+    Object.assign(shoal, { cells, along: isAlong });
     return true;
 }
 
-function placeShip(board, name, size, r, c, o) {
-    if (!canPlace(board, size, r, c, o)) return false;
-    const cells = shipCells(size, r, c, o);
-    const idx = board.ships.length;
-    for (const cell of cells) board.grid[cell.r][cell.c] = idx;
-    board.ships.push({ name, size, cells, hits: 0 });
-    return true;
+function takeUp(board, i) {
+    for (const { r, c } of board.shoals[i].cells) board.grid[r][c] = null;
+    board.shoals[i].cells = [];
 }
 
-function autoPlace(board) {
-    for (const def of SHIP_DEFS) {
-        let placed = false;
-        let guard = 0;
-        while (!placed && guard++ < 2000) {
-            const o = Math.random() < 0.5 ? 'h' : 'v';
-            const r = Math.floor(Math.random() * BOARD);
-            const c = Math.floor(Math.random() * BOARD);
-            placed = placeShip(board, def.name, def.size, r, c, o);
+const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
+
+/** Lays every shoal somewhere new. False if the rocks leave no room, which newRocks() rules out. */
+function shuffle(board) {
+    for (let attempt = 0; attempt < 50; attempt++) {
+        board.shoals.forEach((_, i) => takeUp(board, i));
+        const laid = board.shoals.every((shoal, i) => {
+            const way = pickOne(waysToLie(board.size, shoal.size, freeOn(board)));
+            return way && lay(board, i, way.r, way.c, way.along);
+        });
+        if (laid) return true;
+    }
+    return false;
+}
+
+/** Scatters a water's rocks so that the shoals still have room. */
+function newRocks(water) {
+    for (;;) {
+        const all = lineOf(water.size, 0, 0, false).flatMap(({ r }) => lineOf(water.size, r, 0, true));
+        const rocks = Array.from({ length: water.rocks }, () => all.splice(Math.floor(Math.random() * all.length), 1)[0]);
+        if (shuffle(newBoard(water, rocks))) return rocks;
+    }
+}
+
+/**
+ * Casts at a square. Null if nobody can cast there; otherwise whether there was a
+ * fish, and the number of the shoal if that was the last of it.
+ */
+function castAt(board, r, c) {
+    if (!onBoard(board, r, c) || board.cast[r][c] || board.rock[r][c]) return null;
+    board.cast[r][c] = true;
+    const i = board.grid[r][c];
+    if (i === null) return { fish: false, whole: null };
+    const shoal = board.shoals[i];
+    shoal.found++;
+    return { fish: true, whole: isFound(shoal) ? i : null };
+}
+
+const isFound = (shoal) => shoal.found === shoal.size;
+const allFound = (board) => board.shoals.every(isFound);
+
+// ---------------------------------------------------------------------------
+// The other crew
+// ---------------------------------------------------------------------------
+
+/**
+ * What a crew casting at this board can see: each square 'open', 'none' (nothing is
+ * there, or nothing more) or 'fish' (of a shoal not all found), and the sizes still missing.
+ */
+function look(board) {
+    return {
+        size: board.size,
+        marks: board.cast.map((row, r) => row.map((cast, c) => {
+            if (board.rock[r][c]) return 'none';
+            if (!cast) return 'open';
+            const i = board.grid[r][c];
+            return i === null || isFound(board.shoals[i]) ? 'none' : 'fish';
+        })),
+        missing: board.shoals.filter((s) => !isFound(s)).map((s) => s.size),
+    };
+}
+
+const FISH_WEIGHT = 50; // what a way to lie gains for each found fish it runs through
+
+/** The square a crew casts at next. `eye` is how often it is the best one. */
+function choose({ size, marks, missing }, eye) {
+    const at = ({ r, c }) => marks[r][c];
+    const worth = squares(size, 0);
+    let best = 0;
+    for (const n of missing) {
+        for (const { cells } of waysToLie(size, n, (cell) => at(cell) !== 'none')) {
+            const weight = FISH_WEIGHT ** cells.filter((cell) => at(cell) === 'fish').length;
+            for (const cell of cells) {
+                if (at(cell) !== 'open') continue;
+                worth[cell.r][cell.c] += weight;
+                best = Math.max(best, worth[cell.r][cell.c]);
+            }
         }
     }
-}
-
-function shipSunk(board, idx) {
-    const s = board.ships[idx];
-    return s.hits >= s.size;
-}
-
-function isFleetSunk(board) {
-    return board.ships.length > 0 && board.ships.every((s) => s.hits >= s.size);
-}
-
-function shipsRemaining(board) {
-    return board.ships.filter((s) => s.hits < s.size).length;
-}
-
-// ---------------------------------------------------------------------------
-// Firing — the pure resolver.
-// ---------------------------------------------------------------------------
-function fireAt(board, r, c) {
-    if (r < 0 || r >= BOARD || c < 0 || c >= BOARD) return null;
-    if (board.shot[r][c]) return null;
-    board.shot[r][c] = true;
-    const idx = board.grid[r][c];
-    if (idx === null) return { result: 'miss', sunk: null };
-    const ship = board.ships[idx];
-    ship.hits++;
-    return { result: 'hit', sunk: ship.hits >= ship.size ? idx : null };
+    const open = [];
+    const beside = [];
+    const good = [];
+    marks.forEach((row, r) => row.forEach((mark, c) => {
+        if (mark !== 'open') return;
+        open.push({ r, c });
+        if (worth[r][c] === best) good.push({ r, c });
+        const near = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]];
+        if (near.some(([y, x]) => marks[y] && marks[y][x] === 'fish')) beside.push({ r, c });
+    }));
+    if (Math.random() < eye) return pickOne(good);
+    return pickOne(beside.length ? beside : open);
 }
 
 // ---------------------------------------------------------------------------
-// CPU — deterministic hunt / target.
+// State
 // ---------------------------------------------------------------------------
-function orthogonal(r, c) {
-    return [{ r: r - 1, c }, { r: r + 1, c }, { r, c: c - 1 }, { r, c: c + 1 }]
-        .filter((t) => t.r >= 0 && t.r < BOARD && t.c >= 0 && t.c < BOARD);
+
+let state = 'idle'; // idle, placing, casting, ending, paused, cleared, lost, over
+let resumeTo = null; // the state a pause goes back to
+let won = false;
+let gained = false; // the water just finished brought a life
+let level = 1;
+let water = WATERS[0];
+let score = 0;
+let lives = START_LIVES;
+let best = loadBest();
+let reached = loadReached();
+
+let mine = newBoard(water, []);
+let theirs = newBoard(water, []);
+let hand = -1;      // the shoal waiting to be laid, or -1
+let along = true;   // which way it lies
+let cursor = { r: 0, c: 0 };
+let turn = 'you';   // or 'them'
+let nets = 1;       // casts left in this turn
+let wait = 0;       // ms until the other crew casts, or the card comes
+let clock = 0;      // ms of play, for the picture
+let last = null;    // the latest cast: { board, r, c, at }
+
+/** Puts out a water with nothing laid on your half. */
+function loadWater(n) {
+    level = n;
+    water = WATERS[n - 1];
+    const rocks = newRocks(water);
+    mine = newBoard(water, rocks);
+    theirs = newBoard(water, rocks);
+    shuffle(theirs);
+    hand = 0;
+    along = true;
+    cursor = { r: Math.floor(water.size / 2), c: Math.floor(water.size / 2) };
+    turn = 'you';
+    nets = water.nets;
+    wait = 0;
+    last = null;
 }
 
-function aiChooseTarget() {
-    // Target mode: drain queued neighbours of prior hits.
-    while (aiQueue.length) {
-        const t = aiQueue.shift();
-        if (!playerBoard.shot[t.r][t.c]) return t;
-    }
-    // Hunt mode: first un-shot parity cell, then any un-shot cell.
-    for (let r = 0; r < BOARD; r++) {
-        for (let c = 0; c < BOARD; c++) {
-            if (!playerBoard.shot[r][c] && (r + c) % 2 === 0) return { r, c };
-        }
-    }
-    for (let r = 0; r < BOARD; r++) {
-        for (let c = 0; c < BOARD; c++) {
-            if (!playerBoard.shot[r][c]) return { r, c };
-        }
-    }
-    return { r: 0, c: 0 };
-}
-
-function aiTurn() {
-    const t = aiChooseTarget();
-    const res = fireAt(playerBoard, t.r, t.c);
-    if (res && res.result === 'hit' && res.sunk === null) {
-        for (const n of orthogonal(t.r, t.c)) {
-            if (!playerBoard.shot[n.r][n.c]) aiQueue.push(n);
-        }
-    }
-    if (isFleetSunk(playerBoard)) endGame('lose');
-}
-
-// ---------------------------------------------------------------------------
-// Turn flow
-// ---------------------------------------------------------------------------
-function playerFire(r, c) {
-    if (state !== 'playing') return null;
-    const res = fireAt(enemyBoard, r, c);
-    if (!res) return null;
-    shotsFired++;
-    updateHud();
-    if (isFleetSunk(enemyBoard)) { endGame('win'); return res; }
-    aiTurn();
-    updateHud();
-    draw();
-    return res;
-}
-
-// ---------------------------------------------------------------------------
-// Placement flow
-// ---------------------------------------------------------------------------
-function placeCurrent(r, c) {
-    if (state !== 'placing' || placingIndex >= SHIP_DEFS.length) return false;
-    const def = SHIP_DEFS[placingIndex];
-    if (!placeShip(playerBoard, def.name, def.size, r, c, orient)) return false;
-    placingIndex++;
-    updateHint();
-    if (placingIndex >= SHIP_DEFS.length) beginBattle();
-    else draw();
-    return true;
-}
-
-function randomizePlayer() {
-    if (state !== 'placing') return;
-    playerBoard = makeBoard();
-    autoPlace(playerBoard);
-    placingIndex = SHIP_DEFS.length;
-    beginBattle();
-}
-
-// ---------------------------------------------------------------------------
-// Lifecycle
-// ---------------------------------------------------------------------------
-function startPlacement() {
-    enemyBoard = makeBoard();
-    autoPlace(enemyBoard);
-    playerBoard = makeBoard();
-    placingIndex = 0;
-    orient = 'h';
-    shotsFired = 0;
-    aiQueue = [];
-    result = null;
+function begin(n) {
+    loadWater(n);
     state = 'placing';
-    overlay.classList.remove('visible');
+    hideOverlay();
     updateHud();
-    updateHint();
-    draw();
+    say(layWords());
 }
 
-function beginBattle() {
-    state = 'playing';
-    aiQueue = [];
-    overlay.classList.remove('visible');
-    updateHud();
-    updateHint();
-    draw();
+function startGame(n = 1) {
+    score = 0;
+    lives = START_LIVES;
+    won = false;
+    begin(n);
 }
 
-function endGame(res) {
-    result = res;
-    state = 'over';
-    if (res === 'win' && (best === 0 || shotsFired < best)) {
-        best = shotsFired;
-        try { localStorage.setItem('battleship-best', best); } catch (e) { /* ignore */ }
-    }
-    overlayTitle.textContent = res === 'win' ? 'You Win!' : 'Game Over';
-    overlaySub.textContent = res === 'win'
-        ? `Enemy fleet sunk in ${shotsFired} shots · press Space to play again`
-        : 'Your fleet was destroyed · press Space to try again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
-    updateHud();
-    draw();
+const nextWater = () => begin(level + 1);
+const tryAgain = () => begin(level);
+
+function pauseGame() {
+    if (state !== 'placing' && state !== 'casting') return;
+    resumeTo = state;
+    state = 'paused';
+    showScreen('paused');
 }
 
-function updateHud() {
-    enemyShipsEl.textContent = enemyBoard ? shipsRemaining(enemyBoard) : SHIP_DEFS.length;
-    yourShipsEl.textContent = playerBoard ? shipsRemaining(playerBoard) : SHIP_DEFS.length;
-    shotsEl.textContent = shotsFired;
-    bestEl.textContent = best > 0 ? best : '—';
-}
-
-function updateHint() {
-    if (state === 'placing' && placingIndex < SHIP_DEFS.length) {
-        const def = SHIP_DEFS[placingIndex];
-        hintEl.textContent = `Place your ${def.name} (${def.size}) — click your grid · R to rotate (${orient === 'h' ? 'horizontal' : 'vertical'})`;
-    } else if (state === 'playing') {
-        hintEl.textContent = 'Click enemy waters to fire';
-    } else {
-        hintEl.textContent = '';
-    }
+function resumeGame() {
+    if (state !== 'paused') return;
+    state = resumeTo;
+    hideOverlay();
 }
 
 // ---------------------------------------------------------------------------
-// Rendering
+// Laying your shoals
 // ---------------------------------------------------------------------------
-function drawLabel(text, ox) {
-    ctx.fillStyle = '#9fb3c8';
-    ctx.font = '600 14px system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(text, ox, BY - 12);
+
+/** Where the shoal in hand would lie with the cursor here: moved in from the edge to fit. */
+function layAt({ r, c }) {
+    const most = water.size - mine.shoals[hand].size;
+    return along ? { r, c: Math.min(c, most) } : { r: Math.min(r, most), c };
 }
 
-function drawBoard(board, ox, revealShips) {
-    for (let r = 0; r < BOARD; r++) {
-        for (let c = 0; c < BOARD; c++) {
-            const x = ox + c * CELL;
-            const y = BY + r * CELL;
-            ctx.fillStyle = '#0b2036';
-            ctx.fillRect(x, y, CELL, CELL);
-            ctx.strokeStyle = '#173650';
-            ctx.lineWidth = 1;
-            ctx.strokeRect(x + 0.5, y + 0.5, CELL, CELL);
+const nextInHand = () => mine.shoals.findIndex((s) => !s.cells.length);
 
-            const idx = board ? board.grid[r][c] : null;
-            const hasShip = idx !== null;
-            const show = hasShip && (revealShips || shipSunk(board, idx));
-            if (show) {
-                ctx.fillStyle = shipSunk(board, idx) ? '#3f2130' : '#475569';
-                ctx.fillRect(x + 3, y + 3, CELL - 6, CELL - 6);
-            }
-            if (board && board.shot[r][c]) {
-                if (hasShip) {
-                    ctx.fillStyle = '#ef4444';
-                    ctx.beginPath();
-                    ctx.arc(x + CELL / 2, y + CELL / 2, 7, 0, Math.PI * 2);
-                    ctx.fill();
-                } else {
-                    ctx.fillStyle = '#cbd5e1';
-                    ctx.beginPath();
-                    ctx.arc(x + CELL / 2, y + CELL / 2, 3, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-            }
+function layOrTakeUp(r, c) {
+    const there = mine.grid[r][c];
+    if (there !== null) {
+        takeUp(mine, there);
+        hand = there;
+        along = mine.shoals[there].along;
+        say(layWords());
+    } else if (hand >= 0) {
+        const from = layAt({ r, c });
+        if (lay(mine, hand, from.r, from.c, along)) {
+            hand = nextInHand();
+            say(layWords());
+        } else {
+            say('There is no room there.');
         }
     }
+    updateHud();
 }
 
-function drawPreview() {
-    if (state !== 'placing' || !hover || hover.board !== 'player' || placingIndex >= SHIP_DEFS.length) return;
-    const def = SHIP_DEFS[placingIndex];
-    const ok = canPlace(playerBoard, def.size, hover.r, hover.c, orient);
-    ctx.fillStyle = ok ? 'rgba(34,197,94,0.5)' : 'rgba(239,68,68,0.5)';
-    for (const cell of shipCells(def.size, hover.r, hover.c, orient)) {
-        if (cell.r < 0 || cell.r >= BOARD || cell.c < 0 || cell.c >= BOARD) continue;
-        ctx.fillRect(RX + cell.c * CELL + 2, BY + cell.r * CELL + 2, CELL - 4, CELL - 4);
-    }
+function turnShoal() {
+    if (state !== 'placing' || hand < 0) return;
+    along = !along;
+    say(layWords());
 }
 
-function draw() {
-    ctx.fillStyle = '#05070d';
-    ctx.fillRect(0, 0, W, H);
+function shuffleMine() {
+    if (state !== 'placing') return;
+    shuffle(mine);
+    hand = -1;
+    updateHud();
+    say(layWords());
+}
 
-    drawLabel('ENEMY WATERS', LX);
-    drawLabel('YOUR FLEET', RX);
-
-    // Enemy board: never reveal un-sunk ships. Hidden entirely until battle.
-    drawBoard(state === 'idle' ? null : enemyBoard, LX, false);
-    // Your board: ships always visible to you.
-    drawBoard(state === 'idle' ? null : playerBoard, RX, true);
-
-    drawPreview();
+/** Starts the casting, once every shoal is laid. */
+function ready() {
+    if (state !== 'placing' || nextInHand() >= 0) return;
+    hand = -1;
+    state = 'casting';
+    updateHud();
+    say(turnWords());
 }
 
 // ---------------------------------------------------------------------------
-// Input
+// Casting
 // ---------------------------------------------------------------------------
-function pixelToCell(px, py) {
-    if (py < BY || py >= BY + BOARD_PX) return null;
-    const r = Math.floor((py - BY) / CELL);
-    if (px >= LX && px < LX + BOARD_PX) return { board: 'enemy', r, c: Math.floor((px - LX) / CELL) };
-    if (px >= RX && px < RX + BOARD_PX) return { board: 'player', r, c: Math.floor((px - RX) / CELL) };
-    return null;
+
+/** What a press on a square does: lay or take up a shoal, or cast. */
+function act(r, c) {
+    if (!onBoard(mine, r, c)) return;
+    cursor = { r, c };
+    if (state === 'placing') layOrTakeUp(r, c);
+    else if (state === 'casting' && turn === 'you') yourCast(r, c);
 }
 
-canvas.addEventListener('mousemove', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    hover = pixelToCell((e.clientX - rect.left) * scaleX, (e.clientY - rect.top) * scaleY);
-    if (state === 'placing') draw();
-});
-
-canvas.addEventListener('click', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const cell = pixelToCell((e.clientX - rect.left) * scaleX, (e.clientY - rect.top) * scaleY);
-    if (!cell) return;
-    if (state === 'placing' && cell.board === 'player') placeCurrent(cell.r, cell.c);
-    else if (state === 'playing' && cell.board === 'enemy') playerFire(cell.r, cell.c);
-});
-
-document.addEventListener('keydown', (e) => {
-    const k = e.key;
-    if ((k === 'r' || k === 'R') && state === 'placing') {
-        orient = orient === 'h' ? 'v' : 'h';
-        updateHint();
-        draw();
+function yourCast(r, c) {
+    const result = castAt(theirs, r, c);
+    if (!result) {
+        say(theirs.rock[r][c] ? 'That is a rock.' : 'You have cast there already.');
         return;
     }
-    if ((state === 'idle' || state === 'over') && (k === ' ' || k === 'Spacebar' || k === 'Enter')) {
-        startPlacement();
-        e.preventDefault();
+    last = { board: theirs, r, c, at: clock };
+    nets--;
+    const over = allFound(theirs);
+    if (over) finish();
+    else if (!nets) handOver('them', THEIR_WAIT);
+    updateHud();
+    say(castWords('You', { r, c }, result, theirs) + (over ? ' That is every one!' : ''));
+}
+
+function theirCast() {
+    const { r, c } = choose(look(mine), water.eye);
+    const result = castAt(mine, r, c);
+    last = { board: mine, r, c, at: clock };
+    nets--;
+    const over = allFound(mine);
+    if (over) finish();
+    else if (!nets) handOver('you', 0);
+    else wait = NEXT_WAIT;
+    updateHud();
+    say(castWords('They', { r, c }, result, mine) + (state === 'casting' && turn === 'you' ? ` ${turnWords()}` : ''));
+}
+
+function handOver(to, ms) {
+    turn = to;
+    nets = water.nets;
+    wait = ms;
+}
+
+function finish() {
+    state = 'ending';
+    wait = END_WAIT;
+}
+
+/** What the water in hand pays if it is won as it stands. */
+function waterPoints() {
+    return level * (WATER_POINTS + KEPT_POINTS * fishKept() + SPARE_POINTS * squaresSpared());
+}
+const fishKept = () => mine.shoals.reduce((sum, s) => sum + s.size - s.found, 0);
+const squaresSpared = () => look(theirs).marks.flat().filter((mark) => mark === 'open').length;
+
+function endWater() {
+    if (allFound(theirs)) winWater();
+    else loseWater();
+}
+
+function winWater() {
+    score += waterPoints();
+    if (level === WATERS.length) {
+        won = true;
+        score += LIFE_POINTS * lives;
+        endGame();
+        return;
     }
-});
+    gained = level % STAGE === 0 && lives < MOST_LIVES;
+    if (gained) lives++;
+    state = 'cleared';
+    reached = Math.max(reached, loadReached(), level + 1); // another tab may be further on
+    store.set(REACHED_KEY, reached);
+    updateHud();
+    showScreen('cleared');
+}
 
-btnStart.addEventListener('click', () => {
-    if (state === 'idle' || state === 'over') startPlacement();
-});
+function loseWater() {
+    lives--;
+    if (!lives) {
+        endGame();
+        return;
+    }
+    state = 'lost';
+    updateHud();
+    showScreen('lost');
+}
 
-btnRandom.addEventListener('click', () => {
-    randomizePlayer();
-});
+function endGame() {
+    state = 'over';
+    best = Math.max(best, score);
+    updateHud();
+    showScreen(won ? 'won' : 'over');
+}
+
+/** Moves play on by ms. Only the other crew and the card after a water wait for it. */
+function step(ms) {
+    if (state !== 'casting' && state !== 'ending') return;
+    clock += ms;
+    if (state === 'casting' && turn === 'you') return;
+    wait -= ms;
+    if (wait > 0) return;
+    if (state === 'ending') endWater();
+    else theirCast();
+}
 
 // ---------------------------------------------------------------------------
-// Init
+// Saying it in words
 // ---------------------------------------------------------------------------
-best = parseInt(localStorage.getItem('battleship-best') || '0', 10);
-enemyBoard = makeBoard();
-playerBoard = makeBoard();
-shotsFired = 0;
-placingIndex = 0;
-orient = 'h';
-aiQueue = [];
-result = null;
-state = 'idle';
-updateHud();
-updateHint();
-draw();
+
+const placeName = ({ r, c }) => `${String.fromCharCode(65 + c)}${r + 1}`;
+
+/** A square and what the player may know is on it, for a screen reader. */
+function squareWords(board, { r, c }) {
+    const seen = board === mine || board.cast[r][c];
+    const what = [
+        board.rock[r][c] && 'a rock',
+        seen && board.grid[r][c] !== null && 'a fish',
+        board.cast[r][c] && board.grid[r][c] === null && 'nothing',
+    ].find(Boolean);
+    return placeName({ r, c }) + (what ? `, ${what}` : '');
+}
+
+function layWords() {
+    if (hand < 0) return 'All laid. Choose Ready, or a shoal to move it.';
+    return `Lay your shoal of ${mine.shoals[hand].size}. It lies ${along ? 'along' : 'down'}.`;
+}
+
+function turnWords() {
+    return nets > 1 ? `Your turn: cast ${nets} nets.` : 'Your turn to cast.';
+}
+
+function castWords(who, cell, { fish, whole }, board) {
+    const start = `${who} cast at ${placeName(cell)}:`;
+    if (whole !== null) return `${start} the whole shoal of ${board.shoals[whole].size}!`;
+    return `${start} ${fish ? 'a fish!' : 'nothing.'}`;
+}

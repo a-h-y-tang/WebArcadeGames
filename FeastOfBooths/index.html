@@ -2,62 +2,80 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Feast of Booths</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main id="container">
-        <h1>Feast of Booths</h1>
-        <p id="verse">&ldquo;You shall dwell in booths seven days&rdquo; &mdash; Leviticus 23:42</p>
-
-        <div id="hud">
-            <div class="stat"><span class="label">Camp</span><strong id="level-label">Small camp</strong></div>
-            <div class="stat"><span class="label">Booths left</span><strong id="booths-left">10</strong></div>
-            <div class="stat"><span class="label">Status</span><strong id="status">Pitch a booth beside every palm.</strong></div>
+    <main id="play">
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Camp</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Booths left</span><strong id="booths-left">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+        </header>
+        <div id="stage">
+            <canvas id="canvas" width="480" height="480" tabindex="0" role="application" aria-label="The camp: a grid of squares with palms in it" aria-describedby="controls-hint"></canvas>
         </div>
-
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="460" height="460"></canvas>
-            <div id="overlay">
-                <h2 id="overlay-title">Camp complete!</h2>
-                <p id="overlay-sub"></p>
+        <div class="foot">
+            <p id="status" role="status"></p>
+            <div class="tools">
+                <button id="btn-undo" type="button">Undo</button>
+                <button id="btn-restart" type="button">Restart</button>
+                <button id="btn-hint" type="button">Hint</button>
+                <button id="btn-menu" type="button">Menu</button>
             </div>
+            <p id="controls-hint">Click for a booth, again for sand; right-click goes the other way. Click a number to sweep its line. Or use the arrows, <kbd>Space</kbd>, <kbd>X</kbd> and <kbd>S</kbd>. <kbd>U</kbd> undo <kbd>R</kbd> restart <kbd>H</kbd> hint <kbd>Esc</kbd> menu</p>
         </div>
-
-        <div id="levels">
-            <button class="level-btn active" data-level="0">Small camp</button>
-            <button class="level-btn" data-level="1">Middle camp</button>
-            <button class="level-btn" data-level="2">Large camp</button>
-        </div>
-
-        <div id="controls">
-            <button id="btn-reset">Reset</button>
-            <button id="btn-new">New Camp</button>
-            <button id="btn-hint">Hint</button>
-        </div>
-
-        <div id="rules">
-            <p>Israel kept the feast by living in shelters of <strong>palm</strong> branches.
-               Pitch one <strong>booth</strong> beside each palm tree in the camp.</p>
-            <ul>
-                <li>Every palm gets exactly one booth of its own, directly above, below,
-                    left or right of it &mdash; never diagonally.</li>
-                <li>No two booths may touch, not even at a corner.</li>
-                <li>The numbers down the left and across the top count the booths in
-                    that row or column.</li>
-            </ul>
-            <p class="hint">Click an open square to pitch a booth, again to brush it to
-               sand (ruled out), again to clear it. Right-click goes the other way.</p>
-        </div>
+        <p id="live" class="sr-only" aria-live="polite"></p>
     </main>
 
+    <div id="overlay" class="visible" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-score overlay-sub">
+        <div class="card">
+            <h1 id="overlay-title">Feast of Booths</h1>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <p id="overlay-detail"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Camp</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <button id="btn-start" type="button" class="primary">Start Journey</button>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous camp">◀</button>
+                <p aria-live="polite"><strong id="pick-name"></strong> <span id="pick-best"></span></p>
+                <button id="btn-next" type="button" aria-label="Next camp">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-new" type="button" hidden>New journey here</button>
+                <button id="btn-end" type="button" hidden>End and keep score</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+            <div id="fresh" role="group" aria-labelledby="fresh-label">
+                <p id="fresh-label">Or a fresh camp, new each time and not scored</p>
+                <div class="actions"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="camps.js"></script>
+    <script src="scores.js"></script>
+    <script src="rules.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            say: [[/Click an open square/g, 'Tap an open square'], [/ Right-click goes the other way\./g, ''], [/click/g, 'tap']],
-        });
+        // The board is tapped directly and sizes itself, so no touch buttons are needed.
+        TouchControls.init({ fit: false, hide: '#controls-hint' });
     </script>
 </body>
 </html>

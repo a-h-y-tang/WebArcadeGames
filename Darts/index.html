@@ -3,37 +3,71 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Darts</title>
+    <title>Jonathan's Arrows</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Darts <span class="sub">501</span></h1>
-        <div id="hud">
-            <span>Remaining: <strong id="remaining">501</strong></span>
-            <span>Darts: <strong id="darts">0</strong></span>
-            <span>Best: <strong id="best">—</strong></span>
+    <main>
+        <div id="play" class="play">
+            <header class="stats">
+                <div class="stat"><span class="label">To go</span><span id="remaining"></span></div>
+                <div class="stat"><span class="label" id="arrows-label"></span><span id="arrows"></span></div>
+                <div class="stat" id="quivers-stat"><span class="label">Quivers</span><span id="quivers"></span></div>
+                <div class="stat" id="points-stat"><span class="label">Points</span><span id="points"></span></div>
+            </header>
+            <div class="subhead">
+                <h2 id="field-name"></h2>
+                <span id="wind"></span>
+            </div>
+            <canvas id="canvas" role="img" aria-label="The target, with an aiming line sweeping across it"></canvas>
+            <p id="message" role="status"></p>
+            <div class="tools">
+                <button id="btn-shoot" type="button" class="primary">Set the line</button>
+                <button id="btn-menu" type="button">Menu</button>
+            </div>
+            <footer class="help">
+                <span><kbd>Space</kbd> set the line, then shoot</span>
+                <span><kbd>Esc</kbd> pause</span>
+            </footer>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="500" height="500"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Darts 501</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Game</button>
+
+        <div id="overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" hidden>
+            <div class="card">
+                <h1 id="overlay-title"></h1>
+                <p id="overlay-sub"></p>
+                <p id="overlay-points"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">Your name</label>
+                    <input id="name-input" type="text" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit" class="primary">Save</button>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col"></th><th scope="col">Name</th><th scope="col">Points</th><th scope="col">Field</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <nav id="field-select" class="fields" aria-label="Fields" hidden></nav>
+                <blockquote id="overlay-verse"></blockquote>
+                <div class="buttons">
+                    <button id="btn-resume" type="button" class="primary" hidden>Carry on</button>
+                    <button id="btn-next" type="button" class="primary" hidden></button>
+                    <button id="btn-start" type="button" class="primary" hidden>Set out</button>
+                    <button id="btn-end" type="button" hidden></button>
+                    <button id="btn-fields" type="button" hidden>Fields</button>
+                    <button id="btn-scores" type="button" hidden>High scores</button>
+                    <button id="btn-classic" type="button" hidden></button>
+                    <button id="btn-home" type="button" hidden>Home</button>
+                </div>
             </div>
         </div>
-        <p id="turn-hint">This turn: <span id="turn-darts">—</span></p>
-        <p id="controls-hint">Space: lock aim / throw &nbsp;·&nbsp; or click the board &nbsp;·&nbsp; finish on a double</p>
-    </div>
+    </main>
+
+    <script src="rules.js"></script>
+    <script src="scores.js"></script>
+    <script src="view.js"></script>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            buttons: [{ label: 'Throw', key: ' ' }],
-            hint: 'Throw locks the aim, then throws · or tap the board · finish on a double',
-            say: [['Press Space or click Start to play', 'Tap Throw or Start to play'], [/Press Space/g, 'Tap Throw'], [/press Space/g, 'tap Throw'], [/click/g, 'tap']],
-        });
+        TouchControls.init({ say: [[/^Press Space or click/, 'Tap']], hide: '.help' });
     </script>
 </body>
 </html>

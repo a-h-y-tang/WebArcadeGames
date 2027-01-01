@@ -1,61 +1,72 @@
-# Split Ball
+# Folds of Gilead
 
-Fence the bouncing balls into a corner. You have no avatar and no weapon — only
-walls, and the nerve to start one at the right moment.
+*"We will build sheepfolds here for our cattle, and cities for our little ones."* — Numbers 32:16
 
-Open `index.html` in any browser — no build step, no server.
+The tribes of Gad and Reuben settle in Gilead. Set hurdles across the pasture to
+pen the sheep into a small fold, and build a town on the land that is left.
 
-![Split Ball](screenshot.png)
+![Folds of Gilead](screenshot.png)
 
 ## How to play
 
-The arena starts as one open room with two balls loose in it. Aim at any open
-cell and build: a wall sprouts there and grows in **both** directions at once
-until each end hits something solid.
+A hurdle grows from the spot you choose, in both directions, until each end meets
+something solid. Any part of the pasture then left with no sheep in it is closed
+off. Close off the share shown above the pasture to finish the town.
 
-The instant it lands, the room is cut in two, and any sealed-off piece with no
-ball left in it collapses into solid territory — that is your score.
+A hurdle that is still going up falls if a sheep touches it, and that costs a
+life. Land already closed is safe. Lambs are smaller and quicker than ewes.
 
-A wall is only vulnerable while it is growing. Touch it with a ball and the
-whole thing shatters and costs you a life. Territory you already captured is
-safe; you lose the wall, not the level.
+| | Mouse | Keyboard | Phone |
+|---|---|---|---|
+| Aim | Move | Arrow keys or `WASD` | Drag |
+| Set a hurdle | Click | `Space` or `Enter` | Tap, or lift your finger |
+| Turn the hurdle | Right click | `X` | Turn hurdle |
+| Pause | Pause | `P` or `Esc` | Pause |
 
-Fill **75%** of the arena to clear it. Each new level adds another ball and a
-little more speed, and your lives carry over.
+Slide off the pasture before letting go to set nothing.
 
-The cheapest captures are the ones you take early, while the room is wide and
-the balls are far apart. The hard ones come later, when four balls are rattling
-around a thin strip and every wall is a coin flip.
+## A journey
 
-## Controls
+**Set out** plays the twelve towns in order with three lives. Every third town
+gives a life back, up to five.
 
-| Input | Action |
+| | Points |
 |---|---|
-| Mouse move | aim — the dashed line shows exactly how far the wall will reach |
-| Left click | build the wall |
-| Right click or `X` | turn the wall vertical ⇄ horizontal |
-| `←` `→` `↑` `↓` | nudge the aim cursor one cell (keyboard play) |
-| `Space` | start, continue, and build while playing |
-| `P` | pause |
+| Each cell closed off | 5 |
+| Finishing a town | 250 × its number |
+| Each whole percent past the goal | 50 |
+| Daylight left (90 seconds a town) | 10 a second |
+| Each life left after the last town | 1,000 |
 
-## Scoring
+The best five journeys are kept in the browser with the names you give them, under
+**High scores** on the title screen. A journey is saved at the start of each town,
+so you can close the page and continue later.
 
-| Event | Points |
-|---|---|
-| Each captured cell | 5 |
-| Clearing a level | 250 × level |
+**Towns** plays any town you have reached by itself, without a score.
 
-Your best score is kept in the browser's local storage.
+## Towns
 
-## Tests
+| # | Town | Sheep | Goal |
+|---|---|---|---|
+| 1 | Dibon | 2 | 70% |
+| 2 | Ataroth | 3 | 75% |
+| 3 | Aroer | 3 | 75% |
+| 4 | Atroth-shophan | 4 | 75% |
+| 5 | Jazer | 3 and a lamb | 75% |
+| 6 | Jogbehah | 3 and 2 lambs | 75% |
+| 7 | Beth-nimrah | 4 and a lamb | 80% |
+| 8 | Beth-haran | 4 and 2 lambs | 75% |
+| 9 | Heshbon | 5 and a lamb | 75% |
+| 10 | Elealeh | 4 and 2 lambs | 80% |
+| 11 | Kiriathaim | 5 and 2 lambs | 80% |
+| 12 | Sibmah | 5 and 3 lambs | 80% |
+
+The towns are from Numbers 32:34–38. Verses are from the King James Version.
+
+## Running it
+
+Open `index.html` in any browser. To run the tests, from the repository root:
 
 ```powershell
 npx playwright test SplitBall/tests/
 ```
-
-73 Playwright specs cover ball physics and bouncing, wall growth and
-frame-rate independence, region capture, wall shattering, lives, level clear,
-pausing, mouse, keyboard and touch input. The game exposes `step(dt)` and an `autoStep`
-flag, so the suite advances the simulation itself and never sleeps.
-
-`DESIGN.md` explains how the code works.

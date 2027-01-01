@@ -2,39 +2,80 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Battleship</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>A Draught of Fishes</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Battleship</h1>
-        <div id="hud">
-            <span>Enemy ships: <strong id="enemy-ships">5</strong></span>
-            <span>Your ships: <strong id="your-ships">5</strong></span>
-            <span>Shots: <strong id="shots">0</strong></span>
-            <span>Best: <strong id="best">—</strong></span>
+    <main id="game">
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Water</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+        </header>
+        <figure id="theirs-box">
+            <figcaption>Their water <span id="theirs-left" class="left" role="img"></span></figcaption>
+            <canvas id="theirs" width="400" height="400" role="img" aria-label="The other crew's half of the water, where you cast"></canvas>
+        </figure>
+        <figure id="yours-box">
+            <figcaption>Your water <span id="yours-left" class="left" role="img"></span></figcaption>
+            <canvas id="yours" width="400" height="400" role="img" aria-label="Your half of the water, where your shoals lie"></canvas>
+        </figure>
+        <p id="say" role="status"></p>
+        <div id="tools">
+            <button id="btn-turn" type="button">Turn</button>
+            <button id="btn-shuffle" type="button">Shuffle</button>
+            <button id="btn-ready" type="button" class="primary">Ready</button>
+            <button id="btn-pause" type="button">Menu</button>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="660" height="360"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Battleship</p>
-                <p id="overlay-sub">Place your fleet, then sink the enemy's before they sink yours</p>
-                <button id="btn-start">Start Game</button>
+
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">A Draught of Fishes</h1>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub"></p>
+                <p id="overlay-goal"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="24" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Water</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous water">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next water">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
+                <p id="controls-hint"><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> aim &nbsp; <kbd>Space</kbd> lay or cast &nbsp; <kbd>R</kbd> turn &nbsp; <kbd>P</kbd> pause &nbsp; or use the mouse</p>
             </div>
         </div>
-        <div id="controls">
-            <p id="hint"></p>
-            <button id="btn-random">Randomize Fleet</button>
-        </div>
-        <p id="controls-hint">Click a grid to place / fire &nbsp;·&nbsp; R to rotate &nbsp;·&nbsp; Space to start</p>
-    </div>
+        <p id="live" class="sr-only" role="status"></p>
+    </main>
+
+    <script src="waters.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
+        // The game has its own buttons and sizes its own boards: see fitBoards().
         TouchControls.init({
-            buttons: [{ label: 'Rotate', key: 'r' }],
-            say: [[/click/g, 'tap'], [/Click/g, 'Tap'], [/\s*\u00B7\s*R to rotate/g, ' · Rotate button turns it'], [/Space to start/g, 'Start button']],
+            fit: false,
+            hide: '#controls-hint',
+            say: [['Press P to resume', 'Tap Resume to go on'], ['Press Space to start', 'Tap a square to lay a shoal or cast']],
         });
     </script>
 </body>

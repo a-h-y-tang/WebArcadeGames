@@ -26,6 +26,18 @@ Open `index.html` in any modern browser, on a computer or a phone. Press
 jumps. Upright, the buttons sit below the court. Sideways, they sit on either
 side of it. The court resizes to fit whatever screen it is on.
 
+## High scores
+
+Every match earns points, won or lost:
+
+- **A point won** is worth 10 × the round, plus one for each hit in its rally.
+- **Winning the match** adds another 10 × the round for every point you won by.
+
+So 7–3 against Pebble in round 2 is 140 for the seven points and 80 for the
+margin, plus the rallies. A top five score asks for your name. Open **High
+Scores** on the start or result screen to see the list, which is kept in this
+browser. A match you leave from the pause screen (**Leave Match**) counts too.
+
 ## The twelve rivals
 
 | # | Rival | Court | Look out for |
@@ -61,7 +73,7 @@ is saved in the browser, and any rival you have reached can be replayed.
 - The side that **wins a point serves next**: the ball hangs briefly above their
   court, then drops.
 - Rivals **tire**: the longer a rally lasts, the more they misjudge the ball.
-- Your longest **rally** is tracked and saved in the browser's
+- Your longest **rally** (*Best*) is tracked and saved in the browser's
   `localStorage`.
 
 ## Development

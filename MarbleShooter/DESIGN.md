@@ -1,167 +1,112 @@
-# Marble Shooter — Design
-
-A Zuma-style marble shooter on an HTML5 canvas. A conga line of coloured marbles
-crawls along a fixed spiral track toward a pit at its centre. The player sits in
-the middle of the spiral on a rotating shooter and fires marbles into the line.
-Three or more same-coloured marbles touching each other pop; the gap closes,
-which can trigger chain reactions. Clear every marble before the line reaches
-the pit.
+# Marble Shooter: design
 
 ## Concept
 
-| | |
+A line of marbles rolls along a groove towards a pit. The player stands in the middle and
+fires marbles into it; three or more alike pop. The name and the rules are those the game
+has always had. New are the setting (the marble David laid up for the temple, 1 Chronicles
+29:2), twelve stages in place of one track that sped up without end, and everything round
+the play.
+
+## Files
+
+Classic scripts, loaded in this order, so the tests reach every name.
+
+| File | Holds |
 |---|---|
-| Genre | Action / puzzle arcade |
-| Canvas | 640 × 560, single `<canvas id="canvas">` |
-| Goal | Pop every marble in a level before the leading marble falls into the pit |
-| Lose | The leading marble reaches the end of the track |
-| Win | Clear a level → the next level starts with more marbles, more colours and a faster crawl |
+| `stages.js` | The twelve stages as data, and `buildTrack()` |
+| `game.js` | The rules. They work on a plain `run` object and touch neither the page nor the clock |
+| `scores.js` | Everything in `localStorage`, checked on the way back in |
+| `draw.js` | The picture. Reads a run, never changes one |
+| `ui.js` | Header, cards, input and the frame loop |
 
-## Track geometry
+`step(run)` returns what happened (`landed`, `pops`, `end`) and the interface shows it.
 
-The track is an inward elliptical spiral centred on the canvas:
+## Mechanics
 
-```
-angle(t)  = START_ANGLE + t * TURNS * 2π
-radius(t) = lerp(outer, inner, t)          // separately for x and y
-```
+- **Board.** 640 × 560 units, the shooter in the middle. The clock moves in steps of 1/120 s.
+- **Track.** A spiral with a number of turns, a direction, a squareness and, if wanted, a
+  waving edge, stretched to fill the board. It is kept as points one unit apart, so a place
+  on it is just a distance.
+- **Line.** `line` is ordered front first, and marble `i` belongs at `head - i × 28`.
+  Landing or popping changes where marbles belong at once; the marbles then roll there.
+- **Landing.** A shot joins ahead of or behind the marble it touches, by the side it came
+  from. Those ahead move on one place.
+- **Popping.** `popAt` clears a run of three or more. If the front goes, `head` moves back
+  to the new first marble, so that ground is won. The marble behind a gap carries a `link`,
+  the number of the next pop in the chain. If the end of the line went, the next to come does. When the gap has closed and the ends match, that
+  pop is tried.
+- **Coming in.** Marbles still to come wait in `queue`. The line hurries over the first fifth
+  of the track, so nobody waits for it.
+- **In hand.** New marbles are of colours on the track. When no more are to come, one in hand
+  whose colour has gone is changed.
+- **End.** The first marble in the pit ends the game; no marbles left clears the stage.
 
-It is sampled at a fixed step into a polyline, and the cumulative segment
-lengths give an arc-length table. `pointAt(d)` maps a distance along the track
-to an `{x, y, angle}` pose by binary-searching that table and interpolating, so
-every marble only ever needs to store a scalar distance `d`.
+**Difficulty** was measured, not guessed. `playStage` in the test helpers plays as a careful
+person might: one decision at a time, the middle of the widest gap, an aim a little out. It
+clears every stage when it fires every 0.8 seconds. At 1.2 seconds it still clears most
+games, but only a little over half at stage 12. Firing without looking loses.
 
-The shooter sits at the spiral's centre; the pit is the final point of the
-track, just outside the shooter, drawn as a dark well.
+## Screens
 
-## The chain
+`menu`, `scores`, `playing`, `paused`, `cleared`, `over` and `won`. Every screen but
+`playing` is the same card with other words, and the game behind it is `inert`. Presses are
+ignored for half a second after play ends by itself, because they were meant for the game.
 
-The chain is stored as `marbles`, ordered **head first** — `marbles[0]` is the
-marble nearest the pit (largest `d`). The chain is treated as *rigid*: marble
-`k` always sits at `marbles[0].d - k * MARBLE_D`. `restack()` re-derives every
-marble's `d` from the head, and is called after any structural change. This
-single invariant makes all the interesting operations trivial and exact:
+## High scores and saving
 
-| Operation | Effect on the chain |
+| Key | Holds |
 |---|---|
-| **Advance** (`step`) | `marbles[0].d += speed * dt`, then `restack()` |
-| **Spawn** | append a marble at the tail when there is room (`tail.d ≥ MARBLE_D`) |
-| **Insert** a shot at index `i` | splice it in, `marbles[0].d += MARBLE_D` (the part ahead of the insertion is shoved toward the pit), then `restack()` |
-| **Pop** a run | splice the run out, then `restack()` from the surviving head — the section behind the gap snaps forward to close it |
+| `marbleshooter-scores` | The top five: `{ name, score, stage }` |
+| `marbleshooter-save` | The run in hand, exactly as it stands |
+| `marbleshooter-reached`, `-name` | Stages open, last name used |
+| `marbleshooter-best` | The best score from before there was a list; still shown as Best |
 
-Popping the head group is handled by the same rule: the new `marbles[0]` keeps
-the `d` it already had, so the chain does not lurch forward when the front of it
-disappears.
+A score goes on the list the moment a game ends, under the last name used. Signing it only
+changes the name, so closing the page at the name box loses nothing. Between equal scores
+the older stays ahead. The run is saved at every shot, landing and pause. A save that breaks
+the rules is ignored. If storage is blocked, things are remembered until the page is closed.
 
-## Shooting and matching
+## Any screen
 
-* `setAim(x, y)` points the shooter at a canvas coordinate; `shoot()` launches
-  the loaded marble along `aimAngle` at `SHOT_SPEED`. The queued "next" marble
-  becomes the loaded one and a fresh one is queued.
-* A projectile that leaves the canvas is discarded with no penalty.
-* Collision is a simple circle test against every chain marble
-  (`dist < MARBLE_R * 2`). On a hit, the sign of
-  `dot(projectile − marble, trackTangent)` decides whether the shot lands ahead
-  of or behind the marble it struck.
-* `resolveMatches(i)` grows a run of identical colours outward from the inserted
-  marble. A run of `MIN_MATCH` (3) or more pops. After a pop, the two marbles
-  now adjacent across the gap are re-checked, so chain reactions resolve in a
-  loop with a rising combo multiplier.
-* Score per pop = `run × POINTS_PER_MARBLE × level × combo`.
+`fitCanvas()` matches the canvas to its box and the screen's pixels. It tries the board as it
+is and turned a quarter and keeps the larger. The paving fills the rest, and a finger may aim
+from there too. Only `place`, `toBoard` and `useBoard` know about the turn. Marbles are
+painted once for each size and always drawn upright. On a phone held sideways the header
+stands beside the board.
 
-### Why the shove is the whole difficulty curve
+## Bugs fixed in this pass
 
-The insertion shove is what makes accuracy matter, and it falls out of the rigid
-model for free:
+1. When the end of the line popped, new marbles appeared out of nowhere half way along the track.
+2. Gaps closed, and whole chains popped, within a single frame, so nobody could see what had happened.
+3. The marbles in hand could be of a colour gone from the track, though the README said never.
+4. Holding Space sprayed marbles, and Space pressed as the game ended skipped the result.
+5. An arrow key turned the shooter in steps too coarse to aim with, and at two speeds at once
+   when held. If the window lost focus it went on turning.
+6. `Ctrl+S` and `Ctrl+P` were taken as play.
+7. The game ran on behind other windows, and refreshing the page lost it.
+8. The next stage began without a pause, in the same frame.
+9. The canvas ignored the screen's pixel ratio, so it was blurred on phones, and colour alone
+   told the marbles apart.
 
-* A shot that **pops at the head** costs nothing. The insert moves the head
-  forward one marble, then the run pops and the first survivor keeps exactly the
-  `d` it already had — the chain ends up where it started.
-* A shot that **pops mid-chain** costs one marble-width, because the head stays
-  shoved while the gap closes from behind.
-* A shot that **does not match** costs a marble-width *and* leaves a marble
-  behind.
+## Tests
 
-So a careful player spends almost none of the track on shoves and has the full
-~100 seconds of crawl to clear a level, while spraying shots burns the track
-faster than the chain crawls. A scripted bot that fires every 0.13 s loses on
-level 1 despite scoring well — spraying is genuinely fatal, deliberate aiming is
-comfortable.
-
-## Ball colours
-
-New marbles for the shooter are drawn from the colours actually present in the
-chain (falling back to the level's palette when the chain is empty), so the
-player is never handed a dead colour. Randomness comes from a seeded
-`mulberry32` generator exposed as `setSeed(n)`, which keeps the Playwright tests
-deterministic.
-
-## Difficulty curve
-
-```
-marblesForLevel(l) = MARBLES_BASE + (l - 1) * MARBLES_STEP     (28 + 6/level)
-levelSpeed(l)      = BASE_SPEED   + (l - 1) * SPEED_STEP       (26 + 4/level px/s)
-colorsForLevel(l)  = min(COLORS.length, 3 + floor((l - 1) / 2))
-```
-
-## Controls
-
-| Input | Action |
-|---|---|
-| Mouse move | Aim the shooter |
-| Mouse click | Fire |
-| <kbd>←</kbd> / <kbd>→</kbd> | Rotate the aim |
-| <kbd>Space</kbd> | Start the game / fire while playing |
-| <kbd>S</kbd> | Swap the loaded and queued marbles |
-| <kbd>P</kbd> | Pause / resume |
-
-## Code layout
-
-Single classic (non-module) script, matching the rest of the repo, so all state
-and helpers are reachable from Playwright as plain globals. All motion is
-per-second and advanced through `step(dt)`, so tests simulate frames
-deterministically without touching `requestAnimationFrame`.
-
-* `index.html` — HUD, canvas, overlay
-* `style.css` — dark arcade theme shared in spirit with the other games
-* `game.js` — track building, chain logic, projectiles, rendering, input
-* `tests/marbleshooter.spec.js` — Playwright suite
-
-### Exposed API used by the tests
-
-`state`, `score`, `level`, `best`, `combo`, `marbles`, `projectiles`,
-`remaining`, `currentBall`, `nextBall`, `aimAngle`, `shooter`, `pathLength()`,
-`pointAt(d)`, `startGame()`, `endGame()`, `togglePause()`, `updateHud()`,
-`step(dt)`, `setSeed(n)`, `setMarbles(colors, headDist)`, `restack()`,
-`setAim(x, y)`, `shoot()`, `shootAt(x, y)`, `swapBalls()`, `nextLevel()`,
-`colorsForLevel(l)`, `levelSpeed(l)`, `marblesForLevel(l)`.
+`rules.spec.js` covers the rules, the tracks, the balance and storage; `marble-shooter.spec.js`
+plays by mouse and keyboard; `marble-shooter.touch.spec.js` plays on a phone by touch alone.
+`autoRun` in `ui.js` lets them stop the clock and call `step` or `tick` themselves.
 
 ## Assumptions
 
-These were decided autonomously; each takes the simpler reading of an ambiguous
-requirement.
-
-1. **Branch name.** The task asks for a branch named after the game
-   (`marble-shooter`), but this session is pinned to the designated development
-   branch `claude/loving-euler-ja76rr` and must not push elsewhere. The work is
-   therefore developed on the designated branch; the game name is carried by the
-   folder, commit and PR title instead.
-2. **Gaps close instantly.** Real Zuma animates the back half of the chain
-   sliding forward to close a gap. Here the gap closes in the same frame the run
-   pops. This keeps the chain rigid and the maths exact, and plays essentially
-   the same.
-3. **The chain is rigid.** There is no "pushing"/"pulling" physics between
-   marble groups — the whole line moves at one speed. Inserting a shot shoves
-   the section ahead of it one marble-width toward the pit, which preserves the
-   classic penalty for a sloppy shot.
-4. **One life.** The leading marble reaching the pit ends the run outright,
-   rather than costing a life and restarting the level. Simpler to reason about
-   and to test; the score/best loop still gives the run stakes.
-5. **No fire cooldown or projectile cap.** Shots are limited only by how fast
-   the player can click. There is no rate limiter to reason about.
-6. **Missed shots are free.** A projectile that flies off the canvas is simply
-   discarded — no penalty, no marble added to the chain.
-7. **Powerups are out of scope.** No bombs, colour-swaps, slow-downs or
-   accuracy gems; the base pop/chain loop is the whole game.
-8. **Level progression is endless.** Levels keep getting harder with no final
-   level and no win screen — the game ends when the player loses.
+- "Marble Shooter" only describes the game and is no trademark we know of, so the name, folder
+  and catalogue id stay. The README compared it to a trademarked game; it no longer does.
+- One marble in the pit still ends the game, as it always did. **Try again** starts the same
+  stage with the score at zero, so a long game is not needed to see the later stages.
+- Twelve stages in place of levels without end. By the old sums level 12 had as many marbles as
+  its track had room for. Marbles and speed now grow more slowly, and the tracks get longer.
+- Stage 1 has the marbles, speed and colours it had; its track is slightly wider, to fill the board.
+- A shot that misses still costs nothing, and there is still no limit on how fast one may fire.
+- Marble Loop and Marble Spiral are similar games here. They are left alone.
+- Verses are from the King James Version, checked by script against a digital copy. Some are
+  part of a longer verse, and "…" shows words left out of the middle.
+- The branch is `marble-shooter-polish`, because `marble-shooter` still exists from when the
+  game was first built.

@@ -1,69 +1,56 @@
-# Marble Loop
+# Prepare the Way
 
-A spiral marble-shooter in the tradition of *Puzz Loop* and *Zuma*, built with
-plain HTML5 canvas and JavaScript — no build step, no dependencies.
+> "Prepare the way for the people. Build up, build up the highway! Remove the
+> stones." Isaiah 62:10
 
-A chain of coloured marbles crawls along a spiral track toward the pit at its
-centre. You sit in the middle behind a rotating launcher: fire marbles into the
-chain, land three or more of a colour together and they burst. Clear the whole
-track before the leading marble tips into the pit.
+Stones roll down the road toward the city gate. Throw stones in among them: three
+or more alike that touch are cleared away. Clear the whole road before the first
+stone blocks the gate. There are twelve roads, from the Jericho Road to the Way of
+Holiness.
 
-![Marble Loop screenshot](screenshot.png)
+![A road with stones rolling toward the gate](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any modern browser. Press **Space** (or click **Start
-Game**) to begin.
+Open `index.html` in a browser, or choose the game in the game browser.
 
-| Input | Action |
-|---|---|
-| Mouse move | Aim the launcher at the pointer |
-| Click | Fire |
-| ← / → (or A / D) | Rotate the launcher |
-| Space | Start / fire / continue to the next level |
-| S | Swap the loaded marble with the queued one |
-| P | Pause / resume |
+| To | Mouse and keyboard | Touch |
+|---|---|---|
+| Aim | Move the mouse, or ← → (A D) | Drag |
+| Throw | Click, or Space | Lift your finger |
+| Think again | | Bring your finger back to the launcher, then lift |
+| Swap the two stones | S, or click the launcher | **Swap**, or tap the launcher |
+| Pause | P | **❚❚** |
 
-- **Bursting.** Three or more touching marbles of the same colour burst the
-  instant they line up — including the marble you just fired.
-- **Combos.** A burst leaves a hole, and the marbles behind it rush forward to
-  close it. If the two ends that meet match, they burst too. Every burst within
-  1.4 s of the last one raises the multiplier, up to **×5** — chaining is where
-  the points are.
-- **Loaded colours** are drawn only from colours still on the track, so a shot is
-  never wasted. Hold a colour back with **S** when the shot you want isn't the
-  one you're holding.
-- **Insertion is on your side.** A marble slotted into a packed chain pushes the
-  marbles *behind* it backwards, buying you a little distance — except a shot
-  landing ahead of the leader, which has nothing to push against.
-- **Levels** get longer, faster and more colourful. Clearing one is worth
-  `100 × level`.
-
-There is one life: the run ends the moment the leading marble reaches the pit.
-Your best score is kept in the browser's local storage.
+- **Combos.** The stones behind a gap rush forward to close it. If the ends that
+  meet make three alike, they go too. Each clearing within 1.4 seconds of the last is
+  worth more, up to five times.
+- **A throw buys ground.** A stone set into the line pushes the ones behind it back.
+  One that lands in front of the leader does not.
+- **Ringed stones** appear from the third road. Clear one with a white ring (❚❚) and
+  the stones rest for four seconds; a gold ring (◀◀) rolls them back up the road.
+- **Every colour has its own sign**, so the game does not depend on telling colours
+  apart.
+- **Three lives.** If the gate is blocked the road starts again, with the score you
+  brought to it.
 
 ## Scoring
 
-| Event | Points |
+| For | Points |
 |---|---|
-| Burst of `n` marbles | `10 × n × combo` |
-| Combo multiplier | ×1 up to ×5 |
-| Level cleared | `100 × level` |
+| Clearing `n` stones | `10 × n × combo` |
+| Clearing a road | `100 × its number` |
+| Each life left after the last road | `500` |
 
-## Files
-
-| File | Purpose |
-|---|---|
-| `index.html` | Canvas, HUD and overlay markup |
-| `style.css` | Arcade shell, HUD and overlay styling |
-| `game.js` | Track, chain, launcher, scoring and rendering |
-| `DESIGN.md` | How the code works, and the assumptions behind it |
-| `tests/marbleloop.spec.js` | Playwright test suite |
+The best five scores are kept in the browser with the names you give, and open from
+**High scores** on the home screen. A road once reached can be chosen there too.
 
 ## Tests
 
 From the repository root:
 
-```powershell
-npx playwright test MarbleLoop/tests/
+```sh
+npx playwright test MarbleLoop
 ```
+
+How it works is in [DESIGN.md](DESIGN.md).
