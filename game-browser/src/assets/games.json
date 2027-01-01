@@ -1188,6 +1188,15 @@
     "thumbnail": "games/StainedGlassHop/screenshot.png"
   },
   {
+    "id": "stones-of-remembrance",
+    "name": "Stones of Remembrance",
+    "description": "Push the memorial stones out of the Jordan riverbed and set them up at Gilgal",
+    "category": "Puzzle",
+    "dir": "StonesOfRemembrance",
+    "path": "games/StonesOfRemembrance/index.html",
+    "thumbnail": "games/StonesOfRemembrance/screenshot.png"
+  },
+  {
     "id": "sudoku",
     "name": "Sudoku",
     "description": "Fill every row, column and box with 1 to 9: twelve puzzles, easy to hard",
