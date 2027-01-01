@@ -1,0 +1,150 @@
+// Bible Words: the twelve scrolls. Each holds six words from one part of the
+// Bible; a game hides three of them. Verses are from the King James Version,
+// some shortened, with '…' wherever words were left out.
+
+const SCROLLS = [
+    {
+        name: 'In the Beginning',
+        from: 'Genesis 1',
+        words: [
+            { word: 'light', ref: 'Genesis 1:3', verse: 'And God said, Let there be light: and there was light.' },
+            { word: 'earth', ref: 'Genesis 1:1', verse: 'In the beginning God created the heaven and the earth.' },
+            { word: 'night', ref: 'Genesis 1:5', verse: 'And God called the light Day, and the darkness he called Night.' },
+            { word: 'stars', ref: 'Genesis 1:16', verse: 'And God made two great lights… he made the stars also.' },
+            { word: 'grass', ref: 'Genesis 1:11', verse: 'And God said, Let the earth bring forth grass, the herb yielding seed.' },
+            { word: 'fruit', ref: 'Genesis 1:29', verse: 'Every tree, in the which is the fruit of a tree yielding seed; to you it shall be for meat.' },
+        ],
+    },
+    {
+        name: 'The Ark and the Rainbow',
+        from: 'Genesis 6 to 9',
+        words: [
+            { word: 'flood', ref: 'Genesis 9:11', verse: 'Neither shall there any more be a flood to destroy the earth.' },
+            { word: 'raven', ref: 'Genesis 8:7', verse: 'And he sent forth a raven, which went forth to and fro.' },
+            { word: 'olive', ref: 'Genesis 8:11', verse: 'And, lo, in her mouth was an olive leaf pluckt off.' },
+            { word: 'cloud', ref: 'Genesis 9:13', verse: 'I do set my bow in the cloud, and it shall be for a token of a covenant.' },
+            { word: 'pitch', ref: 'Genesis 6:14', verse: 'And shalt pitch it within and without with pitch.' },
+            { word: 'rooms', ref: 'Genesis 6:14', verse: 'Make thee an ark of gopher wood; rooms shalt thou make in the ark.' },
+        ],
+    },
+    {
+        name: 'The Family of Abraham',
+        from: 'Genesis 12 to 50',
+        words: [
+            { word: 'abram', ref: 'Genesis 12:4', verse: 'So Abram departed, as the LORD had spoken unto him.' },
+            { word: 'sarah', ref: 'Genesis 21:6', verse: 'And Sarah said, God hath made me to laugh.' },
+            { word: 'isaac', ref: 'Genesis 21:3', verse: 'And Abraham called the name of his son that was born unto him… Isaac.' },
+            { word: 'jacob', ref: 'Genesis 29:20', verse: 'And Jacob served seven years for Rachel.' },
+            { word: 'judah', ref: 'Genesis 49:10', verse: 'The sceptre shall not depart from Judah.' },
+            { word: 'dream', ref: 'Genesis 41:25', verse: 'And Joseph said unto Pharaoh, The dream of Pharaoh is one.' },
+        ],
+    },
+    {
+        name: 'Out of Bondage',
+        from: 'Exodus',
+        words: [
+            { word: 'moses', ref: 'Exodus 3:4', verse: 'God called unto him out of the midst of the bush, and said, Moses, Moses..' },
+            { word: 'aaron', ref: 'Exodus 4:14', verse: 'Is not Aaron the Levite thy brother? I know that he can speak well.' },
+            { word: 'egypt', ref: 'Exodus 20:2', verse: 'I am the LORD thy God, which have brought thee out of the land of Egypt.' },
+            { word: 'manna', ref: 'Exodus 16:35', verse: 'And the children of Israel did eat manna forty years.' },
+            { word: 'sinai', ref: 'Exodus 19:20', verse: 'And the LORD came down upon mount Sinai, on the top of the mount.' },
+            { word: 'bread', ref: 'Exodus 16:4', verse: 'Behold, I will rain bread from heaven for you.' },
+        ],
+    },
+    {
+        name: 'Into the Promised Land',
+        from: 'Numbers to Ruth',
+        words: [
+            { word: 'caleb', ref: 'Numbers 13:30', verse: 'And Caleb stilled the people before Moses, and said, Let us go up at once.' },
+            { word: 'spies', ref: 'Joshua 6:23', verse: 'And the young men that were spies went in, and brought out Rahab.' },
+            { word: 'honey', ref: 'Numbers 14:8', verse: 'A land which floweth with milk and honey.' },
+            { word: 'glean', ref: 'Ruth 2:2', verse: 'Let me now go to the field, and glean ears of corn.' },
+            { word: 'naomi', ref: 'Ruth 1:22', verse: 'So Naomi returned, and Ruth the Moabitess, her daughter in law, with her.' },
+            { word: 'tribe', ref: 'Joshua 4:2', verse: 'Take you twelve men out of the people, out of every tribe a man.' },
+        ],
+    },
+    {
+        name: 'Shepherds and Kings',
+        from: '1 Samuel to 1 Kings',
+        words: [
+            { word: 'david', ref: '1 Samuel 16:23', verse: 'David took an harp, and played with his hand: so Saul was refreshed.' },
+            { word: 'jesse', ref: '1 Samuel 16:1', verse: 'I will send thee to Jesse the Beth-lehemite.' },
+            { word: 'sling', ref: '1 Samuel 17:40', verse: 'And his sling was in his hand: and he drew near to the Philistine.' },
+            { word: 'stone', ref: '1 Samuel 7:12', verse: 'Then Samuel took a stone… and called the name of it Eben-ezer.' },
+            { word: 'queen', ref: '1 Kings 10:1', verse: 'The queen of Sheba heard of the fame of Solomon.' },
+            { word: 'cedar', ref: '1 Kings 6:18', verse: 'All was cedar; there was no stone seen.' },
+        ],
+    },
+    {
+        name: 'Songs of Praise',
+        from: 'Psalms',
+        words: [
+            { word: 'psalm', ref: 'Psalm 98:5', verse: 'Sing unto the LORD with the harp; with the harp, and the voice of a psalm.' },
+            { word: 'heart', ref: 'Psalm 51:10', verse: 'Create in me a clean heart, O God; and renew a right spirit within me.' },
+            { word: 'glory', ref: 'Psalm 19:1', verse: 'The heavens declare the glory of God; and the firmament sheweth his handywork.' },
+            { word: 'mercy', ref: 'Psalm 23:6', verse: 'Surely goodness and mercy shall follow me all the days of my life.' },
+            { word: 'bless', ref: 'Psalm 103:1', verse: 'Bless the LORD, O my soul: and all that is within me, bless his holy name.' },
+            { word: 'harps', ref: 'Psalm 137:2', verse: 'We hanged our harps upon the willows in the midst thereof.' },
+        ],
+    },
+    {
+        name: 'Words of the Wise',
+        from: 'Proverbs',
+        words: [
+            { word: 'trust', ref: 'Proverbs 3:5', verse: 'Trust in the LORD with all thine heart; and lean not unto thine own understanding.' },
+            { word: 'anger', ref: 'Proverbs 15:1', verse: 'A soft answer turneth away wrath: but grievous words stir up anger.' },
+            { word: 'truth', ref: 'Proverbs 23:23', verse: 'Buy the truth, and sell it not.' },
+            { word: 'crown', ref: 'Proverbs 17:6', verse: "Children's children are the crown of old men." },
+            { word: 'merry', ref: 'Proverbs 17:22', verse: 'A merry heart doeth good like a medicine.' },
+            { word: 'sweet', ref: 'Proverbs 3:24', verse: 'Yea, thou shalt lie down, and thy sleep shall be sweet.' },
+        ],
+    },
+    {
+        name: 'The Prophets Speak',
+        from: 'Isaiah to Jonah',
+        words: [
+            { word: 'jonah', ref: 'Jonah 1:17', verse: 'Now the LORD had prepared a great fish to swallow up Jonah.' },
+            { word: 'lions', ref: 'Daniel 6:22', verse: "My God hath sent his angel, and hath shut the lions' mouths." },
+            { word: 'wings', ref: 'Isaiah 40:31', verse: 'They shall mount up with wings as eagles; they shall run, and not be weary.' },
+            { word: 'child', ref: 'Isaiah 9:6', verse: 'For unto us a child is born, unto us a son is given.' },
+            { word: 'fiery', ref: 'Daniel 3:17', verse: 'Our God whom we serve is able to deliver us from the burning fiery furnace.' },
+            { word: 'wheel', ref: 'Ezekiel 1:16', verse: 'Their work was as it were a wheel in the middle of a wheel.' },
+        ],
+    },
+    {
+        name: 'Good Tidings',
+        from: 'The four Gospels',
+        words: [
+            { word: 'angel', ref: 'Luke 2:10', verse: 'And the angel said unto them, Fear not: for, behold, I bring you good tidings of great joy.' },
+            { word: 'jesus', ref: 'Matthew 1:21', verse: 'Thou shalt call his name JESUS: for he shall save his people from their sins.' },
+            { word: 'myrrh', ref: 'Matthew 2:11', verse: 'They presented unto him gifts; gold, and frankincense, and myrrh.' },
+            { word: 'risen', ref: 'Matthew 28:6', verse: 'He is not here: for he is risen, as he said.' },
+            { word: 'cross', ref: 'John 19:19', verse: 'And Pilate wrote a title, and put it on the cross.' },
+            { word: 'peter', ref: 'Matthew 16:18', verse: 'Thou art Peter, and upon this rock I will build my church.' },
+        ],
+    },
+    {
+        name: 'He Spake in Parables',
+        from: 'Matthew and Luke',
+        words: [
+            { word: 'lamps', ref: 'Matthew 25:4', verse: 'But the wise took oil in their vessels with their lamps.' },
+            { word: 'wheat', ref: 'Matthew 13:30', verse: 'But gather the wheat into my barn.' },
+            { word: 'sheep', ref: 'Luke 15:6', verse: 'Rejoice with me; for I have found my sheep which was lost.' },
+            { word: 'pearl', ref: 'Matthew 13:46', verse: 'When he had found one pearl of great price, went and sold all that he had, and bought it.' },
+            { word: 'tares', ref: 'Matthew 13:25', verse: 'But while men slept, his enemy came and sowed tares among the wheat.' },
+            { word: 'house', ref: 'Matthew 7:24', verse: 'A wise man, which built his house upon a rock.' },
+        ],
+    },
+    {
+        name: 'Unto All the World',
+        from: 'Acts to Revelation',
+        words: [
+            { word: 'faith', ref: 'Hebrews 11:1', verse: 'Now faith is the substance of things hoped for, the evidence of things not seen.' },
+            { word: 'grace', ref: 'Ephesians 2:8', verse: 'For by grace are ye saved through faith; and that not of yourselves: it is the gift of God.' },
+            { word: 'peace', ref: 'Philippians 4:7', verse: 'And the peace of God, which passeth all understanding, shall keep your hearts and minds.' },
+            { word: 'silas', ref: 'Acts 16:25', verse: 'And at midnight Paul and Silas prayed, and sang praises unto God.' },
+            { word: 'titus', ref: 'Titus 1:4', verse: 'To Titus, mine own son after the common faith.' },
+            { word: 'alpha', ref: 'Revelation 22:13', verse: 'I am Alpha and Omega, the beginning and the end, the first and the last.' },
+        ],
+    },
+];

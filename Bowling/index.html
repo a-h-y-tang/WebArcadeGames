@@ -2,41 +2,75 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Bowling</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Bowling</h1>
-        <div id="hud">
-            <span>Frame: <strong id="frame-no">1</strong></span>
-            <span>Total: <strong id="total">0</strong></span>
+    <main id="play">
+        <div id="board-wrap">
+            <canvas id="canvas" role="img" aria-label="A bowling lane seen from above, with the pins at the far end"></canvas>
         </div>
-        <div id="playfield">
-            <div id="canvas-wrapper">
-                <canvas id="canvas" width="420" height="560"></canvas>
-                <div id="overlay" class="visible">
-                    <p id="overlay-title">Bowling</p>
-                    <p id="overlay-score"></p>
-                    <p id="overlay-sub">Aim with ← → (or the mouse) and bowl with Space / click.</p>
-                    <button id="btn-start">Start Game</button>
+        <header class="hud">
+            <div class="stat"><span class="label">Lane</span><strong id="lane-no"></strong></div>
+            <div class="stat"><span class="label">Frame</span><strong id="frame-no"></strong></div>
+            <div class="stat"><span class="label">Total</span><strong id="total"></strong></div>
+            <div class="stat"><span class="label">To pass</span><strong id="target"></strong></div>
+            <button id="btn-menu" type="button">Menu</button>
+        </header>
+        <p id="lane-about"></p>
+        <div id="scorecard"></div>
+        <p id="message" role="status"></p>
+        <div class="tools">
+            <button id="btn-left" type="button" aria-label="Aim left">◀</button>
+            <button id="btn-bowl" type="button" class="primary">Bowl</button>
+            <button id="btn-right" type="button" aria-label="Aim right">▶</button>
+        </div>
+        <p id="controls-hint"><kbd>←</kbd> <kbd>→</kbd> or the mouse to aim &nbsp; <kbd>Space</kbd> or a click to bowl &nbsp; <kbd>R</kbd> start again &nbsp; <kbd>Esc</kbd> pause</p>
+    </main>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <div class="card">
+            <h1 id="overlay-title">Bowling</h1>
+            <p id="overlay-score"></p>
+            <p id="overlay-verse"></p>
+            <p id="overlay-sub"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
                 </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Lane</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous lane">◀</button>
+                <div aria-live="polite"><strong id="pick-name"></strong><span id="pick-about"></span></div>
+                <button id="btn-next" type="button" aria-label="Next lane">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-start" type="button" class="primary">Start Game</button>
+                <button id="btn-again" type="button" hidden>Bowl again</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Home</button>
             </div>
         </div>
-        <div id="scorecard"></div>
-        <p id="controls-hint">← → / A D or mouse to aim &nbsp;·&nbsp; Space / click to bowl &nbsp;·&nbsp; R to restart</p>
     </div>
-    <script src="game.js"></script>
+
+    <script src="lanes.js"></script>
+    <script src="rules.js"></script>
+    <script src="scores.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            pad: 'leftright',
-            padRepeat: 60,
-            buttons: [{ label: 'Bowl', key: ' ' }],
-            drag: '#canvas',
-            hint: 'Drag across the lane or use ◀ ▶ to aim · tap the lane or Bowl to bowl',
-            say: [['Aim with ← → (or the mouse) and bowl with Space / click.', 'Drag or use ◀ ▶ to aim, then tap Bowl.'], [/Space \/ click/g, 'Bowl'], [/Press Space/g, 'Tap Bowl']],
+            fit: false, // the game sizes its own lane: see fitLane()
+            hide: '#controls-hint',
+            say: [['with ← → or the mouse, and bowl with Space or a click', 'by dragging across the lane, and tap it to bowl'], [/^Press Esc to go on$/, 'Tap Carry on']],
         });
     </script>
 </body>

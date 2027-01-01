@@ -1,45 +1,57 @@
 # Golf Solitaire
 
-A fast, light game of patience. Thirty-five cards are dealt face-up into **seven
-columns of five**. Clear them all onto a single **foundation** by playing cards
-that run **one rank up or down** from the current foundation card. Flip the
-**stock** whenever you get stuck.
+> Let us run with patience the race that is set before us.
+> — Hebrews 12:1
+
+A quick game of patience. Clear seven columns of five cards onto one foundation, going up
+or down a rank at a time. There are twelve chosen holes, from gentle to hard, and random
+deals. Every one of them can be cleared.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Golf Solitaire](screenshot.png)
 
 ## How to play
 
-1. The exposed (bottom) card of any column can be played onto the foundation if
-   its rank is exactly **one higher or one lower** than the foundation card.
-   Ace is low, King is high — and there's **no wrap-around** (a King does not
-   play on an Ace).
-2. **Click a column** to play its bottom card. Playable columns glow gold.
-3. When no column can play, **click the stock** (or press **Space**) to flip its
-   next card onto the foundation.
-4. **Clear all 35 tableau cards to win.** If the stock runs out and nothing can
-   be played, the hole is over — your score is the number of cards you cleared.
+- The bottom card of any column can go on the foundation if it is **one rank higher or
+  lower**. Suits do not matter. An ace does not go on a king, nor a king on an ace.
+- Cards that go are ringed in gold.
+- When none goes, or whenever you like, flip the next card of the **stock**.
+- Clear all 35 cards to open the next hole. If you run out of moves you can take some
+  back, start again, or finish there and keep your points.
 
-Your best (most cards cleared) is saved in the browser (`localStorage`).
+| Key | Button | Action |
+|---|---|---|
+| `1` to `7` | the columns | play the bottom card of that column |
+| `Space` or `Enter` | the stock | flip the next card |
+| `U` or `Ctrl`+`Z` | Undo | take back the last move |
+| `R` | Restart | deal the same cards again; Undo brings your game back |
+| `H` | Hint | show the next move of a way to clear the hole, or say there is none left |
+| `N` | Random deal, on the menu | deal a new game, asking first if one is in hand |
+| `Esc` or `M` | Menu | leave the table; the game is kept |
 
-## Controls
+It plays on a phone, upright or sideways, and on any size of window.
 
-| Action | Input |
+## Scoring
+
+| | Points |
 |---|---|
-| Play a column's bottom card | **click the column** |
-| Flip the stock | **click the stock** or **Space / Enter** |
-| New deal | **N** |
+| Cards played without a flip between them | 10, then 20, then 30, and so on |
+| Clearing the columns | 500 |
+| One of the twelve holes, cleared | 100 times its number |
+| A random deal, cleared | 500 |
+| Each card left in the stock, once cleared | 50 |
+| Each undo | −20 |
+| Each hint | −50 |
 
-## Playing
-
-Open `index.html` directly in a browser — no build step or server required.
-
-## Design
-
-See [DESIGN.md](DESIGN.md) for the rules, the pure `canPlay` predicate, the state
-model, and the testing approach.
+A cleared hole never pays less than 100. The best five scores are kept in the browser with
+the names you give them. Open them with **High scores** on the menu. The game is saved
+after every move, so you can close the page and go on later.
 
 ## Tests
-
-Playwright tests live in `tests/golfsolitaire.spec.js`. From the repo root:
 
 ```powershell
 npx playwright test GolfSolitaire/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how it works.

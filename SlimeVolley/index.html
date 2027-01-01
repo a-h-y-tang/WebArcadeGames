@@ -13,6 +13,7 @@
             <div class="stats">
                 <div class="stat"><span class="label">You</span><span id="score-p1">0</span></div>
                 <div class="stat"><span class="label" id="rival-name">Rival</span><span id="score-p2">0</span></div>
+                <div class="stat"><span class="label">Points</span><span id="points">0</span></div>
                 <div class="stat"><span class="label">Round</span><span id="round">1/12</span></div>
                 <div class="stat"><span class="label">Rally</span><span id="rally">0</span></div>
                 <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
@@ -20,22 +21,45 @@
         </header>
 
         <div class="board-wrap">
-            <canvas id="canvas" width="600" height="400" aria-label="Volleyball court"></canvas>
+            <canvas id="canvas" width="600" height="400" role="img" aria-label="Volleyball court"></canvas>
             <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">SLIME VOLLEY</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <div id="picker" class="picker">
-                    <button id="btn-prev" aria-label="Previous rival">◀</button>
-                    <div class="pick" aria-live="polite">
-                        <strong id="pick-name"></strong>
-                        <span id="pick-note"></span>
+                <div id="menu-panel" class="panel">
+                    <h2 id="overlay-title">SLIME VOLLEY</h2>
+                    <p id="overlay-score"></p>
+                    <p id="overlay-sub">Press Space or click Start to play</p>
+                    <form id="name-form" hidden>
+                        <label for="name-input">A top five score! Sign your name</label>
+                        <div class="row">
+                            <input id="name-input" type="text" maxlength="12" placeholder="Player" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                            <button type="submit">Save</button>
+                        </div>
+                    </form>
+                    <div id="picker" class="picker">
+                        <button id="btn-prev" type="button" aria-label="Previous rival">◀</button>
+                        <div class="pick" aria-live="polite">
+                            <strong id="pick-name"></strong>
+                            <span id="pick-note"></span>
+                        </div>
+                        <button id="btn-next" type="button" aria-label="Next rival">▶</button>
                     </div>
-                    <button id="btn-next" aria-label="Next rival">▶</button>
+                    <div class="row">
+                        <button id="btn-start" type="button">Start Match</button>
+                        <button id="btn-scores" type="button">High Scores</button>
+                        <button id="btn-leave" type="button" hidden>Leave Match</button>
+                    </div>
                 </div>
-                <button id="btn-start">Start Match</button>
+                <div id="scores-panel" class="panel" hidden>
+                    <h2>High Scores</h2>
+                    <p id="scores-empty">No scores yet. Finish a match to sign the list.</p>
+                    <table id="scores">
+                        <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Points</th><th scope="col">Rival</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                    <button id="btn-back" type="button">Back</button>
+                </div>
             </div>
         </div>
+        <p id="live" class="sr-only" role="status"></p>
 
         <div class="help">
             <p><kbd>←</kbd> <kbd>→</kbd> move</p>
@@ -46,6 +70,7 @@
         </div>
     </main>
 
+    <script src="scores.js"></script>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>

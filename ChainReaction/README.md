@@ -1,52 +1,70 @@
 # Chain Reaction
 
-A two-player hotseat strategy game of explosive cascades. Drop orbs into cells;
-when a cell fills past its neighbour count it **explodes**, flinging an orb into
-each neighbour and **capturing** them. Explosions set off more explosions —
-a single well-placed orb can flip the whole board from one colour to the other.
-Wipe out your opponent's orbs to win.
+Plant flowers until a plot is full. It bursts, and its flowers take over the plots
+around it, which may burst in turn. Play the computer in twelve fields, or a friend at
+the same screen.
 
-![Chain Reaction screenshot](screenshot.png)
+> Consider the lilies of the field, how they grow. — Matthew 6:28
+
+![Chain Reaction](screenshot.png)
 
 ## How to play
 
-- **Red** and **Blue** take turns (same mouse). Red moves first.
-- Click any **empty** cell or a cell **you already own** to drop an orb in it.
-  You can't drop into a cell your opponent owns.
-- Each cell's **critical mass** equals its number of orthogonal neighbours:
-  **2** in the corners, **3** on the edges, **4** in the middle.
-- Fill a cell to its critical mass and it explodes: one orb goes to each
-  neighbour and those cells become yours — potentially detonating them too, in a
-  chain reaction.
-- Capture **every** orb on the board (after both players have moved at least
-  once) and you win.
+Open `index.html` in a browser. There is nothing to install. It works with a mouse, a
+keyboard or a touch screen.
 
-## Controls
+You are red and go first. Each turn, plant one flower in an empty plot or one of your
+own.
 
-| Input | Action |
-|-------|--------|
-| Mouse click | Drop an orb in the clicked cell |
-| `R` | New game |
-| New Game button | New game |
+- The dots in a plot show how many flowers it needs: one for each plot beside it. That
+  is **2** in a corner, **3** on an edge and **4** in the middle, and fewer beside
+  water, trees, grass or stones.
+- When a plot has them all it **bursts**. One flower goes into each plot beside it, and
+  any flowers already there become yours.
+- Take every blue flower and you win.
 
-## Strategy tips
+A lighter brown plot is one flower away from bursting.
 
-- Cells next to your opponent's near-critical cells are dangerous — one
-  explosion can capture them.
-- Corners (critical mass 2) explode quickly and are strong footholds.
-- Set up your own chains: a line of near-critical cells can cascade across the
-  board in a single move.
+### Controls
 
-## Running
+| Action | Keyboard or mouse | Phone or tablet |
+|---|---|---|
+| Plant a flower | Click a plot, or the arrow keys and **Enter** | Tap a plot |
+| Take back a turn | **U** or Undo | Undo |
+| Hint | **H** or Hint | Hint |
+| Start this field again | **R** or Restart | Restart |
+| Menu | **M** or Menu (**Esc** closes it) | Menu |
 
-Open `index.html` directly in any modern browser — no build step or server
-required.
+### The journey
 
-## Development
+- Win a field to go on to the next. Blue plays better as you go on.
+- You have three tries. Losing uses one.
+- A win pays 100 points, 20 for each field number and 5 for each turn fewer than the
+  field has plots, less 30 for each hint, undo or restart, but never under 50.
+- The five best scores are kept in your browser with the name you sign. See them with
+  **High scores** on the menu.
+- Your journey is saved after every turn. Close the page and continue later, or choose
+  **End journey** on the menu to sign your score.
+- Once you have reached a field you can start from it, with a score of 0.
 
-See [DESIGN.md](DESIGN.md) for the concept, rules, and implementation notes.
-Tests live in `tests/` and run with Playwright from the repo root:
+### Two players
 
-```
+**Two players** on the menu is a game for two at one screen, red against blue. Undo and
+hints are free, and it is saved apart from your journey.
+
+### Tips
+
+- Corners fill quickly and are hard to take.
+- Do not plant beside a blue plot that is ready to burst, unless yours will burst first.
+- A row of plots that are all ready will burst one after another.
+
+## Tests
+
+From the repository root:
+
+```powershell
+npm install
 npx playwright test ChainReaction/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how the code works.

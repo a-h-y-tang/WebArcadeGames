@@ -1,502 +1,256 @@
+// Ark Loading: the game. All the state is here; draw.js shows it, and ui.js turns
+// presses into the calls below.
+
+const HINT_MOVES = 5; // what a hint costs
+
+let state = 'idle';   // idle, playing, paused, cleared (between rooms) or over
+let won = false;      // over, by loading the twelfth room
+let level = 1;
+let score = 0;
+let earned = 0;       // what the last room paid
+enterEndedGame();
+let reached = loadReached();
+let fewest = loadFewest();
+
+let room = null;      // see board.js
+let position = null;  // { noah, crates }
+let aim = 0;
+let moves = 0;        // spent, plus one for each step in the trail
+let spent = 0;        // on hints
+let trail = [];       // the steps so far: { dir, before }, with the position each began from
+let dropped = null;   // { position, spent, trail } as it was before a reset
+let hint = null;      // the push just shown: { crate, dir }
+
 // ---------------------------------------------------------------------------
-// Sokoban — push every crate onto a goal square. Pure, deterministic grid
-// logic: `move`, `undo`, `reset`, `loadLevel` and `isSolved` are all exposed
-// on `window` so the Playwright suite can drive the game without pixels.
-//
-// Cell symbols in a level's ASCII rows:
-//   #  wall      (space) floor      .  goal
-//   $  crate     *  crate-on-goal   @  player     +  player-on-goal
+// A game
 // ---------------------------------------------------------------------------
 
-// Levels are authored as arrays of equal-width ASCII rows. Every one has
-// exactly one player and an equal, non-zero number of crates and goals. All
-// are verified solvable.
-const LEVELS = [
-    // 1 — one crate, straight push (teaches the basic move)
-    [
-        '#######',
-        '#     #',
-        '#@ $ .#',
-        '#     #',
-        '#######',
-    ],
-    // 2 — push a crate around a corner
-    [
-        '#######',
-        '#@    #',
-        '# $   #',
-        '#   . #',
-        '#     #',
-        '#######',
-    ],
-    // 3 — two crates, two goals
-    [
-        '#######',
-        '#  .  #',
-        '#  $  #',
-        '#.$@  #',
-        '#     #',
-        '#######',
-    ],
-    // 4 — a small room with a detour
-    [
-        '#######',
-        '#  .  #',
-        '# #$# #',
-        '# $@. #',
-        '# ### #',
-        '#     #',
-        '#######',
-    ],
-    // 5 — three crates
-    [
-        '########',
-        '#      #',
-        '# .$.$ #',
-        '#  @   #',
-        '# $ .  #',
-        '#      #',
-        '########',
-    ],
-    // 6 — classic tight squeeze
-    [
-        '########',
-        '#. #   #',
-        '#  $ . #',
-        '# $#$  #',
-        '#  . @ #',
-        '#      #',
-        '########',
-    ],
-];
-
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const levelEl = document.getElementById('level');
-const movesEl = document.getElementById('moves');
-const pushesEl = document.getElementById('pushes');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-const btnUndo = document.getElementById('btn-undo');
-const btnReset = document.getElementById('btn-reset');
-const btnNext = document.getElementById('btn-next');
-
-// --- Canonical mutable state (kept on window so refs stay stable for tests) ---
-window.player = { x: 0, y: 0 };
-window.crates = [];              // array of { x, y }
-window.state = 'start';          // 'start' | 'running' | 'solved' | 'won'
-window.LEVELS = LEVELS;
-
-const player = window.player;
-const crates = window.crates;
-
-let staticGrid = [];             // 2D array: 'wall' | 'floor' | 'goal'
-let gridW = 0, gridH = 0;
-let levelIndex = 0;              // index into LEVELS
-let levelKey = '0';              // localStorage key suffix for "best"
-let currentRows = null;          // the source rows of the loaded level
-let moves = 0, pushes = 0;
-let history = [];
-
-function setState(v) {
-    window.state = v;
+/** What room `n` pays at the most. Later rooms are harder, so they pay more. */
+function worthOf(n) {
+    return 100 * n;
 }
 
-// ---------------------------------------------------------------------------
-// Level loading
-// ---------------------------------------------------------------------------
-function applyRows(rows) {
-    currentRows = rows.slice();
-    gridH = rows.length;
-    gridW = Math.max(...rows.map((r) => r.length));
-    staticGrid = [];
-    crates.length = 0;
-    for (let y = 0; y < gridH; y++) {
-        const line = rows[y];
-        const gridRow = [];
-        for (let x = 0; x < gridW; x++) {
-            const ch = line[x] || ' ';
-            switch (ch) {
-                case '#':
-                    gridRow.push('wall');
-                    break;
-                case '.':
-                    gridRow.push('goal');
-                    break;
-                case '$':
-                    gridRow.push('floor');
-                    crates.push({ x, y });
-                    break;
-                case '*':
-                    gridRow.push('goal');
-                    crates.push({ x, y });
-                    break;
-                case '@':
-                    gridRow.push('floor');
-                    player.x = x;
-                    player.y = y;
-                    break;
-                case '+':
-                    gridRow.push('goal');
-                    player.x = x;
-                    player.y = y;
-                    break;
-                default:
-                    gridRow.push('floor');
-            }
-        }
-        staticGrid.push(gridRow);
-    }
-    moves = 0;
-    pushes = 0;
-    history = [];
+/** Full pay for the aim or fewer, then in proportion, down to a quarter. */
+function pointsFor(n, taken, target) {
+    return Math.round(worthOf(n) * Math.max(0.25, Math.min(1, target / taken)));
 }
 
-// Load a built-in level by index; resets counters and shows level N+1.
-function loadLevel(n) {
-    levelIndex = ((n % LEVELS.length) + LEVELS.length) % LEVELS.length;
-    levelKey = String(levelIndex);
-    applyRows(LEVELS[levelIndex]);
-    setState('running');
+function setPosition(next) {
+    position = next;
+    spent = 0;
+    trail = [];
+    dropped = hint = null;
+    placeAll();
+}
+
+function setOut(n) {
+    level = n;
+    aim = ROOMS[n - 1].aim;
+    room = makeRoom(ROOMS[n - 1].plan);
+    setPosition(room.start);
+}
+
+function begin() {
+    state = 'playing';
+    changed();
     hideOverlay();
-    updateHud();
-    draw();
-    return true;
 }
 
-// Load an arbitrary level (used by the test suite). Best is stored under
-// the 'custom' key so it never collides with the built-in levels.
-function loadCustomLevel(rows) {
-    levelKey = 'custom';
-    applyRows(rows);
-    setState('running');
+function startGame(n) {
+    score = 0;
+    won = false;
+    setOut(n);
+    begin();
+}
+
+/** Goes on with a saved game. A path that cannot be walked again is dropped. */
+function resumeSaved(saved) {
+    score = saved.score;
+    won = false;
+    setOut(saved.room);
+    const walked = isCount(saved.spent) ? retrace(saved.path) : null;
+    if (walked) {
+        trail = walked.trail;
+        position = walked.position;
+        spent = saved.spent;
+        placeAll();
+    }
+    begin();
+}
+
+/** Walks a saved path from the start of the room, or returns null. */
+function retrace(path) {
+    if (typeof path !== 'string') return null;
+    let at = room.start;
+    const steps = [];
+    for (const letter of path) {
+        const dir = DIRS.find((d) => d[0] === letter);
+        const next = dir && stepFrom(room, at, dir);
+        if (!next || isLoaded(room, next)) return null;
+        steps.push({ dir, before: at });
+        at = next;
+    }
+    return { trail: steps, position: at };
+}
+
+/** Undo can still bring back what this gives up. After a room is loaded, it is done again. */
+function resetRoom() {
+    if (state === 'cleared') {
+        score -= earned;
+        setOut(level);
+        begin();
+    } else if (state === 'playing') {
+        const before = trail.length || spent ? { position, spent, trail } : dropped;
+        setOut(level);
+        dropped = before;
+        changed();
+    }
+}
+
+function finishRoom() {
+    earned = pointsFor(level, moves, aim);
+    score += earned;
+    hint = null;
+    keepFewest(level, moves);
+    fewest = loadFewest();
+    if (level === ROOMS.length) {
+        won = true;
+        endGame();
+        return;
+    }
+    state = 'cleared';
+    openRoom(level + 1);
+    changed();
+    showScreen('cleared');
+}
+
+function openRoom(n) {
+    reached = Math.max(loadReached(), n); // another tab may have gone further
+    store.set(REACHED_KEY, reached);
+}
+
+/** On to the next room. One left unfinished pays nothing. */
+function nextRoom() {
+    if (level === ROOMS.length) return;
+    openRoom(level + 1);
+    setOut(level + 1);
+    begin();
+}
+
+function endGame() {
+    state = 'over';
+    changed();
+    showScreen(won ? 'won' : 'over');
+}
+
+function pauseGame(name = 'paused') {
+    if (state !== 'playing') return;
+    state = 'paused';
+    showScreen(name);
+}
+
+function resumeGame() {
+    if (state !== 'paused') return;
+    state = 'playing';
     hideOverlay();
+}
+
+/** After anything that counts: the figures are redrawn, and the game is saved as it stands. */
+function changed() {
+    moves = spent + trail.length;
+    let saved = { room: level, score, spent, path: trail.map(({ dir }) => dir[0]).join('') };
+    if (state === 'over') saved = { room: level, score, ended: true };
+    if (state === 'cleared') saved = { room: level + 1, score };
+    store.set(GAME_KEY, JSON.stringify(saved));
     updateHud();
-    draw();
+}
+
+// ---------------------------------------------------------------------------
+// Moving Noah
+// ---------------------------------------------------------------------------
+
+/** Takes one step, pushing a crate if one is in the way. Says whether it could. */
+function move(dir) {
+    if (state !== 'playing') return false;
+    const next = stepFrom(room, position, dir);
+    if (!next) return false;
+    if (next.pushed !== null) hint = null;
+    trail.push({ dir, before: position });
+    position = next;
+    moves = spent + trail.length;
+    showStep(dir);
+    clearNotice();
+    if (isLoaded(room, position)) finishRoom();
+    else changed();
     return true;
 }
 
-// Set up a level for display without starting play (used at page load).
-function initLevel(n) {
-    levelIndex = n;
-    levelKey = String(n);
-    applyRows(LEVELS[n]);
-    updateHud();
-    draw();
-}
-
-// ---------------------------------------------------------------------------
-// Queries
-// ---------------------------------------------------------------------------
-function isWall(x, y) {
-    if (y < 0 || y >= gridH || x < 0 || x >= gridW) return true;
-    return staticGrid[y][x] === 'wall';
-}
-
-function crateAt(x, y) {
-    for (let i = 0; i < crates.length; i++) {
-        if (crates[i].x === x && crates[i].y === y) return i;
+/** A press on the floor walks there. One on a crate walks up to it, or pushes if Noah is beside it. */
+function tapCell(cell) {
+    if (state !== 'playing' || room.wall[cell] !== false || cell === position.noah) return;
+    const isCrate = position.crates.includes(cell);
+    const beside = (at) => DIRS.find((dir) => at + room.step[dir] === cell);
+    if (isCrate && beside(position.noah)) {
+        move(beside(position.noah));
+        return;
     }
-    return -1;
+    const way = walkTo(room, position, (at) => (isCrate ? beside(at) !== undefined : at === cell));
+    if (way) way.forEach(move);
+    else notice('There is no way there without moving a crate.');
 }
 
-function isSolved() {
-    for (const c of crates) {
-        if (staticGrid[c.y][c.x] !== 'goal') return false;
-    }
-    return crates.length > 0;
-}
-
-// ---------------------------------------------------------------------------
-// Moves
-// ---------------------------------------------------------------------------
-function snapshot() {
-    return {
-        px: player.x,
-        py: player.y,
-        crates: crates.map((c) => ({ x: c.x, y: c.y })),
-        moves,
-        pushes,
-    };
-}
-
-// Attempt to step (dx, dy). Returns true if the move was accepted.
-function move(dx, dy) {
-    if (window.state !== 'running') return false;
-
-    const nx = player.x + dx;
-    const ny = player.y + dy;
-    if (isWall(nx, ny)) return false;
-
-    const ci = crateAt(nx, ny);
-    let pushed = false;
-    let bx, by;
-    if (ci >= 0) {
-        bx = nx + dx;
-        by = ny + dy;
-        // Can't push into a wall or into another crate.
-        if (isWall(bx, by) || crateAt(bx, by) >= 0) return false;
-        pushed = true;
-    }
-
-    history.push(snapshot());
-    if (pushed) {
-        crates[ci].x = bx;
-        crates[ci].y = by;
-    }
-    player.x = nx;
-    player.y = ny;
-    moves += 1;
-    if (pushed) pushes += 1;
-
-    updateHud();
-    draw();
-
-    if (isSolved()) handleWin();
-    return true;
-}
-
+/** Takes the last step back, or a reset. What hints cost stays spent. */
 function undo() {
-    if (history.length === 0) return false;
-    const s = history.pop();
-    player.x = s.px;
-    player.y = s.py;
-    crates.length = 0;
-    s.crates.forEach((c) => crates.push({ x: c.x, y: c.y }));
-    moves = s.moves;
-    pushes = s.pushes;
-    if (window.state !== 'running') {
-        setState('running');
-        hideOverlay();
-    }
-    updateHud();
-    draw();
-    return true;
-}
-
-function reset() {
-    if (!currentRows) return false;
-    applyRows(currentRows);
-    setState('running');
-    hideOverlay();
-    updateHud();
-    draw();
-    return true;
-}
-
-function nextLevel() {
-    if (levelKey === 'custom') {
-        loadLevel(0);
+    if (state !== 'playing') return;
+    if (trail.length) {
+        position = trail.pop().before;
+        showStep();
+    } else if (dropped) {
+        ({ position, spent, trail } = dropped);
+        dropped = null;
+        placeAll();
     } else {
-        loadLevel(levelIndex + 1);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Win handling & persistence
-// ---------------------------------------------------------------------------
-function bestKey() {
-    return 'sokoban.best.' + levelKey;
-}
-
-function recordBest() {
-    try {
-        const prev = parseInt(localStorage.getItem(bestKey()), 10);
-        if (isNaN(prev) || moves < prev) {
-            localStorage.setItem(bestKey(), String(moves));
-        }
-    } catch (e) {
-        /* localStorage unavailable — ignore */
-    }
-}
-
-function handleWin() {
-    recordBest();
-    updateHud();
-    const isFinal = levelKey !== 'custom' && levelIndex === LEVELS.length - 1;
-    setState(isFinal ? 'won' : 'solved');
-    if (isFinal) {
-        showOverlay('You win! 🎉', `All levels solved. Final level in ${moves} moves.`, 'Play again');
-    } else {
-        showOverlay('Level solved!', `Cleared in ${moves} moves (${pushes} pushes).`, 'Next level');
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Overlay & HUD
-// ---------------------------------------------------------------------------
-function showOverlay(title, sub, buttonLabel) {
-    overlayTitle.textContent = title;
-    overlaySub.textContent = sub;
-    if (buttonLabel) btnStart.textContent = buttonLabel;
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-function updateHud() {
-    levelEl.textContent = levelKey === 'custom' ? '–' : String(levelIndex + 1);
-    movesEl.textContent = String(moves);
-    pushesEl.textContent = String(pushes);
-    let best = null;
-    try {
-        best = localStorage.getItem(bestKey());
-    } catch (e) {
-        best = null;
-    }
-    bestEl.textContent = best === null ? '–' : best;
-}
-
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
-function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    const tile = Math.floor(Math.min(canvas.width / gridW, canvas.height / gridH));
-    const offX = Math.floor((canvas.width - tile * gridW) / 2);
-    const offY = Math.floor((canvas.height - tile * gridH) / 2);
-
-    for (let y = 0; y < gridH; y++) {
-        for (let x = 0; x < gridW; x++) {
-            const px = offX + x * tile;
-            const py = offY + y * tile;
-            const cell = staticGrid[y][x];
-            if (cell === 'wall') {
-                // the ark's gopher-wood hull
-                ctx.fillStyle = '#5c3b1e';
-                ctx.fillRect(px, py, tile, tile);
-                ctx.fillStyle = '#4a2f17';
-                ctx.fillRect(px + 2, py + 2, tile - 4, tile - 4);
-            } else {
-                // deck planks
-                ctx.fillStyle = '#7a5634';
-                ctx.fillRect(px, py, tile, tile);
-                ctx.fillStyle = '#6b4a2c';
-                ctx.fillRect(px, py + tile / 2 - 1, tile, 2);
-                if (cell === 'goal') {
-                    ctx.fillStyle = '#ffcf6b';
-                    ctx.beginPath();
-                    ctx.arc(px + tile / 2, py + tile / 2, Math.max(3, tile * 0.13), 0, Math.PI * 2);
-                    ctx.fill();
-                }
-            }
-        }
-    }
-
-    // Crates
-    for (const c of crates) {
-        const px = offX + c.x * tile;
-        const py = offY + c.y * tile;
-        const onGoal = staticGrid[c.y][c.x] === 'goal';
-        ctx.fillStyle = onGoal ? '#a3c26b' : '#d9b27c';
-        ctx.fillRect(px + tile * 0.14, py + tile * 0.14, tile * 0.72, tile * 0.72);
-        ctx.strokeStyle = onGoal ? '#3f8f52' : '#8a5a2b';
-        ctx.lineWidth = Math.max(1, tile * 0.05);
-        ctx.strokeRect(px + tile * 0.14, py + tile * 0.14, tile * 0.72, tile * 0.72);
-        // diagonal cross detail
-        ctx.beginPath();
-        ctx.moveTo(px + tile * 0.14, py + tile * 0.14);
-        ctx.lineTo(px + tile * 0.86, py + tile * 0.86);
-        ctx.moveTo(px + tile * 0.86, py + tile * 0.14);
-        ctx.lineTo(px + tile * 0.14, py + tile * 0.86);
-        ctx.stroke();
-    }
-
-    // Player
-    const ppx = offX + player.x * tile + tile / 2;
-    const ppy = offY + player.y * tile + tile / 2;
-    // Noah, in a blue robe with a white beard
-    ctx.fillStyle = '#3b5b8f';
-    ctx.beginPath();
-    ctx.arc(ppx, ppy, tile * 0.32, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fcd9b6';
-    ctx.beginPath();
-    ctx.arc(ppx, ppy - tile * 0.04, tile * 0.15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#f8fafc';
-    ctx.beginPath();
-    ctx.arc(ppx, ppy + tile * 0.1, tile * 0.1, 0, Math.PI);
-    ctx.fill();
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-const DIRS = {
-    arrowup: [0, -1], w: [0, -1],
-    arrowdown: [0, 1], s: [0, 1],
-    arrowleft: [-1, 0], a: [-1, 0],
-    arrowright: [1, 0], d: [1, 0],
-};
-
-function startGame() {
-    // Fresh play always begins at level 1.
-    loadLevel(0);
-}
-
-document.addEventListener('keydown', (e) => {
-    const k = e.key.toLowerCase();
-    if (k in DIRS || k === ' ') e.preventDefault();
-
-    if (window.state === 'start') {
-        if (k in DIRS || k === 'enter' || k === ' ') {
-            startGame();
-            if (k in DIRS) {
-                const [dx, dy] = DIRS[k];
-                move(dx, dy);
-            }
-        }
         return;
     }
+    hint = null;
+    clearNotice();
+    changed();
+}
 
-    if (window.state === 'solved' || window.state === 'won') {
-        if (k === 'n' || k === 'enter' || k === ' ') nextLevel();
-        else if (k === 'u' || k === 'z') undo();
-        else if (k === 'r') reset();
+/**
+ * Shows the next push of the shortest way. Asking again before it is made is free, and
+ * so is asking when the room can no longer be loaded.
+ */
+function askHint() {
+    if (state !== 'playing' || hint) return;
+    const way = solve(room, position);
+    if (!way) {
+        const steps = stepsBack();
+        notice(`This room cannot be finished from here. Undo ${count(steps, 'move')}, or reset.`);
         return;
     }
-
-    // running
-    if (k in DIRS) {
-        const [dx, dy] = DIRS[k];
-        move(dx, dy);
-    } else if (k === 'u' || k === 'z') {
-        undo();
-    } else if (k === 'r') {
-        reset();
-    } else if (k === 'n') {
-        nextLevel();
+    let at = position;
+    for (const dir of way) {
+        const next = stepFrom(room, at, dir);
+        if (next.pushed !== null) {
+            hint = { crate: next.noah, dir };
+            break;
+        }
+        at = next;
     }
-});
+    spent += HINT_MOVES;
+    changed();
+    tellHint();
+}
 
-btnStart.addEventListener('click', () => {
-    if (window.state === 'start') startGame();
-    else nextLevel();
-});
-btnUndo.addEventListener('click', undo);
-btnReset.addEventListener('click', reset);
-btnNext.addEventListener('click', nextLevel);
-
-// ---------------------------------------------------------------------------
-// Expose API for tests
-// ---------------------------------------------------------------------------
-window.move = move;
-window.undo = undo;
-window.reset = reset;
-window.loadLevel = loadLevel;
-window.loadCustomLevel = loadCustomLevel;
-window.isSolved = isSolved;
-window.nextLevel = nextLevel;
-
-// ---------------------------------------------------------------------------
-// Boot
-// ---------------------------------------------------------------------------
-initLevel(0);
-setState('start');
+/** How many steps to undo until the room can be loaded again. Found by halving. */
+function stepsBack() {
+    let good = 0; // the room can be loaded from trail[good].before
+    let bad = trail.length;
+    while (bad - good > 1) {
+        const middle = (good + bad) >> 1;
+        if (solve(room, trail[middle].before)) good = middle;
+        else bad = middle;
+    }
+    return trail.length - good;
+}

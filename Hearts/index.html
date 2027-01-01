@@ -2,62 +2,78 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Hearts</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Hearts</h1>
-        <div id="scoreboard">
-            <div class="score-card" id="player-0"><span class="seat">You</span><strong id="score-0">0</strong></div>
-            <div class="score-card" id="player-1"><span class="seat">West</span><strong id="score-1">0</strong></div>
-            <div class="score-card" id="player-2"><span class="seat">North</span><strong id="score-2">0</strong></div>
-            <div class="score-card" id="player-3"><span class="seat">East</span><strong id="score-3">0</strong></div>
+    <main class="wrap" id="wrap">
+        <header class="hud">
+            <div class="stat" id="player-0"><span class="label">You</span><span class="points"><strong id="score-0">0</strong><small id="hand-0"></small></span></div>
+            <div class="stat" id="player-1"><span class="label">West</span><span class="points"><strong id="score-1">0</strong><small id="hand-1"></small></span></div>
+            <div class="stat" id="player-2"><span class="label">North</span><span class="points"><strong id="score-2">0</strong><small id="hand-2"></small></span></div>
+            <div class="stat" id="player-3"><span class="label">East</span><span class="points"><strong id="score-3">0</strong><small id="hand-3"></small></span></div>
+        </header>
+        <p id="status"></p>
+        <canvas id="canvas" role="img" aria-label="The card table"></canvas>
+        <div class="tools">
+            <button id="btn-pass" type="button" class="primary" disabled>Pass 3 cards</button>
+            <button id="btn-menu" type="button">Menu</button>
         </div>
-        <p id="status">Press Start</p>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="760" height="600"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Hearts</p>
-                <p id="overlay-sub">Take as few hearts as you can. The queen of spades costs thirteen.</p>
-                <button id="btn-start">Start Game</button>
-                <p id="overlay-level">Computer: <strong id="level-name">Club</strong></p>
+        <footer class="help">
+            <span><kbd>←</kbd> <kbd>→</kbd> <kbd>Enter</kbd> play</span>
+            <span><kbd>Space</kbd> pass</span>
+            <span><kbd>M</kbd> menu</span>
+            <span><kbd>R</kbd> new game</span>
+        </footer>
+    </main>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-text">
+        <div class="card">
+            <h1 id="overlay-title">Hearts</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-text"></p>
+            <table id="hand-table" hidden>
+                <thead><tr><th scope="col">Player</th><th scope="col">This hand</th><th scope="col">Total</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Table</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous table">◀</button>
+                <div aria-live="polite"><strong id="pick-name"></strong><small id="pick-about"></small></div>
+                <button id="btn-next" type="button" aria-label="Next table">▶</button>
             </div>
-        </div>
-        <div id="controls">
-            <div id="button-row">
-                <button id="btn-pass" disabled>Pass 3 cards</button>
-                <button id="btn-new">New game</button>
-                <label id="level-pick"><span class="pick-label">Computer</span>
-                    <select id="difficulty" aria-label="Computer level">
-                        <option value="gentle">Gentle</option>
-                        <option value="club">Club</option>
-                        <option value="sharp">Sharp</option>
-                    </select>
-                </label>
+            <button id="btn-start" type="button" class="primary">Begin</button>
+            <div class="actions">
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-help" type="button">How to play</button>
+                <button id="btn-end" type="button" hidden>New game</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
-            <p id="rotate-hint" hidden>Turn your phone upright for a bigger table</p>
-            <p id="controls-hint">Click a card to play it &nbsp;·&nbsp; R for a new game</p>
         </div>
     </div>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <script src="tables.js"></script>
     <script src="game.js"></script>
+    <script src="players.js"></script>
+    <script src="scores.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        // Start, Pass, New game and the level all sit on the page, under the
-        // table and within reach of a thumb, so no floating button bar is
-        // added. The table sizes itself to the screen, so the shared
-        // zoom-to-fit is off: letting it widen the layout viewport would only
-        // make the table chase the zoom and come out smaller.
-        TouchControls.init({
-            fit: false,
-            hint: 'Tap a card to play it · Pass sends your three',
-            say: [[/Click/g, 'Tap'], [/click/g, 'tap']],
-        });
-        // The touch layer only works out whether this is a phone once the
-        // document is parsed, and it rewrites the hint line when it does, so
-        // the table is measured again after it has had its say.
-        for (const ms of [0, 60, 200, 400]) setTimeout(fitTable, ms);
+        // The game sizes its own table (see fitTable) and has its own buttons.
+        TouchControls.init({ fit: false, hide: '.help' });
     </script>
 </body>
 </html>

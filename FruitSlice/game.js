@@ -1,399 +1,215 @@
-// -------------------------------------------------------------------------
-// Fruit Slice — a fruit-slicing reflex arcade game on an HTML5 canvas.
-//
-// Fruit and bombs are launched up from the bottom in parabolic arcs; the
-// player drags the pointer to slice them. The simulation state and the two
-// pure functions that drive it — step(dt) and slice(x1,y1,x2,y2) — are kept
-// as script-scope globals so the Playwright suite can drive the game
-// deterministically with no build step.
-// -------------------------------------------------------------------------
+// Fruit Slice: the rules. Nothing here touches the page, and all chance comes from run.rng.
 
-const WIDTH = 600;
-const HEIGHT = 600;
+const W = 600;
+const H = 600;
+const GRAVITY = 900;
+const DT = 1 / 120;
+const MAX_LIVES = 3;
 
-const GRAVITY = 900;           // px / s²  (downward is positive)
-const START_LIVES = 3;
-const SPAWN_INTERVAL = 1.15;   // seconds between waves
-const FRUIT_R = 28;
-const BOMB_R = 26;
+const STONE_R = 26;
+const STONE_REACH = 0.8;      // of a stone's size: brushing its edge is forgiven
+const FRUIT_REACH = 4;        // past a fruit's edge, and it is still cut
 
-// Palette of fruit colours (base, highlight) picked at random per fruit.
-const FRUITS = [
-    { base: '#ef4444', hi: '#fca5a5' }, // apple / cherry red
-    { base: '#f59e0b', hi: '#fcd34d' }, // orange
-    { base: '#22c55e', hi: '#86efac' }, // lime
-    { base: '#a855f7', hi: '#d8b4fe' }, // grape
-    { base: '#eab308', hi: '#fde68a' }, // lemon
-];
+const COMBO_GAP = 0.5;        // the longest time between two fruit of one combo, in seconds
+const COMBO_POINTS = 2;       // on top of the one point that every fruit is worth
+const CLEAR_POINTS = 10;
+const LIFE_POINTS = 5;
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const livesEl = document.getElementById('lives');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+const isLast = (orchard) => orchard === ORCHARDS.length - 1;
 
-// --- State ---
-let objects, particles, score, lives, best, state, spawnTimer, lastTime;
-let trail;   // recent pointer points for drawing the blade streak
-
-objects = [];
-particles = [];
-trail = [];
-best = parseInt(localStorage.getItem('fruitslice-best') || '0', 10) || 0;
-
-// -------------------------------------------------------------------------
-// Spawning
-// -------------------------------------------------------------------------
-function randRange(min, max) {
-    return min + Math.random() * (max - min);
-}
-
-// Chance the next object is a bomb, rising slowly with score.
-function bombChance() {
-    return Math.min(0.25, 0.06 + score / 4000);
-}
-
-function spawnObject(type, x) {
-    const isBomb = type === 'bomb';
-    const startX = x !== undefined ? x : randRange(WIDTH * 0.15, WIDTH * 0.85);
-    // Aim the launch back toward the centre so arcs stay on-screen.
-    const dir = startX < WIDTH / 2 ? 1 : -1;
-    const o = {
-        x: startX,
-        y: HEIGHT + (isBomb ? BOMB_R : FRUIT_R),
-        vx: dir * randRange(20, 120),
-        vy: -randRange(620, 780),
-        r: isBomb ? BOMB_R : FRUIT_R,
-        type: isBomb ? 'bomb' : 'fruit',
-        sliced: false,
-        spin: randRange(-3, 3),
-        angle: 0,
-        color: isBomb ? null : FRUITS[Math.floor(Math.random() * FRUITS.length)],
+function newRun(orchard, score = 0, lives = MAX_LIVES, rng = Math.random) {
+    return {
+        orchard, score, lives, rng,
+        base: score,          // what it was when the orchard began
+        cut: 0,               // fruit in the basket
+        things: [],           // in the air: { kind, x, y, vx, vy, r, angle, spin }
+        due: [],              // about to be thrown up: the same, with `after` in seconds
+        nextWave: 0.6,
+        time: 0,
+        combo: { count: 0, last: -Infinity },
     };
-    objects.push(o);
-    return o;
 }
 
-function spawnWave() {
-    const n = 1 + Math.floor(Math.random() * 3);
-    for (let i = 0; i < n; i++) {
-        const type = Math.random() < bombChance() ? 'bomb' : 'fruit';
-        spawnObject(type);
+// ---------------------------------------------------------------------------
+// Waves
+// ---------------------------------------------------------------------------
+
+const between = (rng, [low, high]) => low + rng() * (high - low);
+const countBetween = (rng, [low, high]) => low + Math.floor(rng() * (high - low + 1));
+const pickOne = (rng, list) => list[Math.floor(rng() * list.length)];
+
+const EDGE = 60;              // everything goes up, and comes down, at least this far inside
+
+/** Thrown from `x` at `speed`, so as to come down `reach` units along, whatever the wind. */
+function throwUp(orchard, rng, { kind, x, reach, speed, after = 0 }) {
+    const r = kind === 'stone' ? STONE_R : FRUITS[kind].r;
+    const air = (2 * speed) / GRAVITY;
+    const land = clamp(x + reach, EDGE, W - EDGE);
+    return {
+        kind, x, r, after,
+        y: H + r,
+        vx: (land - x) / air - (orchard.wind * air) / 2,
+        vy: -speed,
+        angle: rng() * Math.PI * 2,
+        spin: between(rng, [-3, 3]),
+    };
+}
+
+/** So many places across the board, in any order, too far apart for two things to overlap. */
+function lanes(rng, count) {
+    const width = (W - 2 * EDGE) / count;
+    const play = Math.max(0, (width - 76) / 2);
+    const list = Array.from({ length: count }, (_, i) => EDGE + width * (i + 0.5) + between(rng, [-play, play]));
+    for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
     }
+    return list;
 }
 
-function addSplash(o) {
-    const color = o.color ? o.color.base : '#f87171';
-    for (let i = 0; i < 12; i++) {
-        const a = randRange(0, Math.PI * 2);
-        const spd = randRange(60, 260);
-        particles.push({
-            x: o.x, y: o.y,
-            vx: Math.cos(a) * spd,
-            vy: Math.sin(a) * spd,
-            life: 1, color,
-        });
+const towardsMiddle = (rng, x) => Math.sign(W / 2 - x) * between(rng, [20, 170]);
+
+/** Each takes the kinds of the fruit and the number of stones, and says how they are thrown. */
+const WAVES = {
+    /** Each from its own place, at its own speed. */
+    scatter(rng, speed, fruit, stones) {
+        const places = lanes(rng, fruit.length + stones);
+        return [...fruit, ...Array(stones).fill('stone')].map((kind, i) => (
+            { kind, x: places[i], reach: towardsMiddle(rng, places[i]), speed: speed(), after: rng() * 0.3 }));
+    },
+    /** Straight up side by side: one level stroke takes them all, unless there is a stone. */
+    row(rng, speed, fruit, stones) {
+        const places = lanes(rng, fruit.length + stones);
+        const same = speed();
+        return [...fruit, ...Array(stones).fill('stone')].map((kind, i) => ({ kind, x: places[i], reach: 0, speed: same }));
+    },
+    /** One after another along the same path, with any stones from the other side. */
+    stream(rng, speed, fruit, stones) {
+        const side = rng() < 0.5 ? -1 : 1;
+        const x = W / 2 + side * between(rng, [90, 200]);
+        const reach = towardsMiddle(rng, x);
+        const same = speed();
+        return [
+            ...fruit.map((kind, i) => ({ kind, x, reach, speed: same, after: i * 0.2 })),
+            ...Array.from({ length: stones }, (_, i) => ({ kind: 'stone', x: W / 2 - side * (60 + i * 120), reach: 0, speed: speed(), after: i * 0.3 })),
+        ];
+    },
+    /** From both sides, crossing in the middle, with any stones up the middle. */
+    cross(rng, speed, fruit, stones) {
+        const same = speed();
+        return [
+            ...fruit.map((kind, i) => {
+                const side = i % 2 ? 1 : -1;
+                const x = W / 2 + side * (230 - Math.floor(i / 2) * 70);
+                return { kind, x, reach: -side * between(rng, [240, 330]), speed: same };
+            }),
+            ...Array.from({ length: stones }, (_, i) => ({ kind: 'stone', x: W / 2 + (i ? 45 : -45), reach: 0, speed: speed(), after: 0.15 + i * 0.3 })),
+        ];
+    },
+};
+
+function makeWave(orchard, rng) {
+    const fruit = Array.from({ length: countBetween(rng, orchard.size) }, () => pickOne(rng, orchard.fruits));
+    const [first, second] = orchard.stones;
+    const stones = rng() < first ? (rng() < second ? 2 : 1) : 0;
+    const wave = WAVES[pickOne(rng, orchard.waves)];
+    return wave(rng, () => between(rng, orchard.rise), fruit, stones).map((t) => throwUp(orchard, rng, t));
+}
+
+// ---------------------------------------------------------------------------
+// Time and the blade
+// ---------------------------------------------------------------------------
+
+/** Moves everything on by DT. Returns what was dropped, and `end: 'over'` if that was the last life. */
+function step(run) {
+    const orchard = ORCHARDS[run.orchard];
+    run.time += DT;
+
+    run.nextWave -= DT;
+    if (run.nextWave <= 0) {
+        run.due.push(...makeWave(orchard, run.rng));
+        run.nextWave = orchard.every;
     }
+    for (const t of run.due) t.after -= DT;
+    run.things.push(...run.due.filter((t) => t.after <= 0));
+    run.due = run.due.filter((t) => t.after > 0);
+
+    for (const t of run.things) {
+        t.x += t.vx * DT + (orchard.wind * DT * DT) / 2;
+        t.y += t.vy * DT + (GRAVITY * DT * DT) / 2;
+        t.vx += orchard.wind * DT;
+        t.vy += GRAVITY * DT;
+        t.angle += t.spin * DT;
+    }
+
+    const gone = (t) => t.vy > 0 && t.y - t.r > H;
+    const dropped = run.things.filter((t) => gone(t) && t.kind !== 'stone').slice(0, run.lives);
+    run.things = run.things.filter((t) => !gone(t));
+    run.lives -= dropped.length;
+    return { dropped, end: run.lives > 0 ? null : 'over' };
 }
 
-// -------------------------------------------------------------------------
-// Geometry: distance from a line segment to a circle centre
-// -------------------------------------------------------------------------
-function segmentHitsCircle(x1, y1, x2, y2, cx, cy, r) {
+/** How far a point is from a line between two others. */
+function gapTo(x1, y1, x2, y2, px, py) {
     const dx = x2 - x1;
     const dy = y2 - y1;
-    const len2 = dx * dx + dy * dy;
-    let t = len2 === 0 ? 0 : ((cx - x1) * dx + (cy - y1) * dy) / len2;
-    t = Math.max(0, Math.min(1, t));
-    const px = x1 + t * dx;
-    const py = y1 + t * dy;
-    const ddx = cx - px;
-    const ddy = cy - py;
-    return ddx * ddx + ddy * ddy <= r * r;
+    const t = clamp(((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    return Math.hypot(px - x1 - t * dx, py - y1 - t * dy);
 }
 
-// -------------------------------------------------------------------------
-// Slicing — one call represents a single pointer movement segment.
-// Returns the number of fruit sliced.
-// -------------------------------------------------------------------------
-function slice(x1, y1, x2, y2) {
-    if (state !== 'running') return 0;
-    let count = 0;
-    let hitBomb = false;
-    for (let i = objects.length - 1; i >= 0; i--) {
-        const o = objects[i];
-        if (o.sliced) continue;
-        if (!segmentHitsCircle(x1, y1, x2, y2, o.x, o.y, o.r)) continue;
-        if (o.type === 'bomb') {
-            hitBomb = true;
-        } else {
-            count++;
-            addSplash(o);
-            objects.splice(i, 1);
+/** How far along the line, from 0 to 1, it first comes within `reach` of a point; null if it never does. */
+function meets(x1, y1, x2, y2, px, py, reach) {
+    const long = Math.hypot(x2 - x1, y2 - y1);
+    if (!long || gapTo(x1, y1, x2, y2, px, py) > reach) return null;
+    const along = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / long;
+    const aside = ((px - x1) * (y2 - y1) - (py - y1) * (x2 - x1)) / long;
+    return Math.max(0, along - Math.sqrt(Math.max(0, reach * reach - aside * aside))) / long;
+}
+
+/**
+ * One movement of the blade. Things are met in the order the blade comes to them, and a
+ * stone or a full basket ends it there. Returns the fruit cut, each with its points and
+ * its place in the combo; the stone struck, if any; whether a life came back; and how
+ * the orchard ended, if it did.
+ */
+function slice(run, x1, y1, x2, y2) {
+    const out = { cut: [], stone: null, healed: false, end: null };
+    const met = [];
+    for (const t of run.things) {
+        if (t.y - t.r >= H) continue; // still below the board, out of sight
+        const reach = t.kind === 'stone' ? t.r * STONE_REACH : t.r + FRUIT_REACH;
+        const at = meets(x1, y1, x2, y2, t.x, t.y, reach);
+        if (at !== null) met.push({ t, at });
+    }
+    met.sort((a, b) => a.at - b.at);
+
+    for (const { t } of met) {
+        if (t.kind === 'stone') {
+            out.stone = t;
+            out.end = 'over';
+            return out;
+        }
+        const { combo } = run;
+        combo.count = run.time - combo.last <= COMBO_GAP ? combo.count + 1 : 1;
+        combo.last = run.time;
+        const points = combo.count > 1 ? 1 + COMBO_POINTS : 1;
+        run.score += points;
+        run.cut += 1;
+        run.things.splice(run.things.indexOf(t), 1);
+        out.cut.push({ ...t, points, combo: combo.count });
+        if (run.cut >= ORCHARDS[run.orchard].goal) {
+            run.score += CLEAR_POINTS + run.lives * LIFE_POINTS;
+            out.healed = run.lives < MAX_LIVES;
+            if (out.healed) run.lives += 1;
+            out.end = 'cleared';
+            return out;
         }
     }
-    if (count > 0) {
-        // Base point each, plus a combo bonus for multiple in one stroke.
-        score += count + (count > 1 ? (count - 1) * 2 : 0);
-        updateHud();
-    }
-    if (hitBomb) endGame();
-    return count;
+    return out;
 }
 
-// -------------------------------------------------------------------------
-// Simulation
-// -------------------------------------------------------------------------
-function step(dt) {
-    if (state !== 'running') return;
-
-    for (const o of objects) {
-        o.vy += GRAVITY * dt;
-        o.x += o.vx * dt;
-        o.y += o.vy * dt;
-        o.angle += o.spin * dt;
-    }
-
-    // Cull objects that have fallen back below the bottom edge.
-    for (let i = objects.length - 1; i >= 0; i--) {
-        const o = objects[i];
-        if (o.vy > 0 && o.y - o.r > HEIGHT) {
-            if (o.type === 'fruit' && !o.sliced) {
-                lives--;
-                updateHud();
-                objects.splice(i, 1);
-                if (lives <= 0) { endGame(); return; }
-            } else {
-                objects.splice(i, 1);
-            }
-        }
-    }
-
-    // Particles.
-    for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.vy += GRAVITY * dt;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.life -= dt * 1.6;
-        if (p.life <= 0) particles.splice(i, 1);
-    }
-
-    // Spawn waves on a timer.
-    spawnTimer -= dt;
-    if (spawnTimer <= 0) {
-        spawnWave();
-        spawnTimer = SPAWN_INTERVAL;
-    }
+/** The blade is lifted: the next fruit begins a new combo. */
+function endStroke(run) {
+    run.combo = { count: 0, last: -Infinity };
 }
-
-// -------------------------------------------------------------------------
-// Rendering
-// -------------------------------------------------------------------------
-function drawObject(o) {
-    ctx.save();
-    ctx.translate(o.x, o.y);
-    ctx.rotate(o.angle);
-    if (o.type === 'bomb') {
-        ctx.fillStyle = '#1f2937';
-        ctx.beginPath();
-        ctx.arc(0, 0, o.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#4b5563';
-        ctx.lineWidth = 3;
-        ctx.stroke();
-        // fuse
-        ctx.strokeStyle = '#9ca3af';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(0, -o.r);
-        ctx.lineTo(o.r * 0.4, -o.r * 1.4);
-        ctx.stroke();
-        ctx.fillStyle = '#f59e0b';
-        ctx.beginPath();
-        ctx.arc(o.r * 0.4, -o.r * 1.4, 4, 0, Math.PI * 2);
-        ctx.fill();
-    } else {
-        const grd = ctx.createRadialGradient(-o.r * 0.3, -o.r * 0.3, o.r * 0.2, 0, 0, o.r);
-        grd.addColorStop(0, o.color.hi);
-        grd.addColorStop(1, o.color.base);
-        ctx.fillStyle = grd;
-        ctx.beginPath();
-        ctx.arc(0, 0, o.r, 0, Math.PI * 2);
-        ctx.fill();
-        // leafy stalk
-        ctx.fillStyle = '#166534';
-        ctx.fillRect(-2, -o.r - 5, 4, 7);
-    }
-    ctx.restore();
-}
-
-function drawTrail() {
-    if (trail.length < 2) return;
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(trail[0].x, trail[0].y);
-    for (let i = 1; i < trail.length; i++) ctx.lineTo(trail[i].x, trail[i].y);
-    ctx.stroke();
-}
-
-function draw() {
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    for (const p of particles) {
-        ctx.globalAlpha = Math.max(0, p.life);
-        ctx.fillStyle = p.color;
-        ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
-    }
-    ctx.globalAlpha = 1;
-
-    for (const o of objects) drawObject(o);
-    drawTrail();
-}
-
-// -------------------------------------------------------------------------
-// HUD / overlay
-// -------------------------------------------------------------------------
-function updateHud() {
-    scoreEl.textContent = String(Math.floor(score));
-    bestEl.textContent = String(Math.floor(best));
-    livesEl.textContent = String(Math.max(0, lives));
-}
-
-function showOverlay(title, sub, btn, withScore) {
-    overlayTitle.textContent = title;
-    overlaySub.textContent = sub;
-    btnStart.textContent = btn;
-    overlayScore.textContent = withScore ? `${Math.floor(score)}` : '';
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// -------------------------------------------------------------------------
-// Game flow
-// -------------------------------------------------------------------------
-function startGame() {
-    objects = [];
-    particles = [];
-    trail = [];
-    score = 0;
-    lives = START_LIVES;
-    spawnTimer = 0.4;
-    state = 'running';
-    updateHud();
-    hideOverlay();
-}
-
-function endGame() {
-    state = 'over';
-    if (Math.floor(score) > Math.floor(best)) {
-        best = Math.floor(score);
-        localStorage.setItem('fruitslice-best', String(best));
-    }
-    updateHud();
-    showOverlay('Game Over', 'Press Space to play again', 'Play Again', true);
-}
-
-function togglePause() {
-    if (state === 'running') {
-        state = 'paused';
-        showOverlay('Paused', 'Press P to resume', 'Resume', false);
-    } else if (state === 'paused') {
-        state = 'running';
-        hideOverlay();
-    }
-}
-
-// -------------------------------------------------------------------------
-// Input
-// -------------------------------------------------------------------------
-window.addEventListener('keydown', (e) => {
-    if (e.key === 'p' || e.key === 'P') {
-        e.preventDefault();
-        togglePause();
-        return;
-    }
-    if (e.key === ' ' || e.key === 'Enter' || e.code === 'Space') {
-        e.preventDefault();
-        if (state === 'ready' || state === 'over') startGame();
-    }
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') togglePause();
-    else startGame();
-});
-
-// Pointer slicing.
-let pointerDown = false;
-let lastPoint = null;
-
-function pointerPos(e) {
-    const rect = canvas.getBoundingClientRect();
-    return {
-        x: (e.clientX - rect.left) * (WIDTH / rect.width),
-        y: (e.clientY - rect.top) * (HEIGHT / rect.height),
-    };
-}
-
-canvas.addEventListener('pointerdown', (e) => {
-    pointerDown = true;
-    lastPoint = pointerPos(e);
-    trail = [lastPoint];
-});
-
-canvas.addEventListener('pointermove', (e) => {
-    if (!pointerDown) return;
-    const p = pointerPos(e);
-    if (lastPoint) slice(lastPoint.x, lastPoint.y, p.x, p.y);
-    lastPoint = p;
-    trail.push(p);
-    if (trail.length > 12) trail.shift();
-});
-
-window.addEventListener('pointerup', () => {
-    pointerDown = false;
-    lastPoint = null;
-});
-
-// -------------------------------------------------------------------------
-// Main loop
-// -------------------------------------------------------------------------
-function frame(now) {
-    if (lastTime === undefined) lastTime = now;
-    const dt = Math.min(0.033, (now - lastTime) / 1000);
-    lastTime = now;
-    step(dt);
-    // Fade the blade streak when the pointer is idle.
-    if (!pointerDown && trail.length) trail.shift();
-    draw();
-    requestAnimationFrame(frame);
-}
-
-// -------------------------------------------------------------------------
-// Init
-// -------------------------------------------------------------------------
-function init() {
-    objects = [];
-    particles = [];
-    trail = [];
-    score = 0;
-    lives = START_LIVES;
-    state = 'ready';
-    updateHud();
-    showOverlay('Fruit Slice', 'Drag to slice the fruit — avoid the bombs!', 'Start Game', false);
-    requestAnimationFrame(frame);
-}
-
-init();

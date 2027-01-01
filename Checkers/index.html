@@ -2,35 +2,79 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Checkers</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Checkers</h1>
-        <div id="hud">
-            <span class="hud-item"><span class="chip chip-red"></span>You <strong id="red-count">12</strong></span>
-            <span class="hud-item" id="turn-indicator">Your move</span>
-            <span class="hud-item"><span class="chip chip-black"></span>AI <strong id="black-count">12</strong></span>
+    <main class="wrap" id="wrap">
+        <header class="hud">
+            <div class="stat" id="chip-red"><span class="label">You</span><strong id="red-left">12</strong><small id="red-kings"></small></div>
+            <div class="stat"><span class="label">Table</span><strong id="table">1/12</strong></div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Tries</span><strong id="tries">3</strong></div>
+            <div class="stat" id="chip-black"><span class="label">Black</span><strong id="black-left">12</strong><small id="black-kings"></small></div>
+        </header>
+        <p id="table-name"></p>
+        <canvas id="canvas" role="img" aria-label="The checkers board"></canvas>
+        <p id="tip"></p>
+        <div class="tools">
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-hint" type="button">Hint</button>
+            <button id="btn-restart" type="button">Restart</button>
+            <button id="btn-menu" type="button">Menu</button>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="560" height="560"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Checkers</p>
-                <p id="overlay-sub">Capture all of the AI's pieces to win</p>
-                <button id="btn-start">Start Game</button>
+        <footer class="help">
+            <span><kbd>↑↓←→</kbd> <kbd>Enter</kbd> play</span>
+            <span><kbd>U</kbd> undo</span>
+            <span><kbd>H</kbd> hint</span>
+            <span><kbd>R</kbd> restart</span>
+            <span><kbd>M</kbd> menu</span>
+        </footer>
+    </main>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-text">
+        <div class="card">
+            <h1 id="overlay-title">Checkers</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-text"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Table</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous table">◀</button>
+                <strong id="pick-name" aria-live="polite"></strong>
+                <button id="btn-next" type="button" aria-label="Next table">▶</button>
+            </div>
+            <button id="btn-start" type="button" class="primary">Begin</button>
+            <div class="actions">
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-help" type="button">How to play</button>
+                <button id="btn-end" type="button" hidden>End run</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
         </div>
-        <p id="controls-hint">Click a piece, then a highlighted square &nbsp;·&nbsp; captures are forced &nbsp;·&nbsp; R to restart</p>
     </div>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <script src="rules.js"></script>
+    <script src="tables.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            buttons: [{ label: 'Restart', key: 'r', small: true }],
-            say: [[/Click a piece/g, 'Tap a piece'], [/\s*\u00B7\s*R to restart/g, ''], [/click/g, 'tap']],
-        });
+        // The game sizes its own board (see fitBoard) and has its own buttons.
+        TouchControls.init({ fit: false, hide: '.help' });
     </script>
 </body>
 </html>

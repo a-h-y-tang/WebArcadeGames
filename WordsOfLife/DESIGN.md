@@ -1,100 +1,112 @@
-# Words of Life — Design
-
-Words of Life is a Bible-themed typing game. `WORD_LIST` holds words from the
-Bible; the code's internal names ("danger line", `DANGER_Y`) are unchanged.
+# Words of Life: design
 
 ## Concept
 
-Words of Life is a typing game. Words drift down from the top of the
-screen like falling meteors. You destroy each word by **typing it** before it
-crosses the danger line at the bottom. Let a word through and you lose a life;
-lose all three lives and the game is over.
+A typing game that leaves you with a verse. The words of the verse fall in order,
+and each one caught fills its gap in the text below the field.
 
-It's a distinct genre from everything else in this repo (no other game is
-keyboard-typing driven), and the mechanics are fully deterministic, which makes
-it a clean fit for TDD with Playwright.
+Before this, words fell at random from one list until the player lost. The typing
+rules are the same. The verses, paces, letting go of a word, bonuses, menus and
+high scores are new. The `wordblaster-` storage keys keep the game's first name, so
+saved best scores still count.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `verses.js` | the twelve verses, and which of their words fall |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules: `step(dtMs)` and all state |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | HUD, the verse, menus, input, fitting the screen, the frame loop |
+
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls functions in `draw.js` and `ui.js`, but only once a game starts.
 
 ## Mechanics
 
-- **Falling words.** Each word has a position (`x`, `y`), a fall `speed`
-  (pixels/second) and a `typed` counter (how many leading letters you've
-  already matched). Words spawn at the top at a random horizontal position and
-  fall straight down.
-- **Targeting.** At any moment at most one word is the *active* target
-  (`activeWord`).
-  - When no word is active, pressing a letter key looks at every word whose
-    **first** letter matches that key and locks onto the one **nearest the
-    bottom** (most urgent). Its `typed` advances to 1.
-  - While a word is active, only that word receives input. Pressing its next
-    expected letter advances `typed`. Wrong keys are ignored (forgiving — no
-    reset), so a stray keystroke never ruins a word in progress.
-  - When `typed` reaches the word's length, the word is destroyed, the score
-    increases, and the active target clears.
-  - If the active word falls off the bottom before it's finished, the target
-    clears.
-- **Scoring.** Destroying a word adds `10 × word.length` points. Longer words
-  are worth more.
-- **Lives.** You start with 3. A word crossing the danger line at the bottom
-  costs one life and is removed. At 0 lives the game ends.
-- **Difficulty ramp.** A `level` value rises as you destroy words (every
-  `WORDS_PER_LEVEL` kills). Higher levels spawn words more frequently and make
-  them fall faster.
-- **Best score.** The high score persists in `localStorage` under
-  `wordblaster-best`.
+**What falls.** Words of three letters or more, except *the* and *and*. They are
+typed in small letters without punctuation. `at` is a word's place in the verse, so
+a word that comes twice fills the right gap.
 
-## Controls
+**Taking hold.** A letter takes hold of the lowest word that begins with it. After
+that only this word gets letters, until it is caught, dropped or let go.
 
-- **A–Z letter keys** — type the falling words.
-- **Esc** — pause / resume. (Pause is on Escape rather than a letter so that
-  every letter key stays free for typing words — including words containing
-  `p`.)
-- **Any letter** or the **Start button** — begin a new game (or restart after
-  game over).
+**Pace.** Each pace gives two figures for the first verse and the last, with even
+steps between: the letters a second a player must type to keep up, and the seconds
+a word takes to fall. The gap before the next word depends on how long the last one
+is. An empty field gets its next word at once, so fast typists never wait.
 
-## Game states
+**Places.** All words in a verse fall at one speed, so words that start clear of
+each other stay clear. `findX` sees to the start.
 
-`idle` → `running` ⇄ `paused`, and `running` → `over`. The overlay is visible
-in every state except `running`.
+**Dropped words** go back to the front of the queue. A verse can always be finished,
+and no word pays twice.
 
-## Rendering
+**States.** `idle`, `running`, `paused`, `cleared` (the card between verses) and
+`over`, with `won` after the twelfth.
 
-Plain HTML5 canvas (no libraries). Each word is drawn as text: the portion
-you've already typed is highlighted (green), the remaining letters are white.
-The active word gets an extra glow/underline so you can see your current
-target. A dashed danger line sits near the bottom. The HUD shows score, best
-and remaining lives.
+**When play stops** the player is probably mid-word. Keys are ignored until half a
+second passes without one, or 2.5 seconds in all.
 
-## Test hooks
+**During a pause** the words are hidden, so that it gives no time to read ahead.
 
-Following the repo convention (see `Snake/game.js`), all mutable state and the
-key functions are declared as top-level `let`/`function` in a classic (non
--module) script, so they're reachable from Playwright via `page.evaluate`:
+## Screen
 
-- State: `words`, `activeWord`, `score`, `best`, `lives`, `level`, `state`.
-- Functions: `startGame()`, `endGame()`, `spawnWord(text, x)`, `update(dtMs)`,
-  `typeKey(ch)`.
-- Constants: `WORD_LIST`, `SCORE_PER_LETTER`, `START_LIVES`, `DANGER_Y`,
-  canvas `WIDTH`/`HEIGHT`.
+`fitField()` gives the field the room left by the figures, the verse and the touch
+keyboard. The field's size in units then follows its shape, so letters never get
+smaller than 18 pixels. When the screen turns, words keep their place in proportion.
 
-`update(dtMs)` advances the simulation by an explicit millisecond delta so
-tests can force words to fall a precise amount without relying on wall-clock
-timing.
+The touch keyboard is the shared keypad, laid out as three rows by `style.css`. On a
+phone held sideways the figures and the verse go beside the field.
+
+## Saves
+
+| Key | Value |
+|---|---|
+| `wordblaster-best` | best score, from before the list existed |
+| `wordblaster-scores` | the top five: `[{ name, score, verse }]` |
+| `wordblaster-reached` | how many verses are open |
+| `wordblaster-name` | the last name used |
+| `wordblaster-pace` | the last pace chosen |
+
+If the browser blocks storage they last as long as the page. A top five score
+nobody signs, or a game left halfway, is kept under the last name used.
+
+## Tests
+
+`words-of-life.spec.js` has the original rules, `verses.spec.js` everything new, and
+`words-of-life.touch.spec.js` the phone. Tests turn `autoStep` off and call `step()`
+themselves.
+
+`typeVerse` in `helpers.js` types a verse at a set speed, with pauses and wrong
+letters. Every verse must be finished at every pace with three seeds, at least two
+of them within three lives.
+
+## Bugs fixed
+
+- A letter typed as the last life went started a new game before the result showed.
+- Coming back to a hidden tab dropped every word at once.
+- Words could fall on top of each other.
+- Taking hold of the wrong word left no way out but to type it.
+- Browser shortcuts such as Ctrl+R, and keys held down, counted as typing.
+- The first word took two seconds to come.
+- On a phone the keyboard took half the screen, was not in the usual order, and
+  covered the hint and the verse.
+- The game did not pause when the window lost focus, and did not start when the
+  browser blocked storage.
 
 ## Assumptions
 
-These were ambiguous in the brief; the simpler interpretation was chosen and
-recorded here per instructions:
-
-1. **Typing is case-insensitive** and words are lowercase `a–z` only — no
-   punctuation, spaces or capitals to worry about.
-2. **Mistypes on the active word are ignored** rather than resetting progress.
-   This is more forgiving and keeps input handling simple.
-3. **Targeting picks the word nearest the bottom** on a first-letter match,
-   because that word is the most urgent. Ties are broken by first-encountered
-   in the array.
-4. **Words fall straight down** at a constant per-word speed; no horizontal
-   drift or curving paths.
-5. **Three lives**, one lost per word that crosses the danger line — no partial
-   credit for partially typed words.
-6. The word list is a fixed built-in array of common short/medium English
-   words; there is no external dictionary or network access.
+1. **Verses are from the King James Version,** which can be quoted freely. They were
+   checked against a public domain copy. John 14:6 leaves out "Jesus saith unto
+   him".
+2. **They go from short to long,** not in Bible order, so that the game gets harder
+   evenly.
+3. **A pace is chosen for a whole game.** Typing speeds differ too much between
+   people for one to suit everybody.
+4. **All paces share one list of scores.** The bonuses make up for the difference.
+5. **Starting from a later verse is allowed to reach the high scores.** It means
+   fewer verses to score in, so it is no advantage.
+6. **A game over offers the same verse again** with the score back at zero.
+7. **Any letter starts a game from the menu,** as before, but nowhere else.

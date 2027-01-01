@@ -3,53 +3,65 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Split Ball</title>
+    <title>Folds of Gilead</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
-        <header class="hud">
-            <h1>SPLIT BALL</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Filled</span><span id="filled">0%</span></div>
-                <div class="stat"><span class="label">Level</span><span id="level">1</span></div>
-                <div class="stat"><span class="label">Lives</span><span id="lives">3</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
+    <main>
+        <div id="play" class="play">
+            <header class="stats">
+                <div class="stat"><span class="label">Town</span><span id="town"></span></div>
+                <div class="stat"><span class="label">Closed</span><span id="closed"></span></div>
+                <div class="stat"><span class="label">Daylight</span><span id="daylight"></span></div>
+                <div class="stat"><span class="label">Lives</span><span id="lives"></span></div>
+                <div class="stat"><span class="label">Score</span><span id="score"></span></div>
+            </header>
+            <div class="goal">
+                <span id="goal-text"></span>
+                <div class="meter"><progress id="bar" max="100" value="0" aria-label="Land closed off"></progress><i id="goal-mark"></i></div>
             </div>
-        </header>
+            <canvas id="canvas" role="img" aria-label="The pasture, with sheep walking about in it"></canvas>
+            <div class="tools">
+                <button id="btn-turn" type="button">Turn hurdle</button>
+                <button id="btn-pause" type="button">Pause</button>
+            </div>
+            <footer class="help">
+                <span><kbd>Click</kbd> or <kbd>Space</kbd> set a hurdle</span>
+                <span><kbd>Right click</kbd> or <kbd>X</kbd> turn it</span>
+                <span><kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&larr;</kbd> <kbd>&rarr;</kbd> aim</span>
+                <span><kbd>P</kbd> pause</span>
+            </footer>
+        </div>
 
-        <div class="board-wrap">
-            <canvas id="canvas" width="720" height="480"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">SPLIT BALL</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Game</button>
+        <div id="overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" hidden>
+            <div class="card" tabindex="-1">
+                <h1 id="overlay-title"></h1>
+                <p id="overlay-text"></p>
+                <table id="sum" hidden><tbody></tbody></table>
+                <form id="name-form" hidden>
+                    <label for="name-input">Your name</label>
+                    <input id="name-input" type="text" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit" class="primary">Save</button>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col"></th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Town</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <nav id="towns" class="towns" aria-label="Towns" hidden></nav>
+                <blockquote id="overlay-verse"><span></span><cite></cite></blockquote>
+                <div id="buttons" class="buttons"></div>
             </div>
         </div>
 
-        <div class="help">
-            <p><kbd>Move</kbd> aim</p>
-            <p><kbd>Click</kbd> build wall</p>
-            <p><kbd>Right click</kbd> / <kbd>X</kbd> turn wall</p>
-            <p><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> nudge aim</p>
-            <p><kbd>Space</kbd> build</p>
-            <p><kbd>P</kbd> pause</p>
-            <p class="goal">Wall off <strong>75%</strong> to clear the level</p>
-        </div>
+        <div id="announce" aria-live="polite"></div>
     </main>
 
+    <script src="rules.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            drag: { target: '#canvas', releaseClick: true },
-            buttons: [{ label: 'Turn', key: 'x' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Drag to aim, lift to build a wall · Turn flips the wall · ❚❚ pause',
-            help: '.help',
-            say: [[/Press Space or click (Start|Continue)/g, 'Tap $1'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
-        });
+        TouchControls.init({ hide: '.help' });
     </script>
 </body>
 </html>

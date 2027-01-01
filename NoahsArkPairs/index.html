@@ -7,34 +7,78 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Noah's Ark Pairs</h1>
-        <div id="hud">
-            <span>Moves: <strong id="moves">0</strong></span>
-            <span>Pairs: <strong id="pairs">0/8</strong></span>
-            <span>Time: <strong id="time">0s</strong></span>
-            <span>Best: <strong id="best">—</strong></span>
+    <div id="sky" aria-hidden="true"></div>
+
+    <main id="play">
+        <header>
+            <div class="stats">
+                <div class="stat"><span class="label">Board</span><span id="level"></span></div>
+                <div class="stat"><span class="label">Pairs</span><span id="pairs"></span></div>
+                <div class="stat"><span class="label">Moves</span><span id="moves"></span></div>
+                <div class="stat"><span class="label">Slips</span><span id="slips"></span></div>
+                <div class="stat"><span class="label">Time</span><span id="time"></span></div>
+            </div>
+            <button id="btn-pause" type="button" aria-label="Pause">
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z" fill="currentColor"/></svg>
+            </button>
+        </header>
+        <div class="subhead">
+            <h2 id="board-name"></h2>
+            <span id="run"></span>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="500" height="500"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Noah's Ark Pairs</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or Enter to start</p>
-                <button id="btn-start">Start Game</button>
+        <div id="stage"><div id="grid" role="group" aria-label="Cards"></div></div>
+        <div id="gangway" aria-hidden="true">
+            <div id="aboard"></div>
+            <svg viewBox="0 0 120 60" width="96" height="48">
+                <path d="M36 28V12L60 3l24 9v16z" fill="#a87443"/>
+                <path d="M31 14 60 2l29 12-2 4L60 7 33 18z" fill="#5f3b1d"/>
+                <path d="M46 16h8v8h-8zM66 16h8v8h-8z" fill="#3a2412"/>
+                <path d="M4 26h112c-3 18-14 30-28 30H32C18 56 7 44 4 26z" fill="#8a5a30"/>
+                <path d="M7 35h106M12 45h96" stroke="#5f3b1d" stroke-width="2"/>
+                <path d="M50 56V36c0-5 20-5 20 0v20z" fill="#3a2412"/>
+            </svg>
+        </div>
+        <p class="help"><kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd> move, <kbd>Enter</kbd> turn a card, <kbd>P</kbd> pause</p>
+    </main>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" hidden>
+        <div class="panel" tabindex="-1">
+            <h1 id="overlay-title"></h1>
+            <p id="overlay-sub"></p>
+            <p id="overlay-points"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">Your name</label>
+                <input id="name-input" type="text" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                <button type="submit" class="primary">Save</button>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col"></th><th scope="col">Name</th><th scope="col">Points</th><th scope="col">Time</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <nav id="level-select" aria-label="Boards" hidden></nav>
+            <blockquote id="overlay-verse"></blockquote>
+            <div class="buttons">
+                <button id="btn-resume" type="button" class="primary" hidden></button>
+                <button id="btn-next" type="button" class="primary" hidden></button>
+                <button id="btn-voyage" type="button" class="primary" hidden></button>
+                <button id="btn-again" type="button" hidden></button>
+                <button id="btn-end" type="button" hidden></button>
+                <button id="btn-finish" type="button" hidden></button>
+                <button id="btn-boards" type="button" hidden></button>
+                <button id="btn-scores" type="button" hidden></button>
+                <button id="btn-home" type="button" hidden></button>
             </div>
         </div>
-        <p id="controls-hint">Click a card, or use ← ↑ → ↓ and Enter &nbsp;·&nbsp; find all 8 pairs &nbsp;·&nbsp; P to pause</p>
-        <p class="verse">&ldquo;Pairs of clean and unclean animals&hellip; came to Noah and entered the ark.&rdquo; &mdash; Genesis 7:8-9</p>
     </div>
+
+    <div id="announce" aria-live="polite"></div>
+
+    <script src="rules.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Tap a card · find all 8 pairs · ❚❚ pause',
-            say: [[/Press Space or Enter/g, 'Tap Start'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
-        });
+        TouchControls.init({ hide: '.help' });
     </script>
 </body>
 </html>

@@ -1,46 +1,47 @@
 # Bible Words
 
-*"I have hidden your word in my heart."* — Psalm 119:11
+*"Thy word is a lamp unto my feet, and a light unto my path."* (Psalm 119:105)
 
-A five-letter word-deduction game where every hidden word comes from the Bible —
-people like *Moses* and *Naomi*, places like *Sinai*, and things like *manna*,
-*grace* and *psalm*. You get **six tries** to find it. Each guess is coloured to
-show how close you are, and the on-screen keyboard remembers what you've learned.
+Find the hidden five-letter Bible word in six tries. Twelve scrolls lead from Genesis to
+Revelation, each hides three words, and every word comes with its verse.
 
 ![Bible Words](screenshot.png)
 
 ## How to play
 
-| Input | Action |
-|---|---|
-| Letter keys `A`–`Z`, or click on-screen keys | Type a letter |
-| `Backspace` / on-screen ⌫ | Delete a letter |
-| `Enter` / on-screen ↵ | Submit the guess |
-| `Space` / start button | New game |
+| Do this | Keyboard | Touch or mouse |
+|---|---|---|
+| Type a letter | `A` to `Z` | Tap the letter |
+| Take a letter away | `Backspace` | ⌫ |
+| Guess | `Enter` | ↵ |
+| Show the verse, for half points | `?` | Show the verse |
+| Go on after a word | `Enter` or `Space` | Next word |
+| Menu (the game waits for you) | `Esc` | ☰ |
 
-After each guess every tile is colored:
+After a guess every letter gets a colour and a sign:
 
-- 🟩 **Green** — right letter, right spot.
-- 🟨 **Yellow** — the letter is in the word, but somewhere else.
-- ⬛ **Gray** — the letter isn't in the word.
+- **Green ✓**: in the word, and in the right place.
+- **Gold ↔**: in the word, but in another place.
+- **Dark**: not in the word. A letter guessed more often than the word has it is dark too.
 
-Duplicate letters follow the usual rule: extra copies you guess beyond the
-number actually in the word show up gray.
+Any of more than 5,700 five-letter words may be guessed, Bible names included. The name of the
+scroll is your first clue.
 
-- Guesses must be real five-letter words from the game's list. The hidden word
-  is always a word from the Bible.
-- Win within six tries to grow your **streak**; a loss resets it and reveals
-  the answer. Your best streak is saved in the browser.
+- **Lamps:** you have three. A word missed puts one out, and with the third the game ends. A
+  scroll finished without a miss lights one again.
+- **Points:** 600 for a word at the first try, and 100 less for each try after it. A finished
+  scroll gives 100 for each lamp still burning.
+- **Scrolls:** any scroll you have reached can be chosen from the menu, starting from no points.
+- **High scores:** the best five are kept in the browser with their names. See them from the menu.
+- **Coming back:** close the page at any time, and Continue takes you back to the same guess.
 
 ## Playing
 
-Open `index.html` directly in any modern browser — no build step or server
-required.
+Open `index.html` in a browser. There is nothing to build.
 
 ## Development
 
-Tests are written with [Playwright](https://playwright.dev/) and live in
-`tests/`. From the repository root:
+From the repository root:
 
 ```powershell
 npm install
@@ -48,5 +49,5 @@ npx playwright install chromium
 npx playwright test BibleWords/tests/
 ```
 
-See [DESIGN.md](DESIGN.md) for how the code is structured and how the scoring
-logic is exposed for deterministic testing.
+[DESIGN.md](DESIGN.md) explains the code. The verses are from the King James Version. The word
+list is built from [SCOWL](http://wordlist.aspell.net/); its notice is in `words.js`.

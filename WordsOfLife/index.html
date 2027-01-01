@@ -2,38 +2,83 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Words of Life</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Words of Life</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
-            <span>Lives: <strong id="lives">3</strong></span>
+    <main id="game">
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Words</span><strong id="words">0/0</strong></div>
+            <div class="stat"><span class="label">Verse</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+        </header>
+        <div id="board-wrap">
+            <canvas id="canvas" width="700" height="560" role="img" aria-label="Words of a Bible verse falling from the sky"></canvas>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="700" height="560"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Words of Life</p>
+        <p id="verse"></p>
+        <p id="controls-hint">Type a falling word to catch it &nbsp; <kbd>Backspace</kbd> let go of a word &nbsp; <kbd>Esc</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
+
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Words of Life</h1>
                 <p id="overlay-score"></p>
-                <p id="overlay-sub">Type the falling words. Press any letter to start</p>
-                <button id="btn-start">Start Game</button>
+                <p id="overlay-verse"></p>
+                <p id="overlay-sub"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Verse</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous verse">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next verse">▶</button>
+                </div>
+                <fieldset id="paces">
+                    <legend>How fast the words fall</legend>
+                    <label><input type="radio" name="pace" value="gentle"><span>Gentle</span></label>
+                    <label><input type="radio" name="pace" value="steady"><span>Steady</span></label>
+                    <label><input type="radio" name="pace" value="swift"><span>Swift</span></label>
+                </fieldset>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start Game</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
             </div>
         </div>
-        <p id="controls-hint">Type the letters of a falling word to catch it &nbsp;·&nbsp; Esc to pause</p>
-        <p class="verse">&ldquo;Lord, to whom shall we go? You have the words of eternal life.&rdquo; &mdash; John 6:68</p>
-    </div>
+    </main>
+
+    <script src="verses.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
+        // Laid out as three rows, like a phone's own keyboard, by style.css.
+        const letters = (row) => [...row].map((c) => ({ key: c, label: c.toUpperCase() }));
         TouchControls.init({
-            keypad: 'QWERTYUIOPASDFGHJKLZXCVBNM'.split('').map((c) => ({ key: c.toLowerCase(), label: c })),
-            buttons: [{ label: '❚❚', key: 'Escape', aria: 'Pause', small: true }],
-            hint: 'Tap the letters of a falling word to catch it · ❚❚ pause',
-            say: [['Type the falling words.', 'Tap the letters of the falling words.'], [/Esc to (pause|resume)/gi, 'Tap ❚❚ to $1'], [/Press Esc/g, 'Tap ❚❚'], [/Type a letter/gi, 'Tap a letter'], [/Press any letter/gi, 'Tap a letter']],
+            fit: false, // the game sizes its own field: see fitField()
+            keypad: [
+                ...letters('qwertyuiop'),
+                ...letters('asdfghjkl'),
+                { key: 'Escape', label: '❚❚', aria: 'Pause' },
+                ...letters('zxcvbnm'),
+                { key: 'Backspace', label: '⌫', aria: 'Let go of the word' },
+            ],
+            hide: '#controls-hint',
+            say: [['Press Esc to resume', 'Tap Resume to go on'], ['Type the falling words', 'Tap the letters of the falling words'], [' Press any letter to start.', '']],
         });
     </script>
 </body>
