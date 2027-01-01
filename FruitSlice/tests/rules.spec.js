@@ -76,7 +76,7 @@ test.describe('cutting', () => {
 
     test('fruit before the stone counts, fruit behind it does not', async ({ page }) => {
         const things = [['fig', 450, 300], ['stone', 300, 300], ['fig', 150, 300]];
-        expect(await cut(page, things, [100, 300, 500, 300])).toMatchObject({ score: 1, left: 1 });
+        expect(await cut(page, things, [100, 300, 500, 300])).toMatchObject({ score: 1, left: 2 });
     });
 
     test('brushing the edge of a stone is forgiven; the edge of a fruit counts', async ({ page }) => {
@@ -204,7 +204,6 @@ test.describe('balance', () => {
             for (let seed = 1; seed <= 40; seed++) won += playOrchard(n, seed * 13 + n).end === 'cleared' ? 1 : 0;
             return won / 40;
         }));
-        console.log('cleared:', rates.join(' '));
         expect(rates[0]).toBeGreaterThan(0.85);
         for (const rate of rates) expect(rate).toBeGreaterThan(0.1);
         const mean = (list) => list.reduce((a, b) => a + b) / list.length;

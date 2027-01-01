@@ -40,7 +40,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Battleship | [Battleship/](Battleship/) | Complete |
 | Sliding Puzzle | [SlidingPuzzle/](SlidingPuzzle/) | Complete |
 | Skeet Shooter | [SkeetShooter/](SkeetShooter/) | Complete |
-| Fruit Slice | [FruitSlice/](FruitSlice/) | In Progress |
+| Fruit Slice | [FruitSlice/](FruitSlice/) | Complete |
 | Artillery Duel | [ArtilleryDuel/](ArtilleryDuel/) | Complete |
 | Noah's Ark Pairs | [NoahsArkPairs/](NoahsArkPairs/) | Complete |
 | Stacker | [Stacker/](Stacker/) | Complete |

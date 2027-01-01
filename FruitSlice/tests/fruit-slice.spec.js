@@ -189,9 +189,11 @@ test.describe('a harvest', () => {
 
     test('the last orchard ends it, and it is kept', async ({ page }) => {
         await begin(page, 11);
+        await drop(page);
         await fillBasket(page);
         await expect(page.locator('h1')).toHaveText('The harvest is in!');
         await expect(page.locator('#overlay-verse')).toContainText('Micah');
+        await expect(page.locator('#overlay-sub')).not.toContainText(/life back/i);
         await expect(page.locator('#name-form')).toBeVisible();
         expect((await stored(page, KEYS.scores))[0]).toMatchObject({ orchard: 12 });
         expect(await stored(page, KEYS.save)).toBe(null);

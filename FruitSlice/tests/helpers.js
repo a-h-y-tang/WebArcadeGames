@@ -56,7 +56,7 @@ function installHelpers() {
      * strokes, sees things a little wrong, and will not draw a stroke that looks likely
      * to touch a stone.
      */
-    window.playOrchard = (orchard, seed, { think = 0.3, wobble = 10 } = {}) => {
+    window.playOrchard = (orchard, seed, { think = 0.5, wobble = 18 } = {}) => {
         const chance = seeded(seed);
         const r = newRun(orchard, 0, MAX_LIVES, chance);
         const STROKE = 0.12;
