@@ -1,80 +1,114 @@
-# Artillery Duel — Design
+# Uzziah's Engines: design
 
 ## Concept
 
-A turn-based artillery duel in the tradition of *Scorched Earth* and QBasic
-*Gorillas*. Your tank sits on the left of a flat battlefield; a CPU tank sits on
-the right. Each turn you choose a barrel **angle** and a firing **power**, then
-lob a shell across the field. Gravity pulls the shell into a parabola and a
-per-round **wind** nudges it sideways, so every shot is a little aiming puzzle.
-Land a shell on the enemy tank to win the round; get hit yourself and the duel
-is over.
+A duel by turns on 2 Chronicles 26:15. King Uzziah's craftsmen build engines for the
+towers of Jerusalem "to shoot arrows and great stones withal". Two crews try theirs
+against each other: each sets an angle and a power, allows for the wind, and throws a
+stone at the other crew's three painted marks.
+
+It was Artillery Duel: two tanks, one hit to win a round, one hit to lose the game, and
+one saved number. The angle, the power, the wind and the turns are the same. Nobody is
+shot at now: the marks are boards on posts.
+
+Twelve trials, each at a place named in the chapter, with its verse.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `trials.js` | the board's measures and the twelve trials: ground, marks, wind, the rival's error |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules: `step(ms)` and all state |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | HUD, menus, input, fitting the screen, the frame loop |
+
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `showScreen`, `hideOverlay`, `updateHud` and `tellShot` in `ui.js`, and
+otherwise does not touch the page.
 
 ## Mechanics
 
-- The field is the 500 × 500 canvas with a flat ground line at `GROUND_Y`.
-- The player tank is fixed at the left (`PLAYER_X`), the CPU tank at the right
-  (`CPU_X`); both rest on the ground.
-- Turns alternate. On the **player's** turn you adjust aim and fire; on the
-  **CPU's** turn the computer aims and fires automatically after a short delay.
-- A shell is a projectile integrated by `step(dtMs)`:
-  - initial velocity comes from `launchVelocity(angle, power, dir)` — the player
-    fires up and to the right (`dir = +1`), the CPU up and to the left
-    (`dir = -1`);
-  - every millisecond, `wind` accelerates it horizontally and `GRAVITY`
-    accelerates it downward;
-  - the shell is integrated in small fixed sub-steps so fast shells never tunnel
-    through a tank.
-- A shot resolves when the shell hits the enemy tank (within `HIT_R`), lands on
-  the ground, or flies off the sides:
-  - **hit** on the CPU → the player wins the round;
-  - **hit** on the player → game over;
-  - **miss** → the turn passes to the other tank.
+**World.** 500 by 440 units, whatever the size on the screen. Heights are measured up from
+`BASE`. The ground is a line through a list of corners.
 
-## Rounds & scoring
+**Flight.** A stone moves in sub-steps of 4 ms, whatever the length of a frame, so the
+same shot always lands in the same place. Gravity pulls it down and wind pushes it along.
+It ends on a mark or on the ground; hills and walls are ground. It passes its own side's
+marks by.
 
-Winning a round increments the **score** and the **round** counter, re-rolls the
-wind, and hands the next turn to the player. The run ends the first time the
-player's tank is hit. **Best** score is persisted in `localStorage` under
-`artillery-best`.
+**Wind** is a whole number from 0 to 9, and the figure shown is exactly the wind that
+blows. It holds for a trial until the ninth. From then on it changes each time your turn
+comes, so both crews always shoot once in the same wind.
 
-## CPU AI
+**Turns.** You shoot, it comes down, a rest of 0.6 seconds, the rival aims for 0.9 and
+shoots. A side with no marks left has lost.
 
-`cpuAim()` solves the level-ground range equation for a 45° shot
-(`v₀ = √(D · g)`, `power = v₀ / SPEED_SCALE`) to find a power that would just
-reach the player with no wind, then adds a small random error to both angle and
-power so the CPU is beatable and never plays identically twice. The result is
-always clamped into the legal angle/power range. Tests that need a fully
-deterministic CPU set `aiEnabled = false` and drive `fireShell()` directly.
+**The rival** picks one of your standing marks. `solve()` tries real flights at seven
+angles until one passes near the middle of it, in the wind there is and over whatever is
+in the way. Then its hand strays by a random amount, up to the trial's `err`.
+
+**The last stone's path** stays on the board, so that the next can be better.
+
+**States.** `idle`, `running`, `paused`, `cleared` (the card between trials) and `over`,
+with `won` for the last trial.
 
 ## Controls
 
-- **↑ / ↓** — raise / lower the barrel angle.
-- **← / →** — decrease / increase firing power.
-- **Space** — fire (on the title / game-over screen, Space starts a new duel).
-- **P** — pause / resume.
-- **Start button** — start / resume with the mouse.
+A key press or a touch of the pad moves the aim by one, and holding it repeats. A drag on
+the board aims like a sling. A mouse click shoots. A tap by finger does not, because the
+Shoot button is there and a stray tap would cost a turn.
 
-## Determinism / testability
+## Levels
 
-All state and the physics entry point `step(dtMs)` live at top level so
-Playwright's `page.evaluate()` can reach them, matching the other games in this
-repo. `step(dtMs)` integrates the in-flight shell by an explicit number of
-milliseconds and never depends on `requestAnimationFrame` timing, so tests
-advance the world by calling `step(ms)`. `launchVelocity`, `cpuAim`,
-`aimAngle`, `aimPower`, `fireShell`, `winRound` and `endGame` are all reachable
-for focused unit-style assertions.
+| Trials | New |
+|---|---|
+| 1 to 4 | wind from the second; towers |
+| 5 to 8 | walls, a mountain and a cliff |
+| 9 to 12 | wind that changes each turn |
+
+The marks get smaller and the rival gets better from one four to the next. A test holds
+that every mark can be hit, by either side, with a whole-number aim, in the strongest wind
+of its trial either way and in none. Another holds the rival's hits, with all your marks
+up, between 4 and 32 in a hundred, rising from four to four.
+
+The difficulty was set with a simple computer player that strays, and strays less after
+each miss. A middling one won about 9 trials in 10 up to the eighth and about 7 in 10 from
+the ninth. **No person's play was measured.**
+
+## Saved in the browser
+
+| Key | What |
+|---|---|
+| `artillery-duel-scores` | the top five: name, score, trial |
+| `artillery-duel-reached` | the furthest trial open |
+| `artillery-duel-name` | the last name signed |
+
+If storage is refused, the page keeps them in memory until it is closed.
+
+The first game's `artillery-best` counted rounds, so it cannot join a list of points. It
+is left where it is and not shown.
+
+## Bugs fixed
+
+- The rival took no account of the wind, so in a strong one it could hardly hit.
+- A faint wind was shown as `→ 0`.
+- An arrow key held down as the game ended started a new one at once, so the result could
+  go unread. Presses in the first half second after play stops are ignored.
+- Holding Space shot again as soon as your turn came.
+- The page took browser shortcuts such as Ctrl+P for its own keys.
+- Leaving the window left the game running.
+- A stone blown off the side was lost even if the wind would have brought it back.
+- The board was a fixed 500 by 500, blurred on sharp screens and too tall for a phone held
+  sideways.
 
 ## Assumptions
 
-Where the brief was open, the simpler reading was taken and is recorded here:
-
-- **Flat terrain** — no hills or destructible ground. This keeps the range
-  maths (and the tests) clean; the wind provides the shot-to-shot variety.
-- **One CPU opponent**, single tank each, no repositioning between rounds.
-- **A tie is impossible** — turns are strictly sequential (only one shell is
-  ever in the air), so each shot has a single owner and a single outcome.
-- **Discrete aiming** — each arrow press nudges angle/power by a fixed step
-  rather than a held-key ramp, which is predictable and easy to test.
-- Fixed 500 × 500 canvas, consistent with the rest of the repo; no responsive
-  resizing.
+- The folder and the catalogue id stay `ArtilleryDuel` and `artillery-duel`, so links go on
+  working.
+- The Bible does not tell of a contest between crews. That is the game's own.
+- Trials have fresh marks for both sides and no lives are carried over: it stays a duel.
+- Lost, a trial is tried again with a score of 0. A game may start at any trial reached, so
+  the score list shows the trial.
+- A top five score that nobody signs is kept under the last name used, or "Friend".
+- No sound, like the other games here.

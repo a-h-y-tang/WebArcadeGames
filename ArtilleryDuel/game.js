@@ -1,407 +1,300 @@
-// ===========================================================================
-// Artillery Duel — a turn-based projectile duel (Scorched-Earth / Gorillas).
-//
-// All mutable game state and the physics entry point `step(dtMs)` are declared
-// at top level so they are reachable from Playwright's page.evaluate(), exactly
-// as the Asteroids and Snake games do. `step(dtMs)` integrates the in-flight
-// shell by an explicit number of milliseconds in small fixed sub-steps, so the
-// physics is deterministic and never tunnels a fast shell through a tank.
-// ===========================================================================
+// Uzziah's Engines: the rules. step(ms) moves everything; the page around the
+// board belongs to ui.js.
 
-// --- Field constants --------------------------------------------------------
-const WIDTH = 500;
-const HEIGHT = 500;
-const GROUND_Y = 440;            // y of the flat battlefield floor
-const PLAYER_X = 60;             // player tank x (left)
-const CPU_X = 440;               // cpu tank x (right)
-const TANK_MUZZLE = 10;          // turret height above the ground for hit tests
-const HIT_R = 16;                // shell-to-tank hit radius (px)
+const GRAVITY = 0.0009;       // units per ms per ms
+const SPEED = 0.01;           // units per ms for each point of power
+const WIND_PUSH = 0.0003 / 9; // units per ms per ms for each point of wind
+const SUB_STEP = 4;           // ms; stones always move by this much at a time
+const SLING_H = 26;           // how high above its floor an engine lets go
 
-// --- Physics constants ------------------------------------------------------
-const GRAVITY = 0.0009;          // downward accel (px / ms^2)
-const SPEED_SCALE = 0.01;        // launch speed per unit of power (px / ms)
-const WIND_MAX = 0.0003;         // |wind| horizontal accel (px / ms^2)
-const SUB_STEP = 4;              // integration sub-step (ms)
-
-// --- Aim limits -------------------------------------------------------------
 const ANGLE_MIN = 15;
 const ANGLE_MAX = 80;
-const ANGLE_STEP = 2;
 const POWER_MIN = 20;
 const POWER_MAX = 100;
-const POWER_STEP = 2;
 
-const CPU_DELAY = 900;           // ms the CPU "thinks" before firing
-const SCORE_KEY = 'artillery-best';
+const THINK_MS = 900;         // the rival takes aim
+const REST_MS = 600;          // time to see where a stone came down
 
-// --- Mutable state ----------------------------------------------------------
-let state = 'idle';              // 'idle' | 'running' | 'paused' | 'over'
+const MARK_POINTS = 50;       // each of these is multiplied by the trial's number
+const TRIAL_POINTS = 100;
+const STANDING_POINTS = 50;
+const STONE_POINTS = 10;      // for each stone fewer than PAR_STONES
+const PAR_STONES = 10;
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+let state = 'idle';           // 'idle' | 'running' | 'paused' | 'cleared' | 'over'
+let won = false;
+let reached = loadReached();
+let best = loadBest();
 let score = 0;
-let best = parseInt(localStorage.getItem(SCORE_KEY)) || 0;
-let round = 1;
-let turn = 'player';             // 'player' | 'cpu'
-let angle = 45;                  // player's barrel elevation (degrees)
-let power = 55;                  // player's firing power
-let wind = 0;                    // horizontal accel this round (px / ms^2)
-let aiEnabled = true;            // tests disable this to drive fireShell() by hand
-let cpuTimer = 0;                // countdown to the CPU's automatic shot
-let shell = null;                // { x, y, vx, vy, owner } or null
+let level = 1;
+let trial = TRIALS[0];
+let marks = { you: [], rival: [] }; // each { x, h, standing }
+let turn = 'you';             // 'you' | 'rival'
+let angle = 45;               // your aim: degrees up from level
+let power = 45;
+let rivalAngle = 45;          // the aim of the rival's last shot, for the picture
+let wind = 0;                 // whole number, positive to the right
+let stones = 0;               // how many you have shot in this trial
+let stone = null;             // in the air: { x, h, vx, vh, owner, spare }
+let trail = [];               // your last stone's path
+let lastHit = false;          // did the last stone to come down hit?
+let rest = 0;                 // ms left before the turn passes
+let think = 0;                // ms left before the rival shoots
 
-const player = { x: PLAYER_X, y: GROUND_Y, color: '#7dd3fc' };
-const cpu = { x: CPU_X, y: GROUND_Y, color: '#f472b6' };
+const other = (side) => (side === 'you' ? 'rival' : 'you');
+const standing = (side) => marks[side].filter((m) => m.standing).length;
 
-// --- DOM handles ------------------------------------------------------------
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const roundEl = document.getElementById('round');
-const angleOut = document.getElementById('angle-out');
-const powerOut = document.getElementById('power-out');
-const windOut = document.getElementById('wind-out');
-const turnOut = document.getElementById('turn-out');
+// ---------------------------------------------------------------------------
+// Ground and flight
+// ---------------------------------------------------------------------------
 
-// ===========================================================================
-// Helpers
-// ===========================================================================
-function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-
-function updateHud() {
-    scoreEl.textContent = score;
-    bestEl.textContent = best;
-    roundEl.textContent = round;
-    updateReadout();
-}
-
-function updateReadout() {
-    angleOut.textContent = Math.round(angle) + '°';
-    powerOut.textContent = Math.round(power);
-    if (wind === 0) windOut.textContent = 'calm';
-    else {
-        const arrow = wind > 0 ? '→' : '←';
-        const strength = Math.round(Math.abs(wind) / WIND_MAX * 9);
-        windOut.textContent = arrow + ' ' + strength;
+/** The height of the ground at x. Past the ends it goes on level. */
+function groundAt(x) {
+    const g = trial.ground;
+    if (x <= g[0][0]) return g[0][1];
+    for (let i = 1; i < g.length; i++) {
+        const [x1, h1] = g[i];
+        if (x > x1) continue;
+        const [x0, h0] = g[i - 1];
+        return h0 + (h1 - h0) * ((x - x0) / (x1 - x0));
     }
-    if (state === 'running') {
-        turnOut.textContent = shell
-            ? 'Shot in flight…'
-            : (turn === 'player' ? 'Your shot' : 'Enemy is aiming…');
-    } else {
-        turnOut.textContent = '';
-    }
+    return g[g.length - 1][1];
 }
 
-function showOverlay(title, scoreText, subText, btnText) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreText || '';
-    overlaySub.textContent = subText;
-    btnStart.textContent = btnText;
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-function randomWind() {
-    return (Math.random() * 2 - 1) * WIND_MAX;
-}
-
-// ===========================================================================
-// Aiming (player)
-// ===========================================================================
-function aimAngle(dir) {
-    angle = clamp(angle + dir * ANGLE_STEP, ANGLE_MIN, ANGLE_MAX);
-    updateReadout();
-}
-
-function aimPower(dir) {
-    power = clamp(power + dir * POWER_STEP, POWER_MIN, POWER_MAX);
-    updateReadout();
-}
-
-// ===========================================================================
-// Ballistics
-// ===========================================================================
-// Initial velocity for a shot. dir = +1 fires to the right (player),
-// dir = -1 fires to the left (cpu). Angle 0 is horizontal, 90 straight up.
-function launchVelocity(angleDeg, pow, dir) {
-    const rad = angleDeg * Math.PI / 180;
-    const v0 = pow * SPEED_SCALE;
-    return { vx: dir * v0 * Math.cos(rad), vy: -v0 * Math.sin(rad) };
-}
-
-// The CPU solves the level-ground range for a 45° shot, then adds a small
-// random error so it is beatable. Result is always clamped to legal limits.
-function cpuAim() {
-    const dist = Math.abs(cpu.x - player.x);
-    // Level range R = v0^2 * sin(2θ) / g; at θ = 45°, sin(2θ) = 1 → v0 = √(R·g).
-    const v0 = Math.sqrt(dist * GRAVITY);
-    let pow = v0 / SPEED_SCALE + (Math.random() - 0.5) * 12;
-    let ang = 45 + (Math.random() - 0.5) * 10;
+function launch(owner, degrees, strength) {
+    const x = owner === 'you' ? YOU_X : RIVAL_X;
+    const rad = degrees * Math.PI / 180;
+    const v = strength * SPEED;
     return {
-        angle: clamp(ang, ANGLE_MIN, ANGLE_MAX),
-        power: clamp(pow, POWER_MIN, POWER_MAX),
+        x,
+        h: groundAt(x) + SLING_H,
+        vx: v * Math.cos(rad) * (owner === 'you' ? 1 : -1),
+        vh: v * Math.sin(rad),
+        owner,
+        spare: 0, // ms not yet used up by a whole sub-step
     };
 }
 
-function fireShell() {
-    if (shell) return; // only one shell in the air at a time
-    let ang, pow, dir, tank;
-    if (turn === 'player') {
-        ang = angle; pow = power; dir = 1; tank = player;
-    } else {
-        const a = cpuAim();
-        ang = a.angle; pow = a.power; dir = -1; tank = cpu;
-    }
-    const v = launchVelocity(ang, pow, dir);
-    shell = {
-        x: tank.x,
-        y: GROUND_Y - TANK_MUZZLE,
-        vx: v.vx,
-        vy: v.vy,
-        owner: turn,
-    };
-    updateReadout();
+function advance(s) {
+    s.vx += wind * WIND_PUSH * SUB_STEP;
+    s.vh -= GRAVITY * SUB_STEP;
+    s.x += s.vx * SUB_STEP;
+    s.h += s.vh * SUB_STEP;
 }
 
-// A shot has resolved. hit === true means the enemy tank was struck.
-function resolveShot(hit) {
-    const shooter = shell.owner;
-    shell = null;
-    if (hit) {
-        if (shooter === 'player') winRound();
-        else endGame();
-        return;
+/** The standing mark a stone is touching. It passes its own side's marks by. */
+const struck = (s) => marks[other(s.owner)].find((m) => m.standing && Math.hypot(s.x - m.x, s.h - m.h) < trial.size);
+const landed = (s) => s.h <= groundAt(s.x);
+
+/** Works out a shot without taking it: the mark it would hit, if any. */
+function fly(owner, degrees, strength) {
+    const s = launch(owner, degrees, strength);
+    for (;;) {
+        advance(s);
+        const hit = struck(s);
+        if (hit || landed(s)) return { hit, x: s.x };
     }
-    // Miss — the other tank takes its turn.
-    turn = shooter === 'player' ? 'cpu' : 'player';
-    if (turn === 'cpu') cpuTimer = CPU_DELAY;
-    updateReadout();
 }
 
-// ===========================================================================
-// Physics — integrate the in-flight shell by dt milliseconds.
-// ===========================================================================
-function step(dt) {
-    if (state !== 'running' || !shell) return;
-    let remaining = dt;
-    while (remaining > 0 && shell) {
-        const h = Math.min(remaining, SUB_STEP);
-        remaining -= h;
-        shell.vx += wind * h;
-        shell.vy += GRAVITY * h;
-        shell.x += shell.vx * h;
-        shell.y += shell.vy * h;
+/** How near a shot comes to the middle of a mark before something else stops it. */
+function nearest(owner, degrees, strength, mark) {
+    const s = launch(owner, degrees, strength);
+    let near = Infinity;
+    for (;;) {
+        advance(s);
+        near = Math.min(near, Math.hypot(s.x - mark.x, s.h - mark.h));
+        const hit = struck(s);
+        if ((hit && hit !== mark) || landed(s)) return near;
+    }
+}
 
-        const foe = shell.owner === 'player' ? cpu : player;
-        if (Math.hypot(shell.x - foe.x, shell.y - (GROUND_Y - TANK_MUZZLE)) < HIT_R) {
-            resolveShot(true);
-        } else if (shell.y >= GROUND_Y) {
-            resolveShot(false);
-        } else if (shell.x < -30 || shell.x > WIDTH + 30) {
-            resolveShot(false);
+const TRUE_ENOUGH = 4; // units from the middle of a mark
+
+/** An aim that hits a mark in the wind there is now, over whatever stands between. */
+function solve(owner, mark) {
+    let found = { angle: ANGLE_MIN, power: POWER_MIN, near: Infinity };
+    for (const degrees of [45, 55, 65, 72, 78, 38, 30]) {
+        for (let strength = POWER_MIN; strength <= POWER_MAX; strength++) {
+            const near = nearest(owner, degrees, strength, mark);
+            if (near < found.near) found = { angle: degrees, power: strength, near };
         }
+        if (found.near < TRUE_ENOUGH) break;
     }
+    return found;
 }
 
-// ===========================================================================
-// Game flow
-// ===========================================================================
-function winRound() {
-    score++;
-    if (score > best) {
-        best = score;
-        localStorage.setItem(SCORE_KEY, String(best));
-    }
-    round++;
-    shell = null;
-    turn = 'player';
-    wind = randomWind();
-    cpuTimer = 0;
+/** The rival picks one of your marks, aims true, and its hand strays. */
+function rivalAim() {
+    const targets = marks.you.filter((m) => m.standing);
+    const target = targets[Math.min(targets.length - 1, Math.floor(Math.random() * targets.length))];
+    const { angle: a, power: p } = solve('rival', target);
+    return {
+        angle: clamp(a + (Math.random() - 0.5) * trial.err, ANGLE_MIN, ANGLE_MAX),
+        power: clamp(p + (Math.random() - 0.5) * 2 * trial.err, POWER_MIN, POWER_MAX),
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Aiming and shooting
+// ---------------------------------------------------------------------------
+
+const yourShot = () => state === 'running' && turn === 'you' && !stone && rest <= 0;
+
+function setAim(degrees, strength) {
+    if (!yourShot()) return;
+    angle = clamp(Math.round(degrees), ANGLE_MIN, ANGLE_MAX);
+    power = clamp(Math.round(strength), POWER_MIN, POWER_MAX);
     updateHud();
 }
 
-function startGame() {
-    state = 'running';
-    score = 0;
-    round = 1;
-    turn = 'player';
+const aim = (byAngle, byPower) => setAim(angle + byAngle, power + byPower);
+
+function shoot() {
+    if (!yourShot()) return;
+    stones++;
+    stone = launch('you', angle, power);
+    trail = [{ x: stone.x, h: stone.h }];
+}
+
+function rivalShoot() {
+    const a = rivalAim();
+    rivalAngle = a.angle;
+    stone = launch('rival', a.angle, a.power);
+}
+
+function comeDown(hit) {
+    const { owner } = stone;
+    stone = null;
+    rest = REST_MS;
+    lastHit = Boolean(hit);
+    if (hit) {
+        hit.standing = false;
+        if (owner === 'you') score += MARK_POINTS * level;
+    }
+    updateHud();
+    tellShot(owner, lastHit);
+}
+
+function passTurn() {
+    if (!standing('rival')) { endTrial(); return; }
+    if (!standing('you')) { endGame(); return; }
+    turn = other(turn);
+    if (turn === 'rival') think = THINK_MS;
+    else if (trial.gusts) blow();
+    updateHud();
+}
+
+/** A new wind. From the third trial there is always some. */
+function blow() {
+    const least = Math.floor(trial.wind / 3);
+    const strength = least + Math.floor(Math.random() * (trial.wind - least + 1));
+    wind = strength && Math.random() < 0.5 ? -strength : strength;
+}
+
+// ---------------------------------------------------------------------------
+// Time
+// ---------------------------------------------------------------------------
+
+function step(ms) {
+    if (state !== 'running') return;
+    if (stone) {
+        moveStone(ms);
+    } else if (rest > 0) {
+        rest -= ms;
+        if (rest <= 0) passTurn();
+    } else if (turn === 'rival') {
+        think -= ms;
+        if (think <= 0) rivalShoot();
+    }
+}
+
+function moveStone(ms) {
+    stone.spare += ms;
+    while (stone.spare >= SUB_STEP) {
+        stone.spare -= SUB_STEP;
+        advance(stone);
+        const hit = struck(stone);
+        const down = hit || landed(stone);
+        if (stone.owner === 'you') trail.push({ x: stone.x, h: stone.h });
+        if (down) { comeDown(hit); return; }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The course of a game
+// ---------------------------------------------------------------------------
+
+function loadTrial(n) {
+    level = n;
+    trial = TRIALS[n - 1];
+    const place = (x, up) => ({ x, h: groundAt(x) + up, standing: true });
+    marks = {
+        rival: trial.marks.map(([x, up]) => place(x, up)),
+        you: trial.marks.map(([x, up]) => place(W - x, up)),
+    };
+    turn = 'you';
     angle = 45;
-    power = 55;
-    wind = randomWind();
-    shell = null;
-    cpuTimer = 0;
-    aiEnabled = true;
+    power = 45;
+    rivalAngle = 45;
+    stones = 0;
+    stone = null;
+    trail = [];
+    rest = 0;
+    think = 0;
+    blow();
+}
+
+function play(n) {
+    loadTrial(n);
+    state = 'running';
     hideOverlay();
     updateHud();
 }
 
+function startGame(n = 1) {
+    score = 0;
+    won = false;
+    play(n);
+}
+
+const nextTrial = () => play(level + 1);
+
+const standingPoints = () => STANDING_POINTS * level * standing('you');
+const stonePoints = () => STONE_POINTS * level * Math.max(0, PAR_STONES - stones);
+
+function endTrial() {
+    score += TRIAL_POINTS * level + standingPoints() + stonePoints();
+    if (level === TRIALS.length) {
+        won = true;
+        endGame();
+        return;
+    }
+    if (level + 1 > reached) {
+        reached = level + 1;
+        store.set(REACHED_KEY, reached);
+    }
+    state = 'cleared';
+    updateHud();
+    showScreen('cleared');
+}
+
 function endGame() {
     state = 'over';
-    shell = null;
-    if (score > best) {
-        best = score;
-        localStorage.setItem(SCORE_KEY, String(best));
-    }
+    best = Math.max(best, score);
     updateHud();
-    const rounds = score === 1 ? '1 round won' : `${score} rounds won`;
-    showOverlay('Game Over', rounds, 'Press Space to play again', 'Play Again');
+    showScreen(won ? 'won' : 'over');
 }
 
-function togglePause() {
-    if (state === 'running') {
-        state = 'paused';
-        showOverlay('Paused', '', 'Press P to resume', 'Resume');
-    } else if (state === 'paused') {
-        state = 'running';
-        hideOverlay();
-        updateReadout();
-    }
-}
-
-// ===========================================================================
-// Rendering
-// ===========================================================================
-function drawBackground() {
-    const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
-    sky.addColorStop(0, '#0b1220');
-    sky.addColorStop(1, '#131c2e');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, WIDTH, GROUND_Y);
-    // Ground.
-    ctx.fillStyle = '#1f2937';
-    ctx.fillRect(0, GROUND_Y, WIDTH, HEIGHT - GROUND_Y);
-    ctx.strokeStyle = '#374151';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, GROUND_Y + 1);
-    ctx.lineTo(WIDTH, GROUND_Y + 1);
-    ctx.stroke();
-}
-
-function drawTank(tank, barrelAngle, dir, active) {
-    const bx = tank.x;
-    const by = GROUND_Y;
-    // Barrel.
-    const rad = barrelAngle * Math.PI / 180;
-    ctx.strokeStyle = active ? '#fde68a' : '#6b7280';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(bx, by - 8);
-    ctx.lineTo(bx + dir * Math.cos(rad) * 22, by - 8 - Math.sin(rad) * 22);
-    ctx.stroke();
-    // Body.
-    ctx.fillStyle = tank.color;
-    ctx.beginPath();
-    ctx.moveTo(bx - 14, by);
-    ctx.lineTo(bx + 14, by);
-    ctx.lineTo(bx + 10, by - 8);
-    ctx.lineTo(bx - 10, by - 8);
-    ctx.closePath();
-    ctx.fill();
-    // Turret.
-    ctx.beginPath();
-    ctx.arc(bx, by - 8, 6, Math.PI, 0);
-    ctx.fill();
-}
-
-function drawShell() {
-    if (!shell) return;
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.arc(shell.x, shell.y, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(254,240,138,0.35)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(shell.x - shell.vx * 12, shell.y - shell.vy * 12);
-    ctx.lineTo(shell.x, shell.y);
-    ctx.stroke();
-}
-
-function render() {
-    ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    drawBackground();
-    drawTank(player, angle, 1, state === 'running' && turn === 'player' && !shell);
-    drawTank(cpu, 45, -1, state === 'running' && turn === 'cpu' && !shell);
-    drawShell();
-}
-
-// ===========================================================================
-// Input
-// ===========================================================================
-const START_KEYS = new Set([
-    ' ', 'Spacebar', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-]);
-
-window.addEventListener('keydown', (e) => {
-    const k = e.key;
-
-    if (state === 'idle' || state === 'over') {
-        if (START_KEYS.has(k)) {
-            e.preventDefault();
-            startGame();
-        }
-        return;
-    }
-
-    if (k === 'p' || k === 'P') {
-        e.preventDefault();
-        togglePause();
-        return;
-    }
-
+function pauseGame() {
     if (state !== 'running') return;
-
-    // Only the player, on their own turn with no shell in the air, may act.
-    if (turn !== 'player' || shell) {
-        if (k === ' ' || k.startsWith('Arrow')) e.preventDefault();
-        return;
-    }
-
-    if (k === 'ArrowUp') { e.preventDefault(); aimAngle(+1); }
-    else if (k === 'ArrowDown') { e.preventDefault(); aimAngle(-1); }
-    else if (k === 'ArrowRight') { e.preventDefault(); aimPower(+1); }
-    else if (k === 'ArrowLeft') { e.preventDefault(); aimPower(-1); }
-    else if (k === ' ') { e.preventDefault(); fireShell(); }
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') togglePause();
-    else startGame();
-});
-
-// ===========================================================================
-// Main loop
-// ===========================================================================
-let lastTime = null;
-function loop(now) {
-    if (lastTime === null) lastTime = now;
-    let dt = now - lastTime;
-    lastTime = now;
-    if (dt > 50) dt = 50; // clamp big gaps (e.g. tab switch) for stability
-
-    if (state === 'running') {
-        if (shell) {
-            step(dt);
-        } else if (turn === 'cpu' && aiEnabled) {
-            cpuTimer -= dt;
-            if (cpuTimer <= 0) fireShell();
-        }
-    }
-    render();
-    requestAnimationFrame(loop);
+    state = 'paused';
+    showScreen('paused');
 }
 
-// ===========================================================================
-// Boot — show the battlefield behind the title screen.
-// ===========================================================================
-updateHud();
-render();
-requestAnimationFrame(loop);
+function resumeGame() {
+    if (state !== 'paused') return;
+    state = 'running';
+    hideOverlay();
+}
