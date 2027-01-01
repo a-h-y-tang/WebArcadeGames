@@ -1,84 +1,86 @@
-// Gopher Wood on a phone.
-//
-// These run in the "iphone" Playwright project: an iPhone 13 screen with a
-// touch digitiser and no keyboard at all. Nothing here presses a key - the
-// trunk is chopped with the on-screen buttons or by tapping a side of the
-// canvas, and the stage read-out has to stay legible on the small screen.
+// Gopher Wood on a phone, upright and sideways, played by touch alone.
 const { test, expect } = require('@playwright/test');
 const T = require('../../shared/test-helpers/touch');
+const { begin, clearStage, settled } = require('./helpers');
 
-const DIR = 'GopherWood';
+const noBranch = (page) => page.evaluate(() => { game.trunk[1] = 'none'; });
+const pad = (page, side) => page.locator(`#chop-${side}`);
 
-/** Lands exactly the planks still owed on the current stage, always on the safe side. */
-const clearStage = (page) => page.evaluate(() => {
-    const need = LEVELS[level - 1].planks;
-    for (let i = planks; i < need; i++) {
-        trunk[1].branch = 'none';
-        chop('left');
+test.beforeEach(({ page }) => T.openGame(page, 'GopherWood'));
+
+test('is ready for a phone', async ({ page }) => {
+    await T.expectPhoneReady(page);
+    await expect(page.locator('#controls-hint')).toBeHidden();
+});
+
+for (const [name, size] of [['upright', null], ['sideways', { width: 750, height: 342 }]]) {
+    test(`${name}: everything is on the screen and nothing covers Noah`, async ({ page }) => {
+        if (size) await page.setViewportSize(size);
+        await page.locator('#btn-start').tap();
+        const m = await page.evaluate(() => {
+            const box = (s) => document.querySelector(s).getBoundingClientRect().toJSON();
+            const c = box('#canvas');
+            const middle = c.left + c.width / 2;
+            return {
+                left: box('#chop-left'), right: box('#chop-right'), menu: box('#btn-menu'), canvas: c,
+                noah: [middle - 115 * view.scale, middle + 115 * view.scale],
+                inner: [innerWidth, innerHeight],
+                scroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
+            };
+        });
+        expect(m.scroll[0]).toBeLessThanOrEqual(m.inner[0]);
+        expect(m.scroll[1]).toBeLessThanOrEqual(m.inner[1]);
+        for (const b of [m.left, m.right, m.menu]) {
+            expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(44);
+            expect(b.left).toBeGreaterThanOrEqual(0);
+            expect(b.right).toBeLessThanOrEqual(m.inner[0]);
+            expect(b.bottom).toBeLessThanOrEqual(m.inner[1]);
+        }
+        const beside = m.left.right <= m.noah[0] && m.right.left >= m.noah[1];
+        const below = m.left.top >= m.canvas.bottom - 1;
+        expect(beside || below).toBe(true);
+    });
+}
+
+test('the buttons and both halves of the picture chop', async ({ page }) => {
+    await page.locator('#btn-start').tap();
+    await begin(page);
+    const taps = [
+        [() => pad(page, 'right').tap(), 'right'],
+        [() => pad(page, 'left').tap(), 'left'],
+        [() => T.tapAt(page, page.locator('#canvas'), 0.85, 0.5), 'right'],
+        [() => T.tapAt(page, page.locator('#canvas'), 0.15, 0.5), 'left'],
+    ];
+    for (const [i, [tap, side]] of taps.entries()) {
+        await noBranch(page);
+        await tap();
+        expect(await page.evaluate(() => [game.side, game.cut])).toEqual([side, i + 1]);
     }
 });
 
-test.describe('Gopher Wood on a phone', () => {
-    test.beforeEach(async ({ page }) => { await T.openGame(page, DIR); });
+test('the second thumb chops while the first is still down', async ({ page }) => {
+    await begin(page);
+    await page.evaluate(() => { game.trunk = game.trunk.map(() => 'none'); });
+    await T.touchDown(page, pad(page, 'left'), 1);
+    await T.touchDown(page, pad(page, 'right'), 2);
+    await T.touchUp(page, 2);
+    await T.touchUp(page, 1);
+    expect(await page.evaluate(() => [game.side, game.cut])).toEqual(['right', 2]);
+});
 
-    test('fits the screen with chop buttons', async ({ page }) => {
-        await T.expectPhoneReady(page);
-        for (const k of ['ArrowLeft', 'ArrowRight']) await expect(T.control(page, k)).toBeVisible();
-    });
-
-    test('the trunk and the read-outs fit the screen without scrolling', async ({ page }) => {
-        const m = await page.evaluate(() => {
-            const r = document.getElementById('canvas').getBoundingClientRect();
-            const bar = document.getElementById('tc-bar');
-            return {
-                top: r.top,
-                bottom: r.bottom,
-                height: r.height,
-                scrollHeight: document.documentElement.scrollHeight,
-                innerHeight: window.innerHeight,
-                barTop: bar ? bar.getBoundingClientRect().top : Infinity,
-            };
-        });
-        expect(m.scrollHeight, 'no vertical scrolling').toBeLessThanOrEqual(m.innerHeight + 1);
-        expect(m.top, 'the top of the trunk is on screen').toBeGreaterThanOrEqual(-1);
-        expect(m.bottom, 'the foot of the trunk is on screen').toBeLessThanOrEqual(m.innerHeight + 1);
-        expect(m.height, 'the trunk is still worth looking at').toBeGreaterThan(200);
-        expect(m.bottom, 'the chop buttons do not cover the trunk').toBeLessThanOrEqual(m.barTop + 1);
-    });
-
-    test('the stage name, reference and plank count are all on screen', async ({ page }) => {
-        for (const id of ['#level-name', '#level-ref', '#level-count', '#planks']) {
-            await expect(page.locator(id)).toBeVisible();
-        }
-        await expect(page.locator('#level-count')).toHaveText('Stage 1 of 12');
-    });
-
-    test('tapping a side or a chop button chops there', async ({ page }) => {
-        await page.locator('#btn-start').tap();
-        await expect.poll(() => page.evaluate(() => state)).toBe('running');
-        await page.evaluate(() => { trunk[1].branch = 'left'; });
-        await T.tapAt(page, page.locator('#canvas'), 0.85, 0.7);
-        expect(await page.evaluate(() => player.side)).toBe('right');
-        await page.evaluate(() => { trunk[1].branch = 'right'; });
-        await T.tapControl(page, 'ArrowLeft');
-        expect(await page.evaluate(() => player.side)).toBe('left');
-    });
-
-    test('a stage can be cleared and carried on by touch alone', async ({ page }) => {
-        await page.locator('#btn-start').tap();
-        await expect.poll(() => page.evaluate(() => state)).toBe('running');
-        await clearStage(page);
-        expect(await page.evaluate(() => state)).toBe('cleared');
-        await expect(page.locator('#overlay')).toHaveClass(/visible/);
-
-        await T.tapControl(page, 'ArrowRight');
-        expect(await page.evaluate(() => level)).toBe(2);
-        await expect(page.locator('#level-count')).toHaveText('Stage 2 of 12');
-        await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-    });
-
-    test('the hint speaks of taps rather than keys', async ({ page }) => {
-        const hint = await page.locator('#controls-hint').innerText();
-        expect(hint).toMatch(/tap/i);
-    });
+test('a stage, the next one, a name and the list, all by touch', async ({ page }) => {
+    await begin(page);
+    await clearStage(page);
+    await settled(page);
+    await page.locator('#btn-start').tap();
+    expect(await page.evaluate(() => game.stage)).toBe(1);
+    await page.evaluate(() => { game.trunk[1] = 'left'; });
+    await pad(page, 'left').tap();
+    await settled(page);
+    await page.locator('#name-input').fill('Shem');
+    await page.locator('#name-form button').tap();
+    await expect(page.locator('#scores .mine')).toContainText('Shem');
+    await page.locator('#btn-home').tap();
+    await page.locator('#btn-scores').tap();
+    await expect(page.locator('#scores')).toContainText('Shem');
 });

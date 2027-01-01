@@ -1,0 +1,8 @@
+# HTTP headers Cloudflare adds to every file it serves. The build copies this
+# file to the root of the site, where Cloudflare reads it.
+#
+# Never let another website show this one inside its own page, so nobody can put
+# a fake "Donate" button over it. X-Frame-Options covers older browsers.
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY

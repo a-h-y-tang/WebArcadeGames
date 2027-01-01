@@ -2,50 +2,71 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Marble Shooter</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="game" inert>
         <header class="hud">
-            <h1>MARBLE SHOOTER</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Level</span><span id="level">1</span></div>
-                <div class="stat"><span class="label">Marbles</span><span id="marbles">0</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-            </div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+            <div class="stat"><span class="label">Stage</span><strong id="stage">1/12</strong></div>
+            <div class="stat"><span class="label">Marbles</span><strong id="marbles">28</strong></div>
+            <p id="stage-name"></p>
+            <button id="btn-swap" type="button">Swap</button>
+            <button id="btn-pause" type="button" aria-label="Pause">❚❚</button>
         </header>
+        <div id="board">
+            <canvas id="canvas" role="img" aria-label="A line of coloured marbles rolling along a winding groove towards a pit, with a shooter in the middle"></canvas>
+        </div>
+        <p id="controls-hint">Mouse or <kbd>←</kbd> <kbd>→</kbd> aim &nbsp; click or <kbd>Space</kbd> fire &nbsp; <kbd>S</kbd> swap &nbsp; <kbd>P</kbd> pause</p>
+    </main>
+    <p id="live" class="sr-only" role="status"></p>
 
-        <div class="board-wrap">
-            <canvas id="canvas" width="640" height="560"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">MARBLE SHOOTER</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Game</button>
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <div class="card">
+            <h1 id="overlay-title">Marble Shooter</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Mason" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Stage</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div class="actions">
+                <button id="btn-continue" type="button" hidden>Continue</button>
+                <button id="btn-start" type="button">Start</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+            <div id="picker" hidden>
+                <button id="btn-back" type="button" aria-label="Previous stage">◀</button>
+                <span>Start from <strong id="pick-name" aria-live="polite"></strong></span>
+                <button id="btn-forward" type="button" aria-label="Next stage">▶</button>
             </div>
         </div>
+    </div>
 
-        <div class="help">
-            <p>move mouse to aim</p>
-            <p>click or <kbd>Space</kbd> to fire</p>
-            <p><kbd>←</kbd> <kbd>→</kbd> nudge aim</p>
-            <p><kbd>S</kbd> swap marble</p>
-            <p><kbd>P</kbd> pause</p>
-        </div>
-    </main>
-
+    <script src="stages.js"></script>
     <script src="game.js"></script>
+    <script src="scores.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
+        // The game takes touches itself and sizes itself: see ui.js and draw.js.
         TouchControls.init({
-            drag: { target: '#canvas', releaseClick: true },
-            buttons: [{ label: 'Swap', key: 's' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Touch and drag to aim, lift to fire · Swap · ❚❚ pause',
-            help: '.help',
-            say: [['Press Space or click Start to play', 'Tap Start to play'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            fit: false,
+            hide: '#controls-hint',
+            say: [['Point and click to send a marble into the line', 'Drag to aim and lift to send a marble into the line']],
         });
     </script>
 </body>

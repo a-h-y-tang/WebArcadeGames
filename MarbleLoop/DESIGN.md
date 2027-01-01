@@ -1,162 +1,112 @@
-# Marble Loop — Design
+# Prepare the Way — Design
+
+A marble shooter on the theme of Isaiah 62:10. It was called Marble Loop, and the
+folder, the storage keys and the names in the code (`chain`, `MARBLE_R`) keep that
+history.
 
 ## Concept
 
-**Marble Loop** is a marble-shooter in the tradition of *Puzz Loop* / *Zuma*. A
-conveyor of coloured marbles crawls along a spiral track toward a pit at the
-centre of the board. The player sits in the middle of the spiral behind a
-rotating launcher and fires marbles into the chain. Land three or more of the
-same colour together and they burst; clear the whole track before the leading
-marble tips into the pit.
-
-Because a burst leaves a hole, the marbles behind it rush forward to close the
-gap — and if the two ends that meet share a colour, they burst too. Setting up
-those chain reactions is where the points are.
-
-## Board and track
-
-- The board is a **640 × 480** canvas.
-- The track is an **inward spiral** of 2.15 turns, sampled into a dense polyline
-  at load time. Cumulative segment lengths turn the polyline into an
-  arc-length-parameterised curve, so any position on the track is a single
-  number — the distance `d` travelled from the mouth (`0`) to the pit
-  (`pathLength`, ≈ 2400 px, room for ~90 marbles).
-- `pointAt(d)` maps a distance to an `{x, y}` point (clamped at both ends) and
-  `tangentAt(d)` gives the unit direction of travel. Everything else — chain
-  motion, collision, rendering — is expressed in terms of those two functions,
-  so the track shape can change without touching the game rules.
-- The **launcher** sits at the centre of the spiral (320, 240), clear of every
-  point of the track by more than two marble diameters, and can rotate through a
-  full 360°.
+A line of stones rolls down a road to a gate. Clearing three alike leaves a gap that
+the stones behind rush to close, so the good player sets up a second clearing inside
+the first. Twelve roads, each with its own shape, get longer lines, more colours and
+a quicker crawl.
 
 ## Mechanics
 
-### The chain
-
-Marbles are stored front-to-back in `chain`, each `{ color, dist }`, where
-`dist` is the distance along the track and `chain[0]` is the marble nearest the
-pit. The invariant `chain[i-1].dist - chain[i].dist >= MARBLE_D` (26 px) holds at
-all times — marbles never overlap.
-
-Each frame:
-
-1. **Feed.** While the level's queue (`spawnQueue`) is not empty and the tail
-   marble has cleared the mouth, a new marble is appended at `dist = 0`. Feed
-   colours never produce three of a kind in a row, so a fresh track can never
-   burst on its own.
-2. **Advance.** The leading marble moves at `chainSpeed(level)` px/s — or at the
-   brisker `FEED_SPEED` while the queue is still emptying, which is what makes a
-   level scroll in quickly and then settle into its crawl. Every marble behind
-   the leader moves at the much faster `CATCH_UP` speed but is clamped to
-   `chain[i-1].dist - MARBLE_D`, so packed marbles simply follow the leader while
-   gaps close quickly. `dist` is monotonically non-decreasing: marbles never
-   slide backwards on their own.
-3. **Resolve.** Any run of three or more equal colours whose neighbours are
-   *touching* (gap ≤ `MARBLE_D + 1`) bursts. Resolution repeats until no run
-   remains, which is what produces cascades.
-
-### Shooting
-
-The launcher holds a **current** and a **next** marble; `S` swaps them. Firing
-launches a projectile at `PROJ_SPEED` px/s along the aim angle, promotes the
-next marble to current, and rolls a new next. A `FIRE_COOLDOWN` of 0.25 s stops
-the button being held down. Shot colours are drawn only from colours still on
-the track (falling back to the level palette when the track is empty), so a shot
-is never dead weight.
-
-A projectile that leaves the canvas is discarded. A projectile that comes within
-one marble diameter of a chain marble is **inserted**:
-
-- The offset from the marble's centre is projected onto the track tangent. A
-  positive projection means the shot arrived on the pit side, so it goes in
-  *ahead* of that marble; otherwise it goes in *behind* it.
-- The new marble is placed adjacent to the marble it hit when there is room, and
-  otherwise it displaces the chain **backwards** (never forwards), so a shot into
-  a packed chain buys the player distance rather than costing it. The one
-  exception is a shot that lands ahead of the leading marble, which has nothing
-  to push against and so extends the chain toward the pit.
-
-### Scoring
-
-- A burst of `n` marbles scores `10 × n × combo`.
-- `combo` starts at 1 and increases with every burst that happens within 1.4 s of
-  the previous one, so a cascade is worth more than the same marbles cleared one
-  at a time. It caps at ×5 and resets once the timer lapses.
-- Clearing a level awards `100 × level`.
-- The best score is persisted in `localStorage` under `marbleloop-best`.
-
-### Levels
-
-All difficulty is a pure function of `level`, which makes it trivial to test:
-
-| Quantity                   | Formula                                  | Level 1 |
-|----------------------------|------------------------------------------|---------|
-| Marbles in the queue       | `34 + 6 × (level - 1)`                   | 34      |
-| Chain speed (px/s)         | `20 + 4 × (level - 1)`                   | 20      |
-| Colours in play            | `min(6, 3 + floor((level + 1) / 2))`     | 4       |
-
-A level is **cleared** when the queue is empty and the track is empty; the game
-is **over** the moment the leading marble's `dist` reaches `pathLength`. There is
-one life — the run ends at the first breach.
-
-## States
-
-`idle` → `running` ⇄ `paused`, ending in `over` (chain reached the pit) or
-`cleared` (track emptied). `Space` advances out of `idle`, `over` and `cleared`;
-`P` toggles `paused`. The DOM overlay is shown in every state except `running`.
+- **The road** is a list of points. `loadRoad()` measures it, and from then on a place
+  on it is one number, the distance from the start. `pointAt()` and `tangentAt()` turn
+  that into coordinates, so the rules never depend on a road's shape.
+- **The line** is `chain`, nearest the gate first. Stones are never closer than
+  `MARBLE_D`. The leader sets the pace; the rest close any gap at `CATCH_UP`.
+- **Coming on.** While stones are still to come the line moves at `FEED_SPEED`, then
+  settles to the road's own speed. The feed never makes three alike by itself.
+- **Throwing.** A thrown stone goes in ahead of or behind the one it touches, by which
+  side it arrived on (`slotFor()`). It pushes stones back, never forward.
+- **The sight line** (`castRay()`) uses the same contact test as a real throw, so the
+  ring shows where the stone will land if the line stays still.
+- **Loaded colours** come from those on the road. When no more stones are coming, a
+  loaded colour that has left the road is changed for one still on it.
+- **Marked stones** (`mark`): `rest` stops the line for 4 s; `back` rolls it back at
+  110 units a second for 1.2 s. If both are won at once, the rest starts afterwards.
+- **Losing a life** starts the road again with `roadScore`, the score brought to it,
+  so failing a road cannot be used to collect points.
 
 ## Controls
 
-| Input | Action |
+See the table in [README.md](README.md). A mouse throws on the press. A finger aims
+while it is down and throws when it lifts, because it hides what it points at.
+
+## State machine
+
+`idle → running ⇄ paused`; `running → cleared → running` (next road);
+`running → lost → running` (same road); `running → over | won → running`. Every state
+but `running` can go back to `idle`, the menu.
+
+## Files
+
+| File | Holds |
 |---|---|
-| Mouse move | Aim the launcher at the pointer |
-| Click | Fire |
-| ← / → | Rotate the launcher |
-| Space | Start / fire / continue |
-| S | Swap the loaded and queued marble |
-| P | Pause |
+| `roads.js` | the twelve roads, as data, and the two curves they are drawn from |
+| `scores.js` | everything in `localStorage`, checked as it is read |
+| `game.js` | the rules; it only calls out to the HUD, menus and banner |
+| `draw.js` | the board, drawn in 640 × 480 units and scaled to the real pixels |
+| `ui.js` | HUD, menus, input, `fitBoard()` and the main loop |
 
-## Code layout
+They are classic scripts sharing globals, so tests can set up a position and call
+`step(dt)`. `autoStep` turns off the clock.
 
-- `index.html` — canvas, HUD readouts and the overlay.
-- `style.css` — dark arcade shell, HUD and overlay styling.
-- `game.js` — a single classic (non-module) script so that state and helpers are
-  reachable from Playwright as plain globals, matching the other games in this
-  repo. All motion is per-second and applied through `step(dt)`, which the
-  `requestAnimationFrame` loop calls with the real frame delta and the tests call
-  with fixed 16 ms deltas for deterministic simulation.
-- `tests/marbleloop.spec.js` — the Playwright suite.
+**Any screen.** `fitBoard()` tries the board as it is and turned a quarter, and keeps
+the larger. Only drawing and `boardPoint()` know about the turn; the rules do not.
 
-Test seams deliberately exposed by `game.js`: `step`, `draw`, `startGame`,
-`togglePause`, `shoot`, `shootAt`, `aimAt`, `swapMarble`, `reloadLauncher`,
-`setChain`, `setSpawnQueue`, `setSeed`, `pointAt`, `tangentAt`, `chainSpeed`,
-`paletteSize`, `levelMarbles`, plus the `chain`, `projectiles`, `launcher`,
-`state`, `score`, `level`, `spawnQueue` and `shotsFired` globals.
+### Adding a road
+
+Add an entry to `ROADS`. `roads.spec.js` checks that it stays on the board, clear of
+the player and of itself, that its stones fill at most 55% of it, and that a simulated
+player throwing every 0.9 s clears it on at least two seeds of three.
+
+## Saved in the browser
+
+| Key | Value |
+|---|---|
+| `marbleloop-scores` | top five: `{ name, score, road }`, best first |
+| `marbleloop-name` | the last name used |
+| `marbleloop-reached` | how many roads the menu offers |
+| `marbleloop-best` | best score; the old key, so earlier bests still count |
+
+A top five score that is not signed, or a run left for the menu, is kept under the
+last name used. If storage is blocked, scores last until the page is closed.
+
+## Bugs found and fixed
+
+- From level 11 the line was longer than the track: it reached the pit before all of it
+  had come on, so the level could not be won.
+- Loaded colours could be ones no longer on the track, though the README said never.
+- Letting go of A or D while Shift was down, or switching window with an arrow held,
+  left the launcher turning.
+- Holding Space ran straight through the result screens, and a click left over from
+  play could skip them.
+- The game went on without the player when the window lost focus.
+- The game did not start when the browser blocked storage.
+- Decorative sparks used up the seeded random numbers, so a seed did not repeat a run.
+- Stones pushed back off the start of the track could still be hit there, unseen.
+- On a phone held upright the board filled less than half the screen, with stones too
+  small to aim at. Colour alone told them apart.
+
+## Tests
+
+`prepare-the-way.spec.js` covers the rules; `roads.spec.js` the roads, lives, marked
+stones, menus, scores and window sizes; `prepare-the-way.touch.spec.js` plays on an
+iPhone by touch only.
 
 ## Assumptions
 
-The task description left some points open. The simpler reading was taken in
-each case, and the decisions are recorded here:
-
-1. **Branch name.** The instructions asked for a branch named after the game
-   (`marble-loop`), but this session is also required to develop and push on its
-   designated branch `claude/loving-euler-9vcdw4`. The designated branch wins;
-   no separate `marble-loop` branch is pushed.
-2. **No power-ups.** Zuma's laser sight, colour bombs, reverse and slow-down
-   pick-ups are omitted. The core insert/burst/cascade loop is the game.
-3. **No backward recoil on a burst.** Some games in the genre shove the chain
-   backwards after a burst. Here a burst only leaves a gap; the "reward" for
-   good play is the cascade, which is simpler to reason about and to test.
-4. **One life.** The leading marble reaching the pit ends the run outright
-   rather than costing a life, matching the other single-life arcade games in
-   this repo.
-5. **Levels continue indefinitely.** There is no final level; difficulty keeps
-   ramping and the palette caps at six colours.
-6. **Randomness is seeded.** A small deterministic PRNG (`mulberry32`) backs all
-   colour choices so tests can pin a seed. It is seeded from the clock on load
-   for normal play.
-7. **Insertion never pushes the chain forward** (except ahead of the leading
-   marble, where there is nothing behind to absorb the shot). This is the
-   player-friendly reading of an ambiguous rule.
-8. **Fixed canvas size.** 640 × 480, no responsive scaling, like the rest of the
-   repo's games.
+- "More levels" means twelve different roads in place of one track that sped up without
+  end. The endless mode is gone.
+- Not every road is a place on a map: the Ancient Paths, the Highway to Zion and the Way
+  of Holiness are the prophets' and psalmist's pictures. The bends are invented.
+- Marble Shooter and Marble Spiral are similar games in this collection. They are left
+  alone; this one now differs in its roads, marked stones and theme.
+- Starting from a later road can still earn a high score. Starting earlier earns more,
+  and the table shows the road each run ended on.
+- A run is not saved part way; the road reached is. Closing the page in mid-road adds
+  nothing to the top five.

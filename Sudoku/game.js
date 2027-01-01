@@ -1,299 +1,239 @@
-// ===========================================================================
-// Sudoku — the classic 9×9 number-placement puzzle.
+// Sudoku: the rules. Every row, column and 3×3 box holds each of 1 to 9 once.
 //
-// Logic lives in small functions over module-level globals so the Playwright
-// suite can drive and inspect the game directly via page.evaluate.
-// ===========================================================================
+// ui.js and draw.js read what is here; refresh(), showScreen() and hideOverlay() are
+// in ui.js.
 
-// --- Constants -------------------------------------------------------------
-const N = 9;
-const CELL = 56;             // px per cell → 504 × 504 canvas
+const EXTRA_COST = 10; // for each number written over the fewest needed
+const HINT_SHARE = 10; // a hint costs a tenth of what the grade is worth
+const UNDO_LIMIT = 200;
 
-// Puzzle bank. Each entry is an 81-char string, row-major, 0 = empty.
-// Every puzzle was verified offline (backtracking solver) to be internally
-// consistent and to have exactly one solution.
-const PUZZLES = {
-    easy: [
-        '530070000600195000098000060800060003400803001700020006060000280000419005000080079',
-        '100920000524010000000000070050008102000000000402700090060000000000030945000071006',
-    ],
-    medium: [
-        '000260701680070090190004500820100040004602900050003028009300074040050036703018000',
-        '300000000970010000600583000200000900500621003008000005000435002000090056000000001',
-    ],
-    hard: [
-        '800000000003600000070090200050007000000045700000100030001000068008500010090000400',
-        '000000907000420180000705026100904000050000040000507009920108000034059000507000000',
-    ],
-};
+let state = 'menu';     // menu, playing or solved
+let level = 1;          // which puzzle, from 1
+let givens = [];        // the numbers printed on the board, 0 where there is none
+let answer = [];
+let numbers = [];       // what is on it now, 0 for an empty square
+let notes = [];         // for each square, a set of bits as in solver.js
+let fixed = new Set();  // squares filled by a hint: they stay
+let written = 0;        // numbers the player has written, those rubbed out again too
+let hints = 0;
+let elapsed = 0;        // seconds played
+let undos = [];         // { numbers, notes } before each change
+let earned = null;      // what the last puzzle paid: { worth, speed, extra, hints, total }
 
-// Colors
-const CLR = {
-    bg: '#0d1117',
-    boxLine: '#3a4453',
-    thinLine: '#222a35',
-    given: '#e6edf3',
-    entry: '#38bdf8',
-    conflict: '#f87171',
-    selected: 'rgba(56, 189, 248, 0.20)',
-    peer: 'rgba(56, 189, 248, 0.07)',
-};
+const gradeOf = (n) => GRADES[Math.floor((n - 1) / PER_GRADE)];
+const levelName = (n) => `${gradeOf(n).name} ${((n - 1) % PER_GRADE) + 1}`;
+const readSquares = (text) => [...text].map(Number);
 
-// --- DOM -------------------------------------------------------------------
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const difficultyLabel = document.getElementById('difficulty-label');
-const timerEl = document.getElementById('timer');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
+// ---------------------------------------------------------------------------
+// Rules
+// ---------------------------------------------------------------------------
 
-// --- State -----------------------------------------------------------------
-let board;                   // N×N digits, 0 = empty
-let given;                   // N×N booleans, true = fixed clue
-let selected;                // { r, c } or null
-let state;                   // 'playing' | 'won'
-let difficulty;              // 'easy' | 'medium' | 'hard'
-let puzzleIndex;
-let startTime;
-let elapsed;                 // seconds
-let rafId;
+const isNumber = (v) => Number.isInteger(v) && v >= 1 && v <= 9;
+/** Whether the player may write on a square. */
+const isFree = (i) => givens[i] === 0 && !fixed.has(i);
+/** Whether the number on a square is repeated in its row, column or box. */
+const isWrong = (i) => numbers[i] > 0 && PEERS[i].some((j) => numbers[j] === numbers[i]);
+const leftCount = () => numbers.filter((v) => !v).length;
+const isSolved = () => !numbers.includes(0) && !numbers.some((_, i) => isWrong(i));
 
-// --- Helpers ---------------------------------------------------------------
-function parsePuzzle(str) {
-    const b = [], g = [];
-    for (let r = 0; r < N; r++) {
-        b[r] = []; g[r] = [];
-        for (let c = 0; c < N; c++) {
-            const v = parseInt(str[r * N + c], 10) || 0;
-            b[r][c] = v;
-            g[r][c] = v !== 0;
-        }
+// ---------------------------------------------------------------------------
+// Starting and saving
+// ---------------------------------------------------------------------------
+
+function shuffle(list) {
+    const mixed = list.slice();
+    for (let i = mixed.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [mixed[i], mixed[j]] = [mixed[j], mixed[i]];
     }
-    return { b, g };
+    return mixed;
 }
 
-function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
-
-function formatTime(sec) {
-    const s = Math.floor(sec);
-    const m = Math.floor(s / 60);
-    return `${m}:${String(s % 60).padStart(2, '0')}`;
+/** The same puzzle laid out another way. It takes the same reasoning, and has one answer still. */
+function rearrange(squares) {
+    const renamed = [0, ...shuffle(DIGITS)];
+    const mixLines = () => shuffle([0, 1, 2]).flatMap((band) => shuffle([0, 1, 2]).map((k) => band * 3 + k));
+    const [rows, columns] = [mixLines(), mixLines()];
+    const turned = Math.random() < 0.5;
+    return squares.map((_, i) => {
+        const [r, c] = [rows[rowOf(i)], columns[columnOf(i)]];
+        return renamed[squares[turned ? c * 9 + r : r * 9 + c]];
+    });
 }
 
-// --- Game setup ------------------------------------------------------------
-function newGame(diff, index) {
-    difficulty = (diff && PUZZLES[diff]) ? diff : 'easy';
-    const bank = PUZZLES[difficulty];
-    puzzleIndex = (typeof index === 'number') ? index : Math.floor(Math.random() * bank.length);
-    const { b, g } = parsePuzzle(bank[puzzleIndex]);
-    board = b;
-    given = g;
-    selected = null;
-    state = 'playing';
-    startTime = performance.now();
+/** Puts a puzzle on the board as it is at the start. */
+function setBoard(n, squares, solved) {
+    level = n;
+    givens = squares;
+    answer = solved;
+    numbers = givens.slice();
+    notes = givens.map(() => 0);
+    fixed = new Set();
+    written = 0;
+    hints = 0;
     elapsed = 0;
-
-    difficultyLabel.textContent = capitalize(difficulty);
-    timerEl.textContent = '0:00';
-    overlay.classList.remove('visible');
-
-    draw();
-    startTimerLoop();
+    undos = [];
+    earned = null;
 }
 
-// --- Selection -------------------------------------------------------------
-function selectCell(r, c) {
-    if (r < 0 || r >= N || c < 0 || c >= N) return;
-    selected = { r, c };
-    draw();
+function beginPlay() {
+    state = 'playing';
+    store.set(LEVEL_KEY, level);
+    saveGame();
+    hideOverlay();
+    refresh();
 }
 
-function moveSelection(dr, dc) {
-    if (!selected) { selected = { r: 0, c: 0 }; draw(); return; }
-    const r = Math.max(0, Math.min(N - 1, selected.r + dr));
-    const c = Math.max(0, Math.min(N - 1, selected.c + dc));
-    selected = { r, c };
-    draw();
+function startLevel(n, squares = rearrange(readSquares(PUZZLES[n - 1].squares))) {
+    setBoard(n, squares, solveBoard(squares));
+    beginPlay();
 }
 
-// --- Editing ---------------------------------------------------------------
-function isGiven(r, c) { return given[r][c]; }
-
-function enterDigit(n) {
-    if (state !== 'playing' || !selected) return;
-    const { r, c } = selected;
-    if (given[r][c]) return;
-    if (n >= 1 && n <= 9) {
-        board[r][c] = n;
-        draw();
-        checkWin();
-    }
+/** Goes on with a puzzle that was begun, or starts it if there is no sound save of it. */
+function continueLevel(n) {
+    if (restoreGame(n)) beginPlay();
+    else startLevel(n);
 }
 
-function clearCell() {
-    if (state !== 'playing' || !selected) return;
-    const { r, c } = selected;
-    if (given[r][c]) return;
-    board[r][c] = 0;
-    draw();
+function saveGame() {
+    if (state !== 'playing') return;
+    keepGame(level, { givens: givens.join(''), numbers: numbers.join(''), notes, fixed: [...fixed], written, hints, elapsed });
 }
 
-// --- Conflicts & win -------------------------------------------------------
-function hasConflict(r, c) {
-    const v = board[r][c];
-    if (v === 0) return false;
-    for (let i = 0; i < N; i++) {
-        if (i !== c && board[r][i] === v) return true;
-        if (i !== r && board[i][c] === v) return true;
-    }
-    const br = Math.floor(r / 3) * 3;
-    const bc = Math.floor(c / 3) * 3;
-    for (let i = 0; i < 3; i++) {
-        for (let j = 0; j < 3; j++) {
-            const rr = br + i, cc = bc + j;
-            if ((rr !== r || cc !== c) && board[rr][cc] === v) return true;
-        }
-    }
-    return false;
-}
+/** Puts a saved puzzle back on the board. Returns false if it could not have been saved by the game. */
+function restoreGame(n) {
+    const saved = loadGames()[n];
+    if (!saved || !/^[0-9]{81}$/.test(saved.givens)) return false;
+    const squares = readSquares(saved.givens);
+    const solved = solveBoard(squares);
+    if (!solved) return false;
 
-function findConflicts() {
-    const out = [];
-    for (let r = 0; r < N; r++)
-        for (let c = 0; c < N; c++)
-            if (board[r][c] !== 0 && hasConflict(r, c)) out.push({ r, c });
-    return out;
-}
-
-function isComplete() {
-    for (let r = 0; r < N; r++)
-        for (let c = 0; c < N; c++)
-            if (board[r][c] === 0) return false;
+    setBoard(n, squares, solved);
+    const list = (key) => (Array.isArray(saved[key]) ? saved[key] : []);
+    const digits = readSquares(String(saved.numbers));
+    numbers = givens.map((v, i) => v || (isNumber(digits[i]) ? digits[i] : 0));
+    if (isSolved()) numbers = givens.slice(); // it would have been paid for already
+    notes = givens.map((_, i) => {
+        const bits = list('notes')[i];
+        return !numbers[i] && isCount(bits) && bits <= EVERY ? bits & EVERY : 0;
+    });
+    fixed = new Set(list('fixed').filter((i) => givens[i] === 0 && numbers[i] === answer[i]));
+    const own = numbers.filter((v, i) => v && isFree(i)).length;
+    written = Math.max(isCount(saved.written) ? saved.written : 0, own);
+    hints = Math.max(isCount(saved.hints) ? saved.hints : 0, fixed.size);
+    elapsed = isCount(saved.elapsed) ? saved.elapsed : 0;
     return true;
 }
 
-function isSolved() {
-    return isComplete() && findConflicts().length === 0;
+// ---------------------------------------------------------------------------
+// Moves
+// ---------------------------------------------------------------------------
+
+/** Notes the board so that undo can come back to it. The lists are replaced by copies. */
+function remember() {
+    undos.push({ numbers, notes });
+    if (undos.length > UNDO_LIMIT) undos.shift();
+    numbers = numbers.slice();
+    notes = notes.slice();
 }
 
-function checkWin() {
-    if (isSolved()) {
-        state = 'won';
-        elapsed = (performance.now() - startTime) / 1000;
-        timerEl.textContent = formatTime(elapsed);
-        overlayTitle.textContent = 'Solved!';
-        overlayScore.textContent = `Time: ${formatTime(elapsed)}`;
-        overlaySub.textContent = 'Press New Game to play again';
-        overlay.classList.add('visible');
-        draw();
-    }
+/** Puts a number on the board and out of the notes it settles. */
+function place(i, v) {
+    numbers[i] = v;
+    notes[i] = 0;
+    for (const j of PEERS[i]) notes[j] &= ~bit(v);
 }
 
-// --- Timer -----------------------------------------------------------------
-function startTimerLoop() {
-    cancelAnimationFrame(rafId);
-    const tick = () => {
-        if (state !== 'playing') return;
-        elapsed = (performance.now() - startTime) / 1000;
-        timerEl.textContent = formatTime(elapsed);
-        rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
+/** After anything that changes the board: finish it if it is done, or save. Returns true. */
+function settle() {
+    if (isSolved()) finishPuzzle();
+    else saveGame();
+    refresh();
+    return true;
 }
 
-// --- Rendering -------------------------------------------------------------
-function draw() {
-    ctx.fillStyle = CLR.bg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+// Each move returns whether it changed anything.
 
-    // Highlight selected cell and its peers (row/col/box).
-    if (selected) {
-        const { r: sr, c: sc } = selected;
-        const bsr = Math.floor(sr / 3) * 3, bsc = Math.floor(sc / 3) * 3;
-        for (let r = 0; r < N; r++) {
-            for (let c = 0; c < N; c++) {
-                const peer = r === sr || c === sc ||
-                    (r >= bsr && r < bsr + 3 && c >= bsc && c < bsc + 3);
-                if (peer && !(r === sr && c === sc)) {
-                    ctx.fillStyle = CLR.peer;
-                    ctx.fillRect(c * CELL, r * CELL, CELL, CELL);
-                }
-            }
-        }
-        ctx.fillStyle = CLR.selected;
-        ctx.fillRect(sc * CELL, sr * CELL, CELL, CELL);
-    }
-
-    const conflicts = findConflicts();
-    const conflictSet = new Set(conflicts.map(({ r, c }) => r * N + c));
-
-    // Digits.
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (let r = 0; r < N; r++) {
-        for (let c = 0; c < N; c++) {
-            const v = board[r][c];
-            if (v === 0) continue;
-            const cx = c * CELL + CELL / 2;
-            const cy = r * CELL + CELL / 2;
-            if (conflictSet.has(r * N + c)) {
-                ctx.fillStyle = CLR.conflict;
-                ctx.font = 'bold 30px system-ui, sans-serif';
-            } else if (given[r][c]) {
-                ctx.fillStyle = CLR.given;
-                ctx.font = 'bold 30px system-ui, sans-serif';
-            } else {
-                ctx.fillStyle = CLR.entry;
-                ctx.font = '30px system-ui, sans-serif';
-            }
-            ctx.fillText(String(v), cx, cy);
-        }
-    }
-
-    // Grid lines — thin for cells, thick for 3×3 boxes.
-    for (let i = 0; i <= N; i++) {
-        const thick = i % 3 === 0;
-        ctx.strokeStyle = thick ? CLR.boxLine : CLR.thinLine;
-        ctx.lineWidth = thick ? 2.5 : 1;
-        const p = i * CELL;
-        ctx.beginPath();
-        ctx.moveTo(p, 0); ctx.lineTo(p, N * CELL);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(0, p); ctx.lineTo(N * CELL, p);
-        ctx.stroke();
-    }
+function writeNumber(i, v) {
+    if (state !== 'playing' || !isFree(i) || !isNumber(v) || numbers[i] === v) return false;
+    remember();
+    place(i, v);
+    written++;
+    return settle();
 }
 
-// --- Input -----------------------------------------------------------------
-document.addEventListener('keydown', e => {
-    if (state !== 'playing') return;
-    if (e.key >= '1' && e.key <= '9') { enterDigit(parseInt(e.key, 10)); e.preventDefault(); return; }
-    if (e.key === '0' || e.key === 'Backspace' || e.key === 'Delete') { clearCell(); e.preventDefault(); return; }
-    switch (e.key) {
-        case 'ArrowUp': moveSelection(-1, 0); e.preventDefault(); break;
-        case 'ArrowDown': moveSelection(1, 0); e.preventDefault(); break;
-        case 'ArrowLeft': moveSelection(0, -1); e.preventDefault(); break;
-        case 'ArrowRight': moveSelection(0, 1); e.preventDefault(); break;
+function toggleNote(i, v) {
+    if (state !== 'playing' || !isFree(i) || !isNumber(v) || numbers[i]) return false;
+    remember();
+    notes[i] ^= bit(v);
+    return settle();
+}
+
+/** Rubs out the number on a square, or its notes. */
+function erase(i) {
+    if (state !== 'playing' || !isFree(i) || (!numbers[i] && !notes[i])) return false;
+    remember();
+    numbers[i] = 0;
+    notes[i] = 0;
+    return settle();
+}
+
+function undo() {
+    if (state !== 'playing' || !undos.length) return false;
+    ({ numbers, notes } = undos.pop());
+    return settle();
+}
+
+/** Clears everything but the numbers given and those set by hints. */
+function restartBoard() {
+    if (state !== 'playing' || !numbers.some((v, i) => isFree(i) && (v || notes[i]))) return false;
+    remember();
+    numbers = numbers.map((v, i) => (isFree(i) ? 0 : v));
+    notes.fill(0);
+    return settle();
+}
+
+/**
+ * Takes away every number that is not right or, if none is wrong, reasons its way to
+ * one more and sets it for good. Returns what it did: { kind: 'wrong', count } or
+ * what findNumber() found.
+ */
+function giveHint() {
+    if (state !== 'playing') return null;
+    const wrong = numbers.flatMap((v, i) => (v && v !== answer[i] ? [i] : []));
+    const found = wrong.length ? { kind: 'wrong', count: wrong.length } : findNumber(numbers);
+    if (!found) return null;
+
+    remember();
+    for (const i of wrong) numbers[i] = 0;
+    if (!wrong.length) {
+        place(found.square, found.value);
+        fixed.add(found.square);
     }
-});
+    hints++;
+    undos = []; // there is no going back to before a hint
+    settle();
+    return found;
+}
 
-canvas.addEventListener('click', e => {
-    const rect = canvas.getBoundingClientRect();
-    const x = (e.clientX - rect.left) * (canvas.width / rect.width);
-    const y = (e.clientY - rect.top) * (canvas.height / rect.height);
-    const c = Math.floor(x / CELL);
-    const r = Math.floor(y / CELL);
-    if (r >= 0 && r < N && c >= 0 && c < N) selectCell(r, c);
-});
+// ---------------------------------------------------------------------------
+// The clock and the score
+// ---------------------------------------------------------------------------
 
-document.getElementById('btn-new').addEventListener('click', () => newGame(difficulty));
-document.getElementById('btn-easy').addEventListener('click', () => newGame('easy'));
-document.getElementById('btn-medium').addEventListener('click', () => newGame('medium'));
-document.getElementById('btn-hard').addEventListener('click', () => newGame('hard'));
-document.getElementById('btn-play-again').addEventListener('click', () => newGame(difficulty));
+/** One second of play. */
+function tick() {
+    if (state === 'playing') elapsed++;
+}
 
-// --- Init ------------------------------------------------------------------
-newGame('easy', 0);
+function finishPuzzle() {
+    const { worth, pace } = gradeOf(level);
+    const fewest = givens.filter((v) => !v).length - fixed.size;
+    const speed = Math.round((worth / 2) * Math.max(0, 1 - elapsed / pace));
+    const extra = Math.max(0, written - fewest) * EXTRA_COST;
+    const hintCost = (hints * worth) / HINT_SHARE;
+    earned = { worth, speed, extra, hints: hintCost, total: Math.max(0, worth + speed - extra - hintCost) };
+    state = 'solved';
+    keepGame(level, null);
+    keepBest(level, earned.total);
+    showScreen('solved');
+}

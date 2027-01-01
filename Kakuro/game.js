@@ -1,408 +1,257 @@
-// ---------------------------------------------------------------------------
-// Kakuro ("Cross Sums") — a number-crossword logic puzzle on an HTML5 canvas.
+// Kakuro: the rules. Every run of white squares, across or down, adds up to the sum
+// printed in the black cell before it, and holds no number twice.
 //
-// Written as a single classic (non-module) script so all state and logic are
-// reachable from the Playwright tests as plain globals, mirroring Sudoku,
-// Nonogram and Snake in this repo. Puzzle clue sums are DERIVED from each
-// puzzle's bundled solution at load time, so the data can never carry an
-// inconsistent hand-typed sum. The timer is advanced through `tick(dt)`,
-// separate from all puzzle logic, so tests stay deterministic and never depend
-// on requestAnimationFrame wall-clock timing.
-//
-// Top-level state uses `var` (not `let`) so values are reachable both as bare
-// identifiers and as `window.*` properties from `page.evaluate`.
+// Cells are numbered along the rows from 0, black ones too. ui.js and draw.js read what is here;
+// refresh(), showScreen() and hideOverlay() are in ui.js.
+
+const FILL_POINTS = 50; // for each white square
+const CARE_POINTS = 50; // for each such square, if no number was written in vain
+const EXTRA_COST = 10;  // for each number written over the fewest, from care only
+const HINT_COST = 100;
+const UNDO_LIMIT = 200;
+
+// The journey
+let state = 'menu';     // menu, playing, cleared or over
+let underway = false;   // there is a journey to go on with
+let won = false;        // it went all the way
+let board = 1;          // from 1
+let score = 0;
+let reached = loadReached();
+let earned = null;      // what the last board paid: { fill, care, hints, total, record }
+
+// The board
+let size = 0;
+let map = null;         // its squares and runs, from readBoard in boards.js
+let answer = [];
+let numbers = [];       // what is on it now, 0 for an empty square or a black cell
+let notes = [];         // for each square, a set of bits as in solver.js
+let fixed = new Set();  // squares filled by a hint: they stay
+let written = 0;        // numbers the player has written, those rubbed out again too
+let hints = 0;
+let elapsed = 0;        // seconds spent on this board
+let undos = [];         // { numbers, notes } before each change
+
+// ---------------------------------------------------------------------------
+// Rules
 // ---------------------------------------------------------------------------
 
-// --- Bundled puzzles. `#` = black/clue cell, `.` = white/entry cell.
-// Each solution is a full, valid, unique fill; its uniqueness was verified with
-// an exhaustive solver during authoring (see DESIGN.md → Assumptions).
-var PUZZLES = [
-    {
-        name: 'Warm-up',
-        template: ['#####', '#..##', '#...#', '#...#', '##..#'],
-        solution: ['#####', '#49##', '#132#', '#289#', '##57#'],
-    },
-    {
-        name: 'Crossroads',
-        template: ['######', '##...#', '#.....', '#..#..', '##....', '###..#'],
-        solution: ['######', '##735#', '#73125', '#98#41', '##9173', '###89#'],
-    },
-    {
-        name: 'Lattice',
-        template: ['#######', '#..#..#', '#......', '##..#..', '#..#..#', '#......', '##..#..'],
-        solution: ['#######', '#93#35#', '#653241', '##68#65', '#91#82#', '#628314', '##76#32'],
-    },
-];
-
-var CELL = 54; // pixel size of each grid cell
-
-// --- DOM ---
-var canvas = document.getElementById('canvas');
-var ctx = canvas.getContext('2d');
-var nameEl = document.getElementById('puzzle-name');
-var timeEl = document.getElementById('time');
-var bestEl = document.getElementById('best');
-var overlay = document.getElementById('overlay');
-var overlayTitle = document.getElementById('overlay-title');
-var overlayScore = document.getElementById('overlay-score');
-var overlaySub = document.getElementById('overlay-sub');
-var btnNext = document.getElementById('btn-next');
-var btnRestart = document.getElementById('btn-restart');
-var btnNewNext = document.getElementById('btn-newnext');
-
-// --- Colours ---
-var CLR = {
-    bg:        '#0d1426',
-    block:     '#1c2740',
-    blockLine: '#0d1426',
-    clue:      '#a9b8da',
-    white:     '#1a2440',
-    whiteSel:  '#2c3e6e',
-    good:      '#1c3b2e',
-    bad:       '#4a1f2a',
-    grid:      '#2a3554',
-    ink:       '#eaf1ff',
-    accent:    '#5dd0ff',
-};
-
-// --- Mutable state ---
-var puzzleIndex = 0;
-var grid = [];             // grid[r][c] = {type:'block', right, down} | {type:'white', value}
-var solution = [];         // solution[r][c] = digit (1-9) for white cells, null for blocks
-var runs = [];             // [{ cells:[{r,c}], sum }]
-var cellRuns = [];         // cellRuns[r][c] = [runIndex...] for white cells
-var gridRows = 0, gridCols = 0;
-var state = 'playing';     // 'playing' | 'solved'
-var selected = null;       // {r,c} | null
-var elapsed = 0;           // seconds on the current puzzle
-var bestTimes = {};        // { puzzleIndex: seconds }
-var lastTime = 0;
-
-// --- Helpers ---
-function isWhite(r, c) {
-    return r >= 0 && r < gridRows && c >= 0 && c < gridCols && grid[r][c] && grid[r][c].type === 'white';
-}
-
-function formatTime(sec) {
-    var s = Math.max(0, Math.floor(sec));
-    var m = Math.floor(s / 60);
-    return m + ':' + String(s % 60).padStart(2, '0');
-}
-
-function loadBestTimes() {
-    try {
-        var raw = window.localStorage.getItem('kakuro-best');
-        bestTimes = raw ? JSON.parse(raw) : {};
-        if (!bestTimes || typeof bestTimes !== 'object') bestTimes = {};
-    } catch (e) {
-        bestTimes = {};
-    }
-}
-
-function saveBestTimes() {
-    window.localStorage.setItem('kakuro-best', JSON.stringify(bestTimes));
-}
-
-// --- Puzzle loading & clue derivation ---
-function loadPuzzle(i) {
-    puzzleIndex = ((i % PUZZLES.length) + PUZZLES.length) % PUZZLES.length;
-    var puz = PUZZLES[puzzleIndex];
-    gridRows = puz.template.length;
-    gridCols = puz.template[0].length;
-
-    // solution digits (numbers) / null for blocks
-    solution = [];
-    for (var r = 0; r < gridRows; r++) {
-        var row = [];
-        for (var c = 0; c < gridCols; c++) {
-            var ch = puz.solution[r][c];
-            row.push(ch === '#' ? null : Number(ch));
-        }
-        solution.push(row);
-    }
-
-    // start every cell as a plain block or empty white
-    grid = [];
-    for (r = 0; r < gridRows; r++) {
-        var grow = [];
-        for (c = 0; c < gridCols; c++) {
-            if (puz.template[r][c] === '.') grow.push({ type: 'white', value: 0 });
-            else grow.push({ type: 'block', right: null, down: null });
-        }
-        grid.push(grow);
-    }
-
-    // build runs + derive clue sums from the solution
-    runs = [];
-    cellRuns = [];
-    for (r = 0; r < gridRows; r++) {
-        cellRuns.push(new Array(gridCols).fill(null).map(function () { return []; }));
-    }
-    for (r = 0; r < gridRows; r++) {
-        for (c = 0; c < gridCols; c++) {
-            if (grid[r][c].type !== 'block') continue;
-            // right run
-            if (isWhite(r, c + 1)) {
-                var cells = [];
-                var cc = c + 1;
-                while (isWhite(r, cc)) { cells.push({ r: r, c: cc }); cc++; }
-                var sum = cells.reduce(function (a, cel) { return a + solution[cel.r][cel.c]; }, 0);
-                grid[r][c].right = sum;
-                registerRun(cells, sum);
-            }
-            // down run
-            if (isWhite(r + 1, c)) {
-                var dcells = [];
-                var rr = r + 1;
-                while (isWhite(rr, c)) { dcells.push({ r: rr, c: c }); rr++; }
-                var dsum = dcells.reduce(function (a, cel) { return a + solution[cel.r][cel.c]; }, 0);
-                grid[r][c].down = dsum;
-                registerRun(dcells, dsum);
-            }
-        }
-    }
-
-    selected = null;
+function loadBoard(n) {
+    board = n;
+    ({ size, answer, map } = readBoard(BOARDS[n - 1]));
+    numbers = answer.map(() => 0);
+    notes = answer.map(() => 0);
+    fixed = new Set();
+    written = 0;
+    hints = 0;
     elapsed = 0;
-    state = 'playing';
-    resizeCanvas();
-    hideOverlay();
-    updateHud();
-    draw();
+    undos = [];
 }
 
-function registerRun(cells, sum) {
-    var idx = runs.length;
-    runs.push({ cells: cells, sum: sum });
-    cells.forEach(function (cel) { cellRuns[cel.r][cel.c].push(idx); });
+const isNumber = (v) => Number.isInteger(v) && v >= 1 && v <= 9;
+const isSquare = (i) => map.squares.includes(i);
+/** Whether the player may write on a square. */
+const isFree = (i) => isSquare(i) && !fixed.has(i);
+const isRepeated = (i) => numbers[i] > 0 && map.peers[i].some((j) => numbers[j] === numbers[i]);
+const totalOf = (run) => run.squares.reduce((sum, i) => sum + numbers[i], 0);
+const emptyIn = (squares) => squares.filter((i) => !numbers[i]).length;
+/** Whether a run is over its sum, or full and under it. */
+const isBroken = (run) => totalOf(run) > run.sum || (!emptyIn(run.squares) && totalOf(run) < run.sum);
+const runsOf = (i) => [map.across[i], map.down[i]];
+const isWrong = (i) => isRepeated(i) || runsOf(i).some(isBroken);
+/** Whether both runs of a square are full and right. */
+const isDone = (i) => runsOf(i).every(({ squares }) => !emptyIn(squares) && !squares.some(isWrong));
+const isSolved = () => !emptyIn(map.squares) && !map.squares.some(isWrong);
+
+// ---------------------------------------------------------------------------
+// Moves
+// ---------------------------------------------------------------------------
+
+/** Notes the board so that undo can come back to it. The lists are replaced by copies. */
+function remember() {
+    undos.push({ numbers, notes });
+    if (undos.length > UNDO_LIMIT) undos.shift();
+    numbers = numbers.slice();
+    notes = notes.slice();
 }
 
-function resizeCanvas() {
-    canvas.width = gridCols * CELL;
-    canvas.height = gridRows * CELL;
+/** Puts a number on the board and out of the notes it settles. */
+function place(i, v) {
+    numbers[i] = v;
+    notes[i] = 0;
+    for (const j of map.peers[i]) notes[j] &= ~bit(v);
 }
 
-// --- HUD ---
-function updateHud() {
-    nameEl.textContent = PUZZLES[puzzleIndex].name;
-    timeEl.textContent = formatTime(elapsed);
-    var b = bestTimes[puzzleIndex];
-    bestEl.textContent = (typeof b === 'number') ? formatTime(b) : '—';
-}
-
-function showOverlay() {
-    overlayTitle.textContent = 'SOLVED!';
-    overlayScore.textContent = 'Time: ' + formatTime(elapsed);
-    var b = bestTimes[puzzleIndex];
-    overlaySub.textContent = (typeof b === 'number' && Math.floor(elapsed) <= b)
-        ? 'New best time!' : 'Nicely done.';
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// --- Entry ---
-function selectCell(r, c) {
-    if (isWhite(r, c)) selected = { r: r, c: c };
-}
-
-function moveSelection(dr, dc) {
-    if (!selected) return;
-    var r = selected.r + dr, c = selected.c + dc;
-    while (r >= 0 && r < gridRows && c >= 0 && c < gridCols) {
-        if (isWhite(r, c)) { selected = { r: r, c: c }; draw(); return; }
-        r += dr; c += dc;
-    }
-}
-
-function setCell(r, c, v) {
-    if (!isWhite(r, c)) return;
-    v = Number(v);
-    if (v === 0) { grid[r][c].value = 0; }
-    else if (Number.isInteger(v) && v >= 1 && v <= 9) { grid[r][c].value = v; }
-    else return; // ignore out-of-range
-    afterEdit();
-}
-
-function clearCell(r, c) {
-    if (!isWhite(r, c)) return;
-    grid[r][c].value = 0;
-    afterEdit();
-}
-
-function afterEdit() {
-    if (isSolved()) {
-        if (state !== 'solved') onSolved();
-    } else if (state === 'solved') {
-        state = 'playing';
-        hideOverlay();
-    }
-    draw();
-}
-
-// --- Validation ---
-function runStatus(run) {
-    var vals = run.cells.map(function (cel) { return grid[cel.r][cel.c].value; });
-    var filled = vals.filter(function (v) { return v > 0; });
-    var sum = filled.reduce(function (a, b) { return a + b; }, 0);
-    var dup = new Set(filled).size !== filled.length;
-    var complete = filled.length === run.cells.length;
-    if (dup) return 'bad';
-    if (sum > run.sum) return 'bad';
-    if (complete) return sum === run.sum ? 'good' : 'bad';
-    return 'neutral';
-}
-
-function isSolved() {
-    if (!runs.length) return false;
-    for (var i = 0; i < runs.length; i++) {
-        if (runStatus(runs[i]) !== 'good') return false;
-    }
+/** After anything that changes the board: finish it if it is done, and save. Returns true. */
+function settle() {
+    if (isSolved()) clearBoard();
+    else saveJourney();
+    refresh();
     return true;
 }
 
-function onSolved() {
-    state = 'solved';
-    var t = Math.floor(elapsed);
-    var prev = bestTimes[puzzleIndex];
-    if (typeof prev !== 'number' || t < prev) {
-        bestTimes[puzzleIndex] = t;
-        saveBestTimes();
+// Each move returns whether it changed anything.
+
+function writeNumber(i, v) {
+    if (state !== 'playing' || !isFree(i) || !isNumber(v) || numbers[i] === v) return false;
+    remember();
+    place(i, v);
+    written++;
+    return settle();
+}
+
+function toggleNote(i, v) {
+    if (state !== 'playing' || !isFree(i) || !isNumber(v) || numbers[i]) return false;
+    remember();
+    notes[i] ^= bit(v);
+    return settle();
+}
+
+/** Rubs out the number on a square, or its notes. */
+function erase(i) {
+    if (state !== 'playing' || !isFree(i) || (!numbers[i] && !notes[i])) return false;
+    remember();
+    numbers[i] = 0;
+    notes[i] = 0;
+    return settle();
+}
+
+function undo() {
+    if (state !== 'playing' || !undos.length) return false;
+    ({ numbers, notes } = undos.pop());
+    return settle();
+}
+
+/** The clock goes only while a board is being played. */
+function tick(seconds) {
+    if (state === 'playing') elapsed += seconds;
+}
+
+/** Clears everything but the numbers set by hints. */
+function restartBoard() {
+    if (state !== 'playing' || !numbers.some((v, i) => isFree(i) && (v || notes[i]))) return false;
+    remember();
+    numbers = numbers.map((v, i) => (isFree(i) ? 0 : v));
+    notes.fill(0);
+    return settle();
+}
+
+/**
+ * Takes away every number that is not right or, if none is wrong, reasons its way to
+ * one more and sets it for good. Returns what it did: { kind: 'wrong', squares } or
+ * what findNumber() found.
+ */
+function giveHint() {
+    if (state !== 'playing') return null;
+    const wrong = numbers.flatMap((v, i) => (v && v !== answer[i] ? [i] : []));
+    const found = wrong.length ? { kind: 'wrong', squares: wrong } : findNumber(map, numbers);
+    if (!found) return null;
+
+    remember();
+    for (const i of wrong) numbers[i] = 0;
+    if (!wrong.length) {
+        place(found.square, found.value);
+        fixed.add(found.square);
     }
-    updateHud();
-    showOverlay();
+    hints++;
+    undos = []; // there is no going back to before a hint
+    settle();
+    return found;
 }
 
-// --- Controls ---
-function restart() {
-    loadPuzzle(puzzleIndex);
+// ---------------------------------------------------------------------------
+// The journey
+// ---------------------------------------------------------------------------
+
+function startJourney(n) {
+    loadBoard(n);
+    score = 0;
+    won = false;
+    earned = null;
+    underway = true;
+    resumeJourney();
 }
 
-function nextPuzzle() {
-    loadPuzzle(puzzleIndex + 1);
+function resumeJourney() {
+    state = 'playing';
+    saveJourney();
+    hideOverlay();
+    refresh();
 }
 
-// --- Timer ---
-function tick(dt) {
-    if (state !== 'playing') return;
-    elapsed += dt;
-    timeEl.textContent = formatTime(elapsed);
+function nextBoard() {
+    loadBoard(board + 1);
+    resumeJourney();
 }
 
-// --- Rendering ---
-function cellFill(r, c) {
-    // white cell background tinted by the status of the runs it belongs to
-    var worst = 'neutral';
-    var idxs = cellRuns[r][c];
-    var anyBad = false, allGood = idxs.length > 0;
-    for (var i = 0; i < idxs.length; i++) {
-        var st = runStatus(runs[idxs[i]]);
-        if (st === 'bad') anyBad = true;
-        if (st !== 'good') allGood = false;
-    }
-    if (anyBad) return CLR.bad;
-    if (allGood) return CLR.good;
-    return CLR.white;
-}
+function clearBoard() {
+    const squares = map.squares.length;
+    const extra = Math.max(0, written - (squares - fixed.size));
+    const fill = squares * FILL_POINTS;
+    const care = Math.max(0, squares * CARE_POINTS - extra * EXTRA_COST);
+    const total = Math.max(0, fill + care - hints * HINT_COST);
+    score += total;
+    keepRecord(POINTS_KEY, board, total, Math.max);
+    const seconds = Math.floor(elapsed);
+    const before = loadRecords(TIMES_KEY)[board - 1];
+    const record = !hints && (before === null || seconds < before); // a time with hints is not one to beat
+    if (record) keepRecord(TIMES_KEY, board, seconds, Math.min);
+    earned = { fill, care, hints: fill + care - total, total, record };
+    // Read again, as another tab may have gone further.
+    reached = Math.max(reached, loadReached(), Math.min(board + 1, BOARDS.length));
+    store.set(REACHED_KEY, reached);
 
-function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = CLR.bg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    for (var r = 0; r < gridRows; r++) {
-        for (var c = 0; c < gridCols; c++) {
-            var x = c * CELL, y = r * CELL;
-            var cell = grid[r][c];
-            if (cell.type === 'block') {
-                ctx.fillStyle = CLR.block;
-                ctx.fillRect(x, y, CELL, CELL);
-                if (cell.right != null || cell.down != null) {
-                    // diagonal divider
-                    ctx.strokeStyle = CLR.blockLine;
-                    ctx.lineWidth = 1.5;
-                    ctx.beginPath();
-                    ctx.moveTo(x, y);
-                    ctx.lineTo(x + CELL, y + CELL);
-                    ctx.stroke();
-                    ctx.fillStyle = CLR.clue;
-                    ctx.font = 'bold 15px "Segoe UI", system-ui, sans-serif';
-                    if (cell.right != null) {
-                        ctx.textAlign = 'right';
-                        ctx.textBaseline = 'top';
-                        ctx.fillText(String(cell.right), x + CELL - 5, y + 4);
-                    }
-                    if (cell.down != null) {
-                        ctx.textAlign = 'left';
-                        ctx.textBaseline = 'bottom';
-                        ctx.fillText(String(cell.down), x + 5, y + CELL - 4);
-                    }
-                }
-            } else {
-                ctx.fillStyle = (selected && selected.r === r && selected.c === c)
-                    ? CLR.whiteSel : cellFill(r, c);
-                ctx.fillRect(x, y, CELL, CELL);
-                if (cell.value > 0) {
-                    ctx.fillStyle = CLR.ink;
-                    ctx.font = 'bold 26px "Segoe UI", system-ui, sans-serif';
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillText(String(cell.value), x + CELL / 2, y + CELL / 2 + 1);
-                }
-            }
-            ctx.strokeStyle = CLR.grid;
-            ctx.lineWidth = 1;
-            ctx.strokeRect(x + 0.5, y + 0.5, CELL, CELL);
-        }
+    if (board === BOARDS.length) {
+        won = true;
+        endJourney();
+    } else {
+        state = 'cleared';
+        saveJourney();
+        showScreen('cleared');
     }
 }
 
-// --- Animation loop (drives the timer only) ---
-function frame(now) {
-    if (!lastTime) lastTime = now;
-    var dt = Math.min(0.1, (now - lastTime) / 1000);
-    lastTime = now;
-    tick(dt);
-    requestAnimationFrame(frame);
+function endJourney() {
+    underway = false;
+    state = 'over';
+    store.set(JOURNEY_KEY, '');
+    showScreen('over');
+    refresh();
 }
 
-// --- Input ---
-function onKeyDown(e) {
-    var k = e.key;
-    if (k >= '1' && k <= '9') {
-        if (selected) { setCell(selected.r, selected.c, Number(k)); e.preventDefault(); }
-        return;
-    }
-    if (k === '0' || k === 'Backspace' || k === 'Delete') {
-        if (selected) { clearCell(selected.r, selected.c); e.preventDefault(); }
-        return;
-    }
-    if (k === 'ArrowUp') { moveSelection(-1, 0); e.preventDefault(); }
-    else if (k === 'ArrowDown') { moveSelection(1, 0); e.preventDefault(); }
-    else if (k === 'ArrowLeft') { moveSelection(0, -1); e.preventDefault(); }
-    else if (k === 'ArrowRight') { moveSelection(0, 1); e.preventDefault(); }
-    else if (k === 'n' || k === 'N') { nextPuzzle(); }
+/** The most a journey can have earned before it comes to a board. */
+const mostBefore = (n) => BOARDS.slice(0, n - 1)
+    .reduce((sum, b) => sum + readBoard(b).map.squares.length * (FILL_POINTS + CARE_POINTS), 0);
+
+function saveJourney() {
+    if (!underway) return;
+    // A board that has been finished is paid for: the save is at the start of the next.
+    const now = state === 'cleared'
+        ? { board: board + 1, written: 0, hints: 0, elapsed: 0, numbers: [], notes: [], fixed: [] }
+        : { board, written, hints, elapsed, numbers, notes, fixed: [...fixed] };
+    store.set(JOURNEY_KEY, JSON.stringify({ ...now, score }));
 }
 
-function onCanvasClick(e) {
-    var rect = canvas.getBoundingClientRect();
-    var scaleX = canvas.width / rect.width;
-    var scaleY = canvas.height / rect.height;
-    var c = Math.floor((e.clientX - rect.left) * scaleX / CELL);
-    var r = Math.floor((e.clientY - rect.top) * scaleY / CELL);
-    selectCell(r, c);
-    draw();
+/** Puts the saved journey back on the board, if there is one that could have happened. */
+function restoreJourney() {
+    underway = false;
+    score = 0;
+    reached = Math.max(reached, loadReached());
+    const saved = loadJourney();
+    if (!saved || !isBoard(saved.board) || !isCount(saved.score) || saved.score > mostBefore(saved.board)) return;
+    loadBoard(saved.board);
+    score = saved.score;
+    underway = true;
+
+    const list = (key) => (Array.isArray(saved[key]) ? saved[key] : []);
+    numbers = numbers.map((_, i) => (isSquare(i) && isNumber(list('numbers')[i]) ? list('numbers')[i] : 0));
+    if (isSolved()) numbers.fill(0); // it would have been paid for already
+    notes = notes.map((_, i) => {
+        const bits = list('notes')[i];
+        return isSquare(i) && !numbers[i] && isCount(bits) && bits <= EVERY && (bits & ~EVERY) === 0 ? bits : 0;
+    });
+    fixed = new Set(list('fixed').filter((i) => isSquare(i) && numbers[i] === answer[i]));
+    const own = numbers.filter((v, i) => v && isFree(i)).length;
+    written = Math.max(isCount(saved.written) ? saved.written : 0, own);
+    hints = Math.max(isCount(saved.hints) ? saved.hints : 0, fixed.size);
+    elapsed = saved.elapsed >= 0 && Number.isFinite(saved.elapsed) ? saved.elapsed : 0;
 }
-
-document.addEventListener('keydown', onKeyDown);
-canvas.addEventListener('click', onCanvasClick);
-btnNext.addEventListener('click', function () { nextPuzzle(); });
-btnRestart.addEventListener('click', function () { restart(); });
-btnNewNext.addEventListener('click', function () { nextPuzzle(); });
-
-// --- Boot ---
-loadBestTimes();
-loadPuzzle(0);
-requestAnimationFrame(frame);

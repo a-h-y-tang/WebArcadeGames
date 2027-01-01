@@ -64,7 +64,7 @@ test.describe('Catalogue data', () => {
     'Mahjong Solitaire': 'Puzzle',
     Hnefatafl: 'Board Game',
     'The Little Foxes': 'Board Game',
-    'Pill Drop': 'Puzzle',
+    'Balm in Gilead': 'Puzzle',
     'Peg Blast': 'Puzzle',
     'Peg Pop': 'Puzzle',
     'Air Hockey': 'Sports',

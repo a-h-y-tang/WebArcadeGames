@@ -1,42 +1,43 @@
 # 2048
 
-The sliding-tile puzzle. Slide the whole 4×4 board in any direction; when two
-tiles of the same number touch they merge into one worth double. A new tile
-appears after every move. Combine your way up to the **2048** tile — then keep
-going for a higher score. The game ends when the board is full with no merges left.
+The sliding tile puzzle. Slide every tile at once; when two equal tiles meet they join
+into one worth double. A new tile arrives after each turn. Reach the goal, then go on for
+as long as there is a move left.
+
+Classic is the original four by four board with its goal of 2048. Eleven more boards come
+in other shapes, some with stones in the way. Reaching a board's goal opens the next.
 
 ## Play
 
-Open `index.html` directly in a browser — no build step or server required.
+Open `index.html` in a browser. There is nothing to install.
 
 ## Controls
 
-| Key | Action |
-|---|---|
-| ← / A | Slide left |
-| → / D | Slide right |
-| ↑ / W | Slide up |
-| ↓ / S | Slide down |
+| | Keyboard | Touch or mouse |
+|---|---|---|
+| Slide | Arrow keys or WASD | Swipe |
+| Undo, three times a game | U | Undo |
+| New game | N | New |
+| Menu | M or Esc | Menu |
+| Choose a board, on the menu | ← → | ◀ ▶ |
 
-Press any of these keys (or the **Start Game** button) to begin. After a game
-over, the same keys start a new game.
+With a mouse, the buttons work but sliding needs the keyboard.
 
-## Scoring
+## Scores
 
-- Every merge adds the value of the new tile to your score.
-- Reaching a 2048 tile shows a win banner; press any key to keep playing.
-- Your best score is saved in the browser (`localStorage`).
+- Each join scores the value of the new tile.
+- Every board keeps its own top five, signed with your name. See them under **High
+  scores** on the menu.
+- Scores, unfinished games and opened boards are kept in the browser's local storage.
 
 ## How it works
 
-See [DESIGN.md](DESIGN.md) for the full design: the grid model, the pure
-`collapse` sliding/merging rule that all four moves reduce to, tile spawning, and
-win / game-over detection.
+See [DESIGN.md](DESIGN.md).
 
 ## Tests
 
-Playwright tests live in `tests/2048.spec.js`. From the repo root:
+From the root of the repository:
 
-```powershell
+```
 npx playwright test 2048/tests/
 ```

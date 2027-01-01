@@ -1,67 +1,57 @@
 # Promised Land
 
-Joshua told the tribes of Israel to go and take hold of the land God had given
-them (Joshua 18:3). Claim the land by fencing it off, one field at a time, while
-a tumbling whirlwind and a pair of little foxes try to stop you.
+> How long are ye slack to go to possess the land, which the LORD God of your fathers hath given you?
+> — Joshua 18:3
+
+Claim the land by fencing it off, one field at a time, while a whirlwind and the little
+foxes try to stop you. There are twelve lands, from the Jordan to Shechem, each named in
+the book of Joshua and each with its own shape and verse.
 
 ![Promised Land](screenshot.png)
 
 ## How to play
 
-You own the border of the field. Your marker walks along the edge of everything
-you own. Step off that edge into the open middle and you start drawing a
-**line**. The moment the line touches owned ground again, the area it has just
-fenced off is filled in and becomes yours.
+You walk along the edge of the land you own. Step off it into the open and you draw a
+**fence**. When the fence touches your own land again, the field it closes off is yours.
+The side the whirlwind is on is never claimed. Own **75%** of a land to go on to the next.
+Water and rock cannot be fenced, and are not counted.
 
-Claim **75%** of the field and the level is cleared.
+You have three lives. You lose one, and the fence in hand, to:
 
-Three things want to stop you:
+- **The whirlwind**, if it crosses the fence you are drawing. On the edge you are safe from it.
+- **The foxes** (Song of Solomon 2:15), which run along the edge and hunt you. They
+  cannot follow you into the open.
+- **The brushfire**, which lights where the fence began if you stop part way, and burns
+  along it towards you. Keep moving and it stays where it is.
 
-- **The whirlwind** — the grey whirlwind tumbling around the open middle. It cannot
-  touch you while you are on the edge, but if it crosses the line you are
-  drawing, you lose a life.
-- **The foxes** — the little foxes (Song of Songs 2:15) that patrol the edge of your territory and
-  hunt you down. They cannot leave the edge, so the open middle is a refuge —
-  but you have to get back out eventually.
-- **The brushfire** — stand still in the middle of a line and it lights at the point
-  where you left the edge, then burns along your own line toward you. Keep
-  moving and it stops where it is; close the loop and it goes out.
-
-The side of the field the whirlwind is standing on is never claimed, so the game is
-really about cutting it into a smaller and smaller pen.
-
-## Scoring
-
-| | |
-|---|---|
-| each cell claimed | 10 points |
-| drawn slowly (hold Shift) | double |
-| clearing a level | 1000 points |
-
-Slow lines are worth twice as much and take twice as long to draw, which is
-twice as long for the whirlwind to find them. That trade is the whole game.
-
-Your best score is kept in the browser between sessions.
+Each land has a faster whirlwind than the last, and there are more foxes, up to five.
 
 ## Controls
 
-| Input | Action |
-|---|---|
-| Arrow keys / WASD | move the marker |
-| hold Shift (or Z) | draw slowly, for double points |
-| Space / Enter | start, and continue between levels |
-| P | pause |
+| Keys | Touch | |
+|---|---|---|
+| Arrows or WASD | arrow buttons, or drag over the field and hold | walk and fence |
+| hold Shift or Z | hold **Slow** | fence at half speed, for double points |
+| P | ❚❚ | pause |
+| Space or Enter | the buttons shown | start, go on |
 
-Each level afterwards adds a fox (up to five) and a faster whirlwind.
+## Points
+
+| | |
+|---|---|
+| each cell claimed | 10 |
+| if the whole fence was drawn slowly | 20 |
+| each land cleared | 1000 |
+
+The five best scores are kept in the browser with the name you give, and are on the menu
+under **High scores**. You can start from any land you have reached.
 
 ## Running it
 
-Open `index.html` in any browser — there is no build step and no server.
-
-Tests:
+Open `index.html` in a browser. There is nothing to build. To run the tests:
 
 ```powershell
 npx playwright test PromisedLand/tests/
 ```
 
-`DESIGN.md` explains how the code works.
+[DESIGN.md](DESIGN.md) explains how the code works.
