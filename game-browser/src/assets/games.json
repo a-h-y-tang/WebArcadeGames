@@ -1154,7 +1154,7 @@
   {
     "id": "solitaire",
     "name": "Solitaire",
-    "description": "Classic card solitaire game",
+    "description": "Turn up the hidden cards and build every suit from ace to king: twelve deals that can all be won, and random ones",
     "category": "Cards & Dice",
     "dir": "Solitaire",
     "path": "games/Solitaire/index.html",
