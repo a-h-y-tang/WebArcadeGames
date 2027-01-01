@@ -141,7 +141,7 @@ test.describe('the journey', () => {
         await open(page, { [K('reached')]: 4, [K('bests')]: [980, null, 700] });
         await expect(page.locator('#pick-name')).toHaveText('1. Reuben');
         await expect(page.locator('#pick-best')).toHaveText('best 980');
-        for (let i = 0; i < 6; i++) await page.locator('#btn-next').click();
+        for (let i = 0; i < 6; i++) await page.locator('#btn-next').dispatchEvent('click');
         await expect(page.locator('#pick-name')).toHaveText('4. Ephraim');
         await expect(page.locator('#pick-best')).toHaveText('not finished yet');
         await page.locator('#btn-start').click();

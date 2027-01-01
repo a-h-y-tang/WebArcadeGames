@@ -1,162 +1,127 @@
-# Land of Inheritance — design
+# Land of Inheritance: design
 
 ## Concept
 
-A rectangle-partition logic puzzle themed on the division of Canaan among the
-tribes of Israel (Joshua 14–19; the lots cast at Shiloh in Joshua 18:10). The
-board is a stretch of land; each numbered **boundary stone** stands in the field
-of one tribe, and the number is the size of that field. The player marks out
-every field until the whole land is divided and nothing is left over.
+A puzzle of the Shikaku family, themed on the dividing of Canaan in Joshua 13 to 19. The
+land is cut into rectangles, each with one numbered stone and that many squares. There is
+no clock and no losing: the only pressure is the wish to mark each field once and ask for
+no hint.
 
-The ruleset is the "Shikaku" family of pencil puzzles. Nothing in the
-repository uses it: the closest neighbours are Nonogram (edge counts), Hitori
-(shading) and Flow (paths), and none of them ask the player to *partition* a
-grid. The novelty here is the shape of the deduction — every square belongs to
-exactly one rectangle, so each field you fix squeezes the ones around it.
+The game was three sizes of random land with no score and nothing saved. The name, the
+rules, the controls and the random lands are kept. The twelve lands, undo, marking by two
+taps, hints that explain, scoring, saving and high scores are new.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `lands.js` | the twelve lands: tribe, verse, size and names for the fields |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `survey.js` | making a land, and the reasoning behind hints |
+| `game.js` | the rules, the scoring and the journey |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | figures, menus, pointer and keyboard |
+
+They are classic scripts loaded in that order, so the tests reach every name. `game.js`
+calls `refresh`, `showScreen` and `hideOverlay` in `ui.js`.
+
+## Lands
+
+| Lands | Size | Largest field | Fields, about |
+|---|---|---|---|
+| 1–3 Reuben, Gad, Judah | 7×7 | 6 | 9–13 |
+| 4–5 Ephraim, Manasseh | 8×8 | 8 | 9–15 |
+| 6–7 Benjamin, Simeon | 9×9 | 8 | 12–22 |
+| 8 Zebulun | 9×9 | 9 | 10–19 |
+| 9–10 Issachar, Asher | 10×10 | 9 | 16–25 |
+| 11–12 Naphtali, Dan | 11×11 | 9 | 17–31 |
+
+`makeLand(size, most, seed)` always makes the same land from the same seed:
+
+1. cut the ground at random into fields of 2 squares or more, 64 ways;
+2. take the ways with the fewest and roomiest fields first;
+3. set a stone at random in each field, and keep the first land `solveLand` can finish.
+
+A land that reasoning can finish has only one answer, as every step is forced.
+`countAnswers` in `tests/helpers.js` works another way and confirms it. A land took 7 ms
+on average at the largest size, and 40 ms at worst in 400.
+
+**Changing `survey.js` or a land's size changes the lands that saved seeds make.** Fields
+that no longer fit are then dropped from a save.
 
 ## Mechanics
 
-A land is a square grid holding:
+**Marking.** `whyNot` refuses a field that overlaps another or does not have one stone.
+A field of the wrong size is allowed. The stones add up to the whole ground, so the land
+is divided as soon as every stone has a field of the right size.
 
-- **boundary stones** — fixed, one per field, numbered with that field's area;
-- **fields** — axis-aligned rectangles the player marks out.
+**Hints.** Wrong fields are taken away first, all together. If there are none,
+`findField` reasons from the land to one more:
 
-The land is divided when all of the following hold:
+1. a stone has only one field left that fits; or
+2. a square can be reached by only one field.
 
-1. every square belongs to a field;
-2. no two fields overlap;
-3. every field holds exactly one boundary stone;
-4. every field's area equals the number on its stone.
+The field is set for good, with a thicker border, and the reason is given in words. Undo
+cannot go back past it.
 
-Rules 2 and 3 are enforced as you play: a drag that overlaps a field already
-marked out, or that takes in no stone or two stones, is refused with a reason.
-A field of the *wrong size* is allowed to stand — that is how a player tests an
-idea — but it is drawn in dashed red and does not count towards the tally.
-Because every field holds exactly one stone and fields cannot overlap, "every
-square claimed, every field exact" is enough to know the land is divided.
+**Scoring.** 20 for each square the player allots, half of it for care. Each field of the
+right size over the fewest takes 20 from care. Squares set by a hint pay nothing, so hints
+alone pay 0. A hint that takes wrong fields away costs 100.
 
-### Levels
+**States.** `menu`, `playing`, `cleared` (the card between lands) and `over`, with `won`
+for the last land. `underway` says whether there is a journey to go on with.
 
-| Land | Grid | Largest field | Typical fields |
-|---|---|---|---|
-| Hill country | 7 × 7 | 6 | ~10 |
-| Shephelah | 9 × 9 | 8 | ~17 |
-| Beyond Jordan | 11 × 11 | 9 | ~25 |
+## Screen
 
-## Controls
+The land is the largest square its grid row leaves free (`container-type: size`), so no
+script sizes it. In a short, wide window the figures and tools move beside it. A
+`ResizeObserver` gives the canvas real device pixels. While a field is being marked its
+count is drawn at the corner where it was begun, away from the finger, and the status line
+tells what the stone asks for. Wrong fields are told by a broken border as well as colour.
 
-| Action | Mouse | Keyboard |
-|---|---|---|
-| Mark out a field | drag corner to corner | **Space** on one corner, move, **Space** on the other |
-| Cancel a half-made field | release on the starting square | **Esc** |
-| Clear a field | click or right-click inside it | **Backspace** / **Delete** |
-| Move | — | **arrow keys** or **WASD** |
-| Hint / New land / Reset | buttons | **H** / **N** / **R** |
+## Saves
 
-While a field is being dragged the preview shows its running square count and
-turns green when it matches the stone it holds, amber when it is legal but the
-wrong size, and red when it would be refused.
-
-## Generating a land
-
-`buildPuzzle(cols, rows, maxArea, seed)` is pure and deterministic — the same
-seed always yields the same land, which is what lets the Playwright suite make
-firm assertions about generated puzzles.
-
-1. **Cut the land.** `splitRect` recursively bisects the grid. Only cuts that
-   leave both halves at least two squares are considered, so no field is ever a
-   single square (which would give itself away). Pieces at least ~60% of the
-   maximum size are usually kept; smaller ones are usually cut again, and cuts
-   that leave two useful pieces are preferred over ones that shave off a sliver.
-2. **Keep the roomiest cut.** Random bisection strands a lot of two-square
-   slivers, which make a dull puzzle, so 64 lands are cut and sorted by fewest
-   fields, then fewest two-square fields.
-3. **Drop the stones.** `placeStones` puts one stone on a random square of each
-   field and names the field after a tribe.
-4. **Insist that it can be reasoned out.** Candidates are tried best-first,
-   with a few different stone placements each, and the first land that
-   `isDeducible` can work out by forced moves alone becomes the puzzle — no
-   guessing is ever needed. If none of the ~110 lands examined is that clean,
-   the best land that `countSolutions` finds to have exactly one lawful
-   division is used instead. Across the seeds tested, every Hill country and
-   Shephelah land and all but one Beyond Jordan land in forty is fully
-   deducible, and every single one has a unique answer. The slowest land took
-   21 ms to build.
-
-Two small searches do that work:
-
-- `countSolutions(land, limit)` is a backtracking count. For each stone it
-  enumerates every rectangle of the right area that holds that stone and no
-  other (`rectOptionsFor`), then repeatedly places the stone with the fewest
-  remaining choices. That ordering keeps the search tiny — an 11 × 11 land
-  resolves in ~4 ms.
-- `isDeducible(land)` propagates two rules to fixpoint: a stone with only one
-  field left to it must take that field, and a square only one candidate field
-  can still reach settles that field. If every stone is settled without ever
-  branching, a player can reason the land out end to end.
-
-## Code tour
-
-`game.js` is one classic (non-module) script, like the other puzzle games here,
-so its pure functions and board state are plain globals the Playwright suite can
-reach through `page.evaluate`.
-
-### Pure rules
-
-| Function | Purpose |
+| Key | Value |
 |---|---|
-| `makeRng(seed)` | mulberry32 PRNG, so a seed always builds the same land |
-| `normalizeRect(r1, c1, r2, c2)` | reads a drag in any direction as one rectangle |
-| `rectsOverlap(a, b)` / `rectContains` | geometry used by the rules and the renderer |
-| `cluesInRect(rect)` | the boundary stones a rectangle takes in |
-| `isExact(rect)` | one stone, and the area it asks for |
-| `splitRect` / `generatePartition` | cuts a grid into legal fields |
-| `rectOptionsFor(clue, …)` | every field a given stone could own |
-| `countSolutions(puzzle, limit)` | how many lawful divisions a land has |
-| `isDeducible(puzzle)` | whether forced moves alone settle the whole land |
-| `buildPuzzle(…)` | a uniquely solvable land for a seed |
-| `isSolved()` | every square claimed and every field exact |
+| `land-of-inheritance-bests` | the most each land has paid |
+| `land-of-inheritance-reached` | how many lands are open |
+| `land-of-inheritance-journey` | `{ land, seed, score, marked, corrections, fields }` |
+| `land-of-inheritance-scores` | the top five: `[{ name, score, land }]` |
+| `land-of-inheritance-name` | the last name used |
 
-### Board state
+If the browser blocks storage they last as long as the page. Fields in a save that could
+not have been marked are dropped, and a score higher than the lands before it could have
+paid is refused. A top five score nobody signs, or a journey dropped for a new one, is
+kept under the last name used.
 
-`puzzle` holds the generated land (`solution`, `clues`); `regions` holds the
-player's fields; `cursor` and `anchor` hold the keyboard cursor and its pinned
-corner; `dragStart` / `dragEnd` hold a mouse drag in progress. `addRegion`,
-`removeRegionAt` and `hint` are the only things that change `regions`, and each
-ends in `finishMove`, which checks for a win, updates the HUD and redraws.
+## Bugs fixed
 
-### Rendering
-
-`draw()` paints in layers: ground, the player's fields, the grid, the drag
-preview, the boundary stones, then the keyboard cursor. Stones are drawn last so
-a field can never hide one, and a tribe's name is placed by `labelSpot` in the
-lowest row of its field that the stone does not occupy (or beside the stone in a
-one-row field), so the two never collide.
-
-Pointer moves and releases are handled on `window`, not the canvas, so a drag
-that leaves the board still finishes; the coordinates are clamped back onto the
-land.
+- No button could be pressed from the keyboard: the land took every `Space` and `Enter`,
+  so a player without a mouse could not go on to the next land.
+- A field of the right size in the wrong place was given no name, which gave it away.
+- The same lands came in the same order on every visit.
+- A tap on a stone marked a field of one square, which can never be right.
+- A touch taken away by the system left a field half marked under no finger.
+- `Ctrl`+`H`, `N` and `R` worked the game as well as the browser.
+- New land, or another size, wiped the land at once with no way back.
+- Hints took the next field in reading order and gave no reason.
+- The canvas was a fixed 460 pixels: blurred on phones, and below the fold on laptops.
+- Nothing on the land could be read by a screen reader.
+- "Shared out among 17 tribes": fields now have the names of towns and families.
 
 ## Assumptions
 
-Made while building this, in the absence of anyone to ask:
-
-- **Branch name.** The task asked for a branch named after the game
-  (`land-of-inheritance`), but the session's standing instructions pin all work
-  to `claude/compassionate-ramanujan-uy6ska`. The standing instruction wins; the
-  game's name lives in the folder instead.
-- **Wrong-sized fields are allowed to stand.** Refusing them outright would be
-  simpler, but marking a field and *then* seeing it is one square short is how
-  this puzzle is normally played, so a wrong field is kept and drawn in red.
-- **Any lawful division wins**, not only the generated one. Lands are generated
-  so that there is exactly one, so in practice the two are the same thing.
-- **Guess-free beats roomy.** When no land that can be reasoned out also has the
-  fewest fields, the generator takes the one that can be reasoned out. Fields
-  average about 4.7 squares either way.
-- **No timer and no score.** The repo's other logic puzzles count what matters
-  (fields placed, land claimed, hints used) rather than racing the player, and a
-  clock would push the player away from careful deduction.
-- **Three fixed levels** rather than an endless difficulty curve: it matches
-  the other puzzles here and keeps a game short enough to finish in a sitting.
-- **Minimum field size is two squares.** One-square fields are legal Shikaku but
-  they solve themselves, so the generator never makes one.
+1. **The name stays.** It is a phrase from the Bible, not a trademark.
+2. **Size buttons became a journey.** The three old sizes are lands 1, 6 and 11 on. Any
+   land reached can be chosen from the menu.
+3. **Lands stay random.** Fixed lands would have taken away something the game had. A new
+   land may be asked for at any time, and starts its own count of care and hints.
+4. **Names of fields** come from the chapters that divide the land (Joshua 13 to 21). They
+   are names only: where they stand on the grid is not a map. Manasseh has families too.
+5. **Verses** are from the King James Version, some shortened.
+6. **Trying a field of the right size is allowed but not free.** A wrong size is most
+   often a slip of the finger, so it costs nothing.
+7. **There is no clock.** A perfect journey is therefore possible, and equal scores keep
+   the older one ahead.
+8. **The branch is `land-of-inheritance-polish`**, as other polished games that kept their
+   name have it.

@@ -55,7 +55,8 @@ test.describe('Land of Inheritance', () => {
         });
 
         test('a field of the wrong size may stand, but does not count', async ({ page }) => {
-            expect(await mark(page, F(0, 0, 2, 1))).toBe(true);
+            await drag(page, [0, 0], [0, 1]);
+            expect(await marks(page)).toEqual([F(0, 0, 2, 1)]);
             await expect(page.locator('#count')).toHaveText('0/3');
             await expect(page.locator('#status')).toContainText('wrong size');
             await page.evaluate(() => { clearField(0, 1); });
@@ -241,6 +242,8 @@ test.describe('Land of Inheritance', () => {
         test('click one corner, then the other', async ({ page }) => {
             await page.mouse.click(...await at(page, 1, 0));
             expect(await page.evaluate(() => corner)).toEqual({ r: 1, c: 0 });
+            await page.mouse.move(...await at(page, 2, 0));
+            await expect(page.locator('#status')).toHaveText('2 squares. The stone asks for 2.');
             await page.mouse.click(...await at(page, 2, 0));
             expect(await marks(page)).toEqual([B]);
             expect(await page.evaluate(() => corner)).toBeNull();

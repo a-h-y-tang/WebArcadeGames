@@ -153,7 +153,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Feast of Booths | [FeastOfBooths/](FeastOfBooths/) | Complete |
 | Backgammon | [Backgammon/](Backgammon/) | Complete |
 | Sparrow's Garden | [SparrowsGarden/](SparrowsGarden/) | Complete |
-| Land of Inheritance | [LandOfInheritance/](LandOfInheritance/) | In Progress |
+| Land of Inheritance | [LandOfInheritance/](LandOfInheritance/) | Complete |
 | Joyful Noise | [JoyfulNoise/](JoyfulNoise/) | Complete |
 | Hearts | [Hearts/](Hearts/) | Complete |
 | Chinese Checkers | [ChineseCheckers/](ChineseCheckers/) | Complete |
