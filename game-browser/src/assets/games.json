@@ -1152,6 +1152,15 @@
     "thumbnail": "games/Slitherlink/screenshot.png"
   },
   {
+    "id": "chess",
+    "name": "Chess",
+    "description": "The whole game against a computer that thinks a few moves ahead - castling, en passant, promotion and all",
+    "category": "Board Game",
+    "dir": "Chess",
+    "path": "games/Chess/index.html",
+    "thumbnail": "games/Chess/screenshot.png"
+  },
+  {
     "id": "solitaire",
     "name": "Solitaire",
     "description": "Turn up the hidden cards and build every suit from ace to king: twelve deals that can all be won, and random ones",
