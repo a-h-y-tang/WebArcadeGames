@@ -882,6 +882,15 @@
     "thumbnail": "games/PegPop/screenshot.png"
   },
   {
+    "id": "abide-in-the-vine",
+    "name": "Abide in the Vine",
+    "description": "Steer the growing tip of a vine around the garden, gathering grapes - every cluster makes it longer",
+    "category": "Action",
+    "dir": "AbideInTheVine",
+    "path": "games/AbideInTheVine/index.html",
+    "thumbnail": "games/AbideInTheVine/screenshot.png"
+  },
+  {
     "id": "peg-solitaire",
     "name": "Gideon's Few",
     "description": "Peg solitaire with Gideon's jars: jump them home until one is left, on twelve boards",

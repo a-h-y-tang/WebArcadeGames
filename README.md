@@ -103,6 +103,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Hnefatafl | [Hnefatafl/](Hnefatafl/) | Complete |
 | Klotski | [Klotski/](Klotski/) | Complete |
 | Farkle | [Farkle/](Farkle/) | Complete |
+| Abide in the Vine | [AbideInTheVine/](AbideInTheVine/) | Complete |
 | Hashi (Bridges) | [Hashi/](Hashi/) | Complete |
 | Mahjong Solitaire | [MahjongSolitaire/](MahjongSolitaire/) | Complete |
 | TriPeaks Solitaire | [TriPeaks/](TriPeaks/) | Complete |
