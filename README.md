@@ -73,7 +73,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Living Water | [LivingWater/](LivingWater/) | Complete |
 | Nine Men's Morris | [NineMensMorris/](NineMensMorris/) | Complete |
 | Dig Dug | [DigDug/](DigDug/) | Complete |
-| Tower of Hanoi | [TowerOfHanoi/](TowerOfHanoi/) | Complete |
+| Stone upon Stone | [TowerOfHanoi/](TowerOfHanoi/) | Complete |
 | Ultimate Tic-Tac-Toe | [UltimateTicTacToe/](UltimateTicTacToe/) | Complete |
 | Mancala | [Mancala/](Mancala/) | Complete |
 | Xonix | [Xonix/](Xonix/) | Complete |
