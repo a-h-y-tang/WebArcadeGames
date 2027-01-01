@@ -1,364 +1,153 @@
-// ---------------------------------------------------------------------------
-// Minesweeper — HTML5 Canvas
-//
-// Top-level `let` bindings (board, state, minesPlaced, ...) and the core
-// functions (reveal, toggleFlag, computeAdjacency, ...) are intentionally
-// global so the Playwright suite can build deterministic boards and drive the
-// game via page.evaluate(), matching the convention used by the other games in
-// this repo.
-// ---------------------------------------------------------------------------
+// Wheat and Tares: a journey through the fields. This file holds what is being
+// played; ui.js draws it and passes on what the player does.
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
+/** { field, score, tries, hints, secs, ended }, or null. Hints and seconds are for this field. */
+let journey = null;
+/** `state` is 'idle', 'playing' or 'over' (won or lost, until the next field). */
+let game = { state: 'idle', plot: newPlot(FIELDS[0]), hint: null };
+/** What the last field came to, for the result screen. */
+let result = null;
 
-const COLS = 9;
-const ROWS = 9;
-const MINES = 10;
-const CELL = 40;           // 9 * 40 = 360, matching the canvas size
-
-// --- State -----------------------------------------------------------------
-let state = 'idle';        // idle | running | won | lost
-let board = [];            // board[row][col] = { mine, revealed, flagged, adjacent }
-let minesPlaced = false;
-let flagCount = 0;
-let startTime = 0;         // ms timestamp of the first reveal (0 = not started)
-let best = readBest();
-
-// --- DOM -------------------------------------------------------------------
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-const minesEl = document.getElementById('mines');
-const timeEl = document.getElementById('time');
-const bestEl = document.getElementById('best');
-
-// Classic per-number colours.
-const NUM_COLORS = {
-    1: '#3b82f6', 2: '#22c55e', 3: '#ef4444', 4: '#a855f7',
-    5: '#f97316', 6: '#14b8a6', 7: '#e6edf3', 8: '#94a3b8',
-};
+/** How long a finished field is shown before its result, in milliseconds. */
+const pace = { won: 1300, lost: 2000 };
+let resultTimer = 0;
+let overSince = 0; // when the last field was finished, on the page's clock
 
 // ---------------------------------------------------------------------------
-// Board setup
+// The clock runs from the first square gathered, and only while the field is in
+// sight. `since` is when it was last started, or null while it is stopped.
 // ---------------------------------------------------------------------------
-function newBoard() {
-    board = [];
-    minesPlaced = false;
-    flagCount = 0;
-    startTime = 0;
-    for (let r = 0; r < ROWS; r++) {
-        const row = [];
-        for (let c = 0; c < COLS; c++) {
-            row.push({ mine: false, revealed: false, flagged: false, adjacent: 0 });
-        }
-        board.push(row);
-    }
+let since = null;
+
+const elapsed = () => (journey ? journey.secs : 0) + (since === null ? 0 : (performance.now() - since) / 1000);
+
+function startClock() {
+    if (since === null && game.state === 'playing' && game.plot.tare) since = performance.now();
 }
 
-function inBounds(c, r) {
-    return c >= 0 && c < COLS && r >= 0 && r < ROWS;
-}
-
-function* neighbors(c, r) {
-    for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-            if (dc === 0 && dr === 0) continue;
-            const nc = c + dc;
-            const nr = r + dr;
-            if (inBounds(nc, nr)) yield [nc, nr];
-        }
-    }
-}
-
-// Scatter MINES mines, keeping the first-clicked cell and its neighbours clear
-// so the opening move always reveals an area rather than ending the game.
-function placeMines(safeC, safeR) {
-    const forbidden = new Set([`${safeC},${safeR}`]);
-    for (const [nc, nr] of neighbors(safeC, safeR)) forbidden.add(`${nc},${nr}`);
-
-    let placed = 0;
-    while (placed < MINES) {
-        const c = Math.floor(Math.random() * COLS);
-        const r = Math.floor(Math.random() * ROWS);
-        if (forbidden.has(`${c},${r}`) || board[r][c].mine) continue;
-        board[r][c].mine = true;
-        placed++;
-    }
-    computeAdjacency();
-    minesPlaced = true;
-}
-
-function computeAdjacency() {
-    for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-            let n = 0;
-            for (const [nc, nr] of neighbors(c, r)) {
-                if (board[nr][nc].mine) n++;
-            }
-            board[r][c].adjacent = n;
-        }
-    }
+function stopClock() {
+    if (since === null) return;
+    journey.secs = elapsed();
+    since = null;
 }
 
 // ---------------------------------------------------------------------------
-// Actions
+// Journeys
 // ---------------------------------------------------------------------------
-function reveal(c, r) {
-    if (state !== 'running' || !inBounds(c, r)) return;
-    if (!minesPlaced) placeMines(c, r);
+function save() {
+    const seconds = Math.floor(elapsed());
+    saveJourney(journey && { ...journey, secs: seconds }, game.state === 'playing' ? game.plot : null);
+}
 
-    const cell = board[r][c];
-    if (cell.revealed || cell.flagged) return;
+function newJourney(field) {
+    journey = { field, score: 0, tries: TRIES, hints: 0, secs: 0, ended: false };
+    playField();
+}
 
-    if (!startTime) startTime = Date.now();
+/** Starts this journey's field, or goes back to `plot` if some of it is gathered. */
+function playField(plot = null) {
+    clearTimeout(resultTimer);
+    since = null;
+    if (!plot) Object.assign(journey, { hints: 0, secs: 0 });
+    game = { state: 'playing', plot: plot || newPlot(FIELDS[journey.field - 1]), hint: null };
+    result = null;
+    save();
+    showField();
+    startClock();
+}
 
-    cell.revealed = true;
-
-    if (cell.mine) {
-        lose();
+/** Takes up whatever was saved when the page was last closed. */
+function restoreJourney() {
+    const saved = loadJourney();
+    if (!saved) return;
+    const { plot, ...rest } = saved;
+    journey = rest;
+    if (journey.ended) {
+        result = { kind: 'ended', field: journey.field, score: journey.score, tries: journey.tries };
+        game = { state: 'over', plot: newPlot(FIELDS[journey.field - 1]), hint: null };
         return;
     }
+    game = { state: 'playing', plot: plot || newPlot(FIELDS[journey.field - 1]), hint: null };
+}
 
-    if (cell.adjacent === 0) floodReveal(c, r);
-    checkWin();
+/** Gathers a square, or the rest around an open number. Returns how many were opened. */
+function act(i) {
+    if (game.state !== 'playing') return 0;
+    const opened = gather(game.plot, i).length;
+    if (!opened) return 0;
+    game.hint = null;
+    startClock();
+    if (rootedUp(game.plot) >= 0) finishField(false);
+    else if (isCleared(game.plot)) finishField(true);
+    else save();
     render();
+    return opened;
 }
 
-// Iterative flood fill: an opened blank cell auto-reveals its neighbours, and
-// any neighbour that is itself blank keeps the cascade going.
-function floodReveal(sc, sr) {
-    const stack = [[sc, sr]];
-    while (stack.length) {
-        const [c, r] = stack.pop();
-        for (const [nc, nr] of neighbors(c, r)) {
-            const cell = board[nr][nc];
-            if (cell.revealed || cell.flagged || cell.mine) continue;
-            cell.revealed = true;
-            if (cell.adjacent === 0) stack.push([nc, nr]);
-        }
-    }
-}
-
-function toggleFlag(c, r) {
-    if (state !== 'running' || !inBounds(c, r)) return;
-    const cell = board[r][c];
-    if (cell.revealed) return;
-    cell.flagged = !cell.flagged;
-    flagCount += cell.flagged ? 1 : -1;
-    renderHud();
+function toggleMark(i) {
+    const { plot, state } = game;
+    if (state !== 'playing' || plot.open[i]) return false;
+    plot.mark[i] = !plot.mark[i];
+    save();
     render();
+    return true;
 }
 
-function checkWin() {
-    // Won once every non-mine cell has been revealed.
-    for (const cell of board.flat()) {
-        if (!cell.mine && !cell.revealed) return;
-    }
-    win();
-}
-
-// ---------------------------------------------------------------------------
-// Endings
-// ---------------------------------------------------------------------------
-function elapsedSeconds() {
-    return startTime ? Math.floor((Date.now() - startTime) / 1000) : 0;
-}
-
-function win() {
-    state = 'won';
-    // Flag every mine for a tidy finished board.
-    for (const cell of board.flat()) {
-        if (cell.mine && !cell.flagged) { cell.flagged = true; flagCount++; }
-    }
-    const secs = elapsedSeconds();
-    if (best === null || secs < best) {
-        best = secs;
-        localStorage.setItem('minesweeper-best', String(best));
-    }
-    renderHud();
-    showOverlay('You Win!', formatTime(secs), 'Press any key to play again', 'Play Again');
-    render();
-}
-
-function lose() {
-    state = 'lost';
-    for (const cell of board.flat()) {
-        if (cell.mine) cell.revealed = true;
-    }
-    renderHud();
-    showOverlay('Game Over', '', 'Press any key to play again', 'Play Again');
-    render();
-}
-
-// ---------------------------------------------------------------------------
-// Flow
-// ---------------------------------------------------------------------------
-function startGame() {
-    newBoard();
-    state = 'running';
-    hideOverlay();
-    renderHud();
-    render();
-}
-
-// ---------------------------------------------------------------------------
-// HUD & overlay
-// ---------------------------------------------------------------------------
-function formatTime(secs) {
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
-    return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function renderHud() {
-    minesEl.textContent = Math.max(0, MINES - flagCount);
-    bestEl.textContent = best === null ? '—' : formatTime(best);
-}
-
-function readBest() {
-    const raw = localStorage.getItem('minesweeper-best');
-    if (raw === null) return null;
-    const n = parseInt(raw, 10);
-    return Number.isFinite(n) ? n : null;
-}
-
-function showOverlay(title, big, sub, btn) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = big;
-    overlaySub.textContent = sub;
-    btnStart.textContent = btn;
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
-function render() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-            drawCell(c, r, board[r][c]);
-        }
-    }
-}
-
-function drawCell(c, r, cell) {
-    const x = c * CELL;
-    const y = r * CELL;
-
-    if (cell.revealed) {
-        ctx.fillStyle = '#0d1117';
-        ctx.fillRect(x, y, CELL, CELL);
-        if (cell.mine) {
-            drawMine(x, y, state === 'lost');
-        } else if (cell.adjacent > 0) {
-            ctx.fillStyle = NUM_COLORS[cell.adjacent] || '#e6edf3';
-            ctx.font = 'bold 20px "Segoe UI", system-ui, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(String(cell.adjacent), x + CELL / 2, y + CELL / 2 + 1);
-        }
+/** Points out a square that is surely wheat. Asking again before using it is free. */
+function showHint() {
+    if (game.state !== 'playing' || game.hint) return;
+    if (!game.plot.tare) {
+        game.hint = { square: null, why: [] };
     } else {
-        // Raised, unrevealed tile.
-        ctx.fillStyle = '#30363d';
-        ctx.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
-        ctx.fillStyle = '#3d444d';
-        ctx.fillRect(x + 1, y + 1, CELL - 2, 3);
-        ctx.fillStyle = '#22262c';
-        ctx.fillRect(x + 1, y + CELL - 4, CELL - 2, 3);
-        if (cell.flagged) drawFlag(x, y);
+        game.hint = findHint(game.plot) || { square: null, why: [], none: true };
+        if (game.hint.square !== null) journey.hints++;
     }
-
-    // Grid lines.
-    ctx.strokeStyle = '#161b22';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + 0.5, y + 0.5, CELL, CELL);
+    save();
+    render();
 }
 
-function drawMine(x, y, hit) {
-    const cx = x + CELL / 2;
-    const cy = y + CELL / 2;
-    if (hit) {
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(x, y, CELL, CELL);
+function finishField(won) {
+    stopClock();
+    game.state = 'over';
+    overSince = performance.now();
+    const { field } = journey;
+    const secs = Math.floor(journey.secs);
+    if (won) {
+        game.plot.mark = game.plot.tare.slice(); // a tidy finish: every tare is bound
+        const points = pointsFor(field, secs, journey.hints);
+        const finished = field === FIELDS.length;
+        journey.score += points + (finished ? TRY_BONUS * journey.tries : 0);
+        journey.ended = finished;
+        if (!finished) reach(++journey.field);
+        // Before the new time is kept, so that the old one can be told.
+        result = { kind: finished ? 'finished' : 'won', field, secs, points, before: loadBest(field) };
+        keepBest(field, secs);
+    } else {
+        journey.tries--;
+        journey.ended = journey.tries === 0;
+        result = { kind: journey.ended ? 'ended' : 'lost', field };
     }
-    ctx.fillStyle = '#0d1117';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#0d1117';
-    ctx.lineWidth = 2;
-    for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
-        ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(a) * 5, cy + Math.sin(a) * 5);
-        ctx.lineTo(cx + Math.cos(a) * 12, cy + Math.sin(a) * 12);
-        ctx.stroke();
-    }
-    ctx.fillStyle = '#e6edf3';
-    ctx.beginPath();
-    ctx.arc(cx - 2, cy - 2, 2.5, 0, Math.PI * 2);
-    ctx.fill();
+    Object.assign(result, { score: journey.score, tries: journey.tries });
+    save(); // at once: a try lost is not won back by closing the page
+    clearTimeout(resultTimer);
+    resultTimer = setTimeout(() => showScreen('result'), won ? pace.won : pace.lost);
 }
 
-function drawFlag(x, y) {
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x + CELL / 2, y + 9);
-    ctx.lineTo(x + CELL / 2, y + CELL - 9);
-    ctx.stroke();
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.moveTo(x + CELL / 2, y + 9);
-    ctx.lineTo(x + CELL / 2 + 11, y + 14);
-    ctx.lineTo(x + CELL / 2, y + 19);
-    ctx.closePath();
-    ctx.fill();
+function endJourney() {
+    if (!journey) return;
+    clearTimeout(resultTimer);
+    since = null;
+    journey.ended = true;
+    game.state = 'over';
+    result = { kind: 'ended', field: journey.field, score: journey.score, tries: journey.tries };
+    save();
+    showScreen('result');
 }
 
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-function cellFromEvent(e) {
-    const rect = canvas.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
-    return [Math.floor(px / CELL), Math.floor(py / CELL)];
+/** Puts an ended journey's score in the list, if it makes it, and forgets the journey. */
+function signScore(name) {
+    const rank = addScore(name, result.score, result.field);
+    journey = null;
+    save();
+    return rank;
 }
-
-canvas.addEventListener('mousedown', (e) => {
-    if (state !== 'running') return;
-    const [c, r] = cellFromEvent(e);
-    if (e.button === 2) toggleFlag(c, r);
-    else if (e.button === 0) reveal(c, r);
-});
-
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-
-window.addEventListener('keydown', () => {
-    if (state !== 'running') startGame();
-});
-
-btnStart.addEventListener('click', () => startGame());
-
-// ---------------------------------------------------------------------------
-// Live timer
-// ---------------------------------------------------------------------------
-function tickTimer() {
-    timeEl.textContent = formatTime(state === 'running' ? elapsedSeconds() : elapsedSeconds());
-    requestAnimationFrame(tickTimer);
-}
-
-// ---------------------------------------------------------------------------
-// Boot
-// ---------------------------------------------------------------------------
-newBoard();
-renderHud();
-render();
-requestAnimationFrame(tickTimer);

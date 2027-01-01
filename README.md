@@ -33,7 +33,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Lunar Lander | [LunarLander/](LunarLander/) | Complete |
 | Shield of Faith | [ShieldOfFaith/](ShieldOfFaith/) | Complete |
 | Pong | [Pong/](Pong/) | Complete |
-| Minesweeper | [Minesweeper/](Minesweeper/) | Complete |
+| Wheat and Tares | [Minesweeper/](Minesweeper/) | Complete |
 | Jordan Crossing | [JordanCrossing/](JordanCrossing/) | Complete |
 | Asteroids | [Asteroids/](Asteroids/) | Complete |
 | Air Hockey | [AirHockey/](AirHockey/) | Complete |

@@ -1,30 +1,40 @@
-# Minesweeper
+# Wheat and Tares
 
-The classic logic puzzle, built with HTML5 Canvas.
+> "Let both grow together until the harvest: and in the time of harvest I will say
+> to the reapers, Gather ye together first the tares, and bind them in bundles to
+> burn them: but gather the wheat into my barn." (Matthew 13:30)
 
-## How to Play
+A minesweeper puzzle on the parable of the wheat and the tares. Tares, a weed that
+looks like wheat, are hidden in the field. Gather all the wheat without rooting one up.
 
-Open `index.html` in any modern browser — no build step, no dependencies.
+![Wheat and Tares](screenshot.png)
 
-A 9 × 9 grid hides **10 mines**. Reveal a cell to see how many of its eight
-neighbours are mined; use those numbers to deduce where the mines are. Reveal
-every safe cell to win — reveal a mine and it's game over.
+## How to play
 
-| Input | Action |
-|---|---|
-| Left-click | Reveal a cell |
-| Right-click | Flag / unflag a suspected mine |
-| Any key | Start or restart |
+Open `index.html` in any modern browser.
 
-**First click is always safe** — mines are laid *after* your opening move, so
-your first reveal never loses and usually opens up a whole region.
+- A **number** tells how many tares are in the eight squares around it. An empty
+  square has none near, so the squares around it are gathered too.
+- **Mark** the squares you think are tares. A marked square cannot be gathered.
+- Choose a number whose tares are all marked to gather the rest around it.
+- **You never have to guess.** The first square and those around it are always wheat,
+  and the whole field can be worked out from there. A hint shows a safe square and why.
+- There are **twelve fields**, larger and thicker with tares as you go. Rooting up a
+  tare costs one of your three tries, and the field is sown afresh.
+- **Points**: 100 times the number of the field, one more for each second under three a
+  square of wheat, and 25 less for each hint. Each try left at the end is worth 250.
+- The top five scores are kept with names, under **High scores**. You can start again
+  from any field reached, and a journey is saved as you go.
 
-**Numbers** count adjacent mines (1–8). A blank (zero) cell automatically opens
-its neighbours, cascading across empty areas.
+| | Mouse | Touch | Keyboard |
+|---|---|---|---|
+| Gather | Click | Tap | Arrows or `WASD`, then `Enter` |
+| Mark or unmark | Right-click | Touch and hold | `F` |
+| Mark with every click or tap | **Mark** | **Mark** | |
 
-**Mine counter** shows mines remaining (total minus the flags you've placed).
+`H` hint, `M` menu.
 
-**Timer** starts on your first reveal. Your fastest winning time is saved in
-`localStorage` and shown as **Best**; it persists between sessions.
+## Development
 
-See [design.md](design.md) for how the code is structured.
+From the repository root: `npm install`, then `npx playwright test Minesweeper`. See
+[DESIGN.md](DESIGN.md) for how it works.
