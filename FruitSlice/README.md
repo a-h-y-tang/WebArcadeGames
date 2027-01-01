@@ -1,35 +1,54 @@
 # Fruit Slice
 
-A fast reflex arcade game in the spirit of the classic fruit-slicing games.
-Fruit is launched up from the bottom of the screen in arcs — drag the mouse (or
-a finger) to slice through it for points. Bombs are mixed in: slice one and it's
-game over. Let three pieces of fruit fall past the bottom unsliced and you're
-out.
+> … and they shall beat their swords into plowshares, and their spears into pruninghooks.
+> (Isaiah 2:4)
+
+Fruit flies up from the orchard. Sweep your pruninghook through it before it falls, and as
+much of it as you can in one stroke. Mind the stones that come up with it. There are twelve
+orchards, from the Good Land of Deuteronomy 8 to the mountains of Samaria.
+
+The verses are from the Bible; the flying fruit is made up for the game.
+
+![Fruit Slice](screenshot.png)
 
 ## How to play
 
-- **Drag** across the canvas to slice. Sweeping through several fruit in one
-  stroke earns a **combo bonus**.
-- **Avoid the bombs** (dark circles with a fuse) — slicing one ends the run
-  instantly. Letting a bomb fall away is harmless.
-- You have **3 lives**. Each fruit that drops off the bottom unsliced costs one.
-- **Space / Enter** or the **Start** button begins the game.
-- **P** pauses and resumes.
+Open `index.html` in any browser. There is no build step and no server.
 
-Your best score is saved in the browser (`localStorage`) between sessions.
+| To | Mouse and keys | Touch |
+|---|---|---|
+| Cut | Hold the button and sweep | Swipe |
+| Pause | `P` or `Esc` | ❚❚ |
+| Start | `Space`, `Enter` or the button | The button |
 
-## Playing
+- **Fill the basket** to clear the orchard.
+- **Don't let fruit fall.** You have three lives and each fruit that falls past costs one.
+  Clearing an orchard gives one back.
+- **Don't strike a stone.** One is enough to end the harvest. Stones are grey with a pale
+  rim. Let them fall; that costs nothing. Brushing the very edge is forgiven.
+- A stroke may begin anywhere, also outside the picture.
 
-Open `index.html` directly in any modern browser — no build step or server
-required.
+## Scoring
 
-## Development
+| | Points |
+|---|---|
+| A fruit | 1 |
+| Each further fruit in the same stroke | 3 |
+| Each orchard cleared | 10 |
+| Each life left when an orchard is cleared | 5 |
 
-Tests live in `tests/` and run with Playwright from the repository root:
+A stroke lasts until you lift the blade, or until half a second goes by without a cut.
 
-```bash
+The best five scores are kept in the browser with the names you give them. Find them under
+**High scores** on the menu. A harvest left halfway can be continued from the start of its
+orchard, and you can start from any orchard you have reached, with the score at zero.
+
+## Tests
+
+From the repository root:
+
+```powershell
 npx playwright test FruitSlice/tests/
 ```
 
-See [DESIGN.md](DESIGN.md) for how the projectile physics, segment-based
-slicing, and lives work, plus the testability hooks the suite relies on.
+[DESIGN.md](DESIGN.md) explains how it works.

@@ -1,587 +1,381 @@
+// Gopher Wood in a desktop browser, with keyboard and mouse.
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
+const { KEYS, open, begin, chopSafely, clearKey, blockedKey, clearStage, settled, lose, five } = require('./helpers');
 
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
+const overlay = (page) => page.locator('#overlay');
+const phase = (page) => page.evaluate(() => game.phase);
 
-test.describe('Gopher Wood', () => {
-    test.beforeEach(async ({ page }) => {
-        await page.goto(GAME_URL);
+test.afterEach(({ page }) => { expect(page.gameErrors || []).toEqual([]); });
+
+test.describe('the menu', () => {
+    test('shows the name of the game, the verse as the King James has it, and what to do', async ({ page }) => {
+        await open(page);
+        await expect(page).toHaveTitle('Gopher Wood');
+        await expect(page.locator('#overlay-title')).toHaveText('Gopher Wood');
+        await expect(page.locator('#overlay-verse')).toContainText('Make thee an ark of gopher wood');
+        await expect(page.locator('#btn-start')).toBeFocused();
+        await expect(page.locator('#picker')).toBeHidden();
+        await expect(page.locator('#btn-continue')).toBeHidden();
     });
 
-    // -----------------------------------------------------------------------
-    // Initial state
-    // -----------------------------------------------------------------------
-    test.describe('initial state', () => {
-        test('page title is Gopher Wood', async ({ page }) => {
-            await expect(page).toHaveTitle('Gopher Wood');
+    for (const key of ['Enter', 'Space', 'ArrowLeft', 'd']) {
+        test(`${key} starts the game without chopping`, async ({ page }) => {
+            await open(page);
+            await page.keyboard.press(key);
+            await expect(overlay(page)).toBeHidden();
+            expect(await page.evaluate(() => [game.phase, game.cut])).toEqual(['chopping', 0]);
         });
+    }
 
-        test('start overlay is visible', async ({ page }) => {
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-        });
-
-        test('overlay prompts how to play', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText('chop');
-        });
-
-        test('score starts at 0', async ({ page }) => {
-            await expect(page.locator('#score')).toHaveText('0');
-        });
-
-        test('best score starts at 0 when localStorage is empty', async ({ page }) => {
-            await expect(page.locator('#best')).toHaveText('0');
-        });
-
-        test('canvas is 400×600', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '400');
-            await expect(canvas).toHaveAttribute('height', '600');
-        });
-
-        test('game starts in the idle state', async ({ page }) => {
-            const s = await page.evaluate(() => state);
-            expect(s).toBe('idle');
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Starting the game
-    // -----------------------------------------------------------------------
-    test.describe('starting the game', () => {
-        test('Left arrow starts the game and hides the overlay', async ({ page }) => {
-            await page.keyboard.press('ArrowLeft');
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-            const s = await page.evaluate(() => state);
-            expect(s).toBe('running');
-        });
-
-        test('Space starts the game', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const s = await page.evaluate(() => state);
-            expect(s).toBe('running');
-        });
-
-        test('Start button starts the game', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-            const s = await page.evaluate(() => state);
-            expect(s).toBe('running');
-        });
-
-        test('the trunk is fully populated once running', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const info = await page.evaluate(() => ({ len: trunk.length, visible: VISIBLE }));
-            expect(info.len).toBe(info.visible);
-        });
-
-        test('the first input starts without chopping (score stays 0)', async ({ page }) => {
-            await page.keyboard.press('ArrowLeft');
-            await expect(page.locator('#score')).toHaveText('0');
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Chopping
-    // -----------------------------------------------------------------------
-    test.describe('chopping', () => {
-        test('chopping left puts the lumberjack on the left', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => { trunk[1].branch = 'none'; chop('left'); });
-            const side = await page.evaluate(() => player.side);
-            expect(side).toBe('left');
-        });
-
-        test('chopping right puts the lumberjack on the right', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => { trunk[1].branch = 'none'; chop('right'); });
-            const side = await page.evaluate(() => player.side);
-            expect(side).toBe('right');
-        });
-
-        test('a safe chop increments the score', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => { trunk[1].branch = 'none'; chop('left'); });
-            const score = parseInt(await page.locator('#score').textContent());
-            expect(score).toBe(1);
-        });
-
-        test('the trunk length stays constant after a chop', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const before = await page.evaluate(() => trunk.length);
-            await page.evaluate(() => { trunk[1].branch = 'none'; chop('right'); });
-            const after = await page.evaluate(() => trunk.length);
-            expect(after).toBe(before);
-        });
-
-        test('chopping into a branch on your side ends the game', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => { trunk[1].branch = 'left'; chop('left'); });
-            const s = await page.evaluate(() => state);
-            expect(s).toBe('over');
-        });
-
-        test('chopping the safe side when a branch is present survives', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const result = await page.evaluate(() => {
-                trunk[1].branch = 'left';
-                chop('right');
-                return { state, score };
-            });
-            expect(result.state).toBe('running');
-            expect(result.score).toBe(1);
-        });
-
-        test('a chop while running can be driven from the keyboard', async ({ page }) => {
-            await page.keyboard.press('Space'); // start
-            // Make the incoming segment safe on the left, then chop left.
-            await page.evaluate(() => { trunk[1].branch = 'right'; });
-            await page.keyboard.press('ArrowLeft');
-            const score = parseInt(await page.locator('#score').textContent());
-            expect(score).toBe(1);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Timer
-    // -----------------------------------------------------------------------
-    test.describe('timer', () => {
-        test('the timer drains over time while running', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const before = await page.evaluate(() => timer);
-            await page.waitForTimeout(250);
-            const after = await page.evaluate(() => timer);
-            expect(after).toBeLessThan(before);
-        });
-
-        test('a chop tops the timer back up', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const after = await page.evaluate(() => {
-                timer = 0.3;
-                trunk[1].branch = 'none';
-                chop('left');
-                return timer;
-            });
-            expect(after).toBeGreaterThan(0.3);
-        });
-
-        test('the timer is capped at 1', async ({ page }) => {
-            await page.keyboard.press('Space');
-            const after = await page.evaluate(() => {
-                timer = 0.98;
-                trunk[1].branch = 'none';
-                chop('left');
-                return timer;
-            });
-            expect(after).toBeLessThanOrEqual(1);
-        });
-
-        test('the game ends when the timer runs out', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => { timer = 0.03; });
-            await expect.poll(() => page.evaluate(() => state), { timeout: 3000 }).toBe('over');
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Game over
-    // -----------------------------------------------------------------------
-    test.describe('game over', () => {
-        test('game over overlay is shown with a Game Over title', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => endGame());
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText('Game Over');
-        });
-
-        test('Play Again button appears after game over', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => endGame());
-            await expect(page.locator('#btn-start')).toHaveText('Play Again');
-        });
-
-        test('the game over overlay reports the score', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => { trunk[1].branch = 'none'; chop('left'); endGame(); });
-            await expect(page.locator('#overlay-score')).toContainText('pts');
-        });
-
-        test('best score updates and persists to localStorage', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => {
-                for (let i = 0; i < 3; i++) { trunk[1].branch = 'none'; chop('left'); }
-                endGame();
-            });
-            const best = parseInt(await page.locator('#best').textContent());
-            expect(best).toBeGreaterThanOrEqual(3);
-            const stored = await page.evaluate(() => localStorage.getItem('lumberjack-best'));
-            expect(parseInt(stored)).toBeGreaterThanOrEqual(3);
-        });
-
-        test('a chop after game over does nothing', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => endGame());
-            const before = await page.evaluate(() => score);
-            await page.evaluate(() => { trunk[1].branch = 'none'; chop('left'); });
-            const after = await page.evaluate(() => score);
-            expect(after).toBe(before);
-        });
-
-        test('restarting resets the score, trunk and timer', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await page.evaluate(() => {
-                for (let i = 0; i < 2; i++) { trunk[1].branch = 'none'; chop('left'); }
-                endGame();
-            });
-            await page.keyboard.press('Space'); // restart
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-            await expect(page.locator('#score')).toHaveText('0');
-            const info = await page.evaluate(() => ({ len: trunk.length, visible: VISIBLE, timer, state }));
-            expect(info.len).toBe(info.visible);
-            expect(info.timer).toBeGreaterThan(0.9);
-            expect(info.state).toBe('running');
-        });
+    test('any stage already reached can be chosen, and no other', async ({ page }) => {
+        await open(page, { [KEYS.reached]: '3' });
+        await expect(page.locator('#pick-name')).toContainText('3. Pitch Within and Without');
+        await page.locator('#btn-forward').click({ force: true }); // marked as disabled
+        await expect(page.locator('#pick-name')).toContainText('3.');
+        await page.locator('#btn-back').click();
+        await expect(page.locator('#pick-name')).toContainText('2. Rooms in the Ark');
+        await page.locator('#btn-start').click();
+        await expect(page.locator('#stage')).toHaveText('2/12');
+        await expect(page.locator('#planks')).toHaveText('0/12');
+        await expect(page.locator('#score')).toHaveText('0');
     });
 });
 
-// ===========================================================================
-// The twelve stages of building the ark.
-//
-// Gopher Wood used to be one endless run with a difficulty curve bolted to the
-// score. It is now twelve named stages from Genesis 6-7: each asks for a
-// number of planks, and the timer drains faster the further up the ark you get.
-// ===========================================================================
-test.describe('Gopher Wood stages', () => {
-    test.beforeEach(async ({ page }) => {
-        await page.goto(GAME_URL);
-    });
+test.describe('chopping', () => {
+    test.beforeEach(async ({ page }) => { await open(page); await begin(page); });
 
-    /** Lands exactly the planks still owed on the current stage, always on the safe side. */
-    const clearStage = (page) => page.evaluate(() => {
-        const need = LEVELS[level - 1].planks;
-        for (let i = planks; i < need; i++) {
-            trunk[1].branch = 'none';
-            chop('left');
+    test('arrows and A and D chop on their side, and the read-outs follow', async ({ page }) => {
+        for (const [key, side] of [['ArrowLeft', 'left'], ['ArrowRight', 'right'], ['a', 'left'], ['D', 'right']]) {
+            await page.evaluate(() => { game.trunk[1] = 'none'; });
+            await page.keyboard.press(key);
+            expect(await page.evaluate(() => game.side)).toBe(side);
         }
+        await expect(page.locator('#planks')).toHaveText('4/10');
+        await expect(page.locator('#score')).toHaveText('40');
+        await expect(page.locator('#best')).toHaveText('40');
     });
 
-    /** Lands `n` safe chops without finishing the stage. */
-    const chopSafely = (page, n) => page.evaluate((count) => {
-        for (let i = 0; i < count; i++) {
-            trunk[1].branch = 'none';
-            chop('left');
+    test('a click chops on the side of the trunk it lands on', async ({ page }) => {
+        const box = await page.locator('#canvas').boundingBox();
+        for (const [x, side] of [[0.8, 'right'], [0.2, 'left']]) {
+            await page.evaluate(() => { game.trunk[1] = 'none'; });
+            await page.mouse.click(box.x + box.width * x, box.y + box.height * 0.6);
+            expect(await page.evaluate(() => game.side)).toBe(side);
         }
-    }, n);
-
-    // -----------------------------------------------------------------------
-    // The stage table
-    // -----------------------------------------------------------------------
-    test.describe('the stage table', () => {
-        test('there are twelve stages', async ({ page }) => {
-            expect(await page.evaluate(() => LEVELS.length)).toBe(12);
-        });
-
-        test('every stage is named, referenced and sized', async ({ page }) => {
-            const stages = await page.evaluate(() => LEVELS);
-            for (const s of stages) {
-                expect(s.name, 'stage name').toBeTruthy();
-                expect(s.ref, 'Bible reference').toMatch(/^Genesis \d+:\d+$/);
-                expect(s.note, 'stage note').toBeTruthy();
-                expect(s.planks).toBeGreaterThan(0);
-                expect(s.branchChance).toBeGreaterThan(0);
-                expect(s.branchChance).toBeLessThanOrEqual(0.8);
-                expect(s.drain).toBeGreaterThan(0);
-            }
-        });
-
-        test('stage names are all different', async ({ page }) => {
-            const names = await page.evaluate(() => LEVELS.map(l => l.name));
-            expect(new Set(names).size).toBe(names.length);
-        });
-
-        test('the ark gets harder: planks, branches and drain never let up', async ({ page }) => {
-            const stages = await page.evaluate(() => LEVELS);
-            for (let i = 1; i < stages.length; i++) {
-                expect(stages[i].planks, `stage ${i + 1} planks`).toBeGreaterThanOrEqual(stages[i - 1].planks);
-                expect(stages[i].branchChance, `stage ${i + 1} branches`).toBeGreaterThanOrEqual(stages[i - 1].branchChance);
-                expect(stages[i].drain, `stage ${i + 1} drain`).toBeGreaterThanOrEqual(stages[i - 1].drain);
-            }
-            expect(stages[11].planks).toBeGreaterThan(stages[0].planks);
-            expect(stages[11].branchChance).toBeGreaterThan(stages[0].branchChance);
-            expect(stages[11].drain).toBeGreaterThan(stages[0].drain);
-        });
-
-        test('no stage asks for a faster chop than a person can manage', async ({ page }) => {
-            // Each chop tops the timer up by CHOP_GAIN while the stage drains at
-            // `drain` a second, so the stage demands drain / CHOP_GAIN chops a
-            // second. Three a second is about the limit with two thumbs.
-            const rates = await page.evaluate(() => LEVELS.map(l => l.drain / CHOP_GAIN));
-            for (const r of rates) expect(r).toBeLessThanOrEqual(3);
-        });
+        await page.evaluate(() => { game.trunk[1] = 'none'; });
+        await page.mouse.click(box.x + box.width * 0.8, box.y + box.height * 0.6, { button: 'right' });
+        expect(await page.evaluate(() => game.cut)).toBe(2);
     });
 
-    // -----------------------------------------------------------------------
-    // The stage read-out
-    // -----------------------------------------------------------------------
-    test.describe('the stage read-out', () => {
-        test('the game opens on stage 1 of 12', async ({ page }) => {
-            await expect(page.locator('#level')).toHaveText('1');
-            await expect(page.locator('#level-count')).toHaveText('Stage 1 of 12');
-        });
+    test('a key held down chops once', async ({ page }) => {
+        await page.evaluate(() => { game.trunk = game.trunk.map(() => 'none'); });
+        await page.keyboard.down('ArrowLeft');
+        for (let i = 0; i < 5; i++) await page.keyboard.down('ArrowLeft'); // auto-repeat
+        await page.keyboard.up('ArrowLeft');
+        expect(await page.evaluate(() => game.cut)).toBe(1);
+    });
 
-        test('the first stage is named and referenced on the page', async ({ page }) => {
-            const first = await page.evaluate(() => LEVELS[0]);
-            await expect(page.locator('#level-name')).toHaveText(first.name);
-            await expect(page.locator('#level-ref')).toHaveText(first.ref);
-            await expect(page.locator('#level-note')).toHaveText(first.note);
-        });
+    test('shortcuts of the browser are left alone', async ({ page }) => {
+        const r = await page.evaluate(() => ['ctrlKey', 'metaKey', 'altKey'].map((mod) => {
+            const e = new KeyboardEvent('keydown', { key: 'ArrowLeft', [mod]: true, bubbles: true, cancelable: true });
+            document.body.dispatchEvent(e);
+            return [e.defaultPrevented, game.cut];
+        }));
+        expect(r).toEqual([[false, 0], [false, 0], [false, 0]]);
+    });
 
-        test('the planks read-out counts up towards the quota', async ({ page }) => {
-            const need = await page.evaluate(() => LEVELS[0].planks);
-            await page.keyboard.press('Space');
-            await expect(page.locator('#planks')).toHaveText(`0 / ${need}`);
+    test('the bars show the light and the planks', async ({ page }) => {
+        await chopSafely(page, 5);
+        await expect(page.locator('#planks-bar')).toHaveCSS('transform', /matrix\(0\.5,/);
+        await page.evaluate(() => { game.grace = 0; });
+        await expect.poll(() => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('#light-bar')).transform).a))
+            .toBeLessThan(0.98);
+    });
+});
+
+test.describe('clearing a stage', () => {
+    test.beforeEach(async ({ page }) => { await open(page); await begin(page); await clearStage(page); });
+
+    test('tells what was won and what comes next, with its verse', async ({ page }) => {
+        await expect(page.locator('#overlay-title')).toHaveText('Gopher Wood is done');
+        await expect(page.locator('#overlay-score')).toContainText(/\+\d+ for light to spare/);
+        await expect(page.locator('#overlay-sub')).toContainText('2. Rooms in the Ark');
+        await expect(page.locator('#overlay-verse')).toContainText('Genesis 6:14');
+    });
+
+    test('the next stage starts on a key, but not on a chop meant for the last plank', async ({ page }) => {
+        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('Enter');
+        expect(await phase(page)).toBe('cleared');
+        await settled(page);
+        await page.keyboard.press('ArrowLeft');
+        expect(await page.evaluate(() => [game.phase, game.stage, game.planks])).toEqual(['chopping', 1, 0]);
+        await expect(page.locator('#stage')).toHaveText('2/12');
+        await expect(page.locator('#stage-name')).toContainText('Rooms in the Ark');
+    });
+
+    test('the menu is a break, and Continue goes on from there', async ({ page }) => {
+        await settled(page);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#overlay-title')).toHaveText('Gopher Wood');
+        await page.locator('#btn-continue').click();
+        await expect(page.locator('#overlay-title')).toHaveText('Gopher Wood is done');
+        await settled(page);
+        await page.locator('#btn-start').click();
+        expect(await page.evaluate(() => [game.phase, game.stage, game.cut])).toEqual(['chopping', 1, 10]);
+    });
+
+    test('the stage reached is still open after a reload', async ({ page }) => {
+        await page.reload();
+        await expect(page.locator('#pick-name')).toContainText('2. Rooms in the Ark');
+    });
+});
+
+test.describe('a break', () => {
+    for (const how of ['Escape', 'p', 'button', 'hidden tab', 'lost focus']) {
+        test(`${how} stops the clock, and Continue goes on`, async ({ page }) => {
+            await open(page);
+            await begin(page);
             await chopSafely(page, 2);
-            await expect(page.locator('#planks')).toHaveText(`2 / ${need}`);
+            await page.evaluate(() => { game.grace = 0; });
+            if (how === 'button') await page.locator('#btn-menu').click();
+            else if (how === 'lost focus') await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+            else if (how === 'hidden tab') {
+                await page.evaluate(() => {
+                    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+                    document.dispatchEvent(new Event('visibilitychange'));
+                });
+            } else await page.keyboard.press(how);
+
+            await expect(page.locator('#btn-continue')).toBeFocused();
+            const timer = await page.evaluate(() => game.timer);
+            await page.waitForTimeout(200);
+            expect(await page.evaluate(() => game.timer)).toBe(timer);
+
+            await page.keyboard.press('Enter');
+            await expect(overlay(page)).toBeHidden();
+            const now = await page.evaluate(() => ({ cut: game.cut, grace: game.grace }));
+            expect(now.cut).toBe(2);
+            expect(now.grace, 'a moment to look before the light drains again').toBeGreaterThan(0);
         });
+    }
+
+    test('a new game asks first when one is in hand', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await chopSafely(page, 3);
+        await page.keyboard.press('Escape');
+        await page.locator('#btn-start').click();
+        await expect(page.locator('#overlay-sub')).toContainText('30 points');
+        expect(await page.evaluate(() => game.cut)).toBe(3);
+        await page.locator('#btn-start').click();
+        await expect(overlay(page)).toBeHidden();
+        expect(await page.evaluate(() => game.cut)).toBe(0);
+    });
+});
+
+test.describe('the end of a game', () => {
+    test('a branch and the dark are told apart', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await lose(page);
+        await expect(page.locator('#overlay-title')).toHaveText('A branch in the way');
+        await page.locator('#btn-start').click();
+        await page.evaluate(() => { game.grace = 0; game.timer = 0.01; });
+        await expect(page.locator('#overlay-title')).toHaveText('Out of daylight');
     });
 
-    // -----------------------------------------------------------------------
-    // Clearing a stage
-    // -----------------------------------------------------------------------
-    test.describe('clearing a stage', () => {
-        test('landing the quota clears the stage and holds the game', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await clearStage(page);
-            expect(await page.evaluate(() => state)).toBe('cleared');
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText(/stage|cleared/i);
-        });
-
-        test('a cleared stage does not end the game', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await clearStage(page);
-            expect(await page.evaluate(() => state)).not.toBe('over');
-        });
-
-        test('the timer stops draining while the stage is held', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await clearStage(page);
-            const held = await page.evaluate(() => timer);
-            await page.waitForTimeout(400);
-            expect(await page.evaluate(() => timer)).toBe(held);
-        });
-
-        test('the next input carries on to stage 2', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await clearStage(page);
-            await page.keyboard.press('Space');
-            const now = await page.evaluate(() => ({ level, planks, state, timer }));
-            expect(now.level).toBe(2);
-            expect(now.planks).toBe(0);
-            expect(now.state).toBe('running');
-            expect(now.timer).toBeGreaterThan(0.9);
-            await expect(page.locator('#level')).toHaveText('2');
-            await expect(page.locator('#level-count')).toHaveText('Stage 2 of 12');
-        });
-
-        test('stage 2 is named and referenced on the page', async ({ page }) => {
-            const second = await page.evaluate(() => LEVELS[1]);
-            await page.keyboard.press('Space');
-            await clearStage(page);
-            await page.keyboard.press('Space');
-            await expect(page.locator('#level-name')).toHaveText(second.name);
-            await expect(page.locator('#level-ref')).toHaveText(second.ref);
-        });
-
-        test('the score carries over from stage to stage', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await clearStage(page);
-            const before = await page.evaluate(() => score);
-            await page.keyboard.press('Space');
-            await chopSafely(page, 1);
-            expect(await page.evaluate(() => score)).toBe(before + 1);
-        });
-
-        test('a fresh stage starts with the bottom two segments clear', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await clearStage(page);
-            await page.keyboard.press('Space');
-            const bottom = await page.evaluate(() => [trunk[0].branch, trunk[1].branch]);
-            expect(bottom).toEqual(['none', 'none']);
-        });
-
-        test('a chop cannot be landed while the stage is held', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await clearStage(page);
-            const before = await page.evaluate(() => score);
-            await page.evaluate(() => { trunk[1].branch = 'none'; chop('left'); });
-            expect(await page.evaluate(() => score)).toBe(before);
-        });
+    test('keys pressed in haste do not skip the result', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await page.keyboard.press(await blockedKey(page));
+        for (const key of ['ArrowRight', 'Space', 'Enter', 'd']) await page.keyboard.press(key);
+        expect(await phase(page)).toBe('over');
+        await expect(overlay(page)).toBeVisible();
     });
 
-    // -----------------------------------------------------------------------
-    // Finishing the ark
-    // -----------------------------------------------------------------------
-    test.describe('finishing the ark', () => {
-        /** Walks the whole ark, clearing every stage in turn. */
-        const buildTheArk = (page) => page.evaluate(() => {
-            startGame();
-            for (let n = 0; n < LEVELS.length; n++) {
-                const need = LEVELS[level - 1].planks;
-                for (let i = planks; i < need; i++) {
-                    trunk[1].branch = 'none';
-                    chop('left');
-                }
-                if (state === 'cleared') nextLevel();
-            }
-        });
-
-        test('clearing all twelve stages finishes the ark', async ({ page }) => {
-            await buildTheArk(page);
-            expect(await page.evaluate(() => state)).toBe('won');
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText(/ark/i);
-        });
-
-        test('the finished ark is worth every plank cut', async ({ page }) => {
-            await buildTheArk(page);
-            const total = await page.evaluate(() => LEVELS.reduce((a, l) => a + l.planks, 0));
-            expect(await page.evaluate(() => score)).toBe(total);
-        });
-
-        test('the timer stops once the ark is finished', async ({ page }) => {
-            await buildTheArk(page);
-            const held = await page.evaluate(() => timer);
-            await page.waitForTimeout(400);
-            expect(await page.evaluate(() => timer)).toBe(held);
-            expect(await page.evaluate(() => state)).toBe('won');
-        });
-
-        test('playing again after the ark starts back at stage 1', async ({ page }) => {
-            await buildTheArk(page);
-            await page.keyboard.press('Space');
-            const now = await page.evaluate(() => ({ level, planks, score, state }));
-            expect(now).toEqual({ level: 1, planks: 0, score: 0, state: 'running' });
-        });
+    test('nor does a click', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await page.evaluate(() => { game.trunk[1] = 'left'; act('left'); });
+        const box = await page.locator('#btn-start').boundingBox();
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        expect(await phase(page)).toBe('over');
     });
 
-    // -----------------------------------------------------------------------
-    // Losing a stage
-    // -----------------------------------------------------------------------
-    test.describe('losing a stage', () => {
-        test('a lost stage is replayed from the first plank, not the next stage', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await clearStage(page);
-            await page.keyboard.press('Space');            // stage 2
-            await chopSafely(page, 1);
-            await page.evaluate(() => { trunk[1].branch = 'left'; chop('left'); });
-            expect(await page.evaluate(() => state)).toBe('over');
-            await page.keyboard.press('Space');            // play again
-            expect(await page.evaluate(() => level)).toBe(1);
-        });
-
-        test('the game over overlay says which stage the ark reached', async ({ page }) => {
-            await page.keyboard.press('Space');
-            await clearStage(page);
-            await page.keyboard.press('Space');
-            await page.evaluate(() => endGame());
-            await expect(page.locator('#overlay-sub')).toContainText('Stage 2');
-        });
+    test('playing again starts from the stage this game began with', async ({ page }) => {
+        await open(page, { [KEYS.reached]: '4' });
+        await begin(page, 1);
+        await clearStage(page);
+        await settled(page);
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Escape');              // the menu shows stage 3 now
+        await page.keyboard.press('Escape');
+        await lose(page);
+        await page.locator('#btn-start').click();
+        await page.keyboard.press('Enter');
+        expect(await page.evaluate(() => [game.phase, game.stage, game.score])).toEqual(['chopping', 1, 0]);
     });
 
-    // -----------------------------------------------------------------------
-    // Branch generation honours the stage
-    // -----------------------------------------------------------------------
-    test.describe('branches follow the stage', () => {
-        test('a segment never carries branches on both sides', async ({ page }) => {
-            const sides = await page.evaluate(() => {
-                const seen = new Set();
-                for (let i = 0; i < 400; i++) seen.add(randomSegment(false).branch);
-                return [...seen];
+    test('the finished ark', async ({ page }) => {
+        await open(page);
+        await begin(page, 11);
+        await clearStage(page);
+        await settled(page);
+        await expect(page.locator('#overlay-title')).toHaveText('The ark is finished');
+        await expect(page.locator('#overlay-verse')).toContainText('Thus did Noah');
+    });
+});
+
+test.describe('the top five', () => {
+    test('a good score is kept under the name given, and the name is remembered', async ({ page }) => {
+        await open(page, { [KEYS.scores]: five });
+        await begin(page);
+        await page.evaluate(() => { game.score = 740; });
+        await chopSafely(page, 1);
+        await lose(page);
+        await expect(page.locator('#name-input')).toBeFocused();
+        await page.keyboard.type('Adah');                 // the a and d must not chop or start
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#scores tbody tr')).toHaveCount(5);
+        await expect(page.locator('#scores .mine')).toHaveText(/3\s*Adah\s*750\s*1/);
+        await page.reload();
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#scores tbody tr').nth(2)).toContainText('Adah');
+        await expect(page.locator('#scores')).not.toContainText('Player 5');
+        await page.keyboard.press('Escape');
+        await begin(page);
+        await page.evaluate(() => { game.score = 2000; });
+        await lose(page);
+        await expect(page.locator('#name-input')).toHaveValue('Adah');
+    });
+
+    test('a score below the fifth is not asked for a name', async ({ page }) => {
+        await open(page, { [KEYS.scores]: five });
+        await begin(page);
+        await chopSafely(page, 1);
+        await lose(page);
+        await expect(page.locator('#name-form')).toBeHidden();
+        await expect(page.locator('#scores tbody tr')).toHaveCount(5);
+    });
+
+    test('no points, no name', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await lose(page);
+        await expect(page.locator('#name-form')).toBeHidden();
+    });
+
+    for (const [how, button] of [['Play again', '#btn-start'], ['Menu', '#btn-home']]) {
+        test(`${how} without pressing Save keeps the score too, once`, async ({ page }) => {
+            await open(page);
+            await begin(page);
+            await chopSafely(page, 2);
+            await lose(page);
+            await page.locator(button).click();
+            expect(await page.evaluate(() => loadScores())).toEqual([{ name: 'Friend', score: 20, stage: 1 }]);
+        });
+    }
+
+    test('a name is shown as text, never as markup', async ({ page }) => {
+        await open(page, { [KEYS.scores]: [{ name: '<b>x</b>', score: 5, stage: 1 }] });
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#scores tbody')).toContainText('<b>x</b>');
+    });
+
+    test('the list can be opened empty, and shows the old record of planks', async ({ page }) => {
+        await open(page, { [KEYS.planks]: '87' });
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#overlay-sub')).toContainText('No scores yet');
+        await expect(page.locator('#overlay-sub')).toContainText('87');
+        await page.locator('#btn-home').click();
+        await expect(page.locator('#btn-start')).toBeFocused();
+    });
+
+    test('the game plays on when the browser stores nothing', async ({ page }) => {
+        await page.addInitScript(() => {
+            Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });
+        });
+        await open(page);
+        await begin(page);
+        await chopSafely(page, 1);
+        await lose(page);
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#scores tbody tr')).toHaveCount(1);
+    });
+});
+
+test.describe('the page', () => {
+    const sizes = [[1440, 900], [1024, 620], [800, 360], [360, 780], [320, 480]];
+    for (const [width, height] of sizes) {
+        test(`fits ${width} × ${height}`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await open(page, { [KEYS.reached]: '12', [KEYS.scores]: five });
+            const fits = () => page.evaluate(() => {
+                const d = document.documentElement;
+                const card = document.querySelector('.card').getBoundingClientRect();
+                return d.scrollWidth <= innerWidth && d.scrollHeight <= innerHeight && card.right <= innerWidth && card.left >= 0;
             });
-            for (const s of sides) expect(['none', 'left', 'right']).toContain(s);
-        });
-
-        test('a late stage grows more branches than the first', async ({ page }) => {
-            const counts = await page.evaluate(() => {
-                const count = (n) => {
-                    level = n;
-                    let branched = 0;
-                    for (let i = 0; i < 4000; i++) if (randomSegment(false).branch !== 'none') branched++;
-                    return branched;
-                };
-                return { first: count(1), last: count(LEVELS.length) };
-            });
-            expect(counts.last).toBeGreaterThan(counts.first);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // A layout that fits the browser window
-    // -----------------------------------------------------------------------
-    test.describe('fitting the window', () => {
-        const fits = async (page) => page.evaluate(() => {
-            const c = document.getElementById('canvas');
-            const r = c.getBoundingClientRect();
-            return {
-                scrollHeight: document.documentElement.scrollHeight,
-                scrollWidth: document.documentElement.scrollWidth,
-                innerHeight: window.innerHeight,
-                innerWidth: window.innerWidth,
-                bottom: r.bottom,
-                right: r.right,
-                width: r.width,
-                height: r.height,
-            };
-        });
-
-        test('the whole page fits a short laptop window', async ({ page }) => {
-            await page.setViewportSize({ width: 1024, height: 620 });
-            await page.waitForTimeout(100);
-            const m = await fits(page);
-            expect(m.scrollHeight, 'no vertical scrolling').toBeLessThanOrEqual(m.innerHeight + 1);
-            expect(m.bottom).toBeLessThanOrEqual(m.innerHeight + 1);
-            expect(m.height, 'the trunk is still worth looking at').toBeGreaterThan(200);
-        });
-
-        test('the whole page fits a narrow window', async ({ page }) => {
-            await page.setViewportSize({ width: 360, height: 780 });
-            await page.waitForTimeout(100);
-            const m = await fits(page);
-            expect(m.scrollWidth, 'no sideways scrolling').toBeLessThanOrEqual(m.innerWidth + 1);
-            expect(m.right).toBeLessThanOrEqual(m.innerWidth + 1);
-            expect(m.width).toBeGreaterThan(150);
-        });
-
-        test('the canvas keeps its 2:3 shape however the window is sized', async ({ page }) => {
-            for (const size of [{ width: 1280, height: 900 }, { width: 1024, height: 620 }, { width: 360, height: 780 }]) {
-                await page.setViewportSize(size);
-                await page.waitForTimeout(100);
-                const m = await fits(page);
-                expect(m.width / m.height, `${size.width}x${size.height}`).toBeCloseTo(400 / 600, 1);
-            }
-        });
-
-        test('the overlay still covers the trunk when the canvas is scaled down', async ({ page }) => {
-            await page.setViewportSize({ width: 1024, height: 620 });
-            await page.waitForTimeout(100);
+            expect(await fits(), 'the menu').toBe(true);
+            await begin(page);
+            expect(await fits(), 'the game').toBe(true);
             const m = await page.evaluate(() => {
-                const c = document.getElementById('canvas').getBoundingClientRect();
-                const o = document.getElementById('overlay').getBoundingClientRect();
-                return { c: { w: c.width, h: c.height }, o: { w: o.width, h: o.height } };
+                const r = document.querySelector('#canvas').getBoundingClientRect();
+                return { h: r.height, bottom: r.bottom, right: r.right, inner: [innerWidth, innerHeight], view, sharp: canvas.width / r.width };
             });
-            expect(m.o.w).toBeCloseTo(m.c.w, 0);
-            expect(m.o.h).toBeCloseTo(m.c.h, 0);
+            expect(m.h).toBeGreaterThan(height * 0.6);
+            expect(m.bottom).toBeLessThanOrEqual(m.inner[1] + 1);
+            // Room for the whole trunk and for both branches with their leaves.
+            expect(m.view.h).toBeGreaterThanOrEqual(8 * 60 + 44);
+            expect(m.view.w).toBeGreaterThanOrEqual(230);
+            expect(m.view.w * m.view.scale).toBeCloseTo(m.right, 0);
         });
+    }
 
-        test('a click on the right half of a scaled canvas still chops right', async ({ page }) => {
-            await page.setViewportSize({ width: 1024, height: 620 });
-            await page.waitForTimeout(100);
-            await page.locator('#btn-start').click();
-            await page.evaluate(() => { trunk[1].branch = 'left'; });
-            const box = await page.locator('#canvas').boundingBox();
-            await page.mouse.click(box.x + box.width * 0.8, box.y + box.height * 0.7);
-            expect(await page.evaluate(() => player.side)).toBe('right');
-        });
+    test('the picture follows the window when it changes', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await page.setViewportSize({ width: 500, height: 700 });
+        await expect.poll(() => page.evaluate(() => Math.round(view.w * view.scale))).toBe(500);
+    });
+
+    test('no stage name is cut off on a narrow phone, and the picture keeps its size when a game starts', async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await open(page);
+        const height = () => page.evaluate(() => document.querySelector('#canvas').getBoundingClientRect().height);
+        const before = await height();
+        const cut = await page.evaluate(() => STAGES.filter((_, i) => {
+            startGame(i);
+            const el = document.querySelector('#stage-name');
+            return el.scrollWidth > el.clientWidth;
+        }).map((s) => s.name));
+        expect(cut).toEqual([]);
+        expect(await height()).toBe(before);
+    });
+
+    test('nothing behind the card can be reached', async ({ page }) => {
+        await open(page);
+        for (let i = 0; i < 4; i++) {
+            await page.keyboard.press('Tab');
+            expect(await page.evaluate(() => document.activeElement.closest('#game'))).toBeNull();
+        }
+    });
+
+    test('what happens is told to a screen reader', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await expect(page.locator('#live')).toContainText('Stage 1');
+        await clearStage(page);
+        await expect(page.locator('#live')).toContainText('Gopher Wood is done');
+    });
+
+    test('a whole stage can be played in real time with the keyboard', async ({ page }) => {
+        await open(page);
+        await page.keyboard.press('Enter');
+        for (let i = 0; i < 10; i++) {
+            await page.keyboard.press(await clearKey(page));
+            await page.waitForTimeout(60);
+        }
+        expect(await phase(page)).toBe('cleared');
     });
 });

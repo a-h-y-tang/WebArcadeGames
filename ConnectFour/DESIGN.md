@@ -1,97 +1,105 @@
-# Connect Four — Design
+# Four Anchors: design
 
-## Game concept
+## Concept
 
-The classic two-player "drop and connect" game on a 7-column × 6-row vertical
-grid. You play **Red** against a computer-controlled **Yellow**. Players take
-turns dropping a disc into a column; the disc falls to the lowest empty slot.
-The first player to line up **four of their discs in a row** — horizontally,
-vertically, or diagonally — wins. If the board fills with no four-in-a-row, the
-game is a draw.
+The classic drop-and-line-up game on seven columns and six rows, set on Paul's voyage in
+Acts 27. It was called Connect Four until this version. That name is a trademark, so the
+game was renamed; the rules are the same. The folder and the catalogue id keep the old
+name so that links and saved results still work.
 
 ## Mechanics
 
-### The board
-- 7 columns, 6 rows. Internally a `board[row][col]` grid where row 0 is the top
-  and row 5 is the bottom; `0` = empty, `1` = red, `2` = yellow.
-- **Gravity:** dropping a disc into a column fills the lowest empty row in that
-  column. Dropping into a full column is rejected (no-op).
+- An anchor falls to the lowest free place in its column. Four in a line wins, and a full
+  board without one is a draw.
+- **Red is iron anchors, Yellow is pierced stone ones**, so colour is never the only difference.
+- **Hint** shows the computer's best column, looking further ahead than Yellow ever does.
+- **Undo** goes back to your last turn. **Restart** can itself be undone.
 
-### Turns
-- Red (the human) always moves first.
-- After a valid move the turn passes to the other player, *unless* the move wins
-  the game or fills the board.
-- After the human moves, the Yellow AI automatically takes its turn.
+### The twelve places
 
-### Winning & draws
-- After every drop the mover is checked for four-in-a-row in all four
-  orientations (horizontal, vertical, and both diagonals). A win sets
-  `winner` and moves `state` to `'over'`.
-- If the board is completely full with no winner, `winner` is set to `'draw'`
-  and the game ends.
+They differ in three ways: who casts first, which places on the bed are rock, and how well
+Yellow plays (`skill` in `places.js`).
 
-### The Yellow AI
-A deterministic one-ply heuristic, chosen so it plays a real game yet is fully
-unit-testable:
-1. If Yellow can complete four-in-a-row this move, take it (win immediately).
-2. Otherwise, if Red threatens to win on their next move, drop into that column
-   to block it.
-3. Otherwise, play the legal column closest to the centre (column order
-   `3, 2, 4, 1, 5, 0, 6`) — the centre is the strongest square in Connect Four.
+The strengths were tuned with simulated games (the script is not in the repository). A
+casual computer player, which makes 30% of its moves at random, won 89% of its games at
+place 1, about half at places 4 and 5, and 3% at place 12. A player as strong as the hints
+won at least 69% of 16 games at every place, so all can be won. Place 10 is a little harder than
+place 11. No person has play-tested them.
 
-Columns are always scanned in a fixed order, so the AI's choice is deterministic
-for any given board.
+### Voyage, tries and score
 
-### Match score
-A running tally of Red wins, Yellow wins and draws is kept in the HUD and
-persisted to `localStorage` so it survives reloads.
+- A win pays `winPoints()` and opens the next place. A loss takes one of three tries. A
+  draw takes nothing and is played again.
+- The voyage ends at the last try, after place twelve, or by choice from the menu.
+
+## The computer
+
+`bestMove()` in `rules.js` is alpha-beta search, going one move deeper each time until it
+has looked at `nodes` positions. Counting positions rather than time makes its strength
+the same on every device. `slip` is the share of moves made at random. It never misses a
+win at hand, and unless it slips it always blocks one.
+
+`weigh()` scores the lines of four still open to each side by how many anchors are in them.
 
 ## Controls
 
-| Action              | Input                                        |
-|---------------------|----------------------------------------------|
-| Drop a disc         | Click a column (or move mouse + press a key) |
-| Drop in column 1–7  | Number keys `1`–`7`                          |
-| New game            | `R`, or the New Game button                  |
+Listed in [README.md](README.md). The game's own buttons are used on every device, so the
+shared touch layer adds no bar and only hides the keyboard help. A cast is made when the
+press ends, so a finger on a small screen can slide to the right column first. Moves,
+hints and the chosen column are read out through a live region.
 
-A hovering "ghost" disc previews where your piece will land in the column under
-the mouse.
+## Code shape
 
-## Architecture / testability
+| File | Holds |
+|---|---|
+| `rules.js` | Rules and the computer. Never touches the page |
+| `places.js` | The twelve places |
+| `scores.js` | Everything saved, and the checks on reading it back |
+| `game.js` | The game, turns, help and the voyage |
+| `draw.js` | The board |
+| `ui.js` | Words, menus, input and fitting the screen |
 
-`game.js` runs in the global scope (matching the other games in this repo), so
-the Playwright tests read and drive internal state directly via `page.evaluate`:
+- A position is `{ cells, turn }`. `makePosition()` builds one for a new place, a saved
+  game or a test.
+- There is one timer, for Yellow's reply or the coming result. Anything that changes the
+  turn clears it first.
+- `fitBoard()` makes the board the largest square the window has room for, and puts
+  everything else beside it in a short, wide window.
 
-- **State globals:** `board`, `currentPlayer` (`1` | `2`), `state`
-  (`'playing' | 'over'`), `winner` (`0` | `1` | `2` | `'draw'`).
-- **Pure logic functions** exposed as globals so tests can build exact
-  positions and assert outcomes:
-  - `reset()` — clear the board and start a new game.
-  - `dropDisc(col)` — drop the current player's disc; returns the landing row
-    or `-1` if illegal. Handles win/draw detection and turn switching.
-  - `isColumnFull(col)`, `legalColumns()` — column availability helpers.
-  - `checkWinner()` — scan the board and return `0`, `1`, `2`, or `'draw'`.
-  - `aiChooseColumn()` — the deterministic heuristic (returns a column, no side
-    effects), and `aiMove()` which applies it.
-  - `setCell(row, col, player)` — a test hook for constructing scenarios.
+### Storage
 
-Because all game logic is separated from rendering (`draw()` only paints the
-current state), no test needs the canvas pixels — every rule is asserted against
-the data model.
+| Key | Holds |
+|---|---|
+| `four-anchors-topfive` | Top five: name, score, place |
+| `four-anchors-name` | The last name signed |
+| `four-anchors-reached` | The last place that may be started from |
+| `four-anchors-voyage` | The voyage, with the position after each move |
+| `connect-four-score` | Games won, drawn and lost, carried on from the first version |
+
+A finished voyage stays saved, marked `ended`, until it is signed. If the page closes
+first, the next visit puts the score in the list under the last name used. With storage
+blocked, everything is kept in memory until the page closes.
+
+## Bugs and gaps fixed
+
+1. **Ctrl+R and Cmd+R started a new game** as well as reloading the page.
+2. **A new game kept the old reply timer.** Casting quickly after New Game could bring
+   Yellow's answer early.
+3. **The board was a fixed 560 by 480 pixels**, so short windows scrolled and it was
+   blurry on phones.
+4. **Yellow was the same every time** and looked one move ahead, so one winning line could
+   be repeated for ever.
+5. **Red and yellow discs differed only in colour.**
+6. **No arrow keys**, and nothing for screen readers.
+7. **No levels, score, hint, undo or two player game**, and a game was lost when the page closed.
 
 ## Assumptions
 
-- **DESIGN.md casing.** The task asked for `DESIGN.md`; the repo's existing games
-  use lowercase `design.md`. I followed the explicit task instruction.
-- **Pre-existing broken `playwright.config.js`.** On `main` the shared config had
-  duplicated `const` declarations (`fs`, `PREINSTALLED_CHROMIUM`,
-  `launchOptions`), a `SyntaxError` that stopped *every* game's tests from
-  running. I fixed it on this branch since the task requires a passing suite.
-- **Human vs AI (not hot-seat).** The simpler, self-contained interpretation:
-  the human is always Red and moves first; Yellow is the computer.
-- **Deterministic one-ply AI.** Strong enough to be a worthy opponent (it never
-  misses an immediate win or an immediate block) while remaining fully
-  predictable for tests. It does not look more than one move ahead.
-- **After a human move the AI replies immediately** within the same interaction
-  (a short delay is used only for visual pacing in the browser; tests call
-  `aiMove()`/`dropDisc()` directly).
+This pass ran unattended, so each ambiguity was settled the simpler way.
+
+- **Rocks and Yellow casting first are what make the levels**; the rules do not change.
+- **The top five is for voyages**, not single games or two player games.
+- **A draw is played again at no cost**, the gentlest reading.
+- **Red always starts a two player game**, as in the first version.
+- **The first version's tests were replaced**, because they were written for its internals.
+  The rules they covered are in `rules.spec.js`.

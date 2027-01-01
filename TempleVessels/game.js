@@ -1,137 +1,49 @@
-// ---------------------------------------------------------------------------
-// Lode Runner — a grid platformer about stealing gold and out-digging guards.
+// Temple Vessels: the rules. No page and no canvas here.
 //
-// The runner can walk, climb ladders, hang from bars and dig a hole in the
-// brick either side of the square below. Guards chase; a guard that walks over
-// a fresh hole drops in and is stuck until it climbs out — or until the brick
-// grows back and buries it. Collect every bar of gold to reveal the hidden exit
-// ladders, then climb to the top of the screen.
+// The runner walks, climbs, hangs from ropes, and digs a hole in the brick to
+// either side below. Guards give chase; one that steps on a hole falls in, and is
+// stuck until it climbs out or the brick closes over it. Find every vessel, then
+// climb to the top row.
 //
-// Written as a single classic (non-module) script so the state and logic are
-// reachable from the Playwright tests as plain globals, mirroring Kaboom, Dino
-// Run and Tetris in this repo. Movement is cell-by-cell on a timer and the
-// whole simulation is advanced through `step(dt)`, so tests can run frames
-// deterministically instead of leaning on requestAnimationFrame wall clocks.
-// ---------------------------------------------------------------------------
+// Everything moves a cell at a time on a timer, and all of it goes through
+// step(dt), so the tests can play the real game without a clock.
 
-// --- Canvas geometry ---
-const CANVAS_W = 600;
-const CANVAS_H = 360;
-
-// --- Tiles ---
 const TILE = {
     EMPTY: 0,
-    BRICK: 1,   // diggable
-    SOLID: 2,   // undiggable stone
+    BRICK: 1,
+    SOLID: 2,
     LADDER: 3,
-    BAR: 4,     // hand-over-hand rope
-    GOLD: 5,
-    EXIT: 6,    // hidden escape ladder: empty until every bar of gold is taken
+    BAR: 4,     // a rope
+    GOLD: 5,    // a vessel
+    EXIT: 6,    // a ladder home: nothing at all until every vessel is found
 };
 
 const CHAR_TILES = {
-    ' ': TILE.EMPTY,
-    '.': TILE.EMPTY,
-    '#': TILE.BRICK,
-    '=': TILE.SOLID,
-    'H': TILE.LADDER,
-    '-': TILE.BAR,
-    '$': TILE.GOLD,
-    'S': TILE.EXIT,
-    'P': TILE.EMPTY,   // runner spawn
-    'G': TILE.EMPTY,   // guard spawn
+    '#': TILE.BRICK, '=': TILE.SOLID, H: TILE.LADDER, '-': TILE.BAR, $: TILE.GOLD, S: TILE.EXIT,
 };
 
-// --- Timing (seconds per one-cell move) ---
+// Seconds to cross one cell.
 const MOVE_INTERVAL = 0.10;
 const CLIMB_INTERVAL = 0.12;
 const FALL_INTERVAL = 0.07;
 const GUARD_MOVE_INTERVAL = 0.19;
 const GUARD_FALL_INTERVAL = 0.09;
-const GUARD_TRAP_TIME = 3.0;   // how long a guard sits in a hole before climbing out
-const HOLE_TIME = 5.0;         // how long a dug hole stays open
 
-// --- Rules ---
+const GUARD_TRAP_TIME = 3; // in a hole, before climbing out
+const HOLE_TIME = 5;       // before a hole closes
+const AWAY_TIME = 2;       // a buried guard is gone at least this long
+const AWAY_ROOM = 5;       // and comes back only with the runner this far off
+
 const START_LIVES = 3;
+const EXTRA_LIFE_EVERY = 4;
 const GOLD_POINTS = 100;
 const TRAP_POINTS = 50;
 const BURY_POINTS = 100;
 const LEVEL_POINTS = 500;
-const BEST_KEY = 'lode-runner-best';
-
-// ---------------------------------------------------------------------------
-// Levels
-//
-// ' ' empty   '#' brick (diggable)   '=' stone (solid)   'H' ladder
-// '-' bar     '$' gold               'S' hidden exit ladder
-// 'P' runner spawn                   'G' guard spawn
-// ---------------------------------------------------------------------------
-
-const LEVELS = [
-    // Level 1 — Warm-up
-    [
-        ' S                          S ',
-        ' S                          S ',
-        ' S                          S ',
-        ' S                          S ',
-        ' S      H   $        H      S ',
-        ' S######H#####  #####H######S ',
-        ' S      H            H      S ',
-        ' S      H            H      S ',
-        ' S      H$ H ---- H  H      S ',
-        ' S#########H##  ##H#########S ',
-        ' S         H      H         S ',
-        ' S         H      H         S ',
-        ' S  $ H    H ---- H    H $  S ',
-        ' S####H#######  #######H####S ',
-        ' S    H                H    S ',
-        ' S    H                H    S ',
-        ' S P  H        $       HG   S ',
-        '==============================',
-    ],
-    // Level 2 — Crossings
-    [
-        ' S                          S ',
-        ' S                          S ',
-        ' S                          S ',
-        ' S    H       ----  $       S ',
-        ' S####H########  ###########S ',
-        ' S    H                     S ',
-        ' S  H H     -------   $ H   S ',
-        ' S##H###  ##===#########H###S ',
-        ' S  H                   H   S ',
-        ' S  H$            $ --- H   S ',
-        ' S##H###############  ######S ',
-        ' S  H                       S ',
-        ' S  H     ------ $       GH S ',
-        ' S########  #####===######H#S ',
-        ' S                        H S ',
-        ' S                        H S ',
-        ' SP       $          G    H S ',
-        '==============================',
-    ],
-    // Level 3 — The Vault
-    [
-        ' S                          S ',
-        ' S                          S ',
-        ' S                          S ',
-        ' S                          S ',
-        ' S       $         ---- H$  S ',
-        ' S######====########  ##H###S ',
-        ' S                      H   S ',
-        ' S   H     ----     $   H   S ',
-        ' S###H######  ##====########S ',
-        ' S   H                      S ',
-        ' S   H  $   G   ----      H S ',
-        ' S####====#######  #######H#S ',
-        ' S                        H S ',
-        ' S H   $ ----    G    $   H S ',
-        ' S#H######  ########====####S ',
-        ' S H                        S ',
-        ' SPH          $     G       S ',
-        '==============================',
-    ],
-];
+const LIFE_POINTS = 100;
+const PAID_CATCHES = 10;   // traps and burials that pay, in one storehouse
+const BONUS_TIME = 120;    // seconds
+const BONUS_POINTS = 5;    // for each of them left over
 
 // ---------------------------------------------------------------------------
 // State
@@ -139,138 +51,121 @@ const LEVELS = [
 
 let COLS = 30;
 let ROWS = 18;
-let grid = [];                 // grid[row][col] -> TILE.*
-let holes = [];                // { c, r, timer }
+let grid = [];             // grid[row][col], a TILE
+let holes = [];            // { c, r, timer }
 let guards = [];
-let player = { c: 0, r: 0, timer: 0, falling: false, face: 1, frame: 0 };
+let player = makeActor(0, 0, 1);
 let playerSpawn = { c: 0, r: 0 };
 let particles = [];
 
-let state = 'idle';            // idle | running | paused | gameover | won
+let state = 'idle';        // idle, running, paused, cleared, gameover, won
+let waiting = false;       // a fresh start: nothing moves until the player does
+let caught = '';           // what cost the last life: 'guard', 'hole' or ''
 let score = 0;
-let best = 0;
 let lives = START_LIVES;
 let level = 1;
 let goldRemaining = 0;
 let exitOpen = false;
-let autoStep = true;           // tests switch this off and drive step() themselves
+let openFor = 0;           // seconds since the ladders home appeared
+let clock = 0;             // seconds played in this storehouse
+let catches = 0;           // traps and burials so far in it
+let timeBonus = 0;         // what the last storehouse paid for speed
+let best = loadBest();
+let reached = loadReached(); // how many storehouses are open
 
 const input = { dx: 0, dy: 0 };
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const elScore = document.getElementById('score');
-const elLevel = document.getElementById('level');
-const elGold = document.getElementById('gold');
-const elLives = document.getElementById('lives');
-const elBest = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-
-// ---------------------------------------------------------------------------
-// Grid helpers
-// ---------------------------------------------------------------------------
-
-function inBounds(c, r) {
-    return c >= 0 && r >= 0 && c < COLS && r < ROWS;
+function makeActor(c, r, face) {
+    return {
+        c, r, face,
+        from: { c, r },    // the cell it is coming from, for drawing
+        pace: MOVE_INTERVAL,
+        timer: 0,
+        falling: false,
+        frame: 0,
+    };
 }
 
-// Raw map contents, hidden exit ladders included.
-function rawTileAt(c, r) {
-    return inBounds(c, r) ? grid[r][c] : TILE.SOLID;
+function place(actor, c, r) {
+    Object.assign(actor, { c, r, from: { c, r }, timer: 0, falling: false });
 }
 
-// What the world behaves like right now: a hidden exit ladder is nothing at all
-// until the last bar of gold is picked up.
+function moveActor(actor, c, r) {
+    actor.from = { c: actor.c, r: actor.r };
+    actor.c = c;
+    actor.r = r;
+    actor.frame++;
+}
+
+// ---------------------------------------------------------------------------
+// The map
+// ---------------------------------------------------------------------------
+
+const inBounds = (c, r) => c >= 0 && r >= 0 && c < COLS && r < ROWS;
+const rawTileAt = (c, r) => (inBounds(c, r) ? grid[r][c] : TILE.SOLID);
+
+/** What a cell is right now: a ladder home is nothing until it appears. */
 function tileAt(c, r) {
     const t = rawTileAt(c, r);
-    if (t === TILE.EXIT) return exitOpen ? TILE.LADDER : TILE.EMPTY;
-    return t;
+    if (t !== TILE.EXIT) return t;
+    return exitOpen ? TILE.LADDER : TILE.EMPTY;
 }
 
-function isBlocking(t) {
-    return t === TILE.BRICK || t === TILE.SOLID;
-}
+const isBlocking = (t) => t === TILE.BRICK || t === TILE.SOLID;
+const isPassable = (c, r) => !isBlocking(tileAt(c, r));
+const holeAt = (c, r) => holes.find((h) => h.c === c && h.r === r) || null;
+const isAway = (g) => g.away > 0;
+const guardAt = (c, r, except) => guards.find((g) => g !== except && !isAway(g) && g.c === c && g.r === r) || null;
 
-function isPassable(c, r) {
-    return inBounds(c, r) && !isBlocking(tileAt(c, r));
-}
-
-function holeAt(c, r) {
-    return holes.find((h) => h.c === c && h.r === r) || null;
-}
-
-function guardAt(c, r, except) {
-    return guards.find((g) => g !== except && g.c === c && g.r === r) || null;
-}
-
-// Can an actor at this cell stand still, or does gravity take over?
+/** Can somebody stay in this cell, or do they fall? */
 function isSupported(c, r) {
     const here = tileAt(c, r);
     if (here === TILE.LADDER || here === TILE.BAR) return true;
-    if (holeAt(c, r)) return true;            // sitting in a dug pit
-    if (r + 1 >= ROWS) return true;           // the bottom of the world
+    if (holeAt(c, r)) return true; // a hole is a pit: its rim holds whoever is in it
     const below = tileAt(c, r + 1);
-    if (below === TILE.BRICK || below === TILE.SOLID || below === TILE.LADDER) return true;
-    const trapped = guardAt(c, r + 1);
-    if (trapped && trapped.trapped) return true;  // run across a trapped guard's head
-    return false;
+    if (isBlocking(below) || below === TILE.LADDER) return true;
+    const under = guardAt(c, r + 1);
+    return Boolean(under && under.trapped);
 }
-
-// ---------------------------------------------------------------------------
-// Level loading
-// ---------------------------------------------------------------------------
 
 function loadLevelLines(lines) {
     ROWS = lines.length;
     COLS = Math.max(...lines.map((l) => l.length));
-    grid = [];
     guards = [];
     holes = [];
     particles = [];
     exitOpen = false;
+    openFor = 0;
     goldRemaining = 0;
+    clock = 0;
+    catches = 0;
+    waiting = false;
+    caught = '';
     playerSpawn = { c: 0, r: 0 };
 
-    for (let r = 0; r < ROWS; r++) {
-        const row = new Array(COLS).fill(TILE.EMPTY);
-        for (let c = 0; c < COLS; c++) {
-            const ch = lines[r][c] === undefined ? ' ' : lines[r][c];
-            const t = CHAR_TILES[ch];
-            row[c] = t === undefined ? TILE.EMPTY : t;
-            if (t === TILE.GOLD) goldRemaining++;
-            if (ch === 'P') playerSpawn = { c, r };
-            if (ch === 'G') guards.push(makeGuard(c, r));
-        }
-        grid.push(row);
-    }
+    grid = lines.map((line, r) => Array.from({ length: COLS }, (_, c) => {
+        const ch = line[c];
+        const tile = CHAR_TILES[ch] || TILE.EMPTY;
+        if (tile === TILE.GOLD) goldRemaining++;
+        if (ch === 'P') playerSpawn = { c, r };
+        if (ch === 'G') guards.push({ ...makeActor(c, r, -1), spawn: { c, r }, trapped: false, trapTimer: 0, away: 0 });
+        return tile;
+    }));
 
-    player = { c: playerSpawn.c, r: playerSpawn.r, timer: 0, falling: false, face: 1, frame: 0 };
+    player = makeActor(playerSpawn.c, playerSpawn.r, 1);
     setInput(0, 0);
     updateHud();
 }
 
 function loadLevel(n) {
-    loadLevelLines(LEVELS[(n - 1) % LEVELS.length]);
-}
-
-function makeGuard(c, r) {
-    return {
-        c, r,
-        spawn: { c, r },
-        timer: 0,
-        falling: false,
-        trapped: false,
-        trapTimer: 0,
-        face: -1,
-    };
+    level = n;
+    loadLevelLines(LEVELS[n - 1].map);
+    waiting = true;
+    updateHud();
 }
 
 // ---------------------------------------------------------------------------
-// Input
+// The runner
 // ---------------------------------------------------------------------------
 
 function setInput(dx, dy) {
@@ -278,24 +173,10 @@ function setInput(dx, dy) {
     input.dy = dy;
 }
 
-function setPlayerCell(c, r) {
-    player.c = c;
-    player.r = r;
-    player.timer = 0;
-    player.falling = false;
-}
-
-function setAutoStep(on) {
-    autoStep = !!on;
-}
-
-// ---------------------------------------------------------------------------
-// The runner
-// ---------------------------------------------------------------------------
+const setPlayerCell = (c, r) => place(player, c, r);
 
 function movePlayerTo(c, r) {
-    player.c = c;
-    player.r = r;
+    moveActor(player, c, r);
     if (rawTileAt(c, r) === TILE.GOLD) collectGold(c, r);
 }
 
@@ -303,24 +184,20 @@ function collectGold(c, r) {
     grid[r][c] = TILE.EMPTY;
     goldRemaining--;
     score += GOLD_POINTS;
-    spawnSparkle(c, r, '#ffd970');
+    spawnSparks(c, r, '#ffd970', 8);
     if (goldRemaining <= 0) {
         goldRemaining = 0;
         exitOpen = true;
-        for (let rr = 0; rr < ROWS; rr++) {
-            for (let cc = 0; cc < COLS; cc++) {
-                if (grid[rr][cc] === TILE.EXIT) spawnSparkle(cc, rr, '#8ce0ff');
-            }
-        }
+        grid.forEach((row, rr) => row.forEach((t, cc) => {
+            if (t === TILE.EXIT) spawnSparks(cc, rr, '#8ce0ff', 1);
+        }));
     }
     updateHud();
 }
 
 function applyPlayerInput() {
-    const here = tileAt(player.c, player.r);
-
-    // Vertical first: ladders and drops beat a simultaneous sideways press.
-    if (input.dy < 0 && here === TILE.LADDER && isPassable(player.c, player.r - 1)) {
+    // Ladders and drops beat a sideways press at the same moment.
+    if (input.dy < 0 && tileAt(player.c, player.r) === TILE.LADDER && isPassable(player.c, player.r - 1)) {
         movePlayerTo(player.c, player.r - 1);
         return true;
     }
@@ -329,10 +206,9 @@ function applyPlayerInput() {
         return true;
     }
     if (input.dx !== 0) {
-        const nc = player.c + input.dx;
         player.face = input.dx;
-        if (isPassable(nc, player.r)) {
-            movePlayerTo(nc, player.r);
+        if (isPassable(player.c + input.dx, player.r)) {
+            movePlayerTo(player.c + input.dx, player.r);
             return true;
         }
     }
@@ -341,617 +217,296 @@ function applyPlayerInput() {
 
 function updatePlayer(dt) {
     player.timer += dt;
-    for (let i = 0; i < 64; i++) {
-        const falling = !isSupported(player.c, player.r);
-        player.falling = falling;
-        const onLadder = tileAt(player.c, player.r) === TILE.LADDER;
-        const interval = falling ? FALL_INTERVAL : (onLadder ? CLIMB_INTERVAL : MOVE_INTERVAL);
-        if (player.timer < interval) break;
-
-        if (!falling && input.dx === 0 && input.dy === 0) {
-            player.timer = interval;   // stay primed so the next press acts at once
-            break;
+    for (;;) {
+        player.falling = !isSupported(player.c, player.r);
+        const climbing = tileAt(player.c, player.r) === TILE.LADDER;
+        player.pace = player.falling ? FALL_INTERVAL : climbing ? CLIMB_INTERVAL : MOVE_INTERVAL;
+        if (player.timer < player.pace) return;
+        if (player.falling) movePlayerTo(player.c, player.r + 1);
+        else if (!applyPlayerInput()) {
+            player.timer = player.pace; // ready, so the next press acts at once
+            return;
         }
-
-        player.timer -= interval;
-        if (falling) {
-            movePlayerTo(player.c, player.r + 1);
-            player.frame++;
-        } else if (applyPlayerInput()) {
-            player.frame++;
-        } else {
-            player.timer = Math.min(player.timer, interval);
-            break;
-        }
+        player.timer -= player.pace;
     }
 }
 
-// ---------------------------------------------------------------------------
-// Digging
-// ---------------------------------------------------------------------------
-
 function dig(dir) {
     if (state !== 'running') return false;
+    waiting = false;
     const c = player.c + dir;
     const r = player.r + 1;
-    if (!inBounds(c, r)) return false;
-    if (player.falling || !isSupported(player.c, player.r)) return false;
-
+    if (!isSupported(player.c, player.r)) return false;
     const here = tileAt(player.c, player.r);
-    if (here === TILE.LADDER || here === TILE.BAR) return false;   // no leverage
-    if (rawTileAt(c, r) !== TILE.BRICK) return false;              // only plain brick
-    if (isBlocking(tileAt(c, player.r))) return false;             // arm is walled in
-    if (guardAt(c, r)) return false;
+    if (here === TILE.LADDER || here === TILE.BAR) return false; // no footing
+    if (rawTileAt(c, r) !== TILE.BRICK || !isPassable(c, player.r)) return false;
 
     grid[r][c] = TILE.EMPTY;
     holes.push({ c, r, timer: 0 });
     player.face = dir;
-    for (let i = 0; i < 6; i++) spawnSparkle(c, r, '#b3773f');
+    spawnSparks(c, r, '#c98a55', 8);
     return true;
 }
 
 function updateHoles(dt) {
-    for (let i = holes.length - 1; i >= 0; i--) {
-        const hole = holes[i];
-        hole.timer += dt;
-        if (hole.timer < HOLE_TIME) continue;
-
-        grid[hole.r][hole.c] = TILE.BRICK;
-        holes.splice(i, 1);
-        for (let n = 0; n < 6; n++) spawnSparkle(hole.c, hole.r, '#8a5a2b');
-
-        const guard = guardAt(hole.c, hole.r);
+    for (const hole of holes) hole.timer += dt;
+    const closing = holes.filter((h) => h.timer >= HOLE_TIME);
+    holes = holes.filter((h) => h.timer < HOLE_TIME);
+    for (const { c, r } of closing) {
+        grid[r][c] = TILE.BRICK;
+        spawnSparks(c, r, '#8a5a2b', 6);
+        const guard = guardAt(c, r);
         if (guard) buryGuard(guard);
-        if (player.c === hole.c && player.r === hole.r) killPlayer();
     }
-}
-
-function fillAllHoles() {
-    for (const hole of holes) grid[hole.r][hole.c] = TILE.BRICK;
-    holes = [];
+    if (closing.some(({ c, r }) => c === player.c && r === player.r)) killPlayer('hole');
 }
 
 // ---------------------------------------------------------------------------
 // Guards
 // ---------------------------------------------------------------------------
 
-function canGuardGo(g, c, r) {
-    return isPassable(c, r) && !guardAt(c, r, g);
+const canGuardGo = (g, c, r) => isPassable(c, r) && !guardAt(c, r, g);
+
+/**
+ * The first step of the shortest way to the runner, or null if there is none.
+ * Guards do not see holes: to them an open one is still floor.
+ */
+function routeStep(g) {
+    const key = (c, r) => r * COLS + c;
+    const seen = new Set([key(g.c, g.r)]);
+    const queue = [{ c: g.c, r: g.r, step: null }];
+    for (const at of queue) {
+        if (at.c === player.c && at.r === player.r) return at.step;
+        const look = (dc, dr) => {
+            const c = at.c + dc;
+            const r = at.r + dr;
+            if (!isPassable(c, r) || seen.has(key(c, r))) return;
+            seen.add(key(c, r));
+            queue.push({ c, r, step: at.step || [dc, dr] });
+        };
+        const overHole = holeAt(at.c, at.r + 1);
+        const runnerBelow = at.c === player.c && at.r + 1 === player.r;
+        if (!overHole || runnerBelow) look(0, 1);
+        if (!overHole && !isSupported(at.c, at.r)) continue;
+        if (tileAt(at.c, at.r) === TILE.LADDER) look(0, -1);
+        const side = Math.sign(player.c - at.c) || 1;
+        look(side, 0);
+        look(-side, 0);
+    }
+    return null;
 }
 
 function chooseGuardMove(g) {
+    const route = routeStep(g);
+    if (route && canGuardGo(g, g.c + route[0], g.r + route[1])) return route;
+    // No way there, or another guard is in it: keep moving about.
     const here = tileAt(g.c, g.r);
-    if (player.r < g.r && here === TILE.LADDER && canGuardGo(g, g.c, g.r - 1)) return [0, -1];
-    if (player.r > g.r) {
-        const below = tileAt(g.c, g.r + 1);
-        const canDrop = here === TILE.LADDER || here === TILE.BAR || below === TILE.LADDER;
-        if (canDrop && canGuardGo(g, g.c, g.r + 1)) return [0, 1];
-    }
-    const dc = Math.sign(player.c - g.c);
-    if (dc !== 0 && canGuardGo(g, g.c + dc, g.r)) return [dc, 0];
-    if (dc !== 0 && canGuardGo(g, g.c - dc, g.r)) return [-dc, 0];
-    if (canGuardGo(g, g.c, g.r + 1)) return [0, 1];
-    if (here === TILE.LADDER && canGuardGo(g, g.c, g.r - 1)) return [0, -1];
-    return [0, 0];
+    const side = Math.sign(player.c - g.c) || g.face;
+    const options = [[side, 0], [-side, 0], [0, 1]];
+    if (here === TILE.LADDER) options.push([0, -1]);
+    return options.find(([dc, dr]) => canGuardGo(g, g.c + dc, g.r + dr)) || [0, 0];
+}
+
+/** Guards never stop coming, so only the first few catches pay. */
+function payForCatch(points) {
+    if (catches < PAID_CATCHES) score += points;
+    catches++;
+    updateHud();
 }
 
 function trapGuard(g) {
     g.trapped = true;
     g.trapTimer = 0;
-    score += TRAP_POINTS;
-    updateHud();
+    payForCatch(TRAP_POINTS);
+}
+
+function sendToPost(g, away) {
+    place(g, g.spawn.c, g.spawn.r);
+    g.trapped = false;
+    g.trapTimer = 0;
+    g.away = away;
 }
 
 function buryGuard(g) {
-    g.trapped = false;
-    g.trapTimer = 0;
-    g.timer = 0;
-    g.c = g.spawn.c;
-    g.r = g.spawn.r;
-    score += BURY_POINTS;
-    updateHud();
+    sendToPost(g, AWAY_TIME);
+    payForCatch(BURY_POINTS);
+}
+
+function climbOut(g) {
+    const pref = Math.sign(player.c - g.c) || 1;
+    for (const dir of [pref, -pref]) {
+        if (!canGuardGo(g, g.c + dir, g.r - 1) || !isSupported(g.c + dir, g.r - 1)) continue;
+        moveActor(g, g.c + dir, g.r - 1);
+        g.face = dir;
+        g.trapped = false;
+        g.timer = 0;
+        return;
+    }
 }
 
 function updateGuard(g, dt) {
+    if (isAway(g)) {
+        const near = Math.abs(player.c - g.c) + Math.abs(player.r - g.r) < AWAY_ROOM || guardAt(g.c, g.r, g);
+        g.away = near ? Math.max(g.away - dt, dt) : g.away - dt;
+        return;
+    }
     if (g.trapped) {
         g.trapTimer += dt;
-        if (g.trapTimer < GUARD_TRAP_TIME) return;
-        // Scramble out sideways — preferring the side the runner is on.
-        const pref = Math.sign(player.c - g.c) || 1;
-        for (const dir of [pref, -pref]) {
-            const nc = g.c + dir;
-            const nr = g.r - 1;
-            if (canGuardGo(g, nc, nr) && isSupported(nc, nr)) {
-                g.c = nc;
-                g.r = nr;
-                g.face = dir;
-                g.trapped = false;
-                g.trapTimer = 0;
-                break;
-            }
-        }
+        if (g.trapTimer >= GUARD_TRAP_TIME) climbOut(g);
         return;
     }
-
     g.timer += dt;
-    for (let i = 0; i < 64; i++) {
-        const falling = !isSupported(g.c, g.r);
-        g.falling = falling;
-        const interval = falling ? GUARD_FALL_INTERVAL : GUARD_MOVE_INTERVAL;
-        if (g.timer < interval) break;
-        g.timer -= interval;
-
-        if (falling) {
-            g.r += 1;
-        } else {
-            const [dc, dr] = chooseGuardMove(g);
-            if (dc === 0 && dr === 0) {
-                g.timer = Math.min(g.timer, interval);
-                break;
-            }
-            g.c += dc;
-            g.r += dr;
-            if (dc !== 0) g.face = dc;
+    for (;;) {
+        g.falling = !isSupported(g.c, g.r);
+        g.pace = g.falling ? GUARD_FALL_INTERVAL : GUARD_MOVE_INTERVAL;
+        if (g.timer < g.pace) return;
+        const [dc, dr] = g.falling ? [0, 1] : chooseGuardMove(g);
+        if (!dc && !dr) {
+            g.timer = g.pace;
+            return;
         }
-
+        g.timer -= g.pace;
+        moveActor(g, g.c + dc, g.r + dr);
+        if (dc) g.face = dc;
+        if (g.c === player.c && g.r === player.r) return; // caught, even in a hole
         if (holeAt(g.c, g.r)) {
             trapGuard(g);
-            break;
+            return;
         }
     }
 }
 
 // ---------------------------------------------------------------------------
-// Deaths, levels, game over
+// Lives, storehouses, the end
 // ---------------------------------------------------------------------------
 
-function killPlayer() {
+function killPlayer(by) {
     lives--;
-    for (let i = 0; i < 14; i++) spawnSparkle(player.c, player.r, '#ef5d5d');
+    caught = by;
+    spawnSparks(player.c, player.r, '#ef5d5d', 14);
     if (lives <= 0) {
         lives = 0;
-        gameOver();
+        endGame('gameover', 'over');
         return;
     }
-    resetActors();
+    // Everybody back to where they began. What was found stays found.
+    for (const { c, r } of holes) grid[r][c] = TILE.BRICK;
+    holes = [];
+    place(player, playerSpawn.c, playerSpawn.r);
+    for (const g of guards) sendToPost(g, 0);
+    letGo(); // a key held as it happened must not run on
+    waiting = true;
     updateHud();
-}
-
-function resetActors() {
-    fillAllHoles();
-    player.c = playerSpawn.c;
-    player.r = playerSpawn.r;
-    player.timer = 0;
-    player.falling = false;
-    for (const g of guards) {
-        g.c = g.spawn.c;
-        g.r = g.spawn.r;
-        g.timer = 0;
-        g.falling = false;
-        g.trapped = false;
-        g.trapTimer = 0;
-    }
-    setInput(0, 0);
 }
 
 function checkCaught() {
-    for (const g of guards) {
-        if (!g.trapped && g.c === player.c && g.r === player.r) {
-            killPlayer();
-            return true;
-        }
-    }
-    return false;
+    if (!guards.some((g) => !g.trapped && !isAway(g) && g.c === player.c && g.r === player.r)) return false;
+    killPlayer('guard');
+    return true;
 }
 
 function completeLevel() {
-    score += LEVEL_POINTS + lives * 100;
-    level++;
-    if (level > LEVELS.length) {
-        state = 'won';
-        saveBest();
-        showOverlay('HOME TO JERUSALEM!', `Final score ${score}`, 'Press Space to play again');
-        updateHud();
+    timeBonus = Math.max(0, BONUS_TIME - Math.floor(clock)) * BONUS_POINTS;
+    score += LEVEL_POINTS + lives * LIFE_POINTS + timeBonus;
+    if (level === LEVELS.length) {
+        endGame('won', 'won');
         return;
     }
-    loadLevel(level);
+    if (level % EXTRA_LIFE_EVERY === 0) lives++;
+    reached = Math.max(loadReached(), level + 1); // read again: another tab may be further on
+    store.set(REACHED_KEY, String(reached));
+    state = 'cleared';
     updateHud();
+    showScreen('cleared');
 }
 
-function gameOver() {
-    state = 'gameover';
-    saveBest();
-    showOverlay('GAME OVER', `Score ${score}`, 'Press Space to try again');
-    updateHud();
+function nextLevel() {
+    state = 'running';
+    loadLevel(level + 1);
+    hideOverlay();
 }
 
-function saveBest() {
-    if (score > best) {
-        best = score;
-        try {
-            window.localStorage.setItem(BEST_KEY, String(best));
-        } catch (err) {
-            /* storage blocked — best is still tracked for this session */
-        }
-    }
+function keepBest() {
+    best = Math.max(loadBest(), score); // read again: another tab may have done better
+    store.set(BEST_KEY, String(best));
+}
+
+function endGame(how, card) {
+    state = how;
+    keepBest();
+    updateHud();
+    showScreen(card);
+}
+
+function startGame(n = 1) {
+    score = 0;
+    lives = START_LIVES;
+    state = 'running';
+    loadLevel(n);
+    hideOverlay();
+}
+
+function pauseGame() {
+    if (state !== 'running') return;
+    state = 'paused';
+    showScreen('paused');
+}
+
+function resumeGame() {
+    if (state !== 'paused') return;
+    state = 'running';
+    hideOverlay();
+}
+
+function togglePause() {
+    if (state === 'paused') resumeGame();
+    else pauseGame();
 }
 
 // ---------------------------------------------------------------------------
-// Simulation step — the tests drive this directly
+// One step
 // ---------------------------------------------------------------------------
 
 function step(dt) {
     if (state !== 'running') return;
+    if (input.dx || input.dy) waiting = false;
+    if (waiting) return;
+    clock += dt;
+    if (exitOpen) openFor += dt;
+
+    const livesBefore = lives;
     updateHoles(dt);
-    if (state !== 'running') return;   // a refilling hole may have ended the run
+    if (lives !== livesBefore) return;
     updatePlayer(dt);
-    if (checkCaught() || state !== 'running') return;
+    if (checkCaught()) return;
     for (const g of guards) {
         updateGuard(g, dt);
-        if (checkCaught() || state !== 'running') return;
+        if (checkCaught()) return;
     }
     if (exitOpen && player.r === 0) completeLevel();
 }
 
-// ---------------------------------------------------------------------------
-// Game flow
-// ---------------------------------------------------------------------------
-
-function startGame() {
-    score = 0;
-    lives = START_LIVES;
-    level = 1;
-    loadLevel(1);
-    state = 'running';
-    hideOverlay();
-    updateHud();
-}
-
-function togglePause() {
-    if (state === 'running') {
-        state = 'paused';
-        showOverlay('PAUSED', `Score ${score}`, 'Press P to resume');
-    } else if (state === 'paused') {
-        state = 'running';
-        hideOverlay();
+// Sparks are only for show: nothing in the rules reads them.
+function spawnSparks(c, r, color, count) {
+    for (let i = 0; i < count; i++) {
+        particles.push({
+            x: c + 0.2 + Math.random() * 0.6,
+            y: r + 0.2 + Math.random() * 0.6,
+            vx: (Math.random() - 0.5) * 2.2,
+            vy: -Math.random() * 2.2,
+            life: 0.5 + Math.random() * 0.3,
+            age: 0,
+            color,
+        });
     }
 }
 
-function showOverlay(title, scoreLine, sub) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreLine || '';
-    overlaySub.textContent = sub;
-    btnStart.textContent = state === 'paused' ? 'Resume' : 'Play Again';
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// ---------------------------------------------------------------------------
-// Presentation
-// ---------------------------------------------------------------------------
-
-function updateHud() {
-    elScore.textContent = String(score);
-    elLevel.textContent = String(level);
-    elGold.textContent = String(goldRemaining);
-    elLives.textContent = String(lives);
-    elBest.textContent = String(best);
-}
-
-function spawnSparkle(c, r, color) {
-    particles.push({
-        x: c + 0.2 + Math.random() * 0.6,
-        y: r + 0.2 + Math.random() * 0.6,
-        vx: (Math.random() - 0.5) * 2.2,
-        vy: -Math.random() * 2.2,
-        life: 0.5 + Math.random() * 0.3,
-        age: 0,
-        color,
-    });
-}
-
 function updateParticles(dt) {
-    for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
+    for (const p of particles) {
         p.age += dt;
-        if (p.age >= p.life) {
-            particles.splice(i, 1);
-            continue;
-        }
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.vy += 9 * dt;
     }
+    particles = particles.filter((p) => p.age < p.life);
 }
-
-// ---------------------------------------------------------------------------
-// Drawing
-// ---------------------------------------------------------------------------
-
-function cellSize() {
-    return Math.floor(Math.min(CANVAS_W / COLS, CANVAS_H / ROWS));
-}
-
-function originX(size) {
-    return Math.floor((CANVAS_W - size * COLS) / 2);
-}
-
-function originY(size) {
-    return Math.floor((CANVAS_H - size * ROWS) / 2);
-}
-
-function drawBrick(x, y, s) {
-    ctx.fillStyle = '#7a3f22';
-    ctx.fillRect(x, y, s, s);
-    ctx.fillStyle = '#a1552d';
-    ctx.fillRect(x + 1, y + 1, s - 2, s / 2 - 2);
-    ctx.fillRect(x + 1, y + s / 2 + 1, s / 2 - 2, s / 2 - 2);
-    ctx.fillRect(x + s / 2 + 1, y + s / 2 + 1, s / 2 - 2, s / 2 - 2);
-    ctx.fillStyle = 'rgba(255, 220, 180, 0.10)';
-    ctx.fillRect(x + 1, y + 1, s - 2, 1);
-}
-
-function drawStone(x, y, s) {
-    ctx.fillStyle = '#3b4a63';
-    ctx.fillRect(x, y, s, s);
-    ctx.fillStyle = '#4d5f7d';
-    ctx.fillRect(x + 1, y + 1, s - 2, s - 3);
-    ctx.fillStyle = 'rgba(255,255,255,0.10)';
-    ctx.fillRect(x + 2, y + 2, s - 4, 2);
-}
-
-function drawLadder(x, y, s, glow) {
-    ctx.strokeStyle = glow ? '#8ce0ff' : '#c8b06a';
-    ctx.lineWidth = Math.max(2, s * 0.12);
-    ctx.beginPath();
-    ctx.moveTo(x + s * 0.24, y);
-    ctx.lineTo(x + s * 0.24, y + s);
-    ctx.moveTo(x + s * 0.76, y);
-    ctx.lineTo(x + s * 0.76, y + s);
-    ctx.stroke();
-    ctx.lineWidth = Math.max(1.5, s * 0.09);
-    ctx.beginPath();
-    ctx.moveTo(x + s * 0.2, y + s * 0.3);
-    ctx.lineTo(x + s * 0.8, y + s * 0.3);
-    ctx.moveTo(x + s * 0.2, y + s * 0.75);
-    ctx.lineTo(x + s * 0.8, y + s * 0.75);
-    ctx.stroke();
-}
-
-function drawBar(x, y, s) {
-    ctx.strokeStyle = '#9fb3d1';
-    ctx.lineWidth = Math.max(2, s * 0.12);
-    ctx.beginPath();
-    ctx.moveTo(x, y + s * 0.22);
-    ctx.lineTo(x + s, y + s * 0.22);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(159, 179, 209, 0.35)';
-    ctx.fillRect(x + s * 0.45, y + s * 0.22, s * 0.1, s * 0.16);
-}
-
-// A golden temple vessel: a cup on a stem (Ezra 1:7-11).
-function drawGold(x, y, s) {
-    const cx = x + s / 2;
-    const top = y + s * 0.3;
-    const grad = ctx.createLinearGradient(cx - s * 0.3, top, cx + s * 0.3, top);
-    grad.addColorStop(0, '#b8811d');
-    grad.addColorStop(0.45, '#fff2b0');
-    grad.addColorStop(1, '#c9922a');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(cx - s * 0.28, top);
-    ctx.lineTo(cx + s * 0.28, top);
-    ctx.quadraticCurveTo(cx + s * 0.26, top + s * 0.3, cx, top + s * 0.32);
-    ctx.quadraticCurveTo(cx - s * 0.26, top + s * 0.3, cx - s * 0.28, top);
-    ctx.fill();
-    ctx.fillRect(cx - s * 0.04, top + s * 0.3, s * 0.08, s * 0.16);
-    ctx.fillRect(cx - s * 0.18, top + s * 0.44, s * 0.36, s * 0.07);
-}
-
-function drawHole(hole, x, y, s) {
-    const left = HOLE_TIME - hole.timer;
-    ctx.fillStyle = '#05070f';
-    ctx.fillRect(x, y, s, s);
-    // ragged brick edges either side
-    ctx.fillStyle = left < 1.2 && Math.floor(hole.timer * 10) % 2 === 0 ? '#c9743a' : '#7a3f22';
-    ctx.fillRect(x, y, s * 0.16, s * 0.55);
-    ctx.fillRect(x + s * 0.84, y, s * 0.16, s * 0.4);
-    ctx.fillRect(x, y + s * 0.85, s, s * 0.15);
-}
-
-function drawFigure(x, y, s, body, trim, frame, face, pose) {
-    const cx = x + s / 2;
-    ctx.fillStyle = body;
-    if (pose === 'trapped') {
-        ctx.fillRect(cx - s * 0.22, y + s * 0.5, s * 0.44, s * 0.4);
-        ctx.beginPath();
-        ctx.arc(cx, y + s * 0.42, s * 0.17, 0, Math.PI * 2);
-        ctx.fill();
-        return;
-    }
-    // head
-    ctx.beginPath();
-    ctx.arc(cx, y + s * 0.24, s * 0.17, 0, Math.PI * 2);
-    ctx.fill();
-    // torso
-    ctx.fillRect(cx - s * 0.14, y + s * 0.38, s * 0.28, s * 0.3);
-    // legs
-    const swing = pose === 'climb' ? 0 : (frame % 2 === 0 ? 1 : -1) * s * 0.12;
-    ctx.fillRect(cx - s * 0.14 - swing, y + s * 0.68, s * 0.12, s * 0.3);
-    ctx.fillRect(cx + s * 0.02 + swing, y + s * 0.68, s * 0.12, s * 0.3);
-    // arms
-    ctx.fillStyle = trim;
-    if (pose === 'hang') {
-        ctx.fillRect(cx - s * 0.3, y + s * 0.3, s * 0.6, s * 0.09);
-    } else if (pose === 'climb') {
-        ctx.fillRect(cx - s * 0.26, y + s * 0.34, s * 0.52, s * 0.09);
-    } else {
-        ctx.fillRect(cx + (face > 0 ? s * 0.1 : -s * 0.34), y + s * 0.42, s * 0.24, s * 0.09);
-    }
-}
-
-function playerPose() {
-    const here = tileAt(player.c, player.r);
-    if (here === TILE.BAR) return 'hang';
-    if (here === TILE.LADDER) return 'climb';
-    return 'run';
-}
-
-function draw() {
-    const s = cellSize();
-    const ox = originX(s);
-    const oy = originY(s);
-
-    ctx.fillStyle = '#070b16';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    // faint cell grid so the world reads as a lattice
-    ctx.strokeStyle = 'rgba(120, 150, 200, 0.05)';
-    ctx.lineWidth = 1;
-    for (let c = 0; c <= COLS; c++) {
-        ctx.beginPath();
-        ctx.moveTo(ox + c * s + 0.5, oy);
-        ctx.lineTo(ox + c * s + 0.5, oy + ROWS * s);
-        ctx.stroke();
-    }
-
-    for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-            const x = ox + c * s;
-            const y = oy + r * s;
-            const raw = grid[r][c];
-            if (raw === TILE.BRICK) drawBrick(x, y, s);
-            else if (raw === TILE.SOLID) drawStone(x, y, s);
-            else if (raw === TILE.LADDER) drawLadder(x, y, s, false);
-            else if (raw === TILE.BAR) drawBar(x, y, s);
-            else if (raw === TILE.GOLD) drawGold(x, y, s);
-            else if (raw === TILE.EXIT && exitOpen) drawLadder(x, y, s, true);
-        }
-    }
-
-    for (const hole of holes) drawHole(hole, ox + hole.c * s, oy + hole.r * s, s);
-
-    for (const p of particles) {
-        const fade = 1 - p.age / p.life;
-        ctx.globalAlpha = Math.max(0, fade);
-        ctx.fillStyle = p.color;
-        ctx.fillRect(ox + p.x * s - 1, oy + p.y * s - 1, Math.max(2, s * 0.12), Math.max(2, s * 0.12));
-    }
-    ctx.globalAlpha = 1;
-
-    for (const g of guards) {
-        drawFigure(ox + g.c * s, oy + g.r * s, s, '#ef5d5d', '#ffd0d0', 0, g.face,
-            g.trapped ? 'trapped' : 'run');
-    }
-
-    drawFigure(ox + player.c * s, oy + player.r * s, s, '#7ee0c0', '#e9fff8',
-        player.frame, player.face, playerPose());
-
-    if (exitOpen) {
-        ctx.fillStyle = 'rgba(140, 224, 255, 0.85)';
-        ctx.font = `bold ${Math.max(10, s * 0.55)}px "Segoe UI", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.fillText('HEAD HOME', CANVAS_W / 2, oy + s * 0.8);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-
-const MOVE_KEYS = new Set([
-    'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's',
-]);
-const heldKeys = new Set();
-
-function refreshHeldInput() {
-    const left = heldKeys.has('arrowleft') || heldKeys.has('a');
-    const right = heldKeys.has('arrowright') || heldKeys.has('d');
-    const up = heldKeys.has('arrowup') || heldKeys.has('w');
-    const down = heldKeys.has('arrowdown') || heldKeys.has('s');
-    setInput((right ? 1 : 0) - (left ? 1 : 0), (down ? 1 : 0) - (up ? 1 : 0));
-}
-
-window.addEventListener('keydown', (e) => {
-    const key = e.key.toLowerCase();
-
-    if (key === ' ' || e.code === 'Space') {
-        e.preventDefault();
-        if (state === 'idle' || state === 'gameover' || state === 'won') startGame();
-        return;
-    }
-    if (key === 'p' || key === 'escape') {
-        e.preventDefault();
-        togglePause();
-        return;
-    }
-    if (key === 'z' || key === ',') {
-        e.preventDefault();
-        dig(-1);
-        return;
-    }
-    if (key === 'x' || key === '.') {
-        e.preventDefault();
-        dig(1);
-        return;
-    }
-    if (MOVE_KEYS.has(key)) {
-        e.preventDefault();
-        heldKeys.add(key);
-        refreshHeldInput();
-    }
-});
-
-window.addEventListener('keyup', (e) => {
-    const key = e.key.toLowerCase();
-    if (heldKeys.delete(key)) refreshHeldInput();
-});
-
-window.addEventListener('blur', () => {
-    heldKeys.clear();
-    refreshHeldInput();
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') togglePause();
-    else startGame();
-});
-
-// ---------------------------------------------------------------------------
-// Main loop (real time). Physics runs through the same step() the tests use.
-// ---------------------------------------------------------------------------
-
-let lastTime = null;
-
-function frame(t) {
-    if (lastTime === null) lastTime = t;
-    let dt = (t - lastTime) / 1000;
-    lastTime = t;
-    if (dt > 0.05) dt = 0.05;   // clamp after tab switches / long frames
-    if (autoStep && state === 'running') step(dt);
-    updateParticles(dt);
-    draw();
-    updateHud();
-    requestAnimationFrame(frame);
-}
-
-// ---------------------------------------------------------------------------
-// Boot
-// ---------------------------------------------------------------------------
-
-function loadBest() {
-    try {
-        const stored = Number(window.localStorage.getItem(BEST_KEY));
-        return Number.isFinite(stored) && stored > 0 ? stored : 0;
-    } catch (err) {
-        return 0;
-    }
-}
-
-best = loadBest();
-loadLevel(1);
-updateHud();
-requestAnimationFrame(frame);

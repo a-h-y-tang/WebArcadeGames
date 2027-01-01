@@ -9,7 +9,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Lost Sheep | [LostSheep/](LostSheep/) | Complete |
 | Nonogram | [Nonogram/](Nonogram/) | Complete |
 | Thorns and Thistles | [Pang/](Pang/) | Complete |
-| Mastermind | [Mastermind/](Mastermind/) | Complete |
+| Hard Questions | [Mastermind/](Mastermind/) | Complete |
 | Mini Golf | [MiniGolf/](MiniGolf/) | Complete |
 | Stained Glass Hop | [StainedGlassHop/](StainedGlassHop/) | Complete |
 | Reversi (Othello) | [Reversi/](Reversi/) | Complete |
@@ -19,7 +19,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | 2048 | [2048/](2048/) | Complete |
 | Temple Stones | [TempleStones/](TempleStones/) | Complete |
 | Walls of Jericho | [WallsOfJericho/](WallsOfJericho/) | Complete |
-| Connect Four | [ConnectFour/](ConnectFour/) | Complete |
+| Four Anchors | [ConnectFour/](ConnectFour/) | Complete |
 | Praise Echo | [PraiseEcho/](PraiseEcho/) | Complete |
 | Galaga | [Galaga/](Galaga/) | Complete |
 | Lamps Burning | [LightsOut/](LightsOut/) | Complete |
@@ -37,7 +37,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Jordan Crossing | [JordanCrossing/](JordanCrossing/) | Complete |
 | Asteroids | [Asteroids/](Asteroids/) | Complete |
 | Air Hockey | [AirHockey/](AirHockey/) | Complete |
-| Battleship | [Battleship/](Battleship/) | Complete |
+| A Draught of Fishes | [Battleship/](Battleship/) | Complete |
 | Sliding Puzzle | [SlidingPuzzle/](SlidingPuzzle/) | Complete |
 | Skeet Shooter | [SkeetShooter/](SkeetShooter/) | Complete |
 | Fruit Slice | [FruitSlice/](FruitSlice/) | Complete |
@@ -98,7 +98,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Chain Reaction | [ChainReaction/](ChainReaction/) | Complete |
 | Futoshiki | [Futoshiki/](Futoshiki/) | Complete |
 | Jonathan's Arrows | [Darts/](Darts/) | Complete |
-| Light Up (Akari) | [LightUp/](LightUp/) | Complete |
+| Light Up | [LightUp/](LightUp/) | Complete |
 | Jacob's Ladder | [JacobsLadder/](JacobsLadder/) | Complete |
 | Hnefatafl | [Hnefatafl/](Hnefatafl/) | Complete |
 | Klotski | [Klotski/](Klotski/) | Complete |
@@ -157,7 +157,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Joyful Noise | [JoyfulNoise/](JoyfulNoise/) | Complete |
 | Hearts | [Hearts/](Hearts/) | Complete |
 | Chinese Checkers | [ChineseCheckers/](ChineseCheckers/) | Complete |
-| Geo Dash | [GeoDash/](GeoDash/) | Complete |
+| Leaped over a Wall | [GeoDash/](GeoDash/) | Complete |
 | Dominoes | [Dominoes/](Dominoes/) | Complete |
 
 ## Playing

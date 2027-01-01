@@ -1,33 +1,56 @@
 # Sudoku
 
-The classic 9×9 number-placement puzzle. Fill every empty cell so that each row,
-each column, and each 3×3 box contains the digits 1–9 exactly once. Mistakes are
-highlighted in red as you go, and the board celebrates when you solve it.
+> Let all things be done decently and in order.
+> — 1 Corinthians 14:40
+
+The classic number puzzle. There are twelve puzzles in three grades, each with exactly
+one answer that can be reached without guessing. A puzzle is laid out afresh every
+time it is started, so it can be played again and again.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Sudoku](screenshot.png)
 
 ## How to play
 
-- **Click** a cell (or use the **arrow keys**) to select it.
-- Type **1–9** to place a digit; **0**, **Backspace**, or **Delete** clears it.
-- Fixed clue cells are locked and can't be changed.
-- Duplicate digits in a row, column, or box are shown in **red**.
-- Solve the whole grid with no conflicts to win — your time is shown on the
-  finish screen.
+- **Every row, every column and every 3×3 box holds each number from 1 to 9 once.**
+- White numbers are given and cannot be changed. Yours are blue.
+- A number repeated in a row, column or box turns red with a !.
+- **Notes** are small numbers for what a square might hold. They cost nothing. Writing
+  a number rubs it out of the notes in its row, column and box.
 
-Use **New Game** to load another puzzle, and **Easy / Medium / Hard** to pick a
-difficulty. Every puzzle has exactly one solution.
+| Mouse or touch | Key | Action |
+|---|---|---|
+| Click or tap a square | Arrows | choose a square |
+| Number pad | `1` to `9` | write a number |
+| Notes, then the number pad | `N`, or `Shift` and a number | write or rub out a note |
+| Erase | `Backspace`, `Delete` or `0` | empty the square |
+| Undo | `U` or `Ctrl`+`Z` | take back a move |
+| Hint | `H` | fill one square and say why |
+| Restart | `R` | clear the board, except numbers set by hints |
+| Menu | `Esc` or `M` | leave the puzzle; its place is kept |
 
-## Files
+If something on the board is wrong, a hint takes that away instead.
 
-- `index.html` — page markup, canvas, HUD, and controls
-- `style.css` — dark styling
-- `game.js` — all game logic and rendering (the puzzle bank is embedded)
-- `DESIGN.md` — concept, mechanics, architecture, and assumptions
-- `tests/sudoku.spec.js` — Playwright test suite
+## Scoring
 
-## Running the tests
+| | Easy | Medium | Hard |
+|---|---|---|---|
+| Solving the puzzle | 1000 | 2000 | 3000 |
+| Speed, falling evenly to nothing | up to 500, in 20 minutes | up to 1000, in 40 minutes | up to 1500, in 60 minutes |
+| Each number written over the fewest needed | −10 | −10 | −10 |
+| Each hint | −100 | −200 | −300 |
 
-From the repo root:
+A puzzle never pays less than 0. The clock stops on the menu and while the page is
+hidden. Every puzzle you have begun is saved after each move.
+
+The best five scores are kept in the browser with the names you give them. Open them
+with **High scores** on the menu.
+
+## Tests
 
 ```powershell
 npx playwright test Sudoku/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how it works.

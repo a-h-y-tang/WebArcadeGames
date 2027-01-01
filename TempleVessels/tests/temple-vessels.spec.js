@@ -1,8 +1,6 @@
+// The rules of the game, from its first version.
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
-
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
+const { open, SETTLE } = require('./helpers');
 
 // Small hand-built levels used to put the runner in an exact situation. Each is
 // a plain array of strings; `loadLevelLines()` accepts any width/height.
@@ -62,10 +60,7 @@ const GUARD = [
 
 test.describe('Temple Vessels', () => {
     test.beforeEach(async ({ page }) => {
-        await page.goto(GAME_URL);
-        // Freeze the requestAnimationFrame driver so every test advances the
-        // simulation itself through step(dt) — no wall-clock dependence.
-        await page.evaluate(() => setAutoStep(false));
+        await open(page);
     });
 
     // -----------------------------------------------------------------------
@@ -81,7 +76,7 @@ test.describe('Temple Vessels', () => {
         });
 
         test('overlay prompts the player to start', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText(/space|start/i);
+            await expect(page.locator('#overlay-help')).toContainText(/space/i);
         });
 
         test('score and best start at 0', async ({ page }) => {
@@ -89,19 +84,12 @@ test.describe('Temple Vessels', () => {
             await expect(page.locator('#best')).toHaveText('0');
         });
 
-        test('canvas is 600x360', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '600');
-            await expect(canvas).toHaveAttribute('height', '360');
-        });
-
         test('state is idle before starting', async ({ page }) => {
             expect(await page.evaluate(() => state)).toBe('idle');
         });
 
-        test('best score loads from localStorage', async ({ page }) => {
-            await page.evaluate(() => window.localStorage.setItem('lode-runner-best', '4200'));
-            await page.reload();
+        test('a best score from the first version still counts', async ({ page }) => {
+            await open(page, { 'lode-runner-best': '4200' });
             await expect(page.locator('#best')).toHaveText('4200');
         });
     });
@@ -715,13 +703,12 @@ test.describe('Temple Vessels', () => {
                 loadLevelLines(lines);
                 exitOpen = true;
                 goldRemaining = 0;
-                const before = level;
                 setPlayerCell(0, 1);
                 setInput(0, -1);
                 for (let i = 0; i < 60; i++) step(0.016);
-                return { before, after: level };
+                return state;
             }, ESCAPE);
-            expect(s.after).toBe(s.before + 1);
+            expect(s).toBe('cleared');
         });
 
         test('the top row does nothing while gold is still out there', async ({ page }) => {
@@ -761,6 +748,7 @@ test.describe('Temple Vessels', () => {
                 setPlayerCell(0, 1);
                 setInput(0, -1);
                 for (let i = 0; i < 60; i++) step(0.016);
+                nextLevel();
                 return { level, exitOpen, goldRemaining, COLS };
             }, ESCAPE);
             expect(s.level).toBe(2);
@@ -804,7 +792,7 @@ test.describe('Temple Vessels', () => {
                 lives = 1;
                 score = 1234;
                 for (let i = 0; i < 400 && state === 'running'; i++) step(0.016);
-                return window.localStorage.getItem('lode-runner-best');
+                return window.localStorage.getItem('temple-vessels-best');
             }, GUARD);
             expect(Number(stored)).toBeGreaterThanOrEqual(1234);
         });
@@ -816,6 +804,7 @@ test.describe('Temple Vessels', () => {
                 lives = 1;
                 for (let i = 0; i < 400 && state === 'running'; i++) step(0.016);
             }, GUARD);
+            await page.waitForTimeout(SETTLE);
             await page.keyboard.press('Space');
             const s = await page.evaluate(() => ({ state, level, score, lives }));
             expect(s.state).toBe('running');
@@ -903,102 +892,6 @@ test.describe('Temple Vessels', () => {
                 for (let i = 0; i < 60; i++) step(0.016);
             }, FLAT);
             expect(await page.evaluate(() => player.c)).toBe(3);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Built-in levels
-    // -----------------------------------------------------------------------
-    test.describe('built-in levels', () => {
-        test('there are three levels, all rectangular', async ({ page }) => {
-            const s = await page.evaluate(() => LEVELS.map((lines) => ({
-                rows: lines.length,
-                widths: [...new Set(lines.map((l) => l.length))],
-            })));
-            expect(s.length).toBe(3);
-            for (const lvl of s) {
-                expect(lvl.rows).toBe(18);
-                expect(lvl.widths).toEqual([30]);
-            }
-        });
-
-        test('every level has one runner, gold and guards', async ({ page }) => {
-            const s = await page.evaluate(() => LEVELS.map((lines) => {
-                const flat = lines.join('');
-                return {
-                    p: (flat.match(/P/g) || []).length,
-                    gold: (flat.match(/\$/g) || []).length,
-                    guards: (flat.match(/G/g) || []).length,
-                };
-            }));
-            for (const lvl of s) {
-                expect(lvl.p).toBe(1);
-                expect(lvl.gold).toBeGreaterThanOrEqual(4);
-                expect(lvl.guards).toBeGreaterThanOrEqual(1);
-            }
-        });
-
-        test('every actor starts on firm footing', async ({ page }) => {
-            const bad = await page.evaluate(() => {
-                const problems = [];
-                for (let i = 1; i <= LEVELS.length; i++) {
-                    loadLevel(i);
-                    if (!isSupported(player.c, player.r)) problems.push(`L${i} runner`);
-                    guards.forEach((g, n) => {
-                        if (!isSupported(g.c, g.r)) problems.push(`L${i} guard ${n}`);
-                    });
-                }
-                return problems;
-            });
-            expect(bad).toEqual([]);
-        });
-
-        test('every piece of gold can be reached from the spawn', async ({ page }) => {
-            const bad = await page.evaluate(() => {
-                // Flood the level with the same movement rules the runner obeys:
-                // an unsupported cell can only fall, a supported one can step
-                // sideways, climb a ladder, or drop.
-                function flood() {
-                    const seen = new Set();
-                    const queue = [[player.c, player.r]];
-                    const push = (c, r) => {
-                        if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return;
-                        const t = tileAt(c, r);
-                        if (t === TILE.BRICK || t === TILE.SOLID) return;
-                        const k = c + ',' + r;
-                        if (!seen.has(k)) { seen.add(k); queue.push([c, r]); }
-                    };
-                    push(player.c, player.r);
-                    while (queue.length) {
-                        const [c, r] = queue.pop();
-                        if (!isSupported(c, r)) { push(c, r + 1); continue; }
-                        push(c - 1, r);
-                        push(c + 1, r);
-                        push(c, r + 1);
-                        if (tileAt(c, r) === TILE.LADDER) push(c, r - 1);
-                    }
-                    return seen;
-                }
-
-                const problems = [];
-                for (let i = 1; i <= LEVELS.length; i++) {
-                    loadLevel(i);
-                    let seen = flood();
-                    for (let r = 0; r < ROWS; r++) {
-                        for (let c = 0; c < COLS; c++) {
-                            if (tileAt(c, r) === TILE.GOLD && !seen.has(c + ',' + r)) {
-                                problems.push(`L${i} gold ${c},${r}`);
-                            }
-                        }
-                    }
-                    // and with the exit open the top row must be climbable
-                    exitOpen = true;
-                    seen = flood();
-                    if (![...seen].some((k) => k.endsWith(',0'))) problems.push(`L${i} exit`);
-                }
-                return problems;
-            });
-            expect(bad).toEqual([]);
         });
     });
 });

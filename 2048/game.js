@@ -1,266 +1,125 @@
-const SIZE = 4;
-const PAD = 12;                                   // gap between cells (px)
-const CELL = (400 - PAD * (SIZE + 1)) / SIZE;     // 85 px
+// 2048: the game being played. ui.js draws it.
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+// Milliseconds. The tests set these to nothing.
+const pace = { slide: 110, result: 700 };
 
-const TILE_COLORS = {
-    0: '#cdc1b4',
-    2: '#eee4da', 4: '#ede0c8', 8: '#f2b179', 16: '#f59563',
-    32: '#f67c5f', 64: '#f65e3b', 128: '#edcf72', 256: '#edcc61',
-    512: '#edc850', 1024: '#edc53f', 2048: '#edc22e',
-};
-const BOARD_BG = '#bbada0';
+// Replaced by the tests to choose where new tiles go.
+let random = Math.random;
 
-const DIRS = {
-    ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
-    a: 'left', d: 'right', w: 'up', s: 'down',
-    A: 'left', D: 'right', W: 'up', S: 'down',
-};
+// { index, cells, score, undos, goalMade, past }. `index` is the board, and
+// `past` holds the turns that can still be undone, the latest last.
+let game = null;
 
-// --- State ---
-let grid, score, best, state, won;
+// Set between the last move and the card about it. Nothing can be played meanwhile.
+let resultTimer = null;
 
-function emptyGrid() {
-    return Array.from({ length: SIZE }, () => new Array(SIZE).fill(0));
+const highestTile = () => Math.max(...game.cells);
+const isStuck = () => !canMove(BOARDS[game.index].board, game.cells);
+
+function addTile() {
+    const tile = newTile(BOARDS[game.index].board, game.cells, random);
+    if (tile) game.cells[tile.at] = tile.value;
+    return tile;
 }
 
-// -------------------------------------------------------------------------
-// Core rule: slide a line toward index 0, merging equal neighbours once each.
-// Returns the new 4-length line and the score gained.
-// -------------------------------------------------------------------------
-function collapse(line) {
-    const nonzero = line.filter(v => v !== 0);
-    const result = [];
-    let gained = 0;
-    for (let i = 0; i < nonzero.length; i++) {
-        if (i + 1 < nonzero.length && nonzero[i] === nonzero[i + 1]) {
-            const merged = nonzero[i] * 2;
-            result.push(merged);
-            gained += merged;
-            i++; // consume the merged partner
-        } else {
-            result.push(nonzero[i]);
-        }
-    }
-    while (result.length < SIZE) result.push(0);
-    return { line: result, gained };
+function newGame(index) {
+    const { board } = BOARDS[index];
+    game = { index, cells: Array(board.rows * board.cols).fill(0), score: 0, undos: UNDOS, goalMade: false, past: [] };
+    const added = [addTile(), addTile()];
+    saveGame(game);
+    beginPlay(added);
 }
 
-// Apply a directional move to the whole grid. Returns whether anything moved.
-function applyMove(dir) {
-    let moved = false;
-    let gained = 0;
-
-    if (dir === 'left' || dir === 'right') {
-        for (let r = 0; r < SIZE; r++) {
-            let line = grid[r].slice();
-            if (dir === 'right') line.reverse();
-            const res = collapse(line);
-            let out = res.line;
-            if (dir === 'right') out = out.slice().reverse();
-            gained += res.gained;
-            for (let c = 0; c < SIZE; c++) {
-                if (grid[r][c] !== out[c]) moved = true;
-            }
-            grid[r] = out;
-        }
-    } else {
-        for (let c = 0; c < SIZE; c++) {
-            let line = [grid[0][c], grid[1][c], grid[2][c], grid[3][c]];
-            if (dir === 'down') line.reverse();
-            const res = collapse(line);
-            let out = res.line;
-            if (dir === 'down') out = out.slice().reverse();
-            gained += res.gained;
-            for (let r = 0; r < SIZE; r++) {
-                if (grid[r][c] !== out[r]) moved = true;
-                grid[r][c] = out[r];
-            }
-        }
-    }
-
-    if (moved) score += gained;
-    return moved;
-}
-
-function addRandomTile() {
-    const empty = [];
-    for (let r = 0; r < SIZE; r++)
-        for (let c = 0; c < SIZE; c++)
-            if (grid[r][c] === 0) empty.push({ r, c });
-    if (empty.length === 0) return;
-    const { r, c } = empty[Math.floor(Math.random() * empty.length)];
-    grid[r][c] = Math.random() < 0.9 ? 2 : 4;
-}
-
-function canMove() {
-    for (let r = 0; r < SIZE; r++) {
-        for (let c = 0; c < SIZE; c++) {
-            if (grid[r][c] === 0) return true;
-            if (c + 1 < SIZE && grid[r][c] === grid[r][c + 1]) return true;
-            if (r + 1 < SIZE && grid[r][c] === grid[r + 1][c]) return true;
-        }
-    }
-    return false;
-}
-
-function isGameOver() {
-    return !canMove();
-}
-
-// A full turn triggered by input.
-function move(dir) {
-    if (state !== 'running') return false;
-    const moved = applyMove(dir);
-    if (moved) {
-        addRandomTile();
-        if (score > best) {
-            best = score;
-            localStorage.setItem('best-2048', best);
-        }
-        updateHud();
-        if (!won && grid.flat().includes(2048)) {
-            winGame();
-        } else if (isGameOver()) {
-            endGame();
-        }
-    }
-    draw();
-    return moved;
-}
-
-// --- Lifecycle ---
-function startGame() {
-    grid = emptyGrid();
-    score = 0;
-    won = false;
-    state = 'running';
-    addRandomTile();
-    addRandomTile();
-    updateHud();
-    overlay.classList.remove('visible');
-    draw();
-}
-
-function winGame() {
-    state = 'won';
-    won = true;
-    overlayTitle.textContent = 'You Win!';
-    overlayScore.textContent = `${score}`;
-    overlaySub.textContent = 'Press any key to keep going';
-    btnStart.textContent = 'Keep Going';
-    overlay.classList.add('visible');
-}
-
-function resumeFromWin() {
-    state = 'running';
-    overlay.classList.remove('visible');
-    draw();
-}
-
-function endGame() {
-    state = 'over';
-    if (score > best) {
-        best = score;
-        localStorage.setItem('best-2048', best);
-    }
-    updateHud();
-    overlayTitle.textContent = 'Game Over';
-    overlayScore.textContent = `${score}`;
-    overlaySub.textContent = 'Press any key to play again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
-}
-
-function updateHud() {
-    scoreEl.textContent = score;
-    bestEl.textContent = best;
-}
-
-// --- Rendering ---
-function cellPos(i) {
-    return PAD + i * (CELL + PAD);
-}
-
-function tileTextColor(v) {
-    return v <= 4 ? '#776e65' : '#f9f6f2';
-}
-
-function tileFontSize(v) {
-    const digits = String(v).length;
-    if (digits <= 2) return 40;
-    if (digits === 3) return 32;
-    return 26;
-}
-
-function draw() {
-    // Board background
-    ctx.fillStyle = BOARD_BG;
-    ctx.beginPath();
-    ctx.roundRect(0, 0, canvas.width, canvas.height, 8);
-    ctx.fill();
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    for (let r = 0; r < SIZE; r++) {
-        for (let c = 0; c < SIZE; c++) {
-            const v = grid ? grid[r][c] : 0;
-            const x = cellPos(c);
-            const y = cellPos(r);
-
-            ctx.fillStyle = TILE_COLORS[v] || '#3c3a32';
-            ctx.beginPath();
-            ctx.roundRect(x, y, CELL, CELL, 6);
-            ctx.fill();
-
-            if (v) {
-                ctx.fillStyle = tileTextColor(v);
-                ctx.font = `bold ${tileFontSize(v)}px 'Segoe UI', system-ui, sans-serif`;
-                ctx.fillText(String(v), x + CELL / 2, y + CELL / 2 + 2);
-            }
-        }
-    }
-}
-
-// --- Input ---
-function isStartKey(e) {
-    return !!DIRS[e.key] || e.key === ' ' || e.code === 'Space';
-}
-
-document.addEventListener('keydown', e => {
-    if (state === 'running') {
-        const dir = DIRS[e.key];
-        if (dir) { move(dir); e.preventDefault(); }
+/** Goes on with a board's saved game, or starts one. */
+function playBoard(index) {
+    const saved = loadGame(index);
+    if (!saved) {
+        newGame(index);
         return;
     }
-    if (state === 'won') {
-        if (isStartKey(e)) { resumeFromWin(); e.preventDefault(); }
+    game = saved;
+    beginPlay();
+    if (isStuck()) showEnd();
+}
+
+function beginPlay(added = []) {
+    clearResult();
+    signedRank = null;
+    store.set(BOARD_KEY, BOARDS[game.index].id);
+    drawBoard({ added });
+    drawHud();
+    showView('play');
+}
+
+function turn(dir) {
+    if (currentView !== 'play' || resultTimer) return;
+    const { board, goal } = BOARDS[game.index];
+    const slid = slide(board, game.cells, dir);
+    if (!slid) return;
+
+    if (game.undos) game.past = [...game.past, { cells: game.cells, score: game.score }].slice(-game.undos);
+    game.cells = slid.cells;
+    game.score += slid.gained;
+    const added = addTile();
+    const madeGoal = !game.goalMade && highestTile() >= goal;
+    if (madeGoal) {
+        game.goalMade = true;
+        openBoards(game.index + 2);
+    }
+    saveGame(game);
+
+    drawBoard({ steps: slid.steps, added: [added] });
+    drawHud();
+    announceTurn(dir, added);
+    if (madeGoal) showResult(() => showView('goal'));
+    else if (isStuck()) showResult(showEnd);
+}
+
+/** Shows a card after a pause, so that the last move is seen first. */
+function showResult(show) {
+    if (!pace.result) {
+        show();
         return;
     }
-    // idle or over
-    if (isStartKey(e)) { startGame(); e.preventDefault(); }
-});
+    resultTimer = setTimeout(() => {
+        resultTimer = null;
+        show();
+    }, pace.result);
+}
 
-btnStart.addEventListener('click', () => {
-    if (state === 'won') resumeFromWin();
-    else startGame();
-});
+function clearResult() {
+    clearTimeout(resultTimer);
+    resultTimer = null;
+}
 
-// --- Init ---
-best = parseInt(localStorage.getItem('best-2048') || '0', 10);
-grid = emptyGrid();
-score = 0;
-won = false;
-state = 'idle';
-updateHud();
-draw();
+/** Back to the game from the goal card. The move that made the goal may also have been the last. */
+function keepGoing() {
+    if (isStuck()) showEnd();
+    else showView('play');
+}
+
+function undo() {
+    if (!game.past.length || resultTimer) return;
+    const { cells, score } = game.past.pop();
+    Object.assign(game, { cells, score, undos: game.undos - 1 });
+    saveGame(game);
+    drawBoard();
+    drawHud();
+    showView('play');
+    say(`Undone. Score ${game.score}. ${undosLeft()}`);
+}
+
+/** "New": asks first, unless there is nothing to lose. */
+function askNewGame() {
+    if (resultTimer) return;
+    if (game.score) showEnd();
+    else newGame(game.index);
+}
+
+/** Puts the finished game in the top five under this name, and lets go of it. Returns its rank. */
+function sign(name) {
+    store.set(NAME_KEY, cleanName(name));
+    const rank = addScore(BOARDS[game.index].id, name, game.score, highestTile());
+    forgetGame(game.index);
+    return rank;
+}

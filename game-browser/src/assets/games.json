@@ -2,7 +2,7 @@
   {
     "id": "2048",
     "name": "2048",
-    "description": "Slide tiles to combine numbers and reach 2048",
+    "description": "Slide and join tiles to reach 2048, on the classic board and eleven more shapes",
     "category": "Puzzle",
     "dir": "2048",
     "path": "games/2048/index.html",
@@ -47,7 +47,7 @@
   {
     "id": "ark-loading",
     "name": "Ark Loading",
-    "description": "Help Noah push every crate of food into the ark's storerooms before the rain begins",
+    "description": "Help Noah push every crate of food onto its mark, through twelve rooms of the ark",
     "category": "Puzzle",
     "dir": "ArkLoading",
     "path": "games/ArkLoading/index.html",
@@ -83,7 +83,7 @@
   {
     "id": "barrel-climb",
     "name": "Barrel Climb",
-    "description": "Climb girders and ladders to the prize while dodging rolling barrels",
+    "description": "Climb twelve towers of the Bible to the watchman's trumpet, jumping the barrels that roll down",
     "category": "Action",
     "dir": "BarrelClimb",
     "path": "games/BarrelClimb/index.html",
@@ -91,8 +91,8 @@
   },
   {
     "id": "battleship",
-    "name": "Battleship",
-    "description": "Naval strategy game - find and sink opponent's ships",
+    "name": "A Draught of Fishes",
+    "description": "Lay your shoals, then cast into your partners’ half of Galilee to find theirs first, on twelve waters",
     "category": "Strategy",
     "dir": "Battleship",
     "path": "games/Battleship/index.html",
@@ -164,7 +164,7 @@
   {
     "id": "bowling",
     "name": "Bowling",
-    "description": "Classic bowling game - aim for strikes",
+    "description": "Ten-pin bowling on twelve church social lanes, with slopes, a swaying hand and a named top five",
     "category": "Sports",
     "dir": "Bowling",
     "path": "games/Bowling/index.html",
@@ -218,7 +218,7 @@
   {
     "id": "chain-reaction",
     "name": "Chain Reaction",
-    "description": "Strategy game of connecting and controlling territories",
+    "description": "Plant flowers until a plot bursts and takes over its neighbours, in twelve fields against the computer or a friend",
     "category": "Strategy",
     "dir": "ChainReaction",
     "path": "games/ChainReaction/index.html",
@@ -227,7 +227,7 @@
   {
     "id": "chariot-of-fire",
     "name": "Chariot of Fire",
-    "description": "Fly a fiery chariot over an idol stronghold - your altitude is both your aim and your armour",
+    "description": "Ride a fiery chariot over twelve cities and topple their idols - your height is both your aim and your armour",
     "category": "Action",
     "dir": "ChariotOfFire",
     "path": "games/ChariotOfFire/index.html",
@@ -236,7 +236,7 @@
   {
     "id": "checkers",
     "name": "Checkers",
-    "description": "Classic board game - jump over opponent's pieces",
+    "description": "Jump, crown your kings and clear the board against a computer that plays better at each of twelve tables",
     "category": "Board Game",
     "dir": "Checkers",
     "path": "games/Checkers/index.html",
@@ -262,8 +262,8 @@
   },
   {
     "id": "connect-four",
-    "name": "Connect Four",
-    "description": "Classic strategy game - get four in a row",
+    "name": "Four Anchors",
+    "description": "Drop anchors to get four in a line before Yellow does, at twelve places on Paul’s voyage, or play a friend",
     "category": "Board Game",
     "dir": "ConnectFour",
     "path": "games/ConnectFour/index.html",
@@ -344,7 +344,7 @@
   {
     "id": "feast-of-booths",
     "name": "Feast of Booths",
-    "description": "Pitch a booth of palm branches beside every palm in the camp - the edge counts tell you where",
+    "description": "Pitch a booth beside every palm in twelve camps from Succoth to Jerusalem, in this logic puzzle",
     "category": "Puzzle",
     "dir": "FeastOfBooths",
     "path": "games/FeastOfBooths/index.html",
@@ -434,7 +434,7 @@
   {
     "id": "fruit-slice",
     "name": "Fruit Slice",
-    "description": "Swipe to slice falling fruit",
+    "description": "Swipe your pruninghook through the fruit flying up from twelve Bible orchards - mind the stones, and sign the top five",
     "category": "Action",
     "dir": "FruitSlice",
     "path": "games/FruitSlice/index.html",
@@ -443,7 +443,7 @@
   {
     "id": "futoshiki",
     "name": "Futoshiki",
-    "description": "Logic puzzle with inequality constraints",
+    "description": "Fill each row and column so that every sign points at the smaller number",
     "category": "Puzzle",
     "dir": "Futoshiki",
     "path": "games/Futoshiki/index.html",
@@ -459,9 +459,9 @@
     "thumbnail": "games/Galaga/screenshot.png"
   },
   {
-    "id": "geo-dash",
-    "name": "Geo Dash",
-    "description": "Rhythm-based platformer with geometric obstacles",
+    "id": "leaped-over-a-wall",
+    "name": "Leaped over a Wall",
+    "description": "One button and 110 levels through Psalm 18 - leap, ride the wind and slant through lightning, with three coins in every level and a top five to sign",
     "category": "Action",
     "dir": "GeoDash",
     "path": "games/GeoDash/index.html",
@@ -479,7 +479,7 @@
   {
     "id": "golf-solitaire",
     "name": "Golf Solitaire",
-    "description": "Card solitaire with golf-themed scoring",
+    "description": "Clear seven columns, one rank up or down at a time, over twelve holes",
     "category": "Cards & Dice",
     "dir": "GolfSolitaire",
     "path": "games/GolfSolitaire/index.html",
@@ -488,7 +488,7 @@
   {
     "id": "gomoku",
     "name": "Gomoku",
-    "description": "Get five in a row on a large board",
+    "description": "Get five stones in a row before the computer does, in twelve places from the life of David",
     "category": "Board Game",
     "dir": "Gomoku",
     "path": "games/Gomoku/index.html",
@@ -497,7 +497,7 @@
   {
     "id": "gopher-wood",
     "name": "Gopher Wood",
-    "description": "Help Noah chop cypress wood for the ark across twelve stages from Genesis - chop fast from left or right and dodge the falling branches",
+    "description": "Chop timber for Noah's ark through twelve stages of Genesis 6 and 7 - keep to the clear side of the trunk and win back the daylight",
     "category": "Action",
     "dir": "GopherWood",
     "path": "games/GopherWood/index.html",
@@ -515,7 +515,7 @@
   {
     "id": "hearts",
     "name": "Hearts",
-    "description": "The classic trick-avoiding card game against three computer players at three levels — dodge the hearts and the queen of spades",
+    "description": "Dodge the hearts and the queen of spades at twelve tables, against computer players from gentle to sharp",
     "category": "Cards & Dice",
     "dir": "Hearts",
     "path": "games/Hearts/index.html",
@@ -596,7 +596,7 @@
   {
     "id": "kakuro",
     "name": "Kakuro",
-    "description": "Number logic puzzle combining crosswords and sudoku",
+    "description": "Fill each run of squares so that it adds up to its sum with no number twice",
     "category": "Puzzle",
     "dir": "Kakuro",
     "path": "games/Kakuro/index.html",
@@ -623,7 +623,7 @@
   {
     "id": "land-of-inheritance",
     "name": "Land of Inheritance",
-    "description": "Joshua divides Canaan by lot - mark out a field of the right size around every boundary stone until no land is left over",
+    "description": "Joshua divides Canaan by lot - give every boundary stone a field of the right size, through twelve lands",
     "category": "Puzzle",
     "dir": "LandOfInheritance",
     "path": "games/LandOfInheritance/index.html",
@@ -650,7 +650,7 @@
   {
     "id": "light-up",
     "name": "Light Up",
-    "description": "Place lights to illuminate a grid in this logic puzzle",
+    "description": "Set oil lamps to light every square of twelve rooms, from Goshen to the holy city, in this logic puzzle",
     "category": "Puzzle",
     "dir": "LightUp",
     "path": "games/LightUp/index.html",
@@ -668,7 +668,7 @@
   {
     "id": "living-water",
     "name": "Living Water",
-    "description": "Water gushes from the rock - lay pipe fast to carry it as far as you can before it spills",
+    "description": "Lay pipes as they come to lead the water from the rock through twelve places from Eden to the River of Life",
     "category": "Puzzle",
     "dir": "LivingWater",
     "path": "games/LivingWater/index.html",
@@ -704,7 +704,7 @@
   {
     "id": "mahjong-solitaire",
     "name": "Mahjong Solitaire",
-    "description": "Match mahjong tiles to clear the board",
+    "description": "Take free pairs of matching tiles from twelve stacked boards. Every deal can be cleared",
     "category": "Puzzle",
     "dir": "MahjongSolitaire",
     "path": "games/MahjongSolitaire/index.html",
@@ -740,7 +740,7 @@
   {
     "id": "marble-shooter",
     "name": "Marble Shooter",
-    "description": "Fire marbles into the chain crawling along a spiral track - pop three of a colour before it reaches the pit",
+    "description": "Gather King David's marbles for the temple - fire into the rolling line and pop three of a colour at twelve stages before it reaches the pit",
     "category": "Puzzle",
     "dir": "MarbleShooter",
     "path": "games/MarbleShooter/index.html",
@@ -757,8 +757,8 @@
   },
   {
     "id": "mastermind",
-    "name": "Mastermind",
-    "description": "Guess the code with logical deduction",
+    "name": "Hard Questions",
+    "description": "Work out a hidden row of precious stones by logic, in twelve questions from the queen of Sheba’s visit to Solomon",
     "category": "Strategy",
     "dir": "Mastermind",
     "path": "games/Mastermind/index.html",
@@ -803,7 +803,7 @@
   {
     "id": "nine-mens-morris",
     "name": "Nine Men's Morris",
-    "description": "Ancient strategy board game",
+    "description": "Line up three stones to make a mill, against the computer in twelve places of an abbey",
     "category": "Board Game",
     "dir": "NineMensMorris",
     "path": "games/NineMensMorris/index.html",
@@ -875,7 +875,7 @@
   {
     "id": "peg-pop",
     "name": "Peg Pop",
-    "description": "Drop balls into a field of pegs and clear every orange target",
+    "description": "Bounce a ball through the pegs and gather every brass one at twelve camps of the wilderness journey",
     "category": "Puzzle",
     "dir": "PegPop",
     "path": "games/PegPop/index.html",
@@ -938,7 +938,7 @@
   {
     "id": "praise-echo",
     "name": "Praise Echo",
-    "description": "Praise Him with trumpet, strings, drum and bells - echo the growing melody back without a slip",
+    "description": "Listen to a melody of trumpet, harp, timbrel and bell, and echo it as it grows, through twelve songs of the Bible",
     "category": "Puzzle",
     "dir": "PraiseEcho",
     "path": "games/PraiseEcho/index.html",
@@ -947,7 +947,7 @@
   {
     "id": "promised-land",
     "name": "Promised Land",
-    "description": "Fence off the land while the whirlwind and the little foxes hunt you",
+    "description": "Fence off twelve lands from the book of Joshua while the whirlwind and the little foxes hunt you",
     "category": "Action",
     "dir": "PromisedLand",
     "path": "games/PromisedLand/index.html",
@@ -1136,7 +1136,7 @@
   {
     "id": "slime-volley",
     "name": "Slime Volley",
-    "description": "Physics volleyball - climb a ladder of twelve slime rivals, each on their own beach",
+    "description": "Physics volleyball - climb a ladder of twelve slime rivals, each on their own beach, with a top five to sign",
     "category": "Sports",
     "dir": "SlimeVolley",
     "path": "games/SlimeVolley/index.html",
@@ -1154,7 +1154,7 @@
   {
     "id": "solitaire",
     "name": "Solitaire",
-    "description": "Classic card solitaire game",
+    "description": "Turn up the hidden cards and build every suit from ace to king: twelve deals that can all be won, and random ones",
     "category": "Cards & Dice",
     "dir": "Solitaire",
     "path": "games/Solitaire/index.html",
@@ -1190,7 +1190,7 @@
   {
     "id": "sudoku",
     "name": "Sudoku",
-    "description": "Number logic puzzle - fill the grid correctly",
+    "description": "Fill every row, column and box with 1 to 9: twelve puzzles, easy to hard",
     "category": "Puzzle",
     "dir": "Sudoku",
     "path": "games/Sudoku/index.html",
@@ -1226,7 +1226,7 @@
   {
     "id": "temple-vessels",
     "name": "Temple Vessels",
-    "description": "Recover the golden temple vessels from Babylon's storehouses and carry them home - dig traps to slow the guards",
+    "description": "Recover the golden temple vessels from twelve storehouses of Babylon and carry them home - dig holes to stop the guards",
     "category": "Action",
     "dir": "TempleVessels",
     "path": "games/TempleVessels/index.html",
@@ -1244,7 +1244,7 @@
   {
     "id": "tower-defense",
     "name": "Tower Defense",
-    "description": "Build and upgrade towers to stop twenty waves of creeps",
+    "description": "Build watchtowers to keep the harvest of twelve Bible places from locusts, foxes, boars and bears",
     "category": "Strategy",
     "dir": "TowerDefense",
     "path": "games/TowerDefense/index.html",
@@ -1288,8 +1288,8 @@
   },
   {
     "id": "ultimate-tic-tac-toe",
-    "name": "Ultimate Tic Tac Toe",
-    "description": "Advanced tic tac toe variant on a larger grid",
+    "name": "Ultimate Tic-Tac-Toe",
+    "description": "Nine boards in one - each move decides where the next is played. Twelve rounds, or play a friend",
     "category": "Board Game",
     "dir": "UltimateTicTacToe",
     "path": "games/UltimateTicTacToe/index.html",
@@ -1298,7 +1298,7 @@
   {
     "id": "untangle",
     "name": "Untangle",
-    "description": "Logic puzzle - untangle the web of dots",
+    "description": "Drag the dots until no two lines cross. Twelve tangled nets, with hints and high scores",
     "category": "Puzzle",
     "dir": "Untangle",
     "path": "games/Untangle/index.html",

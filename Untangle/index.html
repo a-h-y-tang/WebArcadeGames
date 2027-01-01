@@ -2,40 +2,75 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Untangle</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Untangle</h1>
-        <div id="hud">
-            <span>Level: <strong id="level">1</strong></span>
-            <span>Crossings: <strong id="crossings">0</strong></span>
-            <span>Moves: <strong id="moves">0</strong></span>
-            <span>Best: <strong id="best">–</strong></span>
+    <main id="play">
+        <header class="hud">
+            <div class="stat"><span class="label">Net</span><strong id="number">1/12</strong></div>
+            <div class="stat"><span class="label">Crossings</span><strong id="crossings">0</strong></div>
+            <div class="stat"><span class="label">Moves</span><strong id="moves">0</strong></div>
+            <div class="stat"><span class="label">Fewest</span><strong id="best">—</strong></div>
+            <div class="stat"><span class="label">Time</span><strong id="time">0:00</strong></div>
+        </header>
+        <div id="stage">
+            <svg id="board" viewBox="0 0 600 600" tabindex="-1" role="group" aria-label="The net"></svg>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="600" height="600"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Untangle</p>
-                <p id="overlay-sub">Drag the dots so that no two lines cross · reach zero crossings to win</p>
-                <button id="btn-start">Start Game</button>
+        <div class="foot">
+            <h2 id="net-name"></h2>
+            <p id="status" role="status"></p>
+            <div class="tools">
+                <button id="btn-undo" type="button">Undo</button>
+                <button id="btn-restart" type="button">Restart</button>
+                <button id="btn-hint" type="button">Hint</button>
+                <button id="btn-menu" type="button">Menu</button>
+            </div>
+            <p id="controls-hint">Drag the dots, or <kbd>Arrows</kbd> choose and move, <kbd>Enter</kbd> takes and drops. <kbd>U</kbd> undo <kbd>R</kbd> restart <kbd>H</kbd> hint <kbd>N</kbd> next net <kbd>Esc</kbd> menu</p>
+        </div>
+    </main>
+
+    <div id="overlay" class="visible" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-score overlay-sub overlay-detail">
+        <div class="panel">
+            <h1 id="overlay-title">Untangle</h1>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <p id="overlay-detail"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Net</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <button id="btn-start" type="button" class="primary">Start</button>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous net">◀</button>
+                <p aria-live="polite"><strong id="pick-name"></strong> <span id="pick-best"></span></p>
+                <button id="btn-next" type="button" aria-label="Next net">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-again" type="button" hidden>Do it again</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
         </div>
-        <div id="buttons">
-            <button id="btn-reset">Reset (R)</button>
-            <button id="btn-next">Next (N)</button>
-        </div>
-        <p id="controls-hint">Drag any dot to move it &nbsp;·&nbsp; R reset &nbsp;·&nbsp; N next level</p>
     </div>
+
+    <script src="rules.js"></script>
+    <script src="nets.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            hint: 'Drag any dot to move it',
-            say: [[/^Reset \(R\)$/, 'Reset'], [/^Next \(N\)$/, 'Next']],
-        });
+        // The net takes touches itself and fits the screen, so no touch controls are needed.
+        TouchControls.init({ fit: false, hide: '#controls-hint' });
     </script>
 </body>
 </html>

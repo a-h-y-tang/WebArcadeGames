@@ -2,36 +2,74 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>2048</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>2048</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
+    <main id="wrap">
+        <header id="hud">
+            <p id="board-name"></p>
+            <div class="stat"><span>Goal</span><strong id="goal">2048</strong></div>
+            <div class="stat"><span>Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span>Best</span><strong id="best">0</strong></div>
+        </header>
+        <div id="stage"><div id="board" role="img" aria-label="The board"></div></div>
+        <div id="tools">
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-new" type="button">New</button>
+            <button id="btn-menu" type="button">Menu</button>
+            <p class="keys"><kbd>↑↓←→</kbd> or <kbd>WASD</kbd> slide · <kbd>U</kbd> undo · <kbd>N</kbd> new · <kbd>M</kbd> menu</p>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="400" height="400"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">2048</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press any arrow key to start</p>
-                <button id="btn-start">Start Game</button>
+    </main>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-text">
+        <div class="card">
+            <h1 id="overlay-title">2048</h1>
+            <p id="overlay-text"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous board">◀</button>
+                <div>
+                    <div id="pick-shape" aria-hidden="true"></div>
+                    <div aria-live="polite">
+                        <strong id="pick-name"></strong>
+                        <p id="pick-goal"></p>
+                    </div>
+                </div>
+                <button id="btn-next" type="button" aria-label="Next board">▶</button>
+            </div>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Top tile</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <button id="btn-main" type="button" class="primary">Play</button>
+            <div class="actions">
+                <button id="btn-onward" type="button" hidden>Next board</button>
+                <button id="btn-back" type="button" hidden>Undo last move</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-help" type="button">How to play</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
         </div>
-        <p id="controls-hint">Arrow keys / WASD &nbsp;·&nbsp; Join tiles to reach 2048</p>
     </div>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <script src="rules.js"></script>
+    <script src="boards.js"></script>
+    <script src="store.js"></script>
     <script src="game.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            swipe: ['#canvas', { target: '#overlay', tapKey: ' ' }],
-            hint: 'Swipe to slide the tiles · join tiles to reach 2048',
-            say: [['Press any arrow key to start', 'Swipe or tap Start'], [/Press any key/g, 'Tap']],
-        });
+        // The game sizes itself and has its own buttons, so only swipes are needed.
+        TouchControls.init({ fit: false, swipe: '#stage', hide: '.keys' });
     </script>
 </body>
 </html>

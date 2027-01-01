@@ -1,44 +1,50 @@
 # Ark Loading
 
-*"You are to take every kind of food that is to be eaten and store it away as
-food for you and for them."* — Genesis 6:21
+*"Take thou unto thee of all food that is eaten, and thou shalt gather it to thee."*
+(Genesis 6:21)
 
-Help Noah load the ark before the rain begins: push every crate of food onto a
-storeroom mark to clear the deck. Crates can only be pushed — never pulled — and
-only one at a time, so think before you shove one into a corner. A box-pushing
-puzzle rendered on an HTML5 canvas.
+Help Noah load the ark before the rain begins. Push every crate of food onto a mark. Crates
+can be pushed, never pulled, and only one at a time, so think before you push one into a
+corner. There are twelve rooms.
+
+![Ark Loading](screenshot.png)
 
 ## How to play
 
-1. Open `index.html` in a browser (no server or build step needed).
-2. Press **Start Game** (or any movement key) to begin at level 1.
-3. Walk into a crate to push it. Get every crate onto a yellow storeroom mark.
-4. Clear a level to advance; clear the last level to win.
+| Do this | Keyboard | Touch or mouse |
+|---|---|---|
+| Walk, and push | Arrow keys or `W` `A` `S` `D` | The arrow pad, or draw a finger along the floor |
+| Walk to a place | | Tap it |
+| Walk up to a crate, then push it | | Tap it, and tap again |
+| Take back a move | `U` or `Z` | Undo |
+| Set the room out again | `R` | Reset |
+| See the next push, for five moves | `H` | Hint |
+| Leave the room for the next one | `N` | Pause, then Next room |
+| Pause | `P` or `Esc` | Pause |
 
-### Controls
+- **Aim:** the fewest moves that can load the room. **Best:** the fewest you have taken.
+- **Points:** room 1 is worth 100 and room 12 is worth 1200. You get the whole for loading a
+  room in its aim and less for more moves, but never under a quarter. A room you leave pays
+  nothing.
+- **Undo** is free and gives the move back. What a hint cost stays counted.
+- **Stuck?** If a room can no longer be finished, asking for a hint is free and tells you how
+  many moves to undo.
+- **Rooms:** any room you have reached can be chosen from the menu, starting from no points.
+- **High scores:** the best five are kept in the browser with their names. See them from the menu.
+- **Coming back:** close the page at any time, and Continue takes you back to the same move.
 
-| Input                    | Action                |
-|--------------------------|-----------------------|
-| Arrow keys / **W A S D** | Move / push           |
-| **U** or **Z**           | Undo last move        |
-| **R**                    | Restart current level |
-| **N**                    | Next level            |
-| On-screen buttons        | Undo · Reset · Next   |
+## Playing
 
-Counters track your **moves** and **pushes** for the current level, and the
-fewest-moves **best** for each level is saved in your browser.
-
-## Levels
-
-Six hand-made levels of increasing difficulty are bundled in `game.js`. Every
-one has been verified solvable.
+Open `index.html` in a browser. There is nothing to build.
 
 ## Development
 
-See [`design.md`](design.md) for the internal design. Tests live in
-[`tests/ark-loading.spec.js`](tests/ark-loading.spec.js) and run with the repo's
-Playwright setup:
+From the repository root:
 
 ```powershell
+npm install
+npx playwright install chromium
 npx playwright test ArkLoading/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains the code. The verses are from the King James Version.
