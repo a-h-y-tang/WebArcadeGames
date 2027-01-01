@@ -119,7 +119,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | 8-Ball Pool | [Pool/](Pool/) | Complete |
 | Berzerk | [Berzerk/](Berzerk/) | Complete |
 | Defender | [Defender/](Defender/) | Complete |
-| Tower Defense | [TowerDefense/](TowerDefense/) | Complete |
+| Tower Defense | [TowerDefense/](TowerDefense/) | In Progress |
 | Marble Shooter | [MarbleShooter/](MarbleShooter/) | Complete |
 | Slime Volley | [SlimeVolley/](SlimeVolley/) | Complete |
 | Marble Spiral | [MarbleSpiral/](MarbleSpiral/) | Complete |

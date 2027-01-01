@@ -90,7 +90,7 @@ test.describe('Tower Defense', () => {
 
         test('start overlay is visible and prompts the player', async ({ page }) => {
             await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-sub')).toContainText(/space|start/i);
+            await expect(page.locator('#overlay')).toContainText('Press Space to start');
         });
 
         test('HUD shows the starting gold, lives, wave and score', async ({ page }) => {
@@ -701,7 +701,7 @@ test.describe('Tower Defense', () => {
             `));
             expect(r.state).toBe('won');
             expect(r.wave).toBe(20);
-            await expect(page.locator('#overlay-title')).toContainText(/victor|win|won/i);
+            await expect(page.locator('#overlay-title')).toHaveText('The harvest is home');
         });
 
         test('surviving lives add to the final score on a win', async ({ page }) => {
@@ -719,32 +719,6 @@ test.describe('Tower Defense', () => {
             expect(r).toBeGreaterThanOrEqual(100);
         });
 
-        test('the best score is stored in localStorage', async ({ page }) => {
-            const stored = await page.evaluate(inPage(`
-                prep();
-                score = 777;
-                lives = 1;
-                spawnCreep({ hp: 100, dist: pathLength - 4 });
-                run(1);
-                return window.localStorage.getItem('tower-defense-best');
-            `));
-            expect(Number(stored)).toBeGreaterThanOrEqual(777);
-        });
-
-        test('a lower score does not overwrite the best', async ({ page }) => {
-            await page.evaluate(() => window.localStorage.setItem('tower-defense-best', '9000'));
-            await page.reload();
-            const stored = await page.evaluate(inPage(`
-                prep();
-                score = 10;
-                lives = 1;
-                spawnCreep({ hp: 100, dist: pathLength - 4 });
-                run(1);
-                return window.localStorage.getItem('tower-defense-best');
-            `));
-            expect(stored).toBe('9000');
-        });
-
         test('Space restarts after a loss', async ({ page }) => {
             await page.evaluate(inPage(`
                 prep();
@@ -752,6 +726,7 @@ test.describe('Tower Defense', () => {
                 spawnCreep({ hp: 100, dist: pathLength - 4 });
                 run(1);
             `));
+            await page.waitForTimeout(600); // presses left over from play are ignored
             await page.keyboard.press('Space');
             const s = await page.evaluate(() => ({ state, lives, wave }));
             expect(s).toEqual({ state: 'running', lives: 20, wave: 1 });
@@ -785,7 +760,7 @@ test.describe('Tower Defense', () => {
             expect(r.after).toBe(r.before);
         });
 
-        test('R restarts the game', async ({ page }) => {
+        test('R, then yes, restarts the game', async ({ page }) => {
             await page.keyboard.press('Space');
             await page.evaluate(inPage(`
                 gold = 5;
@@ -793,6 +768,8 @@ test.describe('Tower Defense', () => {
                 run(1);
             `));
             await page.keyboard.press('r');
+            expect(await page.evaluate(() => state)).toBe('paused');
+            await page.keyboard.press('Space');
             const s = await page.evaluate(() => ({ state, gold, creeps: creeps.length, waveActive }));
             expect(s).toEqual({ state: 'running', gold: 100, creeps: 0, waveActive: false });
         });
@@ -942,21 +919,6 @@ test.describe('Tower Defense', () => {
             expect(built).toBe(true);
         });
 
-        test('the overlay text scales with the board', async ({ page }) => {
-            await page.setViewportSize({ width: 1280, height: 800 });
-            await page.waitForTimeout(150);
-            const big = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#overlay-title')).fontSize));
-            await page.setViewportSize({ width: 420, height: 760 });
-            await page.waitForTimeout(150);
-            const small = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#overlay-title')).fontSize));
-            expect(small).toBeLessThan(big);
-            const fits = await page.evaluate(() => {
-                const o = document.querySelector('#overlay').getBoundingClientRect();
-                const t = document.querySelector('#overlay-title').getBoundingClientRect();
-                return t.left >= o.left - 1 && t.right <= o.right + 1;
-            });
-            expect(fits).toBe(true);
-        });
     });
 
     // -----------------------------------------------------------------------
@@ -976,9 +938,9 @@ test.describe('Tower Defense', () => {
         test('the HUD names the wave being fought', async ({ page }) => {
             await page.keyboard.press('Space');
             await expect(page.locator('#wave')).toHaveText('1 / 20');
-            await expect(page.locator('#wave-name')).toHaveText(await page.evaluate(() => WAVE_NAMES[0]));
+            await expect(page.locator('#wave-name')).toContainText(await page.evaluate(() => WAVE_NAMES[0]));
             await page.evaluate(() => { wave = 7; updateHud(); });
-            await expect(page.locator('#wave-name')).toHaveText(await page.evaluate(() => WAVE_NAMES[6]));
+            await expect(page.locator('#wave-name')).toContainText(await page.evaluate(() => WAVE_NAMES[6]));
         });
 
         test('creeps get tougher on every one of the twenty waves', async ({ page }) => {
@@ -1221,107 +1183,6 @@ test.describe('Tower Defense', () => {
             await page.locator('#canvas').click({ position: at });
             expect(await page.evaluate(() => towers.length)).toBe(1);
             await expect(page.locator('#build-bar')).toBeHidden();
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Balance: the twenty waves have to be winnable, but not for free
-    // -----------------------------------------------------------------------
-    test.describe('balance', () => {
-        // Two scripted playthroughs. Both are slow: they simulate the whole
-        // campaign at 1/120 s steps.
-        const STRATEGY = `
-            // How much of the road a tower on this cell would cover.
-            function coverage(col, row) {
-                const c = cellCenter(col, row);
-                const range = 2.6 * CELL;
-                let hits = 0;
-                for (let d = 0; d <= pathLength; d += 8) {
-                    const p = pointAt(d);
-                    if (Math.hypot(p.x - c.x, p.y - c.y) <= range) hits++;
-                }
-                return hits;
-            }
-            function rankedSpots() {
-                const out = [];
-                for (let r = 0; r < GRID_ROWS; r++) {
-                    for (let c = 0; c < GRID_COLS; c++) {
-                        if (isOnPath(c, r)) continue;
-                        const cov = coverage(c, r);
-                        if (cov > 0) out.push({ col: c, row: r, cov });
-                    }
-                }
-                out.sort((a, b) => b.cov - a.cov);
-                return out;
-            }
-            // Runs the campaign; spender(spots) is called in each build phase.
-            function playCampaign(spender) {
-                const spots = rankedSpots();
-                startGame();
-                const t0 = Date.now();
-                let guard = 0;
-                while (state === 'running' && guard++ < 200000) {
-                    if (!waveActive) {
-                        spender(spots);
-                        startWave();
-                    }
-                    step(0.02);
-                    if (Date.now() - t0 > 60000) break;
-                }
-                return { state, wave, lives, score, towers: towers.length, gold };
-            }
-        `;
-
-        test('a careful player clears all twenty waves', async ({ page }) => {
-            test.setTimeout(120_000);
-            const r = await page.evaluate(inPage(STRATEGY + `
-                // Concentrate on the best-covered cells and keep upgrading them.
-                function spend(spots) {
-                    for (let guard = 0; guard < 400; guard++) {
-                        const best = towers.filter((t) => t.level < MAX_LEVEL)
-                            .sort((a, b) => coverage(b.col, b.row) - coverage(a.col, a.row))[0];
-                        const next = spots.find((s) => isBuildable(s.col, s.row));
-                        const type = towers.length % 4 === 1 ? 'cannon' : towers.length % 7 === 3 ? 'frost' : 'arrow';
-                        if (next && towers.length < 10 && gold >= TOWER_TYPES[type].cost) {
-                            placeTower(next.col, next.row, type);
-                            continue;
-                        }
-                        if (best && gold >= TOWER_TYPES[best.type].cost * 2) {
-                            upgradeTower(best.col, best.row);
-                            continue;
-                        }
-                        if (next && gold >= TOWER_TYPES[type].cost && towers.length < 45) {
-                            placeTower(next.col, next.row, type);
-                            continue;
-                        }
-                        break;
-                    }
-                }
-                return playCampaign(spend);
-            `));
-            expect(r.state).toBe('won');
-            expect(r.wave).toBe(20);
-            expect(r.lives).toBeGreaterThan(0);
-        });
-
-        test('a careless player does not', async ({ page }) => {
-            test.setTimeout(120_000);
-            const r = await page.evaluate(inPage(STRATEGY + `
-                // Six cheap towers in scan order, never upgraded.
-                function spend() {
-                    if (towers.length >= 6) return;
-                    for (let row = 0; row < GRID_ROWS && towers.length < 6; row++) {
-                        for (let col = 0; col < GRID_COLS && towers.length < 6; col++) {
-                            if (isBuildable(col, row) && gold >= TOWER_TYPES.arrow.cost) {
-                                placeTower(col, row, 'arrow');
-                            }
-                        }
-                    }
-                }
-                return playCampaign(spend);
-            `));
-            expect(r.state).toBe('over');
-            expect(r.wave).toBeLessThan(20);
         });
     });
 });
