@@ -704,7 +704,7 @@
   {
     "id": "mahjong-solitaire",
     "name": "Mahjong Solitaire",
-    "description": "Match mahjong tiles to clear the board",
+    "description": "Take free pairs of matching tiles from twelve stacked boards. Every deal can be cleared",
     "category": "Puzzle",
     "dir": "MahjongSolitaire",
     "path": "games/MahjongSolitaire/index.html",
