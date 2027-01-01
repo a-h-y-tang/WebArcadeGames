@@ -1244,7 +1244,7 @@
   {
     "id": "tower-defense",
     "name": "Tower Defense",
-    "description": "Build and upgrade towers to stop twenty waves of creeps",
+    "description": "Build watchtowers to keep the harvest of twelve Bible places from locusts, foxes, boars and bears",
     "category": "Strategy",
     "dir": "TowerDefense",
     "path": "games/TowerDefense/index.html",

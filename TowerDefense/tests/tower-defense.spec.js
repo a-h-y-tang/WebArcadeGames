@@ -281,6 +281,7 @@ test.describe('Tower Defense', () => {
         });
 
         test('clicking a tower button selects that type', async ({ page }) => {
+            await page.keyboard.press('Space');
             await page.locator('#tower-cannon').click();
             expect(await page.evaluate(() => selectedType)).toBe('cannon');
             await expect(page.locator('#tower-arrow')).not.toHaveClass(/selected/);
