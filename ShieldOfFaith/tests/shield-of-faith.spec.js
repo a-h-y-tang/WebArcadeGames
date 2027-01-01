@@ -284,7 +284,7 @@ test.describe('signing', () => {
 });
 
 test.describe('any window', () => {
-    for (const [width, height] of [[1920, 1080], [1280, 720], [800, 1000], [700, 400]]) {
+    for (const [width, height] of [[1920, 1080], [1280, 720], [800, 1000], [700, 400], [500, 700]]) {
         test(`${width}×${height}: all of it shows, as large as it can, and sharp`, async ({ page }) => {
             await page.setViewportSize({ width, height });
             await open(page);

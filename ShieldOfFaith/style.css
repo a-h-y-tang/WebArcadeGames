@@ -126,6 +126,10 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
+/* The line of keys does not wrap, and would push the page wider than the window. */
+@media (max-width: 640px) {
+    #controls-hint { display: none; }
+}
 @media (max-width: 480px) {
     .stat.best { display: none; } /* it is on the menu, under High scores */
 }

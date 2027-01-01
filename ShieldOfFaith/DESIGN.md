@@ -59,7 +59,7 @@ The field is 600 × 500 units, whatever size it is drawn, and the clock moves in
 one dart, about twice a second, some way off the mark. Starting each place with six
 villages it keeps all six in the first and at least three, on average, in every other. It
 finishes a whole journey about four times in ten. Someone quicker finishes nearly always,
-someone slower gets to the ninth or tenth place.
+someone slower often comes as far as the tenth or eleventh place.
 
 ## Controls
 
