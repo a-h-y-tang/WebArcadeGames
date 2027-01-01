@@ -947,7 +947,7 @@
   {
     "id": "promised-land",
     "name": "Promised Land",
-    "description": "Fence off the land while the whirlwind and the little foxes hunt you",
+    "description": "Fence off twelve lands from the book of Joshua while the whirlwind and the little foxes hunt you",
     "category": "Action",
     "dir": "PromisedLand",
     "path": "games/PromisedLand/index.html",

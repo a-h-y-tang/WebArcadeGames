@@ -1,31 +1,29 @@
 /**
- * Plays one land by the rules, with three lives. Runs in the page. It only ever
+ * Plays one land by the rules, with three lives. Runs in the page. `luck` changes what
+ * the whirlwind and the foxes do from then on. It only ever
  * fences plain oblongs off the edge it stands on: out, along, and back in. It picks
  * the biggest one the whirlwind cannot reach in time, and otherwise walks away from
  * the foxes.
  */
-function botPlays(n) {
+function botPlays([n, luck]) {
     autoRun = false;
     startGame(n);
+    rngState += luck * 104729;
     let steps = 0;
     let deaths = 0;
     const WAYS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
     const nameOf = ([dx, dy]) => Object.keys(WAYS).find((k) => WAYS[k][0] === dx && WAYS[k][1] === dy);
 
-    /** Takes one lattice step by holding a key. False if the marker did not get there. */
+    /** Takes one lattice step by tapping a key. False if the marker did not get there. */
     function go(way) {
         const [px, py, had] = [player.px, player.py, lives];
-        steerClear();
         press(nameOf(way));
+        release(nameOf(way));
         for (let i = 0; i < 40 && state === 'running' && lives === had; i++) {
             stepGame(DT);
             steps++;
-            if (player.px !== px || player.py !== py) {
-                steerClear();
-                return lives === had;
-            }
+            if (player.px !== px || player.py !== py) return lives === had;
         }
-        steerClear();
         if (lives < had) deaths++;
         return false;
     }
@@ -77,9 +75,17 @@ function botPlays(n) {
         }
         // Walk on, away from the foxes, and not to and fro.
         const ways = DIRS.filter(([dx, dy]) => isBorderEdge(player.px, player.py, dx, dy));
+        // How near the foxes come to where each way leads, over the next ten steps.
         const worth = ([dx, dy]) => {
-            const ahead = foxGap(player.px + dx * 3, player.py + dy * 3);
-            return Math.min(ahead, 14) + (dx === player.dirx && dy === player.diry ? 3 : 0);
+            let [x, y, near] = [player.px, player.py, 99];
+            let way = [dx, dy];
+            for (let i = 1; i <= 10 && way; i++) {
+                x += way[0]; y += way[1];
+                near = Math.min(near, foxGap(x, y) + i * 0.5);
+                const from = way;
+                way = DIRS.find((w) => isBorderEdge(x, y, ...w) && !(w[0] === -from[0] && w[1] === -from[1]));
+            }
+            return near + (dx === player.dirx && dy === player.diry ? 2 : 0);
         };
         ways.sort((a, b) => worth(b) - worth(a));
         if (!ways.length || !go(ways[0])) {

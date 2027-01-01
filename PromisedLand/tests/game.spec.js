@@ -40,9 +40,13 @@ test.describe('the menu', () => {
     test('any land reached can be chosen, by button or arrow key', async ({ page }) => {
         await open(page, { 'promised-land-reached': '3' });
         await expect(page.locator('#pick-name')).toHaveText(/^3\. /);
-        await page.locator('#btn-next').click();
+        await expect(page.locator('#btn-next')).toHaveAttribute('aria-disabled', 'true');
+        await page.keyboard.press('ArrowRight');
         await expect(page.locator('#pick-name')).toHaveText(/^3\. /);
+        await page.locator('#btn-prev').click();
         await page.keyboard.press('ArrowLeft');
+        await expect(page.locator('#pick-name')).toHaveText(/^1\. /);
+        await page.keyboard.press('ArrowRight');
         await expect(page.locator('#pick-name')).toHaveText(/^2\. /);
         await page.keyboard.press('Space');
         expect(await read(page, () => [state, level])).toEqual(['running', 2]);
@@ -109,6 +113,15 @@ test.describe('pausing and keys', () => {
         expect(await slow()).toBe(true);
         await page.keyboard.up('KeyZ');
         expect(await slow()).toBe(false);
+    });
+
+    test('Shift held from one land into the next still draws slowly', async ({ page }) => {
+        await open(page);
+        await startFrozen(page);
+        await page.keyboard.down('ShiftLeft');
+        await clearLand(page);
+        await read(page, () => nextLevel());
+        expect(await read(page, () => steer.slow)).toBe(true);
     });
 
     test('Space still held when play stops does not skip the result', async ({ page }) => {

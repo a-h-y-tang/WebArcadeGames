@@ -1,26 +1,20 @@
-// Promised Land — claim the land by fencing off fields while the whirlwind
-// (`qix`), the little foxes (`sparx`) and a brushfire (`fuse`) try to stop you.
+// Promised Land: the rules. Claim the land by fencing off fields while the
+// whirlwind, the little foxes and a brushfire try to stop you.
 //
-// Two coordinate systems do all the work: CELLS (60x60, 10px each, one byte of
-// `claimed` apiece) and the LATTICE POINTS between them, which is where the
-// marker, the Sparx and every stix vertex live. A lattice edge is flanked by
-// exactly two cells and that pair decides what may happen on it — see
-// DESIGN.md.
+// Two coordinate systems do all the work: CELLS (60x60, one byte of `claimed`
+// apiece) and the LATTICE POINTS between them, which is where the marker, the foxes
+// and every corner of the fence live. A lattice edge is flanked by exactly two cells,
+// and that pair decides what may happen on it: see DESIGN.md.
 //
-// The simulation runs on a fixed timestep through stepGame(), and the
-// interesting state (state, player, stix, claimed, qix, sparx, fuse) is kept at
-// the top level on purpose: the Playwright suite drives the game through
-// exactly these names.
+// Everything moves through stepGame(), a fixed step at a time, and the state is kept
+// at the top level on purpose: the tests drive the game through these names. Nothing
+// here draws or touches the page, but for updateHud(), say(), showScreen() and
+// hideOverlay() in ui.js.
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-
-const CELL = 10;
+const CELL = 10;                     // units; draw.js scales them to the screen
 const GRID_W = 60;
 const GRID_H = 60;
 const TOTAL_CELLS = GRID_W * GRID_H;
-const W = canvas.width;              // 600
-const H = canvas.height;             // 600
 const DT = 1 / 120;                  // fixed simulation timestep, seconds
 
 const TARGET_PERCENT = 75;           // claimed share that clears a level
@@ -32,69 +26,63 @@ const BOUNDARY_SPEED = 16;           // lattice cells per second
 const DRAW_FAST = 16;                // drawing at x1 points
 const DRAW_SLOW = 8;                 // drawing at x2 points
 
-const FUSE_DELAY = 0.35;             // seconds of standing still before it lights
-const FUSE_SPEED = 6;                // cells per second along the stix
-const FUSE_BITE = 0.35;              // cells of reach when it catches up
+const FIRE_DELAY = 0.35;             // seconds of standing still before it lights
+const FIRE_SPEED = 6;                // cells per second along the fence
+const FIRE_BITE = 0.35;              // cells of reach when it catches up
 
-const QIX_LEN = 56;                  // px, the longest the creature stretches
-const QIX_MIN = QIX_LEN * 0.35;
-const QIX_BASE_SPEED = 70;           // px/s at level 1
-const QIX_LEVEL_SPEED = 8;           // px/s added per level
-const QIX_TRAIL = 28;                // remembered segments, cosmetic only
+const WIND_LEN = 56;                 // units, the longest it stretches
+const WIND_MIN = WIND_LEN * 0.35;
+const WIND_BASE_SPEED = 70;          // units/s at level 1
+const WIND_LEVEL_SPEED = 8;          // units/s added per level
+const WIND_TRAIL = 28;               // remembered segments, cosmetic only
 
-const SPARX_BASE = 2;                // at level 1
-const SPARX_MAX = 5;
-const SPARX_SPEED = 11;              // cells per second
-const SPARX_TOUCH = 0.7;             // cells of reach
-const SPARX_STRAIGHT = 0.75;         // chance of ignoring the marker at a junction
-
-const BEST_KEY = 'qix-best';
-
-const COL = {
-    claimed: '#1f4d2b',              // green pasture
-    claimedEdge: '#4d8f4f',
-    frame: '#a87b3f',                // wooden fence
-    stix: '#fde68a',                 // the new fence line
-    marker: '#f8fafc',
-    qix: '#cbd5e1',                  // the whirlwind
-    sparx: '#f97316',                // the little foxes
-    fuse: '#fb7185',
-};
+const FOX_BASE = 2;                  // at level 1
+const FOX_MAX = 5;
+const FOX_SPEED = 11;                // cells per second
+const FOX_TOUCH = 0.7;               // cells of reach
+const FOX_STRAIGHT = 0.75;           // chance of ignoring the marker at a junction
 
 // --- state -----------------------------------------------------------------
 
 let state = 'idle';                  // idle | running | paused | levelclear | gameover
 let score = 0;
-let level = 1;
+let level = 1;                       // which land, from 1
 let lives = START_LIVES;
 let best = loadBest();
+let reached = loadReached();         // the last land that may be chosen on the menu
+let won = false;                     // the game ended with every land claimed
 let claimed = new Uint8Array(TOTAL_CELLS);
+let natural = new Uint8Array(TOTAL_CELLS); // water and rock: claimed from the start, and not counted
 let claimedCells = 0;
-let stix = [];                       // lattice points of the line being drawn
+let naturalCells = 0;
+let groundVersion = 0;               // goes up when the ground changes: draw.js keeps a picture of it
+let fence = [];                      // lattice points of the line being drawn
 let drawing = false;
-let drawSlow = false;                // Shift held: half speed, double points
-let drawMultiplier = 1;              // captured when a line starts
+let drawMultiplier = 1;              // 2 while the whole fence so far was drawn slowly
 let autoRun = true;                  // the animation loop only simulates while true
 let deathFlash = 0;                  // seconds of screen flash left, cosmetic
 let claimFlash = [];                 // { cells, life } highlights, cosmetic
 
-const player = { px: 0, py: 0, dirx: 0, diry: 0, t: 0, moving: false };
+const player = { px: 0, py: 0, dirx: 0, diry: 0, t: 0, moving: false, slow: false };
 // A rigid segment: centre, heading, spin, breathing length, plus the two
 // endpoints kept in sync for collision tests and drawing.
-const qix = {
+const whirlwind = {
     x: 0, y: 0, vx: 0, vy: 0,
-    angle: 0, spin: 0, len: QIX_LEN, phase: 0, breath: 0,
+    angle: 0, spin: 0, len: WIND_LEN, phase: 0, breath: 0,
     p1: { x: 0, y: 0 },
     p2: { x: 0, y: 0 },
     trail: [],
 };
-const sparx = [];
-const fuse = { active: false, idx: 0, t: 0, idle: 0 };
+const foxes = [];
+const fire = { active: false, idx: 0, t: 0, idle: 0 };
 
-const keys = Object.create(null);
-const dirStack = [];                 // direction key codes, most recent last
+// What the player asks for. `held` has the newest way last. `tap` is a way pressed
+// since the marker was last at a lattice point: without it, a tap shorter than one
+// cell would be lost.
+const steer = { held: [], tap: null, slow: false };
+const WAYS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
-// A seeded generator so a level plays out the same way twice.
+// A seeded generator, so that a land starts the same way each time.
 const RNG_SEED = 20251024;
 let rngState = RNG_SEED;
 function rand() {
@@ -109,24 +97,28 @@ function inGrid(cx, cy) {
 }
 
 // Everything outside the grid counts as claimed, which removes the bounds
-// checks from movement, flood filling and the Qix's bounces.
+// checks from movement, flood filling and the whirlwind's bounces.
 function isClaimed(cx, cy) {
     return !inGrid(cx, cy) || claimed[cy * GRID_W + cx] === 1;
 }
 
 function setClaimed(cx, cy, value) {
-    if (inGrid(cx, cy)) claimed[cy * GRID_W + cx] = value ? 1 : 0;
+    if (!inGrid(cx, cy)) return;
+    claimed[cy * GRID_W + cx] = value ? 1 : 0;
+    groundVersion++;
 }
 
 function recountClaimed() {
     let n = 0;
     for (let i = 0; i < TOTAL_CELLS; i++) if (claimed[i] === 1) n++;
     claimedCells = n;
+    groundVersion++;
     return n;
 }
 
+/** The share of the land that is yours. Water and rock are left out of the sum. */
 function claimedPercent() {
-    return (claimedCells / TOTAL_CELLS) * 100;
+    return ((claimedCells - naturalCells) / (TOTAL_CELLS - naturalCells)) * 100;
 }
 
 function cellOf(point) {
@@ -164,7 +156,7 @@ function isBoundaryPoint(px, py) {
 }
 
 // An edge with claimed ground on exactly one side: walkable, and the only kind
-// of edge a Sparx ever travels.
+// of edge a fox ever travels.
 function isBorderEdge(px, py, dx, dy) {
     const nx = px + dx;
     const ny = py + dy;
@@ -181,8 +173,8 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 // --- the marker ------------------------------------------------------------
 
-function stixHas(x, y) {
-    return stix.some((p) => p.x === x && p.y === y);
+function fenceHas(x, y) {
+    return fence.some((p) => p.x === x && p.y === y);
 }
 
 // Would leaving in this direction put the marker into open space, i.e. begin a
@@ -200,7 +192,7 @@ function canMove(dx, dy) {
     const [a, b] = flankClaimed(player.px, player.py, dx, dy);
     if (a && b) return false;                   // solid ground, never passable
     if (drawing) {
-        if (stixHas(nx, ny)) return false;      // no crossing or doubling back
+        if (fenceHas(nx, ny)) return false;      // no crossing or doubling back
         return !a && !b;                        // a line only runs through open space
     }
     return true;                                // boundary walk, or a new line
@@ -210,10 +202,13 @@ function beginMove(dx, dy) {
     if (!canMove(dx, dy)) return false;
     if (!drawing && startsLine(dx, dy)) {
         drawing = true;
-        stix = [{ x: player.px, y: player.py }];
-        drawMultiplier = drawSlow ? 2 : 1;
-        resetFuse();
+        fence = [{ x: player.px, y: player.py }];
+        drawMultiplier = 2;
+        resetFire();
     }
+    // Settled a cell at a time, so that it does not matter which key comes up first.
+    player.slow = steer.slow;
+    if (!player.slow) drawMultiplier = 1;
     player.dirx = dx;
     player.diry = dy;
     player.t = 0;
@@ -228,7 +223,7 @@ function arrive() {
     player.t = 0;
     player.moving = false;
     if (drawing) {
-        stix.push({ x: player.px, y: player.py });
+        fence.push({ x: player.px, y: player.py });
         if (isBoundaryPoint(player.px, player.py)) closeLoop();
     }
 }
@@ -248,8 +243,8 @@ function setPlayerAt(px, py) {
     player.t = 0;
     player.moving = false;
     drawing = false;
-    stix = [];
-    resetFuse();
+    fence = [];
+    resetFire();
 }
 
 function playerLattice() {
@@ -262,7 +257,7 @@ function playerPos() {
 }
 
 // The walkable boundary point furthest from everything in `avoid`, which is
-// how both the marker and a stranded Sparx find somewhere fair to reappear.
+// how both the marker and a stranded fox find somewhere fair to reappear.
 function farthestBoundaryPoint(avoid) {
     let bestPoint = { px: 1, py: 1 };
     let bestScore = -1;
@@ -283,7 +278,7 @@ function farthestBoundaryPoint(avoid) {
 // Where the marker reappears after a death, and where it is nudged to when a
 // claim fills in the ground it was standing on.
 function findSafePoint() {
-    return farthestBoundaryPoint(sparx.map(sparxLattice));
+    return farthestBoundaryPoint(foxes.map(foxLattice));
 }
 
 function ensurePlayerFree() {
@@ -295,30 +290,30 @@ function ensurePlayerFree() {
 // --- claiming --------------------------------------------------------------
 
 // Key for the lattice edge between two neighbouring cells, used to make the
-// stix a wall that the flood fill cannot step through.
+// fence a wall that the flood fill cannot step through.
 function edgeKeyBetween(cx, cy, nx, ny) {
     if (cy === ny) return 'v:' + Math.max(cx, nx) + ',' + cy;
     return 'h:' + cx + ',' + Math.max(cy, ny);
 }
 
-function stixEdgeKeys() {
+function fenceEdgeKeys() {
     const keysOut = new Set();
-    for (let i = 0; i < stix.length - 1; i++) {
-        const a = stix[i];
-        const b = stix[i + 1];
+    for (let i = 0; i < fence.length - 1; i++) {
+        const a = fence[i];
+        const b = fence[i + 1];
         if (a.y === b.y) keysOut.add('h:' + Math.min(a.x, b.x) + ',' + a.y);
         else keysOut.add('v:' + a.x + ',' + Math.min(a.y, b.y));
     }
     return keysOut;
 }
 
-// Flood fill the open cells with the stix acting as a wall, then claim every
-// region that does not hold the Qix.
+// Flood fill the open cells with the fence acting as a wall, then claim every
+// region that does not hold the whirlwind.
 function closeLoop() {
-    const walls = stixEdgeKeys();
+    const walls = fenceEdgeKeys();
     const seen = new Int8Array(TOTAL_CELLS);
     const spared = new Set();
-    for (const p of [qix.p1, qix.p2, { x: (qix.p1.x + qix.p2.x) / 2, y: (qix.p1.y + qix.p2.y) / 2 }]) {
+    for (const p of [whirlwind.p1, whirlwind.p2, { x: (whirlwind.p1.x + whirlwind.p2.x) / 2, y: (whirlwind.p1.y + whirlwind.p2.y) / 2 }]) {
         const c = cellOf(p);
         if (inGrid(c.cx, c.cy)) spared.add(c.cy * GRID_W + c.cx);
     }
@@ -330,11 +325,11 @@ function closeLoop() {
         const region = [];
         const queue = [start];
         seen[start] = 1;
-        let holdsQix = false;
+        let holdsWhirlwind = false;
         while (queue.length) {
             const at = queue.pop();
             region.push(at);
-            if (spared.has(at)) holdsQix = true;
+            if (spared.has(at)) holdsWhirlwind = true;
             const cx = at % GRID_W;
             const cy = (at - cx) / GRID_W;
             for (const [dx, dy] of DIRS) {
@@ -348,109 +343,108 @@ function closeLoop() {
                 queue.push(ni);
             }
         }
-        if (!holdsQix) {
+        if (!holdsWhirlwind) {
             for (const i of region) claimed[i] = 1;
             gained += region.length;
             gainedCells.push(...region);
         }
     }
 
-    stix = [];
+    fence = [];
     drawing = false;
-    resetFuse();
+    resetFire();
 
     if (gained > 0) {
+        const points = gained * POINTS_PER_CELL * drawMultiplier;
         claimedCells += gained;
-        score += gained * POINTS_PER_CELL * drawMultiplier;
+        groundVersion++;
+        score += points;
         claimFlash.push({ cells: gainedCells, life: 0.45 });
+        say(`${points} points${drawMultiplier > 1 ? ', doubled for a slow fence' : ''}`);
     }
     ensurePlayerFree();
 
-    if (claimedPercent() >= TARGET_PERCENT) {
-        score += LEVEL_BONUS;
-        state = 'levelclear';
-        showOverlay('LEVEL ' + level + ' CLEAR', 'Score ' + score, 'Press Space for level ' + (level + 1));
-    }
+    if (claimedPercent() >= TARGET_PERCENT) clearLevel();
     updateHud();
 }
 
-// --- the Qix ---------------------------------------------------------------
+// --- the whirlwind ---------------------------------------------------------------
 
-// The creature is a rigid segment: a drifting centre, a spin and a breathing
+// The whirlwind is a rigid segment: a drifting centre, a spin and a breathing
 // length. Keeping it rigid means a single test — are both ends on open ground? —
 // decides whether a frame is allowed, so it can never end up inside claimed
-// territory and can never stretch past QIX_LEN.
+// territory and can never stretch past WIND_LEN.
 
-function qixSpeed() {
-    return QIX_BASE_SPEED + (level - 1) * QIX_LEVEL_SPEED;
+function whirlwindSpeed() {
+    return WIND_BASE_SPEED + (level - 1) * WIND_LEVEL_SPEED;
 }
 
-function qixEnd(cx, cy, angle, len, side) {
+function whirlwindEnd(cx, cy, angle, len, side) {
     return { x: cx + Math.cos(angle) * len * 0.5 * side, y: cy + Math.sin(angle) * len * 0.5 * side };
 }
 
-function syncQixEnds() {
-    const a = qixEnd(qix.x, qix.y, qix.angle, qix.len, -1);
-    const b = qixEnd(qix.x, qix.y, qix.angle, qix.len, 1);
-    qix.p1.x = a.x;
-    qix.p1.y = a.y;
-    qix.p2.x = b.x;
-    qix.p2.y = b.y;
+function syncWhirlwindEnds() {
+    const a = whirlwindEnd(whirlwind.x, whirlwind.y, whirlwind.angle, whirlwind.len, -1);
+    const b = whirlwindEnd(whirlwind.x, whirlwind.y, whirlwind.angle, whirlwind.len, 1);
+    whirlwind.p1.x = a.x;
+    whirlwind.p1.y = a.y;
+    whirlwind.p2.x = b.x;
+    whirlwind.p2.y = b.y;
 }
 
 function endsOpen(cx, cy, angle, len) {
-    const a = qixEnd(cx, cy, angle, len, -1);
-    const b = qixEnd(cx, cy, angle, len, 1);
+    const a = whirlwindEnd(cx, cy, angle, len, -1);
+    const b = whirlwindEnd(cx, cy, angle, len, 1);
     return cellOpenAt(a.x, a.y) && cellOpenAt(b.x, b.y);
 }
 
-// Place the creature across two points and leave it completely still, which is
+// Place it across two points and leave it completely still, which is
 // what the tests use to put it somewhere known.
-function setQix(x1, y1, x2, y2) {
-    qix.x = (x1 + x2) / 2;
-    qix.y = (y1 + y2) / 2;
-    qix.len = Math.hypot(x2 - x1, y2 - y1);
-    qix.angle = Math.atan2(y2 - y1, x2 - x1);
-    qix.vx = 0;
-    qix.vy = 0;
-    qix.spin = 0;
-    qix.breath = 0;
-    qix.phase = 0;
-    qix.trail.length = 0;
-    syncQixEnds();
+function setWhirlwind(x1, y1, x2, y2) {
+    whirlwind.x = (x1 + x2) / 2;
+    whirlwind.y = (y1 + y2) / 2;
+    whirlwind.len = Math.hypot(x2 - x1, y2 - y1);
+    whirlwind.angle = Math.atan2(y2 - y1, x2 - x1);
+    whirlwind.vx = 0;
+    whirlwind.vy = 0;
+    whirlwind.spin = 0;
+    whirlwind.breath = 0;
+    whirlwind.phase = 0;
+    whirlwind.trail.length = 0;
+    syncWhirlwindEnds();
 }
 
-function stepQix(dt) {
-    let len = qix.len;
-    if (qix.breath !== 0) {
-        qix.phase += qix.breath * dt;
-        len = QIX_MIN + (QIX_LEN - QIX_MIN) * (0.5 + 0.5 * Math.sin(qix.phase));
+function stepWhirlwind(dt) {
+    let len = whirlwind.len;
+    if (whirlwind.breath !== 0) {
+        whirlwind.phase += whirlwind.breath * dt;
+        len = WIND_MIN + (WIND_LEN - WIND_MIN) * (0.5 + 0.5 * Math.sin(whirlwind.phase));
     }
-    const nx = qix.x + qix.vx * dt;
-    const ny = qix.y + qix.vy * dt;
-    const na = qix.angle + qix.spin * dt;
+    const nx = whirlwind.x + whirlwind.vx * dt;
+    const ny = whirlwind.y + whirlwind.vy * dt;
+    const na = whirlwind.angle + whirlwind.spin * dt;
 
     if (endsOpen(nx, ny, na, len)) {
-        qix.x = nx;
-        qix.y = ny;
-        qix.angle = na;
-        qix.len = len;
-    } else if (endsOpen(nx, ny, qix.angle, qix.len)) {
-        qix.x = nx;                     // the drift is fine, the turn was not
-        qix.y = ny;
+        whirlwind.x = nx;
+        whirlwind.y = ny;
+        whirlwind.angle = na;
+        whirlwind.len = len;
+    } else if (endsOpen(nx, ny, whirlwind.angle, whirlwind.len)) {
+        whirlwind.x = nx;                     // the drift is fine, the turn was not
+        whirlwind.y = ny;
     } else {
         // Turn back the way it came with a small random kick, so it never
         // settles into an orbit and never grinds against a wall.
-        const speed = Math.hypot(qix.vx, qix.vy) || qixSpeed();
-        const away = Math.atan2(qix.y - ny, qix.x - nx) + (rand() - 0.5) * 1.2;
-        qix.vx = Math.cos(away) * speed;
-        qix.vy = Math.sin(away) * speed;
-        qix.spin = -qix.spin;
+        const speed = Math.hypot(whirlwind.vx, whirlwind.vy) || whirlwindSpeed();
+        const away = Math.atan2(whirlwind.y - ny, whirlwind.x - nx) + (rand() - 0.5) * 1.2;
+        whirlwind.vx = Math.cos(away) * speed;
+        whirlwind.vy = Math.sin(away) * speed;
+        whirlwind.spin = -whirlwind.spin;
     }
 
-    syncQixEnds();
-    qix.trail.push({ x1: qix.p1.x, y1: qix.p1.y, x2: qix.p2.x, y2: qix.p2.y });
-    if (qix.trail.length > QIX_TRAIL) qix.trail.shift();
+    syncWhirlwindEnds();
+    whirlwind.trail.push({ x1: whirlwind.p1.x, y1: whirlwind.p1.y, x2: whirlwind.p2.x, y2: whirlwind.p2.y });
+    if (whirlwind.trail.length > WIND_TRAIL) whirlwind.trail.shift();
 }
 
 function orient(a, b, c) {
@@ -480,20 +474,20 @@ function segIntersect(a, b, c, d) {
 
 // Pixel-space points of the line being drawn, including the part under the
 // marker as it moves.
-function stixPixels() {
-    const pts = stix.map((p) => ({ x: p.x * CELL, y: p.y * CELL }));
+function fencePixels() {
+    const pts = fence.map((p) => ({ x: p.x * CELL, y: p.y * CELL }));
     if (player.moving) pts.push(playerPos());
     return pts;
 }
 
-function qixHitsStix() {
-    if (!drawing || stix.length === 0) return false;
-    const pts = stixPixels();
+function whirlwindHitsFence() {
+    if (!drawing || fence.length === 0) return false;
+    const pts = fencePixels();
     for (let i = 0; i < pts.length - 1; i++) {
-        if (segIntersect(qix.p1, qix.p2, pts[i], pts[i + 1])) return true;
+        if (segIntersect(whirlwind.p1, whirlwind.p2, pts[i], pts[i + 1])) return true;
     }
     // A stationary marker is a zero-length segment, so check the point itself.
-    return pointNearSegment(playerPos(), qix.p1, qix.p2) < CELL * 0.5;
+    return pointNearSegment(playerPos(), whirlwind.p1, whirlwind.p2) < CELL * 0.5;
 }
 
 function pointNearSegment(p, a, b) {
@@ -504,25 +498,25 @@ function pointNearSegment(p, a, b) {
     return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
 }
 
-// --- Sparx -----------------------------------------------------------------
+// --- foxes -----------------------------------------------------------------
 
-function makeSparx(px, py, dirx, diry) {
-    return { px, py, dirx, diry, t: 0, speed: SPARX_SPEED };
+function makeFox(px, py, dirx, diry) {
+    return { px, py, dirx, diry, t: 0, speed: FOX_SPEED };
 }
 
-function sparxLattice(s) {
+function foxLattice(s) {
     return { x: s.px + s.dirx * s.t, y: s.py + s.diry * s.t };
 }
 
-function sparxPos(s) {
-    const l = sparxLattice(s);
+function foxPos(s) {
+    const l = foxLattice(s);
     return { x: l.x * CELL, y: l.y * CELL };
 }
 
-// Pick the next edge at a lattice point: keep going straight most of the time,
+// Picks the next edge at a lattice point: keep going straight most of the time,
 // otherwise close on the marker. Claiming land rewrites the boundary under a
-// Sparx's feet, so a stranded one is moved somewhere legal.
-function steerSparx(s) {
+// fox's feet, so a stranded one is moved somewhere legal.
+function steerFox(s) {
     const open = DIRS.filter(([dx, dy]) => isBorderEdge(s.px, s.py, dx, dy));
     let choices = open.filter(([dx, dy]) => !(dx === -s.dirx && dy === -s.diry));
     if (!choices.length) choices = open;
@@ -538,7 +532,7 @@ function steerSparx(s) {
     }
     const straight = choices.find(([dx, dy]) => dx === s.dirx && dy === s.diry);
     let pick;
-    if (straight && rand() < SPARX_STRAIGHT) {
+    if (straight && rand() < FOX_STRAIGHT) {
         pick = straight;
     } else {
         const goal = playerLattice();
@@ -556,10 +550,10 @@ function steerSparx(s) {
     s.diry = pick[1];
 }
 
-function stepSparx(s, dt) {
+function stepFox(s, dt) {
     if (!isBorderEdge(s.px, s.py, s.dirx, s.diry)) {
         s.t = 0;
-        steerSparx(s);
+        steerFox(s);
         if (!isBorderEdge(s.px, s.py, s.dirx, s.diry)) return;
     }
     s.t += s.speed * dt;
@@ -567,7 +561,7 @@ function stepSparx(s, dt) {
         s.t -= 1;
         s.px += s.dirx;
         s.py += s.diry;
-        steerSparx(s);
+        steerFox(s);
         if (!isBorderEdge(s.px, s.py, s.dirx, s.diry)) {
             s.t = 0;
             break;
@@ -575,64 +569,64 @@ function stepSparx(s, dt) {
     }
 }
 
-function sparxTouchesPlayer() {
+function foxTouchesPlayer() {
     const p = playerLattice();
-    return sparx.some((s) => {
-        const l = sparxLattice(s);
-        return Math.hypot(l.x - p.x, l.y - p.y) <= SPARX_TOUCH;
+    return foxes.some((s) => {
+        const l = foxLattice(s);
+        return Math.hypot(l.x - p.x, l.y - p.y) <= FOX_TOUCH;
     });
 }
 
-// --- the fuse --------------------------------------------------------------
+// --- the brushfire --------------------------------------------------------------
 
-function resetFuse() {
-    fuse.active = false;
-    fuse.idx = 0;
-    fuse.t = 0;
-    fuse.idle = 0;
+function resetFire() {
+    fire.active = false;
+    fire.idx = 0;
+    fire.t = 0;
+    fire.idle = 0;
 }
 
-function fuseLattice() {
-    if (!stix.length) return playerLattice();
-    if (fuse.idx >= stix.length - 1) {
-        const a = stix[stix.length - 1];
+function fireLattice() {
+    if (!fence.length) return playerLattice();
+    if (fire.idx >= fence.length - 1) {
+        const a = fence[fence.length - 1];
         const b = playerLattice();
-        const k = Math.min(1, fuse.t);
+        const k = Math.min(1, fire.t);
         return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
     }
-    const a = stix[fuse.idx];
-    const b = stix[fuse.idx + 1];
-    return { x: a.x + (b.x - a.x) * fuse.t, y: a.y + (b.y - a.y) * fuse.t };
+    const a = fence[fire.idx];
+    const b = fence[fire.idx + 1];
+    return { x: a.x + (b.x - a.x) * fire.t, y: a.y + (b.y - a.y) * fire.t };
 }
 
-function stepFuse(dt) {
+function stepFire(dt) {
     if (!drawing) {
-        resetFuse();
+        resetFire();
         return false;
     }
     if (player.moving) {
-        fuse.idle = 0;
+        fire.idle = 0;
         return false;
     }
-    fuse.idle += dt;
-    if (!fuse.active) {
-        if (fuse.idle < FUSE_DELAY) return false;
-        fuse.active = true;
+    fire.idle += dt;
+    if (!fire.active) {
+        if (fire.idle < FIRE_DELAY) return false;
+        fire.active = true;
     }
-    fuse.t += FUSE_SPEED * dt;
-    while (fuse.t >= 1 && fuse.idx < stix.length - 1) {
-        fuse.t -= 1;
-        fuse.idx++;
+    fire.t += FIRE_SPEED * dt;
+    while (fire.t >= 1 && fire.idx < fence.length - 1) {
+        fire.t -= 1;
+        fire.idx++;
     }
-    if (fuse.idx >= stix.length - 1 && fuse.t >= 1) return true;
-    const f = fuseLattice();
+    if (fire.idx >= fence.length - 1 && fire.t >= 1) return true;
+    const f = fireLattice();
     const p = playerLattice();
-    return Math.hypot(f.x - p.x, f.y - p.y) <= FUSE_BITE;
+    return Math.hypot(f.x - p.x, f.y - p.y) <= FIRE_BITE;
 }
 
 // --- level life cycle ------------------------------------------------------
 
-const SPARX_SPAWNS = [
+const FOX_SPAWNS = [
     [1, 1, 1, 0],
     [GRID_W - 1, GRID_H - 1, -1, 0],
     [GRID_W - 1, 1, 0, 1],
@@ -640,120 +634,188 @@ const SPARX_SPAWNS = [
     [1, Math.floor(GRID_H / 2), 0, 1],
 ];
 
-function resetLevel() {
+const foxCount = () => Math.min(FOX_BASE + level - 1, FOX_MAX);
+
+/** The point of the edge nearest to (px, py), which water or rock may have covered. */
+function nearestBorderPoint(px, py) {
+    let found = null;
+    let gap = Infinity;
+    for (let y = 0; y <= GRID_H; y++) {
+        for (let x = 0; x <= GRID_W; x++) {
+            const d = Math.hypot(x - px, y - py);
+            if (d < gap && hasBorderEdge(x, y)) {
+                gap = d;
+                found = { px: x, py: y };
+            }
+        }
+    }
+    return found;
+}
+
+/** Owns the border, and takes the land's water and rock out of play. */
+function layGround() {
     claimed = new Uint8Array(TOTAL_CELLS);
-    for (let x = 0; x < GRID_W; x++) {
-        for (let y = 0; y < GRID_H; y++) {
-            if (x === 0 || y === 0 || x === GRID_W - 1 || y === GRID_H - 1) setClaimed(x, y, true);
+    natural = new Uint8Array(TOTAL_CELLS);
+    for (const { rect: [x0, x1, y0, y1] } of LANDS[level - 1].ground) {
+        for (let y = y0; y <= y1; y++) {
+            for (let x = x0; x <= x1; x++) natural[y * GRID_W + x] = 1;
+        }
+    }
+    naturalCells = natural.reduce((sum, n) => sum + n, 0);
+    for (let y = 0; y < GRID_H; y++) {
+        for (let x = 0; x < GRID_W; x++) {
+            const border = x === 0 || y === 0 || x === GRID_W - 1 || y === GRID_H - 1;
+            if (border || natural[y * GRID_W + x]) setClaimed(x, y, true);
         }
     }
     recountClaimed();
+}
 
-    setPlayerAt(Math.floor(GRID_W / 2), 1);
-    drawSlow = false;
+function resetLevel() {
+    rngState = RNG_SEED + (level - 1) * 7919;
+    layGround();
+
+    const from = nearestBorderPoint(GRID_W / 2, 1);
+    setPlayerAt(from.px, from.py);
     drawMultiplier = 1;
     claimFlash = [];
     deathFlash = 0;
 
     const cx = (GRID_W / 2) * CELL;
     const cy = (GRID_H / 2) * CELL;
-    setQix(cx - QIX_LEN / 2, cy, cx + QIX_LEN / 2, cy);
+    setWhirlwind(cx - WIND_LEN / 2, cy, cx + WIND_LEN / 2, cy);
     const heading = rand() * Math.PI * 2;
-    qix.vx = Math.cos(heading) * qixSpeed();
-    qix.vy = Math.sin(heading) * qixSpeed();
-    qix.spin = (rand() < 0.5 ? -1 : 1) * 1.4;
-    qix.breath = 0.9;
-    qix.phase = rand() * Math.PI * 2;
+    whirlwind.vx = Math.cos(heading) * whirlwindSpeed();
+    whirlwind.vy = Math.sin(heading) * whirlwindSpeed();
+    whirlwind.spin = (rand() < 0.5 ? -1 : 1) * 1.4;
+    whirlwind.breath = 0.9;
+    whirlwind.phase = rand() * Math.PI * 2;
 
-    sparx.length = 0;
-    const count = Math.min(SPARX_BASE + level - 1, SPARX_MAX);
-    for (let i = 0; i < count; i++) {
-        const [px, py, dx, dy] = SPARX_SPAWNS[i % SPARX_SPAWNS.length];
-        sparx.push(makeSparx(px, py, dx, dy));
+    foxes.length = 0;
+    for (const [px, py, dx, dy] of FOX_SPAWNS.slice(0, foxCount())) {
+        const at = nearestBorderPoint(px, py);
+        foxes.push(makeFox(at.px, at.py, dx, dy));
     }
     updateHud();
 }
 
-function startGame() {
-    rngState = RNG_SEED;             // a fresh game plays out the same way twice
-    score = 0;
-    lives = START_LIVES;
-    level = 1;
+function enterLevel(n) {
+    level = n;
     resetLevel();
+    steerClear();
     state = 'running';
     hideOverlay();
-    updateHud();
+    say(`${LANDS[level - 1].name}: claim ${TARGET_PERCENT}% of the land`);
+}
+
+function startGame(from = 1) {
+    score = 0;
+    lives = START_LIVES;
+    won = false;
+    enterLevel(from);
 }
 
 function nextLevel() {
-    level++;
-    resetLevel();
-    state = 'running';
-    hideOverlay();
-    updateHud();
+    enterLevel(level + 1);
 }
 
-function killPlayer() {
+function clearLevel() {
+    score += LEVEL_BONUS;
+    if (level === LANDS.length) {
+        endGame(true);
+        return;
+    }
+    reached = Math.max(reached, level + 1);
+    saveReached(reached);
+    state = 'levelclear';
+    showScreen('clear');
+}
+
+const CAUSES = {
+    whirlwind: 'The whirlwind crossed your fence',
+    fox: 'A fox caught you',
+    fire: 'The brushfire reached you: keep moving while you fence',
+};
+
+/** Loses a life and the fence in hand. `cause` is one of CAUSES. */
+function killPlayer(cause) {
     lives--;
     drawing = false;
-    stix = [];
-    resetFuse();
+    fence = [];
+    resetFire();
     deathFlash = 0.5;
     if (lives <= 0) {
         lives = 0;
-        state = 'gameover';
-        saveBest();
-        showOverlay('GAME OVER', 'Score ' + score + '  ·  Best ' + best, 'Press Space to play again');
+        endGame(false, CAUSES[cause]);
     } else {
         const p = findSafePoint();
         setPlayerAt(p.px, p.py);
+        say(CAUSES[cause]);
     }
     updateHud();
 }
 
-function advance() {
-    if (state === 'idle' || state === 'gameover') startGame();
-    else if (state === 'levelclear') nextLevel();
-    else if (state === 'paused') {
-        state = 'running';
-        hideOverlay();
-    }
+function endGame(victory, why = '') {
+    state = 'gameover';
+    won = victory;
+    showScreen(victory ? 'won' : 'over', why);
 }
 
-function togglePause() {
-    if (state === 'running') {
-        state = 'paused';
-        showOverlay('PAUSED', '', 'Press P to carry on');
-    } else if (state === 'paused') {
-        state = 'running';
-        hideOverlay();
-    }
+function pauseGame() {
+    if (state !== 'running') return;
+    state = 'paused';
+    showScreen('paused');
+}
+
+function resumeGame() {
+    if (state !== 'paused') return;
+    state = 'running';
+    hideOverlay();
+}
+
+// --- steering --------------------------------------------------------------
+
+function press(way) {
+    if (!steer.held.includes(way)) steer.held.push(way);
+    steer.tap = way;
+}
+
+function release(way) {
+    steer.held = steer.held.filter((w) => w !== way);
+}
+
+/** Forgets every way asked for. Slow is left alone: its key may still be down. */
+function steerClear() {
+    steer.held = [];
+    steer.tap = null;
+}
+
+/** The way to leave the lattice point the marker is on: the newest asked for that is open. */
+function nextWay() {
+    const tries = [steer.tap, ...steer.held.slice().reverse()];
+    steer.tap = null;
+    const way = tries.find((w) => w && canMove(...WAYS[w]));
+    return way ? WAYS[way] : null;
 }
 
 // --- the simulation --------------------------------------------------------
 
-function inputDir() {
-    for (let i = dirStack.length - 1; i >= 0; i--) {
-        const dir = DIR_KEYS[dirStack[i]];
-        if (dir) return dir;
-    }
-    return null;
-}
-
 function stepPlayer(dt) {
-    drawSlow = !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyZ);
-    const held = inputDir();
-    if (!player.moving && held) beginMove(held[0], held[1]);
-    if (!player.moving) return;
-
-    const speed = drawing ? (drawSlow ? DRAW_SLOW : DRAW_FAST) : BOUNDARY_SPEED;
+    if (!player.moving) {
+        const way = nextWay();
+        if (!way) return;
+        beginMove(...way);
+    }
+    const speed = drawing ? (player.slow ? DRAW_SLOW : DRAW_FAST) : BOUNDARY_SPEED;
     player.t += speed * dt;
-    while (player.moving && player.t >= 1) {
-        const carry = player.t - 1;
-        arrive();
-        const next = inputDir();
-        if (state !== 'running' || !next || !beginMove(next[0], next[1])) break;
-        player.t = carry;
+    if (player.t < 1) return;
+    const over = player.t - 1;
+    arrive();
+    if (state !== 'running') return;
+    const way = nextWay();
+    if (way) {
+        beginMove(...way);
+        player.t = over;
     }
 }
 
@@ -763,322 +825,24 @@ function stepGame(dt) {
     stepPlayer(dt);
     if (state !== 'running') return;
 
-    if (stepFuse(dt)) {
-        killPlayer();
+    if (stepFire(dt)) {
+        killPlayer('fire');
         return;
     }
 
-    stepQix(dt);
-    if (qixHitsStix()) {
-        killPlayer();
+    stepWhirlwind(dt);
+    if (whirlwindHitsFence()) {
+        killPlayer('whirlwind');
         return;
     }
 
-    for (const s of sparx) stepSparx(s, dt);
-    if (sparxTouchesPlayer()) {
-        killPlayer();
+    for (const f of foxes) stepFox(f, dt);
+    if (foxTouchesPlayer()) {
+        killPlayer('fox');
         return;
     }
 
     for (const f of claimFlash) f.life -= dt;
     claimFlash = claimFlash.filter((f) => f.life > 0);
-    if (deathFlash > 0) deathFlash = Math.max(0, deathFlash - dt);
-    updateHud();
+    deathFlash = Math.max(0, deathFlash - dt);
 }
-
-// --- HUD and overlay -------------------------------------------------------
-
-const el = {
-    score: document.getElementById('score'),
-    level: document.getElementById('level'),
-    lives: document.getElementById('lives'),
-    claimed: document.getElementById('claimed'),
-    best: document.getElementById('best'),
-    overlay: document.getElementById('overlay'),
-    title: document.getElementById('overlay-title'),
-    sub: document.getElementById('overlay-sub'),
-    final: document.getElementById('overlay-score'),
-};
-
-function loadBest() {
-    try {
-        return parseInt(window.localStorage.getItem(BEST_KEY), 10) || 0;
-    } catch (err) {
-        return 0;
-    }
-}
-
-function saveBest() {
-    if (score <= best) return;
-    best = score;
-    try {
-        window.localStorage.setItem(BEST_KEY, String(best));
-    } catch (err) {
-        /* storage is unavailable; the run just will not be remembered */
-    }
-}
-
-function updateHud() {
-    el.score.textContent = String(score);
-    el.level.textContent = String(level);
-    el.lives.textContent = String(lives);
-    el.claimed.textContent = Math.floor(claimedPercent()) + '%';
-    el.best.textContent = String(best);
-}
-
-function showOverlay(title, finalLine, sub) {
-    el.title.textContent = title;
-    el.final.textContent = finalLine;
-    el.sub.textContent = sub;
-    el.overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    el.overlay.classList.remove('visible');
-}
-
-// --- input -----------------------------------------------------------------
-
-const DIR_KEYS = {
-    ArrowLeft: [-1, 0],
-    KeyA: [-1, 0],
-    ArrowRight: [1, 0],
-    KeyD: [1, 0],
-    ArrowUp: [0, -1],
-    KeyW: [0, -1],
-    ArrowDown: [0, 1],
-    KeyS: [0, 1],
-};
-
-window.addEventListener('keydown', (e) => {
-    keys[e.code] = true;
-    if (DIR_KEYS[e.code]) {
-        if (!dirStack.includes(e.code)) dirStack.push(e.code);
-        e.preventDefault();
-    }
-    if (e.code === 'Space' || e.code === 'Enter') {
-        advance();
-        e.preventDefault();
-    }
-    if (e.code === 'KeyP') togglePause();
-});
-
-window.addEventListener('keyup', (e) => {
-    keys[e.code] = false;
-    const at = dirStack.indexOf(e.code);
-    if (at >= 0) dirStack.splice(at, 1);
-});
-
-canvas.addEventListener('click', () => advance());
-el.overlay.addEventListener('click', () => advance());
-document.getElementById('btn-start').addEventListener('click', () => advance());
-
-// --- drawing ---------------------------------------------------------------
-
-function drawClaimed() {
-    ctx.fillStyle = COL.claimed;
-    ctx.beginPath();
-    for (let cy = 0; cy < GRID_H; cy++) {
-        for (let cx = 0; cx < GRID_W; cx++) {
-            if (claimed[cy * GRID_W + cx] === 1) ctx.rect(cx * CELL, cy * CELL, CELL, CELL);
-        }
-    }
-    ctx.fill();
-
-    // Outline the claimed region by stroking only the edges that face open
-    // ground, which reads as the taut boundary the marker walks.
-    ctx.strokeStyle = COL.claimedEdge;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    for (let cy = 0; cy < GRID_H; cy++) {
-        for (let cx = 0; cx < GRID_W; cx++) {
-            if (claimed[cy * GRID_W + cx] !== 1) continue;
-            if (!isClaimed(cx, cy - 1)) {
-                ctx.moveTo(cx * CELL, cy * CELL);
-                ctx.lineTo((cx + 1) * CELL, cy * CELL);
-            }
-            if (!isClaimed(cx, cy + 1)) {
-                ctx.moveTo(cx * CELL, (cy + 1) * CELL);
-                ctx.lineTo((cx + 1) * CELL, (cy + 1) * CELL);
-            }
-            if (!isClaimed(cx - 1, cy)) {
-                ctx.moveTo(cx * CELL, cy * CELL);
-                ctx.lineTo(cx * CELL, (cy + 1) * CELL);
-            }
-            if (!isClaimed(cx + 1, cy)) {
-                ctx.moveTo((cx + 1) * CELL, cy * CELL);
-                ctx.lineTo((cx + 1) * CELL, (cy + 1) * CELL);
-            }
-        }
-    }
-    ctx.stroke();
-}
-
-function drawFlashes() {
-    for (const f of claimFlash) {
-        ctx.fillStyle = 'rgba(253, 230, 138, ' + (f.life / 0.45) * 0.35 + ')';
-        ctx.beginPath();
-        for (const i of f.cells) {
-            const cx = i % GRID_W;
-            const cy = (i - cx) / GRID_W;
-            ctx.rect(cx * CELL, cy * CELL, CELL, CELL);
-        }
-        ctx.fill();
-    }
-}
-
-function drawStix() {
-    if (!stix.length) return;
-    const pts = stix.map((p) => ({ x: p.x * CELL, y: p.y * CELL }));
-    pts.push(playerPos());
-    ctx.strokeStyle = COL.stix;
-    ctx.lineWidth = 2.5;
-    ctx.lineJoin = 'round';
-    ctx.shadowColor = COL.stix;
-    ctx.shadowBlur = 8;
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-}
-
-function drawQix() {
-    for (let i = 0; i < qix.trail.length; i++) {
-        const seg = qix.trail[i];
-        const k = (i + 1) / qix.trail.length;
-        ctx.strokeStyle = 'rgba(203, 213, 225, ' + (0.08 + k * 0.5) + ')';
-        ctx.lineWidth = 1 + k * 2;
-        ctx.beginPath();
-        ctx.moveTo(seg.x1, seg.y1);
-        ctx.lineTo(seg.x2, seg.y2);
-        ctx.stroke();
-    }
-    ctx.strokeStyle = COL.qix;
-    ctx.lineWidth = 3;
-    ctx.shadowColor = COL.qix;
-    ctx.shadowBlur = 12;
-    ctx.beginPath();
-    ctx.moveTo(qix.p1.x, qix.p1.y);
-    ctx.lineTo(qix.p2.x, qix.p2.y);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-}
-
-function drawSparx() {
-    for (const s of sparx) {
-        const p = sparxPos(s);
-        ctx.fillStyle = COL.sparx;
-        ctx.shadowColor = COL.sparx;
-        ctx.shadowBlur = 10;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.strokeStyle = COL.sparx;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (let i = 0; i < 4; i++) {
-            const a = (Math.PI / 2) * i + 0.4;
-            ctx.moveTo(p.x + Math.cos(a) * 4, p.y + Math.sin(a) * 4);
-            ctx.lineTo(p.x + Math.cos(a) * 7, p.y + Math.sin(a) * 7);
-        }
-        ctx.stroke();
-    }
-}
-
-function drawFuse() {
-    if (!fuse.active || !drawing) return;
-    const l = fuseLattice();
-    const x = l.x * CELL;
-    const y = l.y * CELL;
-    ctx.fillStyle = COL.fuse;
-    ctx.shadowColor = COL.fuse;
-    ctx.shadowBlur = 12;
-    ctx.beginPath();
-    ctx.arc(x, y, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-}
-
-function drawMarker() {
-    const p = playerPos();
-    ctx.fillStyle = drawing ? COL.stix : COL.marker;
-    ctx.shadowColor = ctx.fillStyle;
-    ctx.shadowBlur = 10;
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y - 5);
-    ctx.lineTo(p.x + 5, p.y);
-    ctx.lineTo(p.x, p.y + 5);
-    ctx.lineTo(p.x - 5, p.y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.shadowBlur = 0;
-}
-
-// A slim gauge set into the top wall: how much of the field is yours, with a
-// tick at the share that clears the level.
-function drawProgress() {
-    const x0 = CELL;
-    const span = W - CELL * 2;
-    const pct = Math.min(100, claimedPercent());
-    ctx.fillStyle = 'rgba(8, 12, 22, 0.85)';
-    ctx.fillRect(x0, 3, span, 4);
-    ctx.fillStyle = COL.stix;
-    ctx.fillRect(x0, 3, (span * pct) / 100, 4);
-    ctx.fillStyle = pct >= TARGET_PERCENT ? COL.stix : COL.marker;
-    ctx.fillRect(x0 + (span * TARGET_PERCENT) / 100 - 1, 1, 2, 8);
-}
-
-function draw() {
-    ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = '#2b2116';             // unclaimed wilderness
-    ctx.fillRect(0, 0, W, H);
-
-    drawClaimed();
-    drawFlashes();
-    drawProgress();
-
-    if (state !== 'idle') {
-        drawQix();
-        drawStix();
-        drawFuse();
-        drawSparx();
-        drawMarker();
-    }
-
-    if (deathFlash > 0) {
-        ctx.fillStyle = 'rgba(248, 113, 113, ' + deathFlash * 0.5 + ')';
-        ctx.fillRect(0, 0, W, H);
-    }
-}
-
-// --- main loop -------------------------------------------------------------
-
-let lastFrame = 0;
-let carry = 0;
-
-function frame(ts) {
-    const dt = lastFrame ? Math.min(0.05, (ts - lastFrame) / 1000) : 0;
-    lastFrame = ts;
-
-    if (autoRun && state === 'running') {
-        carry += dt;
-        while (carry >= DT) {
-            stepGame(DT);
-            carry -= DT;
-        }
-    } else {
-        carry = 0;
-    }
-
-    draw();
-    requestAnimationFrame(frame);
-}
-
-resetLevel();
-state = 'idle';
-score = 0;
-updateHud();
-draw();
-requestAnimationFrame(frame);
