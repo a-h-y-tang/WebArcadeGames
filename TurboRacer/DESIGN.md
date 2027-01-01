@@ -40,7 +40,8 @@ The road comes to it.
 **Travellers** come one at a time, in a lane drawn at random, at the speed of the road and
 up to 0.09 more. The time between two is the stretch's `every`, shorter as the road gets
 faster, give or take 30 %, and never under 360 × 0.7. What a traveller is, an ox cart, a
-camel or a donkey, is only for show: all have the same size. Two rules keep the road fair:
+camel or a donkey, is only for show: all have the same size. Each keeps up to 14 units off
+the middle of its lane, so that no line along the road is safe. Two rules keep it fair:
 
 - one never drives through another in its lane, but waits behind it;
 - each keeps 170 units behind the one two places ahead, so two lanes at most are shut at
@@ -112,6 +113,8 @@ home too, so a change that makes a stretch unfair fails. Someone who never steer
 
 ## Bugs fixed
 
+- **Standing still won the game.** Everyone kept to the exact middle of a lane, so a car left
+  where it started, on the line between two lanes, could never be hit.
 - Travellers drove through each other when a quick one caught up with a slow one, and enough
   of them could come level to shut the road.
 - The key that was steering when the last life went, or the next tap of it, started a new game
@@ -136,8 +139,8 @@ home too, so a change that makes a stretch unfair fails. Someone who never steer
    longer verse.
 4. **Nobody is hurt.** A knock costs a wheel, and the others turn aside. Philip is not in the
    game: by then he was gone.
-5. **Rules that are new:** points for whole wheels at the end, and the two rules that keep the road
-   fair. Lengths, speeds and numbers of travellers are as they were.
+5. **Rules that are new:** points for whole wheels at the end, travellers off the middle of their
+   lanes, and the two rules that keep the road fair. Lengths, speeds and numbers of travellers are as they were.
 6. **Starting further along is allowed to reach the high scores.** The shorter road pays less.
    A game over offers the stretch it ended on, with the score back at zero.
 7. **No sound,** as before.

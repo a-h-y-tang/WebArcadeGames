@@ -89,12 +89,14 @@ test.describe('the travellers', () => {
                 const before = carts.length;
                 step(10);
                 invuln = 1e9;
-                if (carts.length > before) out.push(carts.at(-1));
+                if (carts.length > before) out.push({ ...carts.at(-1) });
             }
             return out.map((c) => [c.x - laneX(c.lane), c.lane, c.y < 0]);
         });
         expect(seen.length).toBeGreaterThan(8);
-        for (const [off, lane, above] of seen) expect([off, lane >= 0 && lane < 4, above]).toEqual([0, true, true]);
+        for (const [off, lane, above] of seen) expect([Math.abs(off) <= 14, lane >= 0 && lane < 4, above]).toEqual([true, true, true]);
+        // Off the middle of the lane: else the line between two lanes would be safe for ever.
+        expect(new Set(seen.map((s) => s[0])).size).toBeGreaterThan(5);
         expect(new Set(seen.map((s) => s[1])).size).toBeGreaterThan(2);
     });
 

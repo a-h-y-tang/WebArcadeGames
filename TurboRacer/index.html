@@ -2,56 +2,71 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Turbo Racer</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>On His Way Rejoicing</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main id="container">
-        <h1>Turbo Racer</h1>
-
-        <div id="hud">
+    <main id="game">
+        <header class="hud">
             <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Stretch</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Wheels</span><strong id="lives">3</strong></div>
             <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
-            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
-            <div class="stat"><span class="label">Stage</span><strong id="stage">1</strong></div>
+            <button id="btn-pause" type="button" aria-label="Pause">❚❚</button>
+        </header>
+        <div id="board-wrap">
+            <canvas id="canvas" width="400" height="600" role="img" aria-label="A road seen from above, with a chariot near the bottom and travellers coming down its four lanes"></canvas>
         </div>
+        <p id="controls-hint"><kbd>←</kbd> <kbd>→</kbd> or hold the mouse to steer &nbsp; <kbd>P</kbd> pause &nbsp; <kbd>R</kbd> start again</p>
+        <p id="live" class="sr-only" role="status"></p>
 
-        <p id="stage-name">Morning Mist</p>
-
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="400" height="600"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Turbo Racer</p>
-                <p id="overlay-score">Twelve stages &middot; three lives</p>
-                <p id="overlay-sub">Press Space or an arrow key to start</p>
-                <button id="btn-start">Start Game</button>
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">On His Way Rejoicing</h1>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub"></p>
+                <p id="overlay-goal"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Stretch</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous stretch">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next stretch">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start Game</button>
+                    <button id="btn-again" type="button" hidden>Start again</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
             </div>
         </div>
-
-        <div id="controls">
-            <button id="btn-pause">Pause</button>
-            <button id="btn-restart">Restart</button>
-        </div>
-
-        <p id="controls-hint">← → / A D or drag to steer &nbsp;·&nbsp; 12 stages, 3 lives &nbsp;·&nbsp; P pauses</p>
     </main>
 
+    <script src="places.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false, // the game sizes its own board: see fitBoard()
             pad: 'leftright',
             buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: '◀ ▶ or drag the road to steer · 12 stages, 3 lives · ❚❚ pauses',
-            say: [
-                [/Press Space or an arrow key to start/g, 'Tap Start or an arrow to begin'],
-                [/Press Space to drive it again/g, 'Tap Start to drive again'],
-                [/Press Space to race again/g, 'Tap Start to race again'],
-                [/Press P to resume/g, 'Tap ❚❚ to resume'],
-                [/Press P to pause/g, 'Tap ❚❚ to pause'],
-                [/Press Space/g, 'Tap Start'],
-            ],
+            hide: '#controls-hint, #btn-pause',
+            say: [['Press P to resume', 'Tap Resume to go on'], ['Press Space to start', 'Steer with ◀ ▶, or hold a finger on the road']],
         });
     </script>
 </body>

@@ -42,15 +42,16 @@ test('each is drawn, and looks unlike the others', async ({ page }) => {
 
 for (let n = 1; n <= 12; n++) {
     test(`stretch ${n} can be driven on three wheels, and not by standing still`, async ({ page }) => {
+        let still = 0;
         for (const seed of [1, 2, 3, 4, 5, 6]) {
             const r = await page.evaluate(drive, { n, seed });
             expect(r.arrived, `seed ${seed}`).toBe(true);
             expect(r.knocks, `knocks with seed ${seed}`).toBeLessThan(3);
             expect(r.worst, 'lanes shut at once').toBeLessThanOrEqual(2);
             expect(r.touching, 'travellers driving through each other').toBe(0);
+            still += (await page.evaluate(drive, { n, seed, idle: true })).knocks;
         }
-        const idle = await page.evaluate(drive, { n, idle: true });
-        expect(idle.knocks).toBeGreaterThanOrEqual(2);
+        expect(still, 'knocks on the six roads without steering').toBeGreaterThan(4);
     });
 }
 
