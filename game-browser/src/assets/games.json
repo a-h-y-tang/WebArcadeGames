@@ -126,9 +126,9 @@
     "thumbnail": "games/BlobDrop/screenshot.png"
   },
   {
-    "id": "bomberman",
-    "name": "Bomberman",
-    "description": "Strategic bomb-placing action game",
+    "id": "fallow-ground",
+    "name": "Fallow Ground",
+    "description": "Clear the thorns and serpents from twelve Bible fields with bundles of burning sticks - and step out of the fire, with a top five to sign",
     "category": "Action",
     "dir": "Bomberman",
     "path": "games/Bomberman/index.html",

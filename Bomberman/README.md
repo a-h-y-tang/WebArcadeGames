@@ -1,69 +1,60 @@
-# Bomberman
+# Fallow Ground
 
-A self-contained HTML5 canvas take on the classic **Bomberman**. Navigate a
-grid maze, drop bombs to blow up the soft bricks (and the enemies wandering
-them), grab the power-ups you uncover, and clear every enemy to reach the next
-level — without getting caught in your own blast.
+> Break up your fallow ground, and sow not among thorns. (Jeremiah 4:3)
 
-![Bomberman gameplay](screenshot.png)
+The ground has lain untilled, and thorns and serpents have it. Lay bundles of sticks, step
+round a corner, and let the fire clear the way. When the last serpent has gone down its
+hole, the field is ready for the plough. There are twelve fields, from the ground outside
+Eden to the island of Melita, where Paul met a viper in a bundle of sticks.
+
+The verses are from the Bible; the burning is made up for the game.
+
+![Fallow Ground](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any modern browser — no build step or server required.
+Open `index.html` in any browser. There is no build step and no server.
 
-### Controls
+| To | Keys | Touch |
+|---|---|---|
+| Walk | `←` `↑` `↓` `→` or `W` `A` `S` `D` | ◀ ▲ ▼ ▶ |
+| Lay a bundle of sticks | `Space` | Lay |
+| Pause | `P` or `Esc` | ❚❚ |
 
-| Action           | Keys                       |
-|------------------|----------------------------|
-| Move             | Arrow keys or **W A S D**  |
-| Drop bomb        | **Space**                  |
-| Pause / resume   | **P**                      |
-| Start / restart  | **Space** or an arrow key  |
+- **A bundle blazes up after two seconds**, one cell each way at first. Fire goes straight,
+  so round a corner you are safe.
+- **Thorns** burn, and stop the fire. **Stone** stops it and does not burn.
+- **Fire that reaches another bundle** sets it off at once.
+- **Gifts** lie hidden under some thorns. A jar of oil makes the fire reach one cell
+  further; a bundle lets one more lie at a time. You keep them from field to field. The
+  figures at the foot of the field say how many you have, up to six.
+- **Your own fire and the touch of a serpent cost a life.** You come back to the first
+  corner, sheltered for two seconds while the pale ring is round you.
 
-### Goal
+Serpents go straight on until something is in the way. Hold a second arrow on the way past
+a gap and you turn into it.
 
-The maze is a 13 × 11 grid. The outer ring and the evenly-spaced interior
-pillars are **indestructible walls**; the brown **bricks** can be blown up.
+## Scoring
 
-- Drop a bomb with **Space**. After a 2-second fuse it explodes in a `+` shape,
-  reaching `range` tiles in each direction. A wall stops the blast; a brick
-  stops it *and* is destroyed.
-- A blast that reaches another bomb sets it off too (**chain reactions**).
-- Some bricks hide a **power-up**, revealed when they're destroyed. Walk over it
-  to collect it:
-  - 🔥 **Flame** — blast reaches one tile further.
-  - 💣 **Extra Bomb** — carry one more bomb at a time.
-- Blow up every **enemy** to clear the level; each new level rebuilds the maze
-  with more of them. But touching an enemy — or standing in a blast — costs a
-  life.
+| | Points |
+|---|---|
+| Thorns burnt | 10 |
+| Gift picked up | 50 |
+| Serpent driven off | 100 |
+| Each life left after the last field | 500 |
 
-**Scoring:** brick **+10**, power-up **+50**, enemy **+100**.
+You have three lives, and gain one after the fourth and the eighth field.
 
-You start with **3 lives**; a hit respawns you at the corner with a brief
-moment of invulnerability (you blink). At 0 lives it's game over. Your best
-score is saved in the browser via `localStorage`.
-
-## How it works
-
-See [DESIGN.md](DESIGN.md) for the full concept, mechanics, and implementation
-notes. In short:
-
-- **`index.html`** — the HUD, the `<canvas>`, and the start/pause/game-over
-  overlay.
-- **`style.css`** — the neon-on-dark look shared with the other games here.
-- **`game.js`** — all game logic. Every timer (fuses, blast lifetimes, move
-  cooldowns, invulnerability) is integrated against real elapsed time by a
-  single `step(dt)` function, kept separate from `draw()`, so the game is
-  frame-rate independent and fully testable. State and helpers live on the
-  global scope so the Playwright suite can set the grid and place bombs/enemies
-  at exact tiles — no test depends on `Math.random`. The brick layout and enemy
-  wandering used in real play come from a **seeded** PRNG, so levels are
-  reproducible.
+The best five scores are kept in the browser with the names you give them. Find them under
+**High scores** on the menu. A game left halfway can be continued from the start of its
+field, and you can start from any field you have reached, with the score at zero.
 
 ## Tests
 
-Playwright specs live in `tests/bomberman.spec.js`. From the repo root:
+From the repository root:
 
 ```powershell
 npx playwright test Bomberman/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how it works. The folder keeps the game's old name.

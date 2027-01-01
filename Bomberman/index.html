@@ -2,42 +2,67 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bomberman</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Fallow Ground</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Bomberman</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
-            <span>Lives: <strong id="lives">3</strong></span>
-            <span>Level: <strong id="level">1</strong></span>
-            <span>Enemies: <strong id="enemies">0</strong></span>
-        </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="520" height="440"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Bomberman</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or an arrow key to start</p>
-                <button id="btn-start">Start Game</button>
+    <main id="game" inert>
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Field</span><strong id="field">1/12</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Serpents</span><strong id="serpents">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+        </header>
+        <canvas id="canvas" role="img" aria-label="A field from above, with stones and thorns, a farmer, and serpents among the thorns"></canvas>
+        <p id="controls-hint"><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> walk &nbsp; <kbd>Space</kbd> lay a bundle of sticks &nbsp; <kbd>P</kbd> pause</p>
+    </main>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <div class="card">
+            <h1 id="overlay-title">Fallow Ground</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Farmer" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Field</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div class="actions">
+                <button id="btn-continue" type="button" hidden>Continue</button>
+                <button id="btn-start" type="button">Start</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+            <div id="picker" hidden>
+                <button id="btn-back" type="button" aria-label="Previous field">◀</button>
+                <span>Start from <strong id="pick-name" aria-live="polite"></strong></span>
+                <button id="btn-forward" type="button" aria-label="Next field">▶</button>
             </div>
         </div>
-        <p id="controls-hint">Arrows / WASD move &nbsp;·&nbsp; Space drops a bomb &nbsp;·&nbsp; P to pause</p>
     </div>
+
+    <script src="fields.js"></script>
     <script src="game.js"></script>
+    <script src="scores.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false, // the game sizes its own board: see fitBoard() in ui.js
             pad: 'dpad',
-            buttons: [
-                { label: 'Bomb', key: ' ' },
-                { label: '❚❚', key: 'p', aria: 'Pause', small: true },
-            ],
-            hint: 'Arrows move · Bomb drops a bomb · ❚❚ pause',
-            say: [['Press Space or an arrow key to start', 'Tap an arrow or Start'], [/Press Space/g, 'Tap Bomb'], [/Press P/g, 'Tap ❚❚']],
+            buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }, { label: 'Lay', key: ' ' }],
+            hide: '#controls-hint',
         });
     </script>
 </body>
