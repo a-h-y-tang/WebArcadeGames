@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cornerstone</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main id="container">
+        <h1>Cornerstone</h1>
+        <p id="verse">&ldquo;The stone the builders rejected has become the cornerstone.&rdquo;
+            &mdash; Psalm 118:22</p>
+
+        <div id="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+            <div class="stat"><span class="label">Chisels</span><strong id="chisels">3</strong></div>
+            <div class="stat"><span class="label">Stage</span><strong id="stage">Quarry Face</strong></div>
+        </div>
+
+        <p id="status" role="status" aria-live="polite">Press <strong>Space</strong> or click to send
+            the chisel up the quarry face.</p>
+
+        <div id="canvas-wrapper">
+            <canvas id="canvas" width="480" height="620"
+                    aria-label="A quarry face of dressed stones above a mason's board"></canvas>
+            <div id="overlay">
+                <h2 id="overlay-title">Stage cleared</h2>
+                <p id="overlay-sub"></p>
+                <button id="btn-next">Carry on</button>
+            </div>
+        </div>
+
+        <div id="controls">
+            <button id="btn-new">New Game</button>
+            <button id="btn-pause">Pause</button>
+        </div>
+
+        <div id="rules">
+            <p>Solomon&rsquo;s masons cut and dressed every stone at the quarry, so that no hammer
+               was heard at the temple itself (1 Kings 6:7). Keep the <strong>chisel-stone</strong>
+               in the air with your <strong>mason&rsquo;s board</strong> and free every stone that
+               will come loose.</p>
+            <ul>
+                <li><strong>Dressed stone</strong> comes away in one strike.</li>
+                <li><strong>Rough stone</strong> cracks first and frees on the second strike.</li>
+                <li><strong>Cedar beams</strong> are worth triple and most often release a gift.</li>
+                <li><strong>Bedrock</strong> never moves &mdash; play around it.</li>
+            </ul>
+            <p>Gifts fall from freed stones: <strong>W</strong> a wider board, <strong>S</strong> a
+               slower chisel, <strong>M</strong> three chisels at once, <strong>+</strong> a spare
+               chisel. Clear all five stages &mdash; Quarry Face, The Foundation, The Pillars,
+               The Porch, The Holy Place &mdash; and the temple is finished.</p>
+            <p class="hint"><strong>Mouse or touch:</strong> move to slide the board, click or tap to
+               launch. <strong>Keyboard:</strong> <strong>&larr;</strong> <strong>&rarr;</strong> or
+               <strong>A</strong>/<strong>D</strong> to slide, <strong>Space</strong> to launch,
+               <strong>P</strong> to pause, <strong>N</strong> for a new game.</p>
+        </div>
+    </main>
+
+    <script src="game.js"></script>
+</body>
+</html>

@@ -58,6 +58,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Tempest | [Tempest/](Tempest/) | Complete |
 | Moon Patrol | [MoonPatrol/](MoonPatrol/) | Complete |
 | Set | [SetGame/](SetGame/) | Complete |
+| Cornerstone | [Cornerstone/](Cornerstone/) | Complete |
 | Gopher Wood | [GopherWood/](GopherWood/) | Complete |
 | Ark Builder | [ArkBuilder/](ArkBuilder/) | Complete |
 | Hex | [Hex/](Hex/) | Complete |
