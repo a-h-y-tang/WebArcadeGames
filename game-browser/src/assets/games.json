@@ -1062,6 +1062,24 @@
     "thumbnail": "games/Scramble/screenshot.png"
   },
   {
+    "id": "dry-land",
+    "name": "Dry Land",
+    "description": "Shade the sea around the numbered islands until the dry land appears - one sea, no still pools, no island touching another",
+    "category": "Puzzle",
+    "dir": "DryLand",
+    "path": "games/DryLand/index.html",
+    "thumbnail": "games/DryLand/screenshot.png"
+  },
+  {
+    "id": "gather-the-stones",
+    "name": "Gather the Stones",
+    "description": "Clear a stony field for the vineyard - keep the threshing stone in the air with your basket until every stone is gathered in",
+    "category": "Action",
+    "dir": "GatherTheStones",
+    "path": "games/GatherTheStones/index.html",
+    "thumbnail": "games/GatherTheStones/screenshot.png"
+  },
+  {
     "id": "set-game",
     "name": "Set Game",
     "description": "Card game - find sets of three cards with matching attributes",
