@@ -273,7 +273,8 @@ function goHome() {
         pick = game.board;
         stopClock();
         saveGame();
-        settle();
+        selected = null;
+        message = '';
     }
     state = 'menu';
     refresh();
@@ -282,7 +283,7 @@ function goHome() {
 
 /** Deals the board chosen on the menu. A game that would be lost is asked about first. */
 function dealPick() {
-    if (isUnderway() && game.turns.length && !asked) {
+    if (isUnderway() && canUndo() && !asked) {
         asked = true;
         btnDeal.textContent = 'Give up your game?';
         btnDeal.focus();
@@ -305,7 +306,8 @@ function proceed() {
     if (screen === 'stuck') undo();
     else if (screen === 'over') {
         signScore();
-        if (!isCleared()) newGame(game.board, game.number);
+        if (load(GAME_KEY)) goHome(); // a game begun in another tab
+        else if (!isCleared()) newGame(game.board, game.number);
         else newGame(Math.min(game.board + 1, BOARDS.length));
     } else if (isUnderway()) resumeGame();
     else newGame(pick);
@@ -379,20 +381,24 @@ function moveFocus(arrow) {
 const KEYS = { u: undo, r: restart, h: giveHint, m: goHome, Escape: goHome };
 
 document.addEventListener('keydown', (e) => {
-    if (e.target === nameInput) return;
     const press = e.key === 'Enter' || e.key === ' ';
+    if (e.target === nameInput) {
+        if (e.key === 'Enter' && e.repeat) e.preventDefault(); // held since the last pair: not a signature
+        return;
+    }
     // A key held down must not go on pressing buttons, on this screen or the next.
     if (press && (e.repeat || isEarly())) return e.preventDefault();
     if (e.altKey) return;
+    const inPlay = state === 'playing' || (state === 'stuck' && !isEarly());
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (e.ctrlKey || e.metaKey) {
-        if (key !== 'z' || e.shiftKey || state !== 'playing') return;
+        if (key !== 'z' || e.shiftKey || !inPlay) return;
         undo();
     } else if (ARROWS[key] && state === 'playing') moveFocus(ARROWS[key]);
     else if (e.repeat) return;
     else if (key === 'n') {
         if (!isEarly()) dealAgain();
-    } else if (KEYS[key] && state === 'playing') KEYS[key]();
+    } else if (KEYS[key] && inPlay) KEYS[key]();
     else return;
     e.preventDefault();
 });

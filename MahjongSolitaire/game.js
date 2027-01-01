@@ -85,9 +85,10 @@ function restoreGame() {
     if (!position || position.every(Boolean) || (before && !replay(before))) return;
     gone = position;
     if (turns.length) way = null;
+    if (isTurns([saved.advice]) && takePair(tiles, deal.faces, gone, saved.advice)) advice = saved.advice;
     game = { board, number, turns, undos, hints, time, before };
 }
-const saveGame = () => save(GAME_KEY, isUnderway() ? { ...game, time: playTime() } : null);
+const saveGame = () => save(GAME_KEY, isUnderway() ? { ...game, time: playTime(), advice } : null);
 
 // ---------------------------------------------------------------------------
 // Playing

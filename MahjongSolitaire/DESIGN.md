@@ -71,7 +71,7 @@ figures and buttons move beside the board.
 
 | Key | Value |
 |---|---|
-| `mahjong-game` | the game in hand; see `game` in `game.js` |
+| `mahjong-game` | the game in hand, with the pair last hinted; see `game` in `game.js` |
 | `mahjong-boards` | `{ score, time }` for each board cleared, the best of each; time in milliseconds |
 | `mahjong-scores` | the top five: `[{ name, score, board }]` |
 | `mahjong-name` | the last name used |
