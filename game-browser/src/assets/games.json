@@ -693,9 +693,9 @@
     "thumbnail": "games/LostSheep/screenshot.png"
   },
   {
-    "id": "lunar-lander",
-    "name": "Lunar Lander",
-    "description": "Physics-based spacecraft landing game",
+    "id": "stork-in-the-heaven",
+    "name": "Stork in the Heaven",
+    "description": "Bring a stork home on tired wings: twelve Bible places, and a soft landing at each",
     "category": "Action",
     "dir": "LunarLander",
     "path": "games/LunarLander/index.html",
