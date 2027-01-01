@@ -98,9 +98,8 @@ function removeIf(list, test) {
 
 function newBee() { return { x: 0, y: 0, heading: -Math.PI / 2, safe: SAFE_TIME }; }
 
-function startGame(number = 0) {
-    score = 0;
-    lives = LIVES;
+/** An empty world with a bee just setting out. */
+function clearField() {
     bee = newBee();
     foes = [];
     pollen = [];
@@ -108,6 +107,12 @@ function startGame(number = 0) {
     young = [];
     puffs = [];
     pollenWait = 0;
+}
+
+function startGame(number = 0) {
+    score = 0;
+    lives = LIVES;
+    clearField();
     state = 'running';
     enterMeadow(number);
     hideOverlay();

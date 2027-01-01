@@ -60,7 +60,7 @@ function screenText(name) {
     case 'paused': return ['Paused', `${meadow + 1}. ${spec.name}`, quote(spec), 'Resume'];
     case 'over': return ['Back to the hive', total, `You came to meadow ${meadow + 1} of ${MEADOWS.length}, ${spec.name}. ${quote({ verse: 'My son, eat thou honey, because it is good.', ref: 'Proverbs 24:13' })}`, 'Try Again'];
     case 'won': return ['Honey from every meadow', total, quote({ verse: 'How sweet are thy words unto my taste! yea, sweeter than honey to my mouth!', ref: 'Psalm 119:103' }), 'Play Again'];
-    default: return ['Honey out of the Rock', '', `${quote({ verse: 'With honey out of the rock should I have satisfied thee.', ref: 'Psalm 81:16' })}`, 'Start Game', 'Fly a honeybee over twelve meadows. Throw pollen to send wasps and other foes away, and bring the lost young bees home.'];
+    default: return ['Honey out of the Rock', '', quote({ verse: 'With honey out of the rock should I have satisfied thee.', ref: 'Psalm 81:16' }), 'Start Game', 'Fly a honeybee over twelve meadows. Throw pollen to send wasps and other foes away, and bring the lost young bees home.'];
     }
 }
 
@@ -146,6 +146,7 @@ function goHome() {
     state = 'idle';
     score = 0;
     lives = LIVES;
+    clearField();
     showScreen('menu');
 }
 

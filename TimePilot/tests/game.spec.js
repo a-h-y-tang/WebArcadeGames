@@ -76,6 +76,14 @@ test.describe('menu', () => {
         await expect(page.locator('#overlay-title')).toHaveText('Honey out of the Rock');
     });
 
+    test('going back to the menu leaves nothing of the last game behind it', async ({ page }) => {
+        await begin(page);
+        await page.evaluate(() => { spawnFoe(0); blow(foes[0]); spawnYoung(); throwPollen(); loseBee(); brought = 2; pauseGame(); });
+        await page.locator('#btn-home').click();
+        expect(await page.evaluate(() => [foes, gusts, young, pollen, puffs].map((l) => l.length).concat(brought, bee.x)))
+            .toEqual([0, 0, 0, 0, 0, 0, 0]);
+    });
+
     test('after losing, the same meadow can be tried again', async ({ page }) => {
         await begin(page, 4);
         await page.evaluate(() => { score = 0; endGame(); });
