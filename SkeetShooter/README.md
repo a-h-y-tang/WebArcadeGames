@@ -1,35 +1,69 @@
-# Skeet Shooter
+# A Hair's Breadth
 
-A clay-pigeon shooting gallery, built with HTML5 Canvas. Clays are flung across
-the range under gravity — swing your crosshair with the mouse and click to
-shatter them before they escape.
+> Among all this people there were seven hundred chosen men lefthanded; every one
+> could sling stones at an hair breadth, and not miss.
+> — Judges 20:16
 
-![Skeet Shooter gameplay](screenshot.png)
+David's men practise with the sling. A potter's cast-off clay flies up from the
+corners of the field, and you break it in the air. Five misses, and the day is over.
+Twelve ranges follow David from Bethlehem to Hebron, each with a verse of its own.
 
-## How to Play
+The practice is made up for the game; the places and the slingers are not.
 
-Open `index.html` in any modern browser — no build step, no dependencies.
+Open `index.html` in any browser. There is no build step and no server.
 
-| Input | Action |
+![A Hair's Breadth](screenshot.png)
+
+## How to play
+
+Click or tap where a clay is. The stone is there at once, and breaks the nearest
+clay in reach.
+
+| In the air | From | What to know |
+|---|---|---|
+| Plate | Bethlehem | one stone |
+| Cup | Ramah | smaller |
+| Sparrow | Adullam | not clay; let it by |
+| Jar | Mizpeh | takes two stones |
+
+Some clays go up in pairs, and in some ranges a wind pushes them sideways.
+
+## Controls
+
+| Key | Mouse or touch | Action |
+|---|---|---|
+| arrow keys or `W` `A` `S` `D` | move the mouse | aim |
+| `Space` or `Enter` | click, or tap the clay | throw |
+| `P` | ❚❚ | pause |
+| `R` | | when play has stopped: a new game from this range |
+
+It plays on a phone, upright or sideways, and on any size of window.
+
+## Scoring
+
+| | Points |
 |---|---|
-| Move the mouse | Aim the crosshair |
-| Left-click | Fire |
-| P | Pause / resume |
-| Click, Space, Enter, or the button | Start or restart |
+| A plate | 10 |
+| A cup | 20 |
+| A jar | 30 |
+| A hair's breadth: a hit on the very middle | twice as much |
+| A sparrow | 30 lost, and the streak |
+| A range with nothing missed | 300 |
+| Each miss left unused after the last range | 200 |
 
-**Objective:** Shatter the flying clays. Each hit is a point. A clay that flies
-off the screen without being shot is a **miss** — rack up **5 misses** and the
-round is over.
+Every five hits in a row pay more, up to four times as much. An empty throw or a
+missed clay ends the streak, and each range starts a new one.
 
-**Aiming:** A shot connects if your click lands within a small tolerance of a
-clay's edge, and a single shot takes out at most one clay (the closest one), so
-you can't clear a cluster with one trigger pull. Wasted clicks on empty sky cost
-you nothing but a point you didn't score.
+Five misses end the game. Each range you finish takes one away. Any range you have
+reached can be started from the menu.
 
-**Difficulty:** The clays come faster the higher your score climbs, so a hot
-streak quickly gets frantic.
+The best five scores are kept in the browser with the names you give them. Open them
+with **High scores** on the menu.
 
-**Best:** Your highest score is saved in `localStorage`, so your personal best
-persists between sessions.
+## Tests
 
-See [DESIGN.md](DESIGN.md) for how the code works.
+```powershell
+npx playwright test SkeetShooter/tests/
+```
+
+[DESIGN.md](DESIGN.md) explains how it works.
