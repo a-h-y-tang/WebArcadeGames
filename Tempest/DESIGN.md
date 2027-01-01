@@ -1,91 +1,148 @@
-# Tempest — Design
+# Spring Up, O Well — Design
 
 ## Concept
 
-A tribute to Atari's 1981 vector classic. You pilot the **Blaster** — a claw
-that rides the outer rim of a tube (the "well") viewed straight down its
-throat. Enemies climb up the lanes from the depths toward you; you rotate
-around the rim and fire down the lanes to destroy them before they reach the
-top. Clear every enemy to dive to the next, faster level.
-
-## The well & coordinates
-
-The well is a **closed ring of `LANES = 16` lanes** (radial spokes) drawn in
-perspective: an outer rim (near you) and a small inner ring (far away, deep
-in the tube). Everything on the playfield is addressed by two numbers:
-
-- **lane** — an integer `0 … LANES-1` around the ring. Because the well is a
-  closed loop, lane arithmetic wraps (`normalizeLane`).
-- **depth** — a float `0 … 1`. `depth = 1` is the outer rim (where the
-  Blaster sits); `depth = 0` is the far inner ring at the centre.
-
-`lanePoint(lane, depth)` maps a `(lane, depth)` pair to a screen point:
-the radius interpolates from `R_IN` (depth 0) to `R_OUT` (depth 1) and the
-angle comes from the lane index.
+A tube shooter seen from above: the player runs round the rim while things climb the
+lanes from below. It was built here as a homage to a trademarked arcade game. It keeps
+those rules, with a name and a theme of its own: a keeper clears twelve wells named in
+the Bible with splashes of water. Creatures are washed out; none is hurt.
 
 ## Mechanics
 
-- **The Blaster** sits on the rim at its current `lane`. Rotating moves it one
-  lane at a time around the ring, wrapping past lane 0 / lane 15.
-- **Firing** drops a bullet onto the Blaster's lane at the rim; bullets travel
-  *inward* (depth decreasing) down the lane and vanish at the centre. At most
-  `MAX_BULLETS` may be in flight at once.
-- **Enemies (Flippers)** spawn at the centre (`depth 0`) on a lane and climb
-  *outward* (depth increasing). A bullet on the same lane destroys a flipper
-  once it has travelled in to that flipper's depth. Destroying one scores
-  `POINTS_PER_ENEMY`.
-- **Reaching the rim.** A flipper that climbs to `depth = 1` latches onto the
-  rim and then "flips" one lane per tick toward the Blaster, chasing it around
-  the ring. A rim flipper sharing the Blaster's lane costs a life.
-- **Superzapper.** Once per level you may trigger the **superzapper**, which
-  wipes every enemy currently in the well. It recharges each new level.
-- **Lives.** You start with 3. Losing one clears the well and grants a brief
-  moment of invulnerability. At 0 lives the game ends.
-- **Level clear.** When a level's spawn quota is exhausted and no enemies
-  remain, you earn a `LEVEL_BONUS × level` bonus and drop into the next level:
-  more enemies, higher speed, superzapper recharged.
+### A well
+
+1. `queue` holds the creatures of the well in a shuffled order. One comes out at the
+   bottom every `gap` ms.
+2. They climb. At the rim they step round toward the keeper.
+3. When the queue and the well are both empty, the well is clear.
+
+`WELLS` in `wells.js` holds everything that differs:
+
+| Well | Name | Shape | New |
+|---|---|---|---|
+| 1 | Beer-lahai-roi | Ring | Beetles |
+| 2 | Beersheba | Seven sides | Clods |
+| 3 | The City of Nahor | Square | Geckos |
+| 4 | Esek | Open channel | Ends that cannot be passed |
+| 5 | Sitnah | Triangle | Frogs |
+| 6 | Rehoboth | Wide and open | Briers |
+| 7 | The Field of Haran | Oval | All five kinds |
+| 8 | The Well of Midian | Cross | Corners |
+| 9 | Elim | Four-leaved | More lanes |
+| 10 | Beer | Open zigzag | Ends again, and faster |
+| 11 | Bethlehem | Star | Points and hollows |
+| 12 | Jacob's Well | Deep ring | The longest queue |
+
+### Lanes and depth
+
+A lane is the strip between two neighbouring points of the rim. In an open well the
+last point does not join the first. `depth` runs from 0 at the bottom to 1 at the rim.
+`gap(a, b)` is the signed way from lane to lane, the shorter way round if there is one.
+
+A creature between lanes has a `dir` and a `hop` from 0 to 1. `placeOf()` turns these
+into a lane number with a fraction, used for drawing, hitting and being hit.
+
+### Splashes
+
+At most four run at once. A splash washes out the first creature it passes and is
+spent. It catches whatever is nearer to its lane than to the next one. A creature
+stepping across at the rim strikes when it is seven tenths of the way, so there is a
+short moment in which it can still be washed off. Holding the key catches it often, not
+always: with a wider reach, standing still and pouring won most wells.
+
+### Thorns
+
+`thorns[lane]` is the height of the thorns there. A brier raises it as it climbs, up to
+0.7, and is then gone. Splashes stop at the thorns and cut them back, so whatever is
+below is sheltered.
+
+### Being struck
+
+It costs one strength, sends every creature back down and gives 1.5 s of safety.
+
+### Points and high scores
+
+Points are in the [README](README.md). The list holds five scores, best first; between
+equals the older stays ahead. A score that makes it asks for a name. If the game is
+left, or the page closed, before one is given, it is kept under the last name used. A
+phone may close a hidden page without telling it, so the score is put by when the page
+is hidden and claimed the next time the game opens.
 
 ## Controls
 
-| Key                       | Action                          |
-|---------------------------|---------------------------------|
-| **← / A**                 | rotate the Blaster anticlockwise |
-| **→ / D**                 | rotate the Blaster clockwise     |
-| **Space**                 | fire (also starts the game)      |
-| **Z / Shift**             | superzapper (once per level)     |
-| **P**                     | pause / resume                   |
+See the [README](README.md). Keys come before a finger. A finger or the mouse leads the
+keeper to the lane it is held on.
 
-## Rendering
+Play can stop between a press and its landing, so menus ignore presses for the first
+half second after a well or a game ends, and ignore the repeats of a held key.
 
-The well is drawn as a neon wireframe: radial spokes from the inner ring to the
-outer rim, plus the two ring outlines. The Blaster is a yellow claw straddling
-its rim lane. Flippers are magenta pinwheels that grow as they climb toward
-you (perspective). Bullets are bright cyan dashes. A HUD shows Score, Best,
-Lives and Level.
+## Screens
 
-All game-state transitions live in small, discrete, unit-testable functions
-(`movePlayer`, `fire`, `moveBullets`, `spawnEnemy`, `moveEnemies`,
-`checkBulletHits`, `checkPlayerHit`, `superzap`, `loseLife`, `nextLevel`).
-The real-time loop only decides *when* to call them, so the game logic is
-fully deterministic and driveable from Playwright.
+`state` is `idle`, `running`, `paused`, `cleared` (a well done), `over` or `won`. One
+card (`showScreen()`) serves for all but `running`.
+
+`fitBoard()` makes the well as large as the window allows. Upright phones have the
+touch buttons in a strip below it; in a short, wide window the figures move beside it.
+The canvas is drawn at the screen's own resolution.
+
+## Code layout
+
+| File | Contents |
+|---|---|
+| `wells.js` | The shapes, the creatures, the twelve wells |
+| `scores.js` | Everything saved in the browser, checked as it is read |
+| `game.js` | The state of a game and `step()` |
+| `draw.js` | Drawing only |
+| `ui.js` | Menus, input, fitting the screen, the main loop |
+| `tests/rules.spec.js` | The rules, and a bot that must get through every well |
+| `tests/well.spec.js` | Menus, scores, saves, keys, mouse, window sizes |
+| `tests/well.touch.spec.js` | Play on an emulated phone |
+
+The scripts share the global scope, as in the other games here, so that the tests can
+drive the engine directly. `step()` cuts a slow frame into pieces of 16 ms at most, and
+random numbers come from a seeded generator, so a game can be repeated exactly.
+
+### Saved in localStorage
+
+| Key | Contents |
+|---|---|
+| `springup-reached` | How many wells are open |
+| `springup-scores` | The top five |
+| `springup-name` | The last name signed |
+| `springup-unsigned` | The score of a game hidden in the background, until it is shown again |
+
+If the browser refuses storage, all of this is kept in memory until the page closes.
+
+## Bugs fixed
+
+1. A shot already far down a lane destroyed anything that stepped into the lane behind
+   it.
+2. Firing relied on the keyboard's own repeat, so holding fire stopped as soon as an
+   arrow was pressed.
+3. A fire key still held when the last life went started a new game at once, so the
+   result was never seen.
+4. The game did not start in a browser that blocks storage.
+5. Ctrl+P paused the game, and Ctrl+A or Ctrl+D moved.
+6. Leaving the window did not pause.
+7. The best score was saved only at the end of a game, so closing the page lost it.
+8. The board was a fixed 600 × 600: cut off in short windows and blurred on phones.
 
 ## Assumptions
 
-Each of these resolves an ambiguity in favour of the simpler interpretation,
-per the task guidance.
-
-- **Closed circular well only.** The arcade cycled through many well shapes
-  (open lines, cups, crosses). This version uses a single closed 16-lane ring,
-  which removes all edge-of-the-well special cases and keeps movement a clean
-  wrapping rotation.
-- **One enemy type.** Only the climbing/flipping Flipper is implemented.
-  Tankers, Spikers, Fuseballs, Pulsars and the spikes they leave behind are
-  out of scope for this first version.
-- **Flippers chase along the rim** one lane per tick by the shortest way
-  around the ring, rather than the arcade's more elaborate flip animation.
-- **Enemies climb straight up their lane** (no mid-climb lane flipping), so a
-  bullet on a lane reliably clears that lane — the challenge is rim pressure
-  and target prioritisation, not tracking weaving enemies.
-- **Losing a life clears the well** and gives brief invulnerability, rather
-  than reviving you into a crowded rim.
-- **Best score** is stored under the `localStorage` key `tempest-best`.
+- The folder and catalogue id stay `Tempest` and `tempest`, so links keep working.
+- Twelve wells replace the endless levels: more levels were asked for, and the variety
+  is in the shapes. The old best score is not carried over, because it was from an
+  endless game with other points. It is left in the browser untouched.
+- Losing a life used to clear the well. Now everything slips back down instead, so
+  being struck is never a way to finish a well.
+- The rising water gives no points, as before, and a spring left unused gives some.
+- After losing, the same well can be tried again with a score of 0.
+- Closing the page ends the game. Its score and the wells it opened are kept, but it
+  cannot be taken up again halfway.
+- With the game open in two tabs, opening the second claims the score put by in the
+  first, which may then be listed twice. That is rarer than a phone closing a page.
+- The Bible gives no shape for any well. The shapes are made up.
+- Verses follow the King James Version, some shortened.
+- Difficulty was set with a bot that looks up every 0.4 s and moves nine lanes a second.
+  It clears every well most of the time, and one that stands still loses nearly always.
+  No person has play-tested it.

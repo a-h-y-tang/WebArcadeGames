@@ -1,52 +1,63 @@
-# Tempest
+# Spring Up, O Well
 
-A canvas tribute to Atari's 1981 vector classic. You pilot the **Blaster** on
-the rim of a tube — the "well" — viewed straight down its throat. Flippers
-climb the lanes from the depths toward you; rotate around the rim and fire down
-the lanes to destroy them before they reach the top. Clear the well to dive
-into the next, faster level.
+> Then Israel sang this song, Spring up, O well; sing ye unto it.
+> — Numbers 21:17
 
-![Tempest screenshot](screenshot.png)
+Twelve wells named in the Bible, from Beer-lahai-roi, where God opened Hagar's eyes, to
+Jacob's Well, where Jesus spoke of living water. Each has filled with creeping things.
+Run round the rim and pour water down the lanes to wash them out before they climb up
+to you.
 
-## How to play
+The names and verses are from the Bible. The shapes of the wells and what lives in them
+are made up for the game, and nothing in it earns the living water, which is a gift
+(John 4:10).
 
-- **Fire down the lanes.** Your shots travel inward and destroy any flipper on
-  the same lane once they reach it. Each kill scores 150.
-- **Watch the rim.** A flipper that climbs all the way to the outer rim latches
-  on and chases you around the ring. If one reaches your lane you lose a life.
-- **Superzapper.** Once per level you can wipe every enemy in the well — save it
-  for when the rim gets crowded.
-- **Clear the well.** Destroy every flipper (and let the spawn quota run dry) to
-  bank a level bonus and drop into a harder level.
+Open `index.html` in any browser. There is no build step and no server.
+
+![Spring Up, O Well](screenshot.png)
 
 ## Controls
 
-| Key             | Action                            |
-|-----------------|-----------------------------------|
-| **← / A**       | rotate anticlockwise              |
-| **→ / D**       | rotate clockwise                  |
-| **Space**       | fire (also starts the game)       |
-| **Z / Shift**   | superzapper (once per level)      |
-| **P**           | pause / resume                    |
+| Input | Action |
+|---|---|
+| ← → or A D (hold to go on) | Go round the rim |
+| Space (hold to go on) | Pour water down the lane |
+| Z or Shift | Spring up, once in each well |
+| Mouse or finger held on the well | Run to that lane, pouring |
+| P | Pause or resume |
+| ◀ ▶, Pour, Spring, ❚❚ | The same on a phone or tablet |
 
-## Scoring
+## Rules
 
-- **+150** per flipper destroyed.
-- **+1000 × level** for clearing the well.
-- Your best score is saved in the browser via `localStorage`.
+- Four splashes can be on their way at once. Each washes out one creature.
+- A creature that reaches the rim comes round toward you. Move away, or pour just as
+  it steps into your lane. If it gets there it costs one of three **strengths**.
+- **Spring up** makes the water rise and carries off everything in the well, but gives
+  no points.
+- Some wells are open: neither you nor the creatures can pass their ends.
+- Clear a well without being struck and one lost strength comes back.
+- Any well you have reached can be started from the menu.
 
-## Running
+| Creature | What it does | Points |
+|---|---|---|
+| Beetle | Climbs straight up | 10 |
+| Clod of earth | Breaks into two beetles | 15 |
+| Gecko | Changes lanes | 20 |
+| Frog | Sits, then leaps | 30 |
+| Brier | Leaves thorns that stop your water. Each splash cuts them back, for 2 points | 15 |
 
-Open `index.html` directly in any modern browser — no build step or server
-needed.
+At the rim they are worth **double**. A clear well gives 5 for each lane without thorns
+and 100 for an unused spring. Each strength left after the last well gives 500.
 
-## Development
+The top five scores are kept in your browser with the names you give, and can be
+opened from the menu.
 
-Tests are written with Playwright and live in `tests/`. From the repo root:
+## Tests
 
-```powershell
+From the repository root:
+
+```
 npx playwright test Tempest/tests/
 ```
 
-See [DESIGN.md](DESIGN.md) for the well's coordinate system, the game-state
-functions and the simplifying assumptions made in this version.
+How it works is in [DESIGN.md](DESIGN.md).
