@@ -1190,7 +1190,7 @@
   {
     "id": "sudoku",
     "name": "Sudoku",
-    "description": "Number logic puzzle - fill the grid correctly",
+    "description": "Fill every row, column and box with 1 to 9: twelve puzzles, easy to hard",
     "category": "Puzzle",
     "dir": "Sudoku",
     "path": "games/Sudoku/index.html",
