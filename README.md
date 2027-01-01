@@ -85,7 +85,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Dots and Boxes | [DotsAndBoxes/](DotsAndBoxes/) | Complete |
 | Wilderness Wanderings | [WildernessWanderings/](WildernessWanderings/) | Complete |
 | Joust | [Joust/](Joust/) | Complete |
-| Checkers | [Checkers/](Checkers/) | Complete |
+| Checkers | [Checkers/](Checkers/) | In Progress |
 | Flood It | [FloodIt/](FloodIt/) | Complete |
 | Gomoku | [Gomoku/](Gomoku/) | Complete |
 | Gideon's Few | [PegSolitaire/](PegSolitaire/) | Complete |
