@@ -346,6 +346,7 @@ test.describe('Temple Stones', () => {
         test('arrow key after game over restarts with score 0', async ({ page }) => {
             await page.keyboard.press('ArrowLeft');
             await page.evaluate(() => endGame());
+            await page.waitForTimeout(700); // keys still being mashed are ignored at first
             await page.keyboard.press('ArrowLeft');
             await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
             await expect(page.locator('#score')).toHaveText('0');
@@ -357,11 +358,11 @@ test.describe('Temple Stones', () => {
             await expect(page.locator('#best')).toHaveText('500');
         });
 
-        test('best score persists to localStorage', async ({ page }) => {
+        test('best score is still there after a reload', async ({ page }) => {
             await page.keyboard.press('ArrowLeft');
             await page.evaluate(() => { score = 340; updateHud(); endGame(); });
-            const stored = await page.evaluate(() => localStorage.getItem('temple-stones-best'));
-            expect(parseInt(stored)).toBe(340);
+            await page.reload();
+            await expect(page.locator('#best')).toHaveText('340');
         });
     });
 
@@ -685,7 +686,7 @@ test.describe('Temple Stones', () => {
             await page.evaluate(() => localStorage.setItem('tetris-best', '1234'));
             await page.reload();
             await expect(page.locator('#best')).toHaveText('1234');
-            expect(await page.evaluate(() => localStorage.getItem('temple-stones-best'))).toBe('1234');
+            expect(await page.evaluate(() => loadScores())).toEqual([{ name: 'Earlier best', score: 1234, course: 0 }]);
         });
 
         test('the page loads with no console errors', async ({ page }) => {
