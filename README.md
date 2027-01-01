@@ -90,7 +90,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Gomoku | [Gomoku/](Gomoku/) | Complete |
 | Gideon's Few | [PegSolitaire/](PegSolitaire/) | Complete |
 | Cedars to Joppa | [Frostbite/](Frostbite/) | Complete |
-| Calcudoku | [Calcudoku/](Calcudoku/) | Complete |
+| Calcudoku | [Calcudoku/](Calcudoku/) | In Progress |
 | Pinball | [Pinball/](Pinball/) | Complete |
 | The Little Foxes | [FoxAndHounds/](FoxAndHounds/) | Complete |
 | Hitori | [Hitori/](Hitori/) | Complete |
