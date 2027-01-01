@@ -19,7 +19,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | 2048 | [2048/](2048/) | Complete |
 | Temple Stones | [TempleStones/](TempleStones/) | Complete |
 | Walls of Jericho | [WallsOfJericho/](WallsOfJericho/) | Complete |
-| Connect Four | [ConnectFour/](ConnectFour/) | Complete |
+| Four Anchors | [ConnectFour/](ConnectFour/) | Complete |
 | Praise Echo | [PraiseEcho/](PraiseEcho/) | Complete |
 | Galaga | [Galaga/](Galaga/) | Complete |
 | Lamps Burning | [LightsOut/](LightsOut/) | Complete |

@@ -262,8 +262,8 @@
   },
   {
     "id": "connect-four",
-    "name": "Connect Four",
-    "description": "Classic strategy game - get four in a row",
+    "name": "Four Anchors",
+    "description": "Drop anchors to get four in a line before Yellow does, at twelve places on Paul’s voyage, or play a friend",
     "category": "Board Game",
     "dir": "ConnectFour",
     "path": "games/ConnectFour/index.html",
