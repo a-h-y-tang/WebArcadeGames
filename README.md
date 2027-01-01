@@ -144,7 +144,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Down in a Basket | [SkyscraperSpy/](SkyscraperSpy/) | Complete |
 | Time Pilot | [TimePilot/](TimePilot/) | Complete |
 | Light of the World | [LightOfTheWorld/](LightOfTheWorld/) | Complete |
-| Chariot of Fire | [ChariotOfFire/](ChariotOfFire/) | Complete |
+| Chariot of Fire | [ChariotOfFire/](ChariotOfFire/) | In Progress |
 | Folds of Gilead | [SplitBall/](SplitBall/) | Complete |
 | Flock to the Fold | [FlockToTheFold/](FlockToTheFold/) | Complete |
 | Promised Land | [PromisedLand/](PromisedLand/) | Complete |
