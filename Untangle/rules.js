@@ -64,7 +64,8 @@ function makeRng(seed) {
     };
 }
 
-const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+// Not Math.hypot, whose last digit differs between browsers, and so might a net.
+const distance = (a, b) => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
 const pair = (a, b) => (a < b ? [a, b] : [b, a]);
 const whole = ({ x, y }) => ({ x: Math.round(x), y: Math.round(y) });
 const anywhere = (rng) => ({ x: INSET + rng() * (SIZE - 2 * INSET), y: INSET + rng() * (SIZE - 2 * INSET) });
@@ -74,7 +75,7 @@ function distanceToLine(p, a, b) {
     const [dx, dy] = [b.x - a.x, b.y - a.y];
     const along = ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1);
     const t = Math.min(1, Math.max(0, along));
-    return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+    return distance(p, { x: a.x + t * dx, y: a.y + t * dy });
 }
 
 /** Dots laid at random, no two nearer than `gap`, which is eased if they will not fit. */
