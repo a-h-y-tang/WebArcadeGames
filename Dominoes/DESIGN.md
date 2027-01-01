@@ -1,163 +1,110 @@
-# Dominoes — design
+# Walk Together — Design
 
 ## Concept
 
-Classic **draw dominoes** (also called "block and draw") for one player against
-the computer, on a plain HTML5 canvas. A double-six set of 28 bones is shuffled,
-both players take seven, and the rest becomes the boneyard. Players take turns
-adding a bone to either open end of the train; a player who cannot go draws from
-the boneyard, and passes only when the boneyard is empty. Emptying your hand
-("domino!") wins the hand and scores the pips left in the opponent's hand. First
-to 100 points wins the game.
+Draw dominoes for one player against the computer. It began as Dominoes, a single
+match to 100 points. The rules are the same. The theme comes from the rule that
+touching numbers must agree (Amos 3:3): the train of bones is a road, and each of
+the twelve levels is a road two people in the Bible travelled together. The other
+player is a friend, not an enemy.
 
-Nothing in the repository plays like this. The nearest neighbours are the
-falling-block games (Columns, Pill Drop, Blob Drop) and the tile-laying race in
-Living Water, none of which use a matching-ends bone train, hand management or a
-boneyard. It also fills out the thinnest category in the game browser —
-Cards & Dice had eight games out of about a hundred and fifty.
+## Files
 
-## Content policy
-
-Checked against `CLAUDE.md`. Dominoes is a traditional family tile game: there
-are no stakes, no wagering, no chips and no money — the score is plain points,
-exactly as in the repo's Yahtzee, Farkle and Darts. Nothing about alcohol, the
-occult, or anything crude or suggestive. `CLAUDE.md` says that "classic board
-and card games ... can stay unthemed when a theme would only be decoration", so
-this game keeps the traditional ivory-and-ebony look rather than wearing a Bible
-story that would not touch the rules. The title is the generic name of the game
-and is not a trademarked arcade title.
+| File | Contents |
+|---|---|
+| `rules.js` | bones, dealing, laying, drawing, scoring, the friend's choices, checking a saved match. Never touches the page |
+| `roads.js` | the twelve roads, their goals, tries and pay |
+| `scores.js` | everything in `localStorage`, checked as it is read |
+| `table.js` | where each bone goes, and the SVG for it |
+| `game.js` | the journey, panels, controls and fitting the screen |
+| `tests/` | `rules.spec.js`, `game.spec.js` and a phone suite |
 
 ## Mechanics
 
-### The bones
+`match` is plain data (described at the top of `rules.js`), so saving it is one
+`JSON.stringify`. `play`, `draw` and `pass` refuse anything the rules do not allow
+and return false or null, so the page never has to check first.
 
-A bone is a canonical pair `[a, b]` with `a <= b`. `fullSet()` builds all 28
-combinations of 0–6. `pips` sums a bone, `isDouble` tests for a double.
+A hand ends in one of three ways, kept in `result.by`: the `last` bone was laid, the
+road is `blocked`, or under the fives rule the `ends` took a side to its goal.
 
-### The train
+### Levels
 
-`layout` is the train in left-to-right order. Each entry records the bone and
-the way it was laid:
-
-```js
-{ tile: [2, 5], a: 5, b: 2 }   // 5 faces left, 2 faces right
-```
-
-The invariant is that `layout[i].b === layout[i + 1].a`, so the two open ends are
-`layout[0].a` and `layout[last].b`. Playing a bone at the left end requires the
-bone to contain `left`; it is laid with that number facing right (`b = left`) and
-unshifted. The right end is the mirror image. `canPlayTile` reports which ends
-accept a bone, and `playableTiles` lists the indices of the bones in a hand that
-can go anywhere.
-
-### A hand
-
-1. **Opening.** The player holding the highest double leads with it. If neither
-   holds a double, the highest-pip bone leads. The opening bone is played
-   automatically, because that bone is forced.
-2. **Turns** alternate. On your turn you either play a bone, or — only when you
-   hold nothing playable — draw one bone from the boneyard, or — only when you
-   hold nothing playable and the boneyard is empty — pass.
-3. **The hand ends** when somebody plays their last bone, or when both players
-   pass in a row (the train is blocked).
-4. **Scoring.** The winner scores the pips left in the loser's hand. If the
-   train is blocked, the smaller hand wins and scores the other hand's pips;
-   equal hands score nothing.
-5. **The game** ends when a score reaches 100.
-
-### The computer
-
-On its turn the computer plays the highest-scoring bone it can, breaking ties in
-favour of doubles (doubles are the hardest bones to shed, so it gets rid of them
-early). This is a simple, readable heuristic rather than a search: it plays a
-sound opening game, sheds heavy bones so it loses less when blocked, and is
-beatable.
-
-## Controls
-
-| Input | Effect |
+| Dial | Values |
 |---|---|
-| Click a bone in your hand | Selects it; if it fits only one end it is played at once |
-| Click a glowing pad beside the train | Plays the selected bone at that end |
-| `←` / `→` | Move the selection along your hand |
-| `Enter` | Play the selected bone (right end if both ends fit) |
-| `L` / `R` | Play the selected bone at the left / right end |
-| `D` | Draw from the boneyard |
-| `P` | Pass |
-| Draw / Pass buttons | Same as `D` / `P`; they enable only when the rules allow |
-| New Game button | Reshuffles and starts the match at 0–0 |
+| Rule | `draw`, `block` (nothing drawn), `fives` (ends score) |
+| Friend | 1 any bone that fits; 2 the most points, then the heaviest; 3 also keeps its hand easy to play and leaves numbers you have shown you lack |
+| Goals | each side has its own, and the friend's is higher on all but road 4 |
 
-Illegal moves are refused and explained in the message line rather than silently
-ignored.
+The friend uses only its own hand, the road and what everyone has seen. A test
+changes the hidden bones and checks that its move does not change.
 
-## Code tour
+Goals were set by simulation. Someone playing as well as level 3 finishes the whole
+journey about two times in five. That is a guide, not a substitute for people playing.
 
-`game.js` is one classic (non-module) script, like the other games here, so its
-pure functions and its state are plain globals the Playwright suite reaches
-through `page.evaluate`.
+## The table
 
-### Pure rules
+`roadShape` works in units of half a bone. The opening bone stays at the middle. The
+right-hand end grows to the edge, then back along the row below; the left-hand end
+does the same upwards. So bones already laid never move relative to each other, and
+the two ends cannot meet. Rows are straight and the road bends between them, which
+means a double never has to turn a corner.
 
-| Function | Purpose |
+`chooseAcross` picks the row width that lets the longest road be drawn largest in the
+space there is, and keeps it for the hand. If a road needs more rows than fit, the
+whole table shrinks. A test lays long roads at several widths and checks that nothing
+overlaps.
+
+The table is SVG, so it is sharp on any screen. The hand and the two ends are real
+buttons, which gives focus, keyboard and screen reader support without extra code.
+`fitHand` picks the bone size, and moves the table beside the rest on a phone held
+sideways.
+
+## Flow
+
+Every action ends in `settle()`, which pays or charges for a finished road, saves,
+draws, and then opens a panel or wakes the friend. It is the only place that changes
+the score and tries, so reloading on a results panel cannot pay or charge twice.
+
+There is one panel; `showPanel` says what is in it. The rest of the page is `inert`
+behind it and the friend waits. For the first 0.4 s, a panel that play has opened
+ignores taps, clicks and Enter, so a press meant for the table cannot skip it.
+Closing a panel puts focus back where it was.
+
+## High scores and saves
+
+| Key | Holds |
 |---|---|
-| `fullSet()` | The 28 bones of a double-six set |
-| `pips(tile)` / `isDouble(tile)` | Pip total / double test |
-| `openEnds(layout)` | `{ left, right }`, or `null` for an empty train |
-| `canPlayTile(tile, layout)` | `{ left, right }` booleans |
-| `playableTiles(hand, layout)` | Indices of the bones that can be played |
-| `handPips(hand)` | Pips left in a hand |
-| `openingMove(hands)` | Who leads, and with which bone |
-| `bestMove(hand, layout)` | The computer's choice |
-| `trainGeometry(layout)` | Canvas rectangles for the train and the two end pads |
-| `handGeometry(hand)` | Canvas rectangles for the bones in your hand |
+| `walktogether-scores` | the best five: name, score, road reached |
+| `walktogether-run` | the journey and its match |
+| `walktogether-plain` | the plain game, kept apart from the journey |
+| `walktogether-reached` | the furthest road reached |
+| `walktogether-name` | the last name signed |
 
-They all take their arguments rather than reading the globals, which is what
-makes them testable on their own.
+A finished journey is held until it is signed. Leaving the panel another way signs it
+with whatever is in the box, or "Walker". If the browser refuses storage, everything
+is kept in memory until the page closes.
 
-### State
+## Bugs fixed
 
-`hands` (`[you, computer]`), `boneyard`, `layout`, `turn`, `scores`, `passes`,
-`phase` (`playing` / `hand-over` / `game-over`), `selected` and `message`.
-`newGame(seed)` reseeds a mulberry32 PRNG and deals, so a given seed always
-deals the same bones; `setupHand({ you, computer, boneyard, layout, turn, scores })` is a
-test and debugging hook that drops the game into an exact position, and
-`aiEnabled = false` holds the computer still so a test can read a freshly dealt
-hand before the computer answers.
-
-The suite ends by playing hands right through: twelve seeded hands driven by
-`bestMove` on both sides (every one finishes, the train stays joined and all 28
-bones stay accounted for) and one hand clicked through the real interface.
-
-### Drawing
-
-`render()` repaints everything from state: the computer's bones face down along
-the top, the train, and your hand. The train is laid left to right and wraps to
-the next row when a bone would not fit; doubles are drawn across the train, as
-they are on a table. Each row is centred across the cloth and the rows in use
-are centred top to bottom, so a short train sits in the middle of the table
-rather than in a corner, and the two end pads — which carry the number you have
-to match — sit in the gutter each row reserves for them. Bones in your hand that
-cannot be played are dimmed, and the selected one is lifted and outlined.
+- There were no touch controls and no phone tests, so the shared phone suite failed.
+  Bones were 13 pixels tall on a phone, and blurred.
+- Ctrl+R laid a bone while the page reloaded. Ctrl+D and Ctrl+P were caught too.
+- Enter never worked on the Draw, Pass or New Game button, because the page took the
+  key first and laid a bone instead.
+- A long train jumped to a new row like text, and every bone moved whenever one was
+  added at the left.
+- Nothing was saved, and New Game threw the match away. It is now saved, and the
+  plain game says when a new one will replace it.
 
 ## Assumptions
 
-Decisions taken without asking, following "pick the simpler interpretation":
-
-1. **Branch name.** The task asks for a branch named after the game, while this
-   session may only push to `claude/compassionate-ramanujan-b829be`. The work was
-   written on a local `dominoes` branch and pushed to the permitted remote
-   branch.
-2. **Two players.** Dominoes is often played by three or four, in teams. One
-   human against one computer keeps the hand and the scoring simple.
-3. **The train is a straight line that wraps into rows.** Real tables snake the
-   train around corners, and spinners (doubles) can sprout side trains. Here the
-   train has exactly two open ends and wraps like text when it reaches the edge
-   of the canvas.
-4. **The same opening rule for every hand.** Highest double leads each hand,
-   rather than the winner of the previous hand leading. One rule, always true,
-   and the opening bone is forced so nothing is taken away from the player.
-5. **Draw one bone at a time.** Some rule sets make you keep drawing until you
-   can play. Drawing one bone per click shows the player what arrived.
-6. **Scoring is the loser's pips**, not a rounded-to-five count and not the
-   difference between the hands, and the target is 100 points.
-7. **No spinner rule, no "must play a double when you can"**, and no timer.
+1. The folder stays `Dominoes`, so saved links keep working.
+2. The branch is `walk-together`, after the game's new name.
+3. The README row for Dominoes becomes Walk Together, and its catalogue
+   entry says "Dominoes" so that searching for it still works.
+4. Under the fives rule the pips at the end of a hand are not rounded to a five, and
+   the opening bone scores. One double alone counts once.
+5. Reaching the goal in the middle of a hand wins there and then.
+6. The plain game is not in the high scores, which are for journeys only.
+7. The roads are told in Bible order, with the words of the King James Version.

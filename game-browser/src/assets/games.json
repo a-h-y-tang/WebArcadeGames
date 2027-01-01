@@ -135,9 +135,9 @@
     "thumbnail": "games/Bomberman/screenshot.png"
   },
   {
-    "id": "dominoes",
-    "name": "Dominoes",
-    "description": "Classic draw dominoes against the computer - match the ends, empty your hand, first to 100 points",
+    "id": "walk-together",
+    "name": "Walk Together",
+    "description": "Dominoes with a friend: match number to number and lay a road through twelve Bible journeys - and a top five to sign",
     "category": "Cards & Dice",
     "dir": "Dominoes",
     "path": "games/Dominoes/index.html",
