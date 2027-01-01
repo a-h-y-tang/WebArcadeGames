@@ -803,7 +803,7 @@
   {
     "id": "nine-mens-morris",
     "name": "Nine Men's Morris",
-    "description": "Ancient strategy board game",
+    "description": "Line up three stones to make a mill, against the computer in twelve places of an abbey",
     "category": "Board Game",
     "dir": "NineMensMorris",
     "path": "games/NineMensMorris/index.html",
