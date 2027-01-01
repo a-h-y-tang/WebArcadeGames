@@ -1234,8 +1234,8 @@
   },
   {
     "id": "time-pilot",
-    "name": "Time Pilot",
-    "description": "Fly a 360-degree dogfight through five eras and rescue the pilots",
+    "name": "Honey out of the Rock",
+    "description": "Fly a honeybee over twelve meadows, send the wasps away and bring the lost young bees home",
     "category": "Action",
     "dir": "TimePilot",
     "path": "games/TimePilot/index.html",
