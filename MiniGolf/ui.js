@@ -144,6 +144,7 @@ function startPractice(hole) {
 /** The Continue button: back to the green, or on from a hole that is done. */
 function carryOn() {
     if (game.phase !== 'sunk') return play();
+    if (screen === 'menu') return showEnd(); // its card may not have been seen
     nextHole();
     arrive();
 }
@@ -152,6 +153,7 @@ function strike() {
     if (screen !== 'play' || game.phase !== 'aiming') return;
     note = '';
     held = null;
+    drag = null;
     putt(aim.angle, aim.power);
     render();
 }
@@ -240,6 +242,8 @@ function dropPull() {
 function showCard(name, { title, verse = '', score = '', sub = '', go = 'Continue', again = 'New round', card = false, form = false, table = false, sudden = false }) {
     screen = name;
     const menu = name === 'menu';
+    // A card that opens is read out with its button. One that only changes is not, so it is said.
+    $('#card-live').textContent = $('#overlay').hidden ? '' : [title, score, sub].filter(Boolean).join('. ');
     $('#overlay').hidden = false;
     $('#game').inert = true;
     $('#overlay-title').textContent = title;
@@ -373,7 +377,8 @@ function showResult(sudden) {
 /** Puts a finished round in the list, if it belongs there, and closes it. */
 function settleScore() {
     if (game.phase !== 'over') return;
-    if (rankOf(total()) >= 0) {
+    const waiting = store.getJSON(ROUND_KEY)?.phase === 'over'; // or another tab has dealt with it
+    if (waiting && rankOf(total()) >= 0) {
         const name = cleanName($('#name-input').value);
         if (name !== DEFAULT_NAME) store.set(NAME_KEY, name);
         myRow = addScore(name, total());
@@ -392,9 +397,10 @@ function saveName(e) {
 
 function pressStart() {
     if (game.practice) return startPractice(game.hole);
-    if (inHand() && !asking) {
+    if (inHand() && total() > 0 && !asking) {
         asking = true;
         $('#overlay-sub').textContent = `This ends the round in hand. ${isTouch() ? 'Tap' : 'Press'} New round again if you are sure.`;
+        $('#card-live').textContent = $('#overlay-sub').textContent;
         return;
     }
     settleScore();
@@ -430,7 +436,8 @@ document.addEventListener('keydown', (e) => {
     const go = key === 'enter' || key === ' ';
     if (go && e.repeat) return e.preventDefault(); // a held key counts once
     const typing = e.target.closest('input');
-    if (key === 'escape' || (key === 'p' && !typing)) {
+    const naming = screen === 'result' && !$('#name-form').hidden;
+    if (key === 'escape' || (key === 'p' && !typing && !naming)) {
         if (e.repeat) return;
         if (screen === 'menu' && inHand()) carryOn();
         else if (screen !== 'menu') goHome();
@@ -440,11 +447,12 @@ document.addEventListener('keydown', (e) => {
     if (screen !== 'play') {
         if (go) {
             e.preventDefault();
-            $('.actions .primary').click();
+            if (naming) $('#name-form').requestSubmit();
+            else $('.actions .primary').click();
         }
         return;
     }
-    if (AIM_KEYS[key]) { if (!e.repeat) startAiming(AIM_KEYS[key], key); }
+    if (AIM_KEYS[key]) { if (!held || !e.repeat) startAiming(AIM_KEYS[key], key); }
     else if (go) { if (!drag) strike(); }
     else return;
     e.preventDefault();
@@ -456,7 +464,7 @@ const canvas = $('#canvas');
 canvas.addEventListener('pointerdown', startPull);
 canvas.addEventListener('pointermove', movePull);
 canvas.addEventListener('pointerup', endPull);
-canvas.addEventListener('pointercancel', dropPull);
+canvas.addEventListener('pointercancel', (e) => { if (drag?.id === e.pointerId) dropPull(); });
 
 for (const button of document.querySelectorAll('[data-aim]')) {
     let done = false; // has the finger going down aimed already, so that the click must not?
@@ -474,6 +482,10 @@ for (const button of document.querySelectorAll('[data-aim]')) {
 }
 // A clicked button must not take the focus, or the next Space would press it again.
 $('#game').addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+// Nor must a click beside the name box take the focus from it.
+$('#overlay').addEventListener('mousedown', (e) => {
+    if (!$('#name-form').hidden && !e.target.closest('button, input')) e.preventDefault();
+});
 $('#game').addEventListener('contextmenu', (e) => e.preventDefault()); // a long press is for aiming
 
 $('#btn-putt').addEventListener('click', strike);

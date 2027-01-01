@@ -72,8 +72,13 @@ test.describe('menu', () => {
         await open(page);
         await page.locator('#btn-start').click();
         await page.keyboard.press('p');
+        await page.locator('#btn-start').click(); // nothing played yet, so nothing to lose
+        await expect(page.locator('#overlay')).toBeHidden();
+        await page.keyboard.press(' ');
+        await page.keyboard.press('p');
         await page.locator('#btn-start').click();
         await expect(page.locator('#overlay-sub')).toContainText('again');
+        await expect(page.locator('#card-live')).toContainText('again');
         await page.locator('#btn-start').click();
         await expect(page.locator('#overlay')).toBeHidden();
     });
@@ -276,13 +281,83 @@ test.describe('playing', () => {
         await page.locator('#btn-start').click();
         await tapIn(page);
         await page.reload();
+        await page.locator('#btn-continue').click(); // to the card of the hole just done
+        await expect(page.locator('#overlay-title')).toHaveText('Hole in one!');
+        await page.clock.runFor(1000);
         await page.locator('#btn-continue').click();
         await expect(page.locator('#hole')).toHaveText('2/12');
         await expect(page.locator('#total')).toHaveText('1');
     });
+
+    test('Putt during a pull uses the pull up', async ({ page }) => {
+        await open(page);
+        await page.locator('#btn-start').click();
+        const a = await spot(page, 300, 300);
+        await page.mouse.move(a.x, a.y);
+        await page.mouse.down();
+        await page.mouse.move(a.x + 60, a.y + 60);
+        await page.evaluate(() => document.querySelector('#btn-putt').click());
+        await page.clock.runFor(3000);
+        await page.mouse.up();
+        expect(await read(page, 'game.strokes')).toBe(1);
+    });
+
+    test('a second finger that is cancelled leaves the pull alone', async ({ page }) => {
+        await open(page);
+        await page.locator('#btn-start').click();
+        const a = await spot(page, 300, 300);
+        await page.mouse.move(a.x, a.y);
+        await page.mouse.down();
+        await page.mouse.move(a.x + 60, a.y + 60);
+        await page.evaluate(() => document.querySelector('#canvas').dispatchEvent(new PointerEvent('pointercancel', { pointerId: 99 })));
+        await page.mouse.up();
+        expect(await read(page, 'game.strokes')).toBe(1);
+    });
+
+    test('a key held since before the ball stopped aims as soon as it has', async ({ page }) => {
+        await open(page);
+        await page.locator('#btn-start').click();
+        await page.keyboard.press(' ');
+        await page.keyboard.down('ArrowLeft');
+        await page.clock.runFor(3000);
+        const a = await read(page, 'aim.angle');
+        await page.keyboard.down('ArrowLeft'); // the keyboard repeating it
+        expect(await read(page, 'aim.angle')).toBeLessThan(a);
+    });
 });
 
 test.describe('the end of a round', () => {
+    test('a stray click does not take the name box away', async ({ page }) => {
+        await open(page);
+        await lastPutt(page);
+        await page.evaluate(() => putt(Math.PI, 0.2));
+        for (let i = 0; i < 60 && await page.locator('#overlay').isHidden(); i++) await page.clock.runFor(50);
+        const title = await page.locator('#overlay-title').boundingBox();
+        const stray = () => page.mouse.click(title.x + 5, title.y + 5);
+        await stray(); // while the card still takes no answer
+        await page.clock.runFor(1000);
+        await stray();
+        await page.keyboard.type('Peter');
+        await expect(page.locator('#name-input')).toHaveValue('Peter');
+        await page.evaluate(() => document.activeElement.blur());
+        await page.keyboard.press('p');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#scores .mine')).toContainText('Peter');
+        await expect(page.locator('#card-live')).toContainText('36 strokes');
+    });
+
+    test('a round finished in one tab is not scored again in another', async ({ page }) => {
+        await open(page);
+        await lastPutt(page);
+        await tapIn(page);
+        await page.evaluate(([key, scores]) => { // what the other tab does
+            localStorage.removeItem(key);
+            localStorage.setItem(scores, JSON.stringify([{ name: 'Ruth', strokes: 36 }]));
+        }, [KEYS.round, KEYS.scores]);
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#scores tbody tr')).toHaveCount(1);
+    });
+
     test('a top five round is saved with a name, which is remembered', async ({ page }) => {
         await open(page, { [KEYS.scores]: five.slice(0, 4) });
         await lastPutt(page); // 33 on the first eleven, and 3 on the last
@@ -345,7 +420,7 @@ test.describe('the end of a round', () => {
 });
 
 test.describe('layout', () => {
-    for (const [width, height] of [[320, 568], [390, 664], [568, 320], [844, 390], [768, 1024], [1280, 720], [1920, 1080]]) {
+    for (const [width, height] of [[280, 653], [320, 568], [390, 664], [568, 320], [844, 390], [768, 1024], [1280, 720], [1920, 1080]]) {
         test(`everything fits ${width} by ${height}`, async ({ page }) => {
             await page.setViewportSize({ width, height });
             await open(page);

@@ -17,7 +17,7 @@ Open `index.html` in any browser, on a computer or a phone. There is nothing to 
 | **Keyboard** | ← → or A D | ↑ ↓ or W S | Space or Enter | Esc or P |
 
 Aiming keys and buttons turn a little at a touch, and go on turning while held. To take a pull back,
-bring it back to where it began before letting go.
+bring it back to where it began before letting go, or press Esc.
 
 ## Rules
 

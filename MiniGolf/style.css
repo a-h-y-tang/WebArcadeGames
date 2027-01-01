@@ -29,7 +29,7 @@ body {
 p, h1 { margin: 0; }
 
 /* Everything in one column, never narrower than the buttons need. */
-#game { display: grid; justify-content: center; justify-items: stretch; grid-template-columns: max(var(--side), 300px); row-gap: var(--gap); }
+#game { display: grid; justify-content: center; justify-items: stretch; grid-template-columns: max(var(--side), min(300px, 100vw - 12px)); row-gap: var(--gap); }
 #canvas { display: block; justify-self: center; width: var(--side); height: var(--side); border-radius: 8px; cursor: crosshair; touch-action: none; }
 
 .hud { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 46px; }
@@ -42,7 +42,7 @@ p, h1 { margin: 0; }
 #hole-name { color: var(--accent); }
 
 #controls { display: flex; gap: 6px; }
-#controls button { flex: 1 1 44px; padding: 0; font-size: 18px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#controls button { flex: 1 1 44px; min-width: 36px; padding: 0; font-size: 18px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #controls #btn-putt { flex-grow: 2; background: var(--accent); border-color: var(--accent); color: #24310f; }
 #controls-hint { height: 18px; font-size: 12px; line-height: 18px; text-align: center; color: var(--muted); white-space: nowrap; overflow: hidden; }
 kbd { padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--ink); font: inherit; }
