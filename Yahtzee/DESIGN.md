@@ -73,7 +73,8 @@ short, wide window puts the card beside the dice; a small upright one leaves the
 | `baskets-run` | the run under way |
 | `yahtzee-best` | read once: the old best becomes the first full card entry |
 
-A score is stored the moment a run ends, under the last name used. Signing only changes
+A run has an id from the start, so one open in two tabs is listed once. Its score is stored
+the moment it ends, under the last name used. Signing only changes
 the name, so closing the page loses nothing. Everything read back is checked. If the
 browser refuses storage, memory is used until the page closes.
 

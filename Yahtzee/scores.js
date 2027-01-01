@@ -56,17 +56,22 @@ function loadScores(mode) {
 
 const saveScores = (mode, list) => store.set(LIST_KEYS[mode], JSON.stringify(list));
 
-/** Adds a score if it makes the list. Returns its id, or '' if it does not. */
-function addScore(mode, name, value, place = 1) {
-    if (!isPositive(value)) return '';
-    const list = loadScores(mode);
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+/**
+ * Adds a score if it makes the list, and returns whether it did. A run open in
+ * two tabs can end twice; only the better end is kept.
+ */
+function addScore(mode, { id, name, value, place }) {
+    const all = loadScores(mode);
+    if (!isPositive(value) || all.some((s) => s.id === id && s.value >= value)) return false;
+    const list = all.filter((s) => s.id !== id);
     const beaten = list.findIndex((s) => value > s.value);
     const rank = beaten < 0 ? list.length : beaten; // between equals the older stays ahead
-    if (rank >= TOP) return '';
-    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    if (rank >= TOP) return false;
     list.splice(rank, 0, { id, name: cleanName(name), value, place });
     saveScores(mode, list.slice(0, TOP));
-    return id;
+    return true;
 }
 
 /** Puts a name to a score already listed. */
@@ -77,7 +82,7 @@ function signScore(mode, id, name) {
 /** The first version kept one number, for a full card. It becomes the first score in that list. */
 function keepOldBest() {
     const best = Number(store.get('yahtzee-best'));
-    if (store.get(LIST_KEYS.card) === null && isPositive(best)) addScore('card', '', best);
+    if (store.get(LIST_KEYS.card) === null && isPositive(best)) addScore('card', { id: newId(), name: '', value: best, place: 1 });
 }
 
 /** The last place that may be started from. */
@@ -95,10 +100,10 @@ const saveRun = (run) => store.set(RUN_KEY, JSON.stringify(run));
 /** The run under way (see newRun), or null if there is none or it makes no sense. */
 function loadRun() {
     const j = store.getJson(RUN_KEY);
-    if (!j || !['places', 'card'].includes(j.mode) || !isPlace(j.place) || !isCount(j.score)
+    if (!j || typeof j.id !== 'string' || !['places', 'card'].includes(j.mode) || !isPlace(j.place) || !isCount(j.score)
         || !isPositive(j.tries) || j.tries > TRIES || !goodDice(j) || !goodCard(j)) return null;
-    const { mode, place, score, tries, dice, held, rolls, card } = j;
-    return { mode, place, score, tries, dice, held, rolls, card };
+    const { id, mode, place, score, tries, dice, held, rolls, card } = j;
+    return { id, mode, place, score, tries, dice, held, rolls, card };
 }
 
 /** No dice before the first roll of a turn, and five after it. */

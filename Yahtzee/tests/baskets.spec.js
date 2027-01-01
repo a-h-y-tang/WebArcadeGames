@@ -91,6 +91,16 @@ test.describe('Twelve Baskets', () => {
             expect((await getRun(page)).card).toEqual({});
         });
 
+        test('a refused roll takes back the warning too', async ({ page }) => {
+            await setRun(page, { dice: [6, 6, 1, 2, 3], rolls: 0 });
+            await row(page, 'fours').click();
+            await press(page, [' ']);
+            await expect(page.locator('#tip')).toContainText('No rolls left');
+            await row(page, 'fours').click();
+            expect((await getRun(page)).card).toEqual({});
+            await expect(page.locator('#tip')).toContainText('0 in Fours');
+        });
+
         test('when every row would be 0, one press is enough', async ({ page }) => {
             await setRun(page, { card: { fragments: 20, sixes: 6 } });
             await throwing(page, '11223');
@@ -251,6 +261,19 @@ test.describe('Twelve Baskets', () => {
             expect(await list(page)).toEqual([]);
         });
 
+        test('leaves the place chosen on the menu alone', async ({ page }) => {
+            await open(page, { 'baskets-reached': '8' });
+            await page.locator('#btn-card').click();
+            await page.locator('#btn-menu').click();
+            await page.locator('#btn-end').click();
+            await expect(page.locator('#pick-name')).toContainText('8.');
+            await fullCard(page);
+            await page.evaluate(() => finishPlace());
+            await expect(title(page)).toHaveText('The card is full');
+            await page.locator('#btn-home').click();
+            await expect(page.locator('#pick-name')).toContainText('8.');
+        });
+
         test('keeps the best from before the game had names', async ({ page }) => {
             await open(page, { 'yahtzee-best': '231' });
             await page.locator('#btn-scores').click();
@@ -311,6 +334,28 @@ test.describe('Twelve Baskets', () => {
             expect(await list(page)).toEqual([['Bram 1', 700, 1]]);
         });
 
+        test('an emptied name box signs as Friend, as it shows', async ({ page }) => {
+            await open(page, { 'baskets-name': 'Ruth' });
+            await begin(page);
+            await setRun(page, { score: 700 });
+            await page.evaluate(() => endRun());
+            await page.locator('#name-input').fill('');
+            await page.locator('#name-form button').click();
+            expect(await list(page)).toEqual([['Friend', 700, 1]]);
+        });
+
+        test('a run open in two tabs is listed once, at its best', async ({ page, context }) => {
+            await open(page);
+            await begin(page);
+            await setRun(page, { score: 300 });
+            await page.evaluate(() => saveRun(run));
+            const tabs = [await context.newPage(), await context.newPage()];
+            for (const tab of tabs) await open(tab);
+            await setRun(tabs[0], { score: 400 });
+            for (const tab of [page, ...tabs]) await tab.evaluate(() => endRun());
+            expect(await list(page)).toEqual([['Friend', 400, 1]]);
+        });
+
         test('nothing scored, nothing listed', async ({ page }) => {
             await open(page);
             await begin(page);
@@ -364,11 +409,11 @@ test.describe('Twelve Baskets', () => {
         });
 
         test('a save that makes no sense is dropped', async ({ page }) => {
-            const good = { mode: 'places', place: 2, score: 0, tries: 3, dice: [1, 2, 3, 4, 4], held: [true, false, false, false, false], rolls: 1, card: { threes: 9 } };
+            const good = { id: 'abc', mode: 'places', place: 2, score: 0, tries: 3, dice: [1, 2, 3, 4, 4], held: [true, false, false, false, false], rolls: 1, card: { threes: 9 } };
             await open(page, { 'baskets-run': good });
             expect(await getRun(page)).toEqual(good);
             const full = { threes: 9, fives: 5, sixes: 6, threeAlike: 0, fragments: 9 };
-            for (const bad of [{ place: 13 }, { tries: 0 }, { tries: 4 }, { score: -1 }, { mode: 'x' }, { mode: 'constructor' }, { rolls: 3 }, { rolls: -1 }, { dice: [] }, { dice: [1, 2] },
+            for (const bad of [{ id: 7 }, { place: 13 }, { tries: 0 }, { tries: 4 }, { score: -1 }, { mode: 'x' }, { mode: 'constructor' }, { rolls: 3 }, { rolls: -1 }, { dice: [] }, { dice: [1, 2] },
                 { dice: [7, 2, 3, 4, 4] }, { held: [true] }, { held: [1, 0, 0, 0, 0] }, { card: null }, { card: [] }, { card: { ones: 1 } }, { card: { threes: 1e9 } },
                 { card: { threes: '9' } }, { card: full }]) {
                 await open(page, { 'baskets-run': { ...good, ...bad } });
@@ -390,6 +435,16 @@ test.describe('Twelve Baskets', () => {
             await expect(page.locator('#overlay')).toBeHidden();
             await press(page, ['1']);
             expect((await getRun(page)).held[0]).toBe(true);
+        });
+
+        test('Space and Enter work after a click beside the button', async ({ page }) => {
+            await open(page);
+            for (const key of ['Enter', ' ']) {
+                await title(page).click();
+                await press(page, [key]);
+                await expect(page.locator('#overlay')).toBeHidden();
+                await press(page, ['m']);
+            }
         });
 
         test('the scoring table opens over the game and closes back to it', async ({ page }) => {

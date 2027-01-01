@@ -246,7 +246,7 @@ function showScreen(name) {
     byId('values').hidden = name !== 'help';
 
     const ended = name === 'result' && result.ended;
-    signing = Boolean(ended && result.id);
+    signing = Boolean(ended && result.listed);
     nameForm.hidden = !signing;
     for (const mode of ['places', 'card']) {
         showScores(mode, name === 'scores' || (ended && !signing && result.shown.mode === mode));
@@ -284,7 +284,7 @@ function showMenu() {
         return;
     }
     if (result) {
-        pick = Math.min(result.shown.place, loadReached());
+        pickFrom(result.shown);
         result = null;
     }
     showScreen('menu');
@@ -294,6 +294,11 @@ function showHelp(overDice) {
     if (overDice && result) return;
     fromDice = overDice;
     showScreen('help');
+}
+
+/** Offers the place a run got to. A full card has none, and leaves the choice alone. */
+function pickFrom({ mode, place }) {
+    if (mode === 'places') pick = Math.min(place, loadReached());
 }
 
 function choosePick(n) {
@@ -323,14 +328,13 @@ function showScores(mode, visible, mine = '') {
     }));
 }
 
-/** Puts the typed name, if any, to the score just listed. */
+/** Puts the name in the box to the score just listed. */
 function keepName() {
     if (!signing) return;
     signing = false;
-    const name = nameInput.value.trim();
-    if (!name) return;
-    store.set(NAME_KEY, cleanName(name));
-    signScore(result.shown.mode, result.id, name);
+    const name = nameInput.value.trim(); // left empty, the box shows the default, which is what is signed
+    if (name) store.set(NAME_KEY, cleanName(name));
+    signScore(result.shown.mode, result.shown.id, name);
 }
 
 /** The main button of whichever screen is up. */
@@ -353,7 +357,7 @@ nameForm.addEventListener('submit', (e) => {
     if (!signing) return;
     keepName();
     nameForm.hidden = true;
-    showScores(result.shown.mode, true, result.id);
+    showScores(result.shown.mode, true, result.shown.id);
     btnStart.focus();
 });
 
@@ -387,9 +391,15 @@ function escape() {
     else if (run) proceed();
 }
 
+/** Space and Enter: a menu's main button even when it has lost the focus, or else a roll. */
+function mainKey() {
+    if (!screen) roll();
+    else if (!btnStart.hidden) proceed();
+}
+
 const KEYS = {
-    ' ': roll,
-    enter: roll,
+    ' ': mainKey,
+    enter: mainKey,
     r: roll,
     arrowup: () => moveRow(-1),
     arrowdown: () => moveRow(1),

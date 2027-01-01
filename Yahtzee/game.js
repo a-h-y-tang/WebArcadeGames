@@ -23,6 +23,7 @@ const freshTurn = () => ({ dice: [], held: Array(DICE).fill(false), rolls: ROLLS
 
 /**
  * A run is plain JSON, and all there is to know about the play:
+ *   id      names its line in the high scores, so that it has only one
  *   mode    'places' or 'card'
  *   place, score, tries   where it has got to (the full card leaves these alone)
  *   card    { row: points } for the rows written here
@@ -32,7 +33,7 @@ const freshTurn = () => ({ dice: [], held: Array(DICE).fill(false), rolls: ROLLS
  */
 function newRun(mode, place = 1) {
     result = null;
-    run = { mode, place, score: 0, tries: TRIES, card: {}, ...freshTurn() };
+    run = { id: newId(), mode, place, score: 0, tries: TRIES, card: {}, ...freshTurn() };
     play();
     changed();
 }
@@ -44,9 +45,10 @@ function changed() {
     render();
 }
 
-/** Says why a press did nothing. */
-function refuse(why) {
+/** Says why a press did nothing. `doubt` is the row that a second press would write. */
+function refuse(why, doubt = '') {
     notice = why;
+    doubted = doubt; // or a warning that has gone could still be confirmed
     render();
     say(''); // the notice is the tip, which is read out with whatever is said
 }
@@ -102,8 +104,7 @@ function write(key) {
     const { label } = ROWS.find((r) => r.key === key);
     if (!points && doubted !== key && openRows(run).some((k) => scoreFor(k, run.dice))) {
         pressedAt = performance.now();
-        doubted = key;
-        refuse(`That would write 0 in ${label}. Choose it again if you mean it.`);
+        refuse(`That would write 0 in ${label}. Choose it again if you mean it.`, key);
         return;
     }
     if (!settled()) return;
@@ -141,7 +142,7 @@ function finishPlace() {
         endRunWith({ ...outcome, value: score });
         return;
     }
-    run = { mode, place: place + (won ? 1 : 0), score, tries, card: {}, ...freshTurn() };
+    run = { id: run.id, mode, place: place + (won ? 1 : 0), score, tries, card: {}, ...freshTurn() };
     result = outcome;
     changed();
     resultTimer = setTimeout(showResult, pace.result);
@@ -149,8 +150,9 @@ function finishPlace() {
 
 /** Ends the run. Its score is listed at once, under the last name used. */
 function endRunWith(outcome) {
-    const { mode, place } = outcome.shown;
-    result = { ...outcome, ended: true, id: addScore(mode, lastName(), outcome.value, place) };
+    const { id, mode, place } = outcome.shown;
+    const listed = addScore(mode, { id, name: lastName(), value: outcome.value, place });
+    result = { ...outcome, ended: true, listed };
     run = null;
     changed();
     if (outcome.kind === 'left') showResult();
@@ -164,7 +166,7 @@ function endRun() {
         endRunWith({ kind: 'left', shown: run, value: run.score });
         return;
     }
-    pick = Math.min(run.place, loadReached());
+    pickFrom(run);
     run = null;
     changed();
     showScreen('menu');
