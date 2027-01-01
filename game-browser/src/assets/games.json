@@ -875,7 +875,7 @@
   {
     "id": "peg-pop",
     "name": "Peg Pop",
-    "description": "Drop balls into a field of pegs and clear every orange target",
+    "description": "Bounce a ball through the pegs and gather every brass one at twelve camps of the wilderness journey",
     "category": "Puzzle",
     "dir": "PegPop",
     "path": "games/PegPop/index.html",
