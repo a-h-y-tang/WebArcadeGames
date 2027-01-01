@@ -104,7 +104,8 @@ loses nothing.
 They are plain scripts that share one scope, so the game opens from the disk.
 
 `game` is what is saved and `state` is the level being played. `state.status` is
-`ready` → `running` → `hurt` → `running`, or `running` → `arriving` → `won`.
+`ready` → `running` → `hurt` → `running`, or `running` → `arriving` → `won`. A
+clear is paid and scored as it arrives, so leaving during the cheering loses nothing.
 `menu` is the open menu, or null. Waiting (after a fall, after the goal) is
 counted in game time in `tickGame`, not with `setTimeout`, so it stops with the
 pause and cannot reach into another level.
@@ -125,7 +126,7 @@ as the box shows, up to 1920 across.
 | `leaped-over-a-wall-scores` | The top five: `{ name, score, level }` |
 | `leaped-over-a-wall-name` | The last name signed |
 
-Everything read is checked. If the browser refuses to store, the page remembers
+Everything read is checked, and a save made by another window is taken up at once. If the browser refuses to store, the page remembers
 until it is closed.
 
 ## Bugs fixed

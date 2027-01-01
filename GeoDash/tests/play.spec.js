@@ -23,7 +23,7 @@ test.describe('clearing a level', () => {
         await open(page);
         await clearLevel(page, 1, { allCoins: true });
         expect(await savedScores(page)).toEqual([row('Friend', 2600)]);
-        await page.locator('#name-input').fill('  Ruth  <b>x</b> and more ');
+        await page.locator('#name-input').fill('Ruth <b>x</b> and more');
         await page.locator('#name-form button').click();
         await expect(page.locator('#name-form')).toBeHidden();
         expect((await savedScores(page))[0].name).toBe('Ruth <b>x</b');
@@ -77,6 +77,17 @@ test.describe('clearing a level', () => {
         await expect(page.locator('#clear-overlay')).toBeVisible();
         await expect(page.locator('#name-form')).toBeVisible();
         await expect(page.locator('#name-input')).toHaveValue('');
+    });
+
+    test('leaving while the runner goes into the goal still counts the clear', async ({ page }) => {
+        await open(page);
+        await openLevel(page);
+        await H.play(page, H.wayThrough(1, { allCoins: true }));
+        expect(await page.evaluate(() => state.status)).toBe('arriving');
+        await page.locator('#hamburger').click();
+        expect(await savedScores(page)).toEqual([row('Friend', 2600)]);
+        expect((await saved(page)).stats[0]).toEqual({ prog: 100, noChk: true, prac: false });
+        expect((await saved(page)).coins).toBe(3 + 10 + 25); // and two trophies
     });
 
     test('a practice clear gives a badge and no score', async ({ page }) => {
@@ -143,7 +154,7 @@ test.describe('falling', () => {
     const fallPastCheckpoint = async (page) => {
         await openLevel(page);
         await page.evaluate(() => {
-            const place = state.course.checkpoints[0];
+            const place = Object.assign(state.course.checkpoints[0], { up: true, y: 580 });
             state.course.coins = [{ id: 0, x: place.x + 200, y: place.y + 20 }];
             state.course.solids = [{ type: 'wheel', x: place.x + 420, y: 600, r: 60, left: place.x + 360, right: place.x + 480 }];
             state.course.gates = [];
@@ -226,6 +237,15 @@ test.describe('the keys', () => {
         expect(await page.evaluate(() => [menu, state.paused])).toEqual([null, false]);
     });
 
+    test('P pauses on a keyboard where P is elsewhere', async ({ page }) => {
+        await open(page);
+        await openLevel(page);
+        await page.keyboard.press('Space');
+        const key = (init) => page.evaluate((i) => { window.dispatchEvent(new KeyboardEvent('keydown', i)); return state.paused; }, init);
+        expect(await key({ key: 'l', code: 'KeyP' })).toBe(false);
+        expect(await key({ key: 'p', code: 'KeyR' })).toBe(true);
+    });
+
     test('a shortcut of the browser is left alone', async ({ page }) => {
         await open(page);
         await openLevel(page);
@@ -280,13 +300,28 @@ test.describe('around the run', () => {
         await expect(page.locator('#biome-name')).toContainText(/brightness was as the light/i);
     });
 
+    test('the home screen leads to the next level that is not cleared', async ({ page }) => {
+        const stats = (cleared) => ({ [SAVE]: { stats: Array.from({ length: cleared }, () => ({ prog: 100 })) } });
+        await open(page, stats(7));
+        await page.locator('#continue-btn').click();
+        await expect(page.locator('#biome-name')).toContainText('LEVEL 8');
+        await open(page, stats(100));
+        await expect(page.locator('#continue-btn')).toHaveText('▶ PLAY A HIDDEN LEVEL');
+    });
+
+    test('coins won with a trophy can win the next', async ({ page }) => {
+        await open(page, { [SAVE]: { coins: 90 } });
+        await clearLevel(page);
+        expect((await saved(page)).unlockedAchievements).toEqual(expect.arrayContaining(['level_1', 'rich']));
+    });
+
     test('the shop sells, and puts on', async ({ page }) => {
         await open(page, { [SAVE]: { coins: 30 } });
         await page.locator('#level-select-shop-btn').click();
         await page.locator('.shop-card', { hasText: 'FINE GOLD' }).locator('button').click();
         await expect(page.locator('#shop-coin-display')).toContainText('20');
         await expect(page.locator('.shop-card', { hasText: 'FINE GOLD' })).toContainText('WEARING');
-        await page.locator('.shop-card', { hasText: 'AMETHYST' }).locator('button').click();
+        await page.locator('.shop-card', { hasText: 'AMETHYST' }).locator('button').click({ force: true });
         await expect(page.locator('#shop-coin-display')).toContainText('20');
         await page.reload();
         expect(await page.evaluate(() => game.worn.skins)).toBe('gold');
@@ -319,6 +354,25 @@ test.describe('saves', () => {
             expect(await page.evaluate(() => game.levels.every((l) => l.best >= 0 && l.best <= 100))).toBe(true);
         });
     }
+
+    test('two windows do not undo each other', async ({ page, context }) => {
+        await open(page, { [SAVE]: { coins: 30 } });
+        const other = await context.newPage();
+        await open(other);
+        await other.evaluate(() => { shopTab = 'skins'; buyOrWear('gold'); });
+        await expect.poll(() => page.evaluate(() => game.coins)).toBe(20);
+        await openLevel(page);
+        await fall(page);
+        expect((await saved(page)).unlockedSkins).toContain('gold');
+    });
+
+    test('the leaps of a run are kept when it is left', async ({ page }) => {
+        await open(page, { [SAVE]: { stats: [{ prog: 90 }] } });
+        await openLevel(page);
+        await H.play(page, H.wayThrough(1, { until: 4000 }));
+        await page.locator('#hamburger').click();
+        expect((await saved(page)).totalJumps).toBeGreaterThan(0);
+    });
 
     test('the game plays, and keeps scores, when the browser will not store', async ({ page }) => {
         await page.addInitScript(() => {

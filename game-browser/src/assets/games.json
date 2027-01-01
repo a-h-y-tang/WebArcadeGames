@@ -459,9 +459,9 @@
     "thumbnail": "games/Galaga/screenshot.png"
   },
   {
-    "id": "geo-dash",
-    "name": "Geo Dash",
-    "description": "Rhythm-based platformer with geometric obstacles",
+    "id": "leaped-over-a-wall",
+    "name": "Leaped over a Wall",
+    "description": "One button and 110 levels through Psalm 18 - leap, ride the wind and slant through lightning, with three coins in every level and a top five to sign",
     "category": "Action",
     "dir": "GeoDash",
     "path": "games/GeoDash/index.html",
