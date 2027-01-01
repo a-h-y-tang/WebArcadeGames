@@ -236,7 +236,7 @@
   {
     "id": "checkers",
     "name": "Checkers",
-    "description": "Classic board game - jump over opponent's pieces",
+    "description": "Jump, crown your kings and clear the board against a computer that plays better at each of twelve tables",
     "category": "Board Game",
     "dir": "Checkers",
     "path": "games/Checkers/index.html",
