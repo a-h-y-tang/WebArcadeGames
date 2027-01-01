@@ -468,7 +468,8 @@ function fitBoard() {
         const beside = buttons.left >= board.right - 1;
         const maxW = beside ? roomW - buttons.width - (px(getComputedStyle(gameEl).columnGap)) : roomW;
         const maxH = beside ? roomH : roomH - (gameEl.offsetHeight - board.height);
-        w = Math.max(MIN_BOARD_W, Math.floor(Math.min(w, maxW, maxH * CANVAS_W / CANVAS_H)));
+        // In steps of 4, so that the height is a whole number of pixels too.
+        w = Math.max(MIN_BOARD_W, Math.floor(Math.min(w, maxW, maxH * CANVAS_W / CANVAS_H) / 4) * 4);
     }
     size(w);
 
