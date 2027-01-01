@@ -87,6 +87,12 @@ test.describe('keys', () => {
         await page.keyboard.press('ArrowLeft');
         await pass(page, 0.05);
         expect(await get(page, () => run.keeper.dir)).toBe('left');
+        // Even while another key is held.
+        await page.keyboard.down('ArrowUp');
+        await pass(page, 0.05);
+        await page.keyboard.press('ArrowRight');
+        await page.evaluate(() => tick());
+        expect(await get(page, () => run.keeper.dir)).toBe('right');
     });
 
     test('Space slings, once for each press', async ({ page }) => {
