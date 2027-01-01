@@ -1,43 +1,61 @@
 # Bowling
 
-Ten-pin bowling on an HTML5 canvas, viewed top-down. Line up your aim, bowl,
-and knock the pins down with a deterministic cascade. A full ten-frame game is
-scored with real strike/spare rules on a live scorecard. Go for **300**.
+Ten-pin bowling for one player, on twelve lanes: one church social for each month of
+the year, from the New Year Social to Carols and Cocoa.
 
-![Bowling screenshot](screenshot.png)
+> Whether therefore ye eat, or drink, or whatsoever ye do, do all to the glory of God.
+> (1 Corinthians 10:31, KJV)
+
+![Bowling](screenshot.png)
 
 ## How to play
 
-1. Press **Start** (or click / Space).
-2. Slide the aim marker with **← / →** (or the mouse) across the lane. The
-   dashed guide shows the ball's path.
-3. **Bowl** with **Space** or a click. The ball rolls straight up the lane; pins
-   in its path fall and knock over their neighbours.
-4. Each frame gives two balls (three in the 10th if you strike or spare).
-   Standard scoring applies:
-   - **Strike** — 10 + your next two balls.
-   - **Spare** — 10 + your next one ball.
-   - **Open frame** — the pins you knocked down.
-5. A centred shot finds the pocket for a strike; drift toward the edge and
-   you'll leave pins — or find the gutter.
+| | Keyboard and mouse | Phone |
+|---|---|---|
+| Aim | `←` `→` or `A` `D`, or move the mouse | Drag across the lane, or hold ◀ ▶ |
+| Bowl | `Space`, or click the lane | Tap the lane, or **Bowl** |
+| Pause | `Esc` | **Menu** |
+| Start again | `R` | **Menu**, **Home** |
 
-## Controls
+- A game is ten frames of two balls. A strike or spare in the tenth brings a third.
+- **Strike** (`X`): ten, plus the next two balls. **Spare** (`/`): ten, plus the next
+  ball. Otherwise a frame is worth the pins that fell. A perfect game is 300.
+- Pins fall backwards and outwards, never towards you. Hit the front pin and all
+  ten go.
 
-| Input | Action |
-|---|---|
-| ← / → or A / D or mouse | Aim |
-| Space / click | Bowl (and start from the overlay) |
-| R | Restart |
+## The lanes
 
-## Development
+Reach a lane's score to open the next. Some lanes slope, so that the ball drifts
+the way the arrowheads point, and on most of them your hand sways as you aim. From
+lane 4 the ball gets smaller.
 
-Open `index.html` directly in a browser — no build step required.
+| # | Lane | To pass | Slope | Sway | Handicap |
+|---|---|---|---|---|---|
+| 1 | New Year Social | 90 | | | 0 |
+| 2 | Youth Night | 100 | | gentle | 10 |
+| 3 | Spring Cleaning | 110 | right | | 20 |
+| 4 | Easter Monday | 115 | | wide | 30 |
+| 5 | Mothers’ Tea | 120 | left | gentle | 40 |
+| 6 | Sunday School Picnic | 125 | right | gentle | 50 |
+| 7 | Missions Evening | 130 | | wide | 60 |
+| 8 | Choir Outing | 135 | left | gentle | 70 |
+| 9 | Harvest Home | 140 | changes every frame | gentle | 80 |
+| 10 | Bell Ringers’ Night | 140 | right | wide | 90 |
+| 11 | Thanksgiving | 145 | changes every frame | wide | 100 |
+| 12 | Carols and Cocoa | 150 | changes every frame | wide | 110 |
 
-Tests use Playwright and live in `tests/`. From the repo root:
+## High scores
+
+The five best finished games are kept in your browser with the names you give them,
+under **High scores** on the title screen. The lane's handicap is added to the game,
+so that a good game on a hard lane can beat a perfect one on the first.
+
+## Running it
+
+Open `index.html` in any browser. To run the tests, from the repository root:
 
 ```powershell
 npx playwright test Bowling/tests/
 ```
 
-See [DESIGN.md](DESIGN.md) for the design, the pure scoring/physics core, and
-the assumptions made.
+[DESIGN.md](DESIGN.md) explains how it works.

@@ -164,7 +164,7 @@
   {
     "id": "bowling",
     "name": "Bowling",
-    "description": "Classic bowling game - aim for strikes",
+    "description": "Ten-pin bowling on twelve church social lanes, with slopes, a swaying hand and a named top five",
     "category": "Sports",
     "dir": "Bowling",
     "path": "games/Bowling/index.html",
