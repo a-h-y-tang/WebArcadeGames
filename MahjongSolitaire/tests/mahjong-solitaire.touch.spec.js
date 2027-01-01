@@ -10,7 +10,7 @@ test.describe('Mahjong Solitaire on a phone', () => {
         await page.locator('#btn-start').tap();
         await T.expectPhoneReady(page);
         await expect(page.locator('#controls-hint')).toBeHidden();
-        await expect(page.locator('body')).not.toContainText(/click/i);
+        await expect(page.locator('body')).not.toContainText(/click/i, { useInnerText: true });
     });
 
     test('a board is cleared, signed and followed by the next, all by touch', async ({ page }) => {

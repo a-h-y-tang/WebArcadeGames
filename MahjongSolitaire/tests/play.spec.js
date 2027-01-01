@@ -36,7 +36,7 @@ test.describe('playing', () => {
         await tile(page, 0).click();
         await tile(page, 1).click();
         await expect(status(page)).toHaveText('The bee is held on both sides.');
-        await tile(page, 3).click({ position: { x: 62, y: 76 }, force: true }); // the edge that shows under the tile on it
+        await tile(page, 3).click({ position: { x: 75, y: 92 }, force: true }); // the edge that shows under the tile on it
         await expect(status(page)).toHaveText('The lion is under another tile.');
         await expect(tile(page, 0)).toHaveAttribute('aria-pressed', 'true');
         await expect(left(page)).toHaveText('6');

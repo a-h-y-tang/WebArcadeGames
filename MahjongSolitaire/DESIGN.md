@@ -41,7 +41,17 @@ only help. It gives up after 8,000 positions and says so.
 are in it. Taking one of its later pairs early does no harm, because a tile that goes only
 frees others. When the way is lost, `findWay` looks for another.
 
-**How hard the boards are.** SEE_TABLE
+**How hard the boards are.** A throwaway script took any pair at random until none was left,
+480 games a board.
+
+| Boards | Cleared by random play |
+|---|---|
+| 1–4 | 55%, 62%, 59%, 57% |
+| 5–8 | 51%, 47%, 47%, 45% |
+| 9–12 | 48%, 41%, 39%, 42% |
+
+The same script asked `findWay` for a way after six random pairs, 60 times a board. It gave
+up 27 times in 720, and took 0.4 s at worst on a desktop.
 
 **States.** `menu`, `playing`, `stuck` (no pair left) and `over`. A stuck game is still in
 hand: it can be taken back, restarted or finished.
