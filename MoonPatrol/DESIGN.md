@@ -1,77 +1,131 @@
-# Moon Patrol — Design
+# Wagons to Goshen: design
 
 ## Concept
 
-A side-scrolling arcade game inspired by Irem's 1982 classic *Moon Patrol*.
-You drive a moon buggy across the lunar surface at a fixed screen position
-while the world scrolls past. The surface is strewn with **craters** you must
-jump over and **rocks** you can either jump or shoot, while **UFOs** swoop in
-from above. The buggy fires in two directions at once — a shot forward to
-clear rocks and a shot upward to knock down UFOs — just like the original.
+A wagon rolls along a rough road at its own pace. Leap the pits, break the stones in
+the way, and drive off the kites that dive at the bread. Three broken wheels end the
+journey.
 
-Survive as long as you can: distance travelled and enemies destroyed both add
-to your score. Crash into a crater, rock, or UFO and you lose one of your
-three buggies. Lose them all and the patrol is over.
+The game was Moon Patrol, a moon buggy with craters, rocks and flying saucers. That is
+the name of a 1982 arcade game, so the name, the words and the picture are new. What
+you do is the same: one key jumps, one key shoots ahead and overhead at once. The stone thrown ahead still flies at the height of a rock even in
+mid-leap, as the buggy's shot did.
+
+Joseph, governor of Egypt, sent wagons to Canaan to fetch his father (Genesis 45:19-21).
+When Jacob saw them his spirit revived (45:27), and they carried him, the little ones
+and the wives down to Goshen (46:5), where Joseph met him (46:29). Roads 1 to 8 go up to
+Hebron with corn; roads 9 to 12 bring Jacob home.
+
+The folder and the `moonpatrol-` storage keys keep the old name, so links and saved best
+scores still work.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `roads.js` | the twelve roads: name, verse, hazards, pace, light |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules: `step(dt)`, `jump()`, `sling()` and all state |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | HUD, menus, input, fitting the screen, the frame loop |
+
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `showScreen`, `hideOverlay` and `updateHud` in `ui.js`.
 
 ## Mechanics
 
-- **The world scrolls** left at a speed that slowly ramps up with distance.
-  The buggy stays at a fixed horizontal position.
-- **Jumping** launches the buggy in a gravity-driven arc. While airborne the
-  buggy clears craters and can pass over rocks.
-- **Firing** creates two bullets from one press: a *forward* bullet at ground
-  height (destroys rocks) and an *up* bullet from the buggy (destroys UFOs).
-- **Craters** are pits in the surface. Being over a crater while on the ground
-  is a crash; you must be airborne to pass. Craters cannot be shot.
-- **Rocks** sit on the surface. Driving into one is a crash; jump over it or
-  blast it with a forward bullet for points.
-- **UFOs** drift in and descend toward the buggy. Contact is a crash; shoot
-  them with an up bullet for points.
-- **Crashing** costs one buggy and grants a brief invulnerability window
-  during which the immediate hazards around the buggy are cleared so you can
-  recover. At zero buggies the game ends.
-- **Best score** is persisted to `localStorage` under `moonpatrol-best`.
+**World.** 600 by 260 units, the ground at 210, as before. The wagon stays at x = 90 and
+the road moves. Gravity, the leap and the speed of a stone are unchanged.
+
+**Leaping.** One leap at a time. A press up to `JUMP_BUFFER` before landing counts when
+the wagon lands.
+
+**Slinging.** One press throws two stones: one ahead at the height of a rock, one straight
+up. Presses are unlimited, as before, but holding the key throws once.
+
+**Pits** break a wheel if the wagon is on the ground with a wheel over one. The ends of
+the wagon may overhang by `WHEEL_IN`.
+
+**Rocks** break with one stone for 50 points, **boulders** with two for 150. Either can be
+leapt.
+
+**Kites** (100 points) fly in, hover over the wagon for the road's `hover` seconds, then
+dive. A stone sends them off unhurt.
+
+**Roads.** `planRoad` puts a road's hazards in a random order. The gap between two is
+measured in seconds at the speed the wagon will have there, and is never shorter than a
+leap. The last is never a kite, so nothing is in the air when a road ends.
+
+**Wheels.** A crash costs one of three, clears the way ahead and gives `INVULN_TIME` of
+grace. Finishing a road mends one.
+
+**Points.** One for every ten units travelled, plus the above, 200 for a road with no
+crash, and at the very end 300 for each wheel left.
+
+**Chance.** Everything random goes through `random()`, so `seedRng(n)` replays a road.
+
+**States.** `idle`, `playing`, `paused`, `cleared` (the card between roads) and `over`,
+with `won` after Goshen.
 
 ## Controls
 
-- **Space / ↑ / W** — jump.
-- **F / ↓ / S** — fire (forward + up).
-- **Enter** — start / restart from the idle and game-over screens.
-- **P** — pause / resume.
+| Input | Action |
+|---|---|
+| `Space`, `↑` or `W` | leap |
+| `F`, `↓` or `S` | sling |
+| `P` / `R` | pause / new game from this road, once play has stopped |
+| `Space` or `Enter` | the main button of any menu |
+| `←` `→` | choose a road on the menu |
+| Touch | Leap, Sling and pause buttons |
 
-## Architecture
+## Screen
 
-Follows the conventions of the other games in this repo:
+The board always shows the full 600 units of road, so every screen gives the same
+warning. `fitBoard()` makes it as wide as fits, then gives spare height to the sky and
+the ground (`viewH`, 260 to 620), where nothing happens. The canvas uses real device
+pixels, up to three per CSS pixel.
 
-- A single non-module `game.js` so all state and logic are reachable from the
-  Playwright tests as plain globals, mirroring Dino Run and Snake.
-- All motion is expressed per-second and advanced through `step(dt)`, which
-  the tests call directly to simulate frames deterministically without relying
-  on `requestAnimationFrame` wall-clock timing. Integration runs in small
-  fixed sub-steps so fast bullets and a fast-scrolling world never tunnel
-  through collisions.
-- The real-time loop (`frame`) simply funnels elapsed time into the same
-  `step(dt)`, then draws.
-- Spawning is controllable: `spawnRock`, `spawnCrater`, and `spawnUfo` let
-  tests place hazards exactly; a live spawner (gated by the `autoSpawn` flag)
-  drops them on a distance timer during normal play.
+## Saves
 
-Key globals exposed for testing: `state`, `score`, `best`, `lives`,
-`distance`, `speed`, `buggy`, `rocks`, `craters`, `ufos`, `bullets`,
-`autoSpawn`, and the functions `startGame`, `step`, `jump`, `fire`,
-`spawnRock`, `spawnCrater`, `spawnUfo`, `togglePause`, `buggyBox`.
+| Key | Value |
+|---|---|
+| `moonpatrol-best` | best score, from before the list existed |
+| `moonpatrol-scores` | the top five: `[{ name, score, road }]` |
+| `moonpatrol-reached` | how many roads are open |
+| `moonpatrol-name` | the last name used |
+
+If the browser blocks storage they last as long as the page. A top five score nobody
+signs, or a game left halfway, is kept under the last name used.
+
+## Tests
+
+`rules.spec.js` has the rules of play, `roads.spec.js` the twelve roads, `menus.spec.js`
+menus, scores, keys and window sizes, and `wagons.touch.spec.js` the phone. Tests turn
+`autoStep` off and call `step()` themselves. `playRoad` in `helpers.js` drives a road with
+unsteady timing.
+
+## Bugs fixed
+
+- As the game sped up, the flying saucers passed over a buggy on the ground without ever
+  coming low enough to touch it. The kites that replace them stop above and dive.
+- Hazards were spaced in distance, not time, so at full speed two could come closer
+  together than one jump.
+- The board was a fixed 600 pixels wide.
+- Switching window left the game running.
+- A key held or pressed as the game ended skipped the result.
+- A jump pressed a moment before landing was lost.
+- Every game sent the same hazards in the same order after the page loaded.
 
 ## Assumptions
 
-- **Fixed buggy x-position.** As in the original, the buggy does not move
-  horizontally; all challenge comes from timing jumps and shots against the
-  scrolling terrain. Simpler, fully deterministic interpretation.
-- **Airborne = crater-safe.** Any time the buggy is off the ground it clears a
-  crater, rather than modelling partial wheel contact. Simpler interpretation,
-  noted per instructions.
-- **A crash clears nearby hazards** during the invulnerability window so the
-  player cannot be caught in an unavoidable multi-crash, and progress is not
-  reset to a checkpoint (checkpoints are omitted for simplicity).
-- **UFOs are the only aerial threat** and descend on a fixed velocity rather
-  than using pursuit AI, keeping their behaviour deterministic and testable.
-- **Landscape 600×260 canvas** to sit comfortably alongside the other games.
+1. **Twelve roads replace the endless run,** so a journey can be finished. The old best
+   score is kept.
+2. **The hazards are made up.** The Bible tells of the wagons and the places, not of pits
+   or kites. Kites are borrowed from the birds that ate from Pharaoh's baker's basket
+   (Genesis 40:17).
+3. **The wells on the way are Isaac's and Hagar's.** Genesis names no stops between Egypt
+   and Hebron except Beersheba, so the others are places it puts in that country.
+4. **The wagon always drives to the right,** on the way home too.
+5. **Starting from a later road may reach the high scores.** It means fewer roads to score
+   on, so it is no advantage.
+6. **Verses are from the King James Version,** which can be quoted freely.

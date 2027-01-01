@@ -1,33 +1,34 @@
-# Moon Patrol
+# Wagons to Goshen
 
-A side-scrolling arcade game inspired by Irem's 1982 classic. Drive a moon
-buggy across the lunar surface, jumping craters and rocks while blasting the
-rocks ahead of you and the UFOs above.
+Joseph has sent wagons from Egypt to fetch his father (Genesis 45:19-28; 46:1-30). Drive
+them up to Hebron with corn, and bring Jacob home to Goshen. The road runs on by itself:
+leap the pits, break the rocks, and drive off the kites that dive at the bread.
 
 ![screenshot](screenshot.png)
 
+This game used to be called Moon Patrol. The folder still is, so old links work.
+
 ## How to play
 
-- **Space / ↑ / W** — jump.
-- **F / ↓ / S** — fire (one press shoots forward *and* upward).
-- **Enter** — start / restart.
-- **P** — pause / resume.
+| Key | Phone | What it does |
+|---|---|---|
+| `Space`, `↑` or `W` | Leap | leaps |
+| `F`, `↓` or `S` | Sling | throws one stone ahead and one straight up |
+| `P` | ❚❚ | pauses; `R` then starts again from this road |
 
-The world scrolls past at an ever-increasing pace. Jump the craters (you can't
-shoot those), and either jump or blast the rocks. UFOs swoop down from above —
-knock them out with your upward shot before they reach you. Distance travelled
-and enemies destroyed both add to your score. Every crash costs one of your
-three buggies; lose them all and the patrol is over.
+- A **pit** has to be leapt.
+- A **rock** breaks with one stone (50 points), a **boulder** with two (150). You can leap
+  them too.
+- A **kite** hovers over the wagon and then dives. Sling while it is overhead (100 points).
+- You have three wheels. A crash breaks one; finishing a road mends one.
+- Every ten units of road are a point. A road with no crash pays 200, and each wheel left
+  at Goshen pays 300.
 
-## Files
+There are twelve roads, each faster than the last. Any road you have reached can be chosen
+on the menu.
 
-| File | Purpose |
-|---|---|
-| `index.html` | Page markup: canvas, HUD, start/pause/over overlay. |
-| `style.css` | Styling for the frame, HUD and overlay. |
-| `game.js` | All game state and logic; the deterministic `step(dt)` simulation and the real-time render loop. |
-| `DESIGN.md` | Design notes: concept, mechanics, architecture, assumptions. |
-| `tests/moonpatrol.spec.js` | Playwright test suite. |
+The best five scores are kept in your browser. Sign yours when the journey ends, and look
+at the list with **High scores** on the menu.
 
 ## Running the tests
 
@@ -37,4 +38,4 @@ From the repository root:
 npx playwright test MoonPatrol/tests/
 ```
 
-See the repository root `README.md` for full setup instructions.
+[DESIGN.md](DESIGN.md) explains how the code works.
