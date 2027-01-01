@@ -1,73 +1,51 @@
-# Time Pilot
+# Honey out of the Rock
 
-A 360-degree free-flight shooter. Your plane sits in the middle of the screen
-and never stops moving — steering turns the whole world around you. Shoot down
-enough enemies and the clock jumps to the next era.
+> With honey out of the rock should I have satisfied thee.
+> — Psalm 81:16
 
-![Time Pilot](screenshot.png)
+Fly a honeybee over twelve meadows of the land that "floweth with milk and honey". The
+bee never stops flying: turn it, and the whole world turns. Throw pollen to send the
+wasps away, and bring the lost young bees home.
 
-## Play
+![Honey out of the Rock](screenshot.png)
 
-Open `index.html` in any browser. No build step, no server.
+## How to play
 
-## Controls
+Open `index.html` in a browser, or play it from the [game browser](../game-browser/).
 
-| Input | Action |
+| | Keyboard and mouse | Phone |
+|---|---|---|
+| Turn | `←` `→`, or `A` `D` | ◀ ▶, or hold a finger on the meadow where the bee should go |
+| Throw pollen | `Space`, or the mouse button | Pollen; a finger on the meadow throws it too |
+| Pause | `P` | ❚❚ |
+
+- **Send enough foes away** and the bees fly on to the next meadow.
+- **Foes turn more slowly than you, and fly a little slower.** They overshoot and have to
+  come round again. They blow gusts when they have you in front of them.
+- **Young bees** in a white ring are lost. Fly to one and it follows you home. There are ten
+  to find in each meadow.
+- Arrows at the edge point to what is out of sight: red for foes, white for young bees.
+- A gust or a bump costs you a bee. You have three, and one more at the fifth and ninth
+  meadows.
+
+## Points
+
+| | |
 |---|---|
-| `←` / `→`, or `A` / `D` | Turn left / right |
-| `Space` | Fire — also starts a game from the title or game-over screen |
-| Click the canvas | Fire |
-| `P` | Pause / resume |
+| Wasp | 100 |
+| Hornet | 200 |
+| Robber fly | 300 |
+| Dragonfly | 400 |
+| Bee-eater | 500 |
+| Young bee brought home | 1000 |
 
-## How it plays
+Once you have reached a meadow you can start from it. The top five scores are kept in your
+browser with your name. **High scores** on the menu shows them.
 
-- **You always fly forward.** There is no throttle and no brake. The only
-  control is which way the nose points, so the game is about turning the
-  battlefield to where you want it, not about managing speed.
-- **Fill the era's quota.** The bar at the bottom left shows kills toward the
-  next era. Reach it and the year jumps: 1910 biplanes → 1940 prop fighters →
-  1970 jets → 1983 gunships → 2001 saucers, then back to 1910 with everything
-  flying faster.
-- **Enemies chase you.** They turn toward you slowly, which means they
-  overshoot and swing back round — the swirl of planes is the game. They shoot
-  when they have you lined up and are close enough.
-- **Rescue the pilots.** Parachutes drift down ahead of you; fly into one for
-  1000 points, worth more than any kill in any era. A chevron at the edge of
-  the screen points to one that is off screen (red chevrons point to enemies).
-- **Three lives.** An enemy bullet or a mid-air collision costs one, and you
-  get two seconds of blinking invulnerability afterwards.
-
-## Scoring
-
-| Event | Points |
-|---|---|
-| 1910 biplane | 100 |
-| 1940 prop fighter | 200 |
-| 1970 jet | 300 |
-| 1983 gunship | 400 |
-| 2001 saucer | 500 |
-| Pilot rescued | 1000 |
-
-The best score is kept in `localStorage`.
-
-## Files
-
-| File | What it is |
-|---|---|
-| `index.html` | Page, HUD and overlay markup |
-| `style.css` | Presentation, shared look with the rest of the arcade |
-| `game.js` | The whole game: simulation, rendering, input |
-| `DESIGN.md` | How the code works and why the numbers are what they are |
-| `tests/time-pilot.spec.js` | Playwright suite (71 tests) |
+This game used to be called Time Pilot. See [DESIGN.md](DESIGN.md) for how it works.
 
 ## Tests
 
-From the repository root:
-
-```powershell
-npx playwright test TimePilot/tests/
 ```
-
-The suite freezes the animation loop (`autoRun = false`) and calls
-`physicsStep(DT)` by hand, so every assertion is about a fixed number of
-deterministic simulation steps rather than wall-clock animation.
+npx playwright test TimePilot/
+```

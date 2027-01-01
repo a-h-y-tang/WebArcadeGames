@@ -344,6 +344,18 @@ test('the bee is drawn in the middle of the board', async ({ page }) => {
     })).toBe(true);
 });
 
+test('the ground repeats without a seam', async ({ page }) => {
+    const seams = await page.evaluate(() => MEADOWS.map((m, i) => {
+        const image = paintTile(i, 1);
+        const row = (y) => image.getContext('2d').getImageData(0, y, image.width, 1).data;
+        const [top, bottom] = [row(0), row(image.height - 1)];
+        let far = 0;
+        for (let n = 0; n < top.length; n += 4) if (Math.abs(top[n] - bottom[n]) > 30) far++;
+        return far;
+    }));
+    expect(Math.max(...seams), seams.join()).toBeLessThan(40); // of 1000
+});
+
 test('every meadow, foe and ending can be drawn', async ({ page }) => {
     test.setTimeout(30_000);
     await page.evaluate(() => {

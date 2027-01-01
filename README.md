@@ -142,7 +142,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Air Traffic Control | [AirTrafficControl/](AirTrafficControl/) | Complete |
 | Ophir Gold | [OphirGold/](OphirGold/) | Complete |
 | Down in a Basket | [SkyscraperSpy/](SkyscraperSpy/) | Complete |
-| Honey out of the Rock | [TimePilot/](TimePilot/) | In Progress |
+| Honey out of the Rock | [TimePilot/](TimePilot/) | Complete |
 | Light of the World | [LightOfTheWorld/](LightOfTheWorld/) | Complete |
 | Chariot of Fire | [ChariotOfFire/](ChariotOfFire/) | Complete |
 | Folds of Gilead | [SplitBall/](SplitBall/) | Complete |

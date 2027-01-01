@@ -17,6 +17,7 @@ test.describe('the twelve meadows', () => {
             if (!i) return;
             const last = meadows[i - 1];
             expect(m.speed, m.name).toBeGreaterThan(last.speed);
+            expect(m.speed, `${m.name}: the bee can get away`).toBeLessThan(150);
             expect(m.gustGap, m.name).toBeLessThanOrEqual(last.gustGap);
             for (const k of ['most', 'quota', 'points']) expect(m[k], `${k} of ${m.name}`).toBeGreaterThanOrEqual(last[k]);
         });
@@ -343,33 +344,83 @@ test('the same seed gives the same game', async ({ page }) => {
     expect(await run()).toBe(await run());
 });
 
-// A simple player that looks ten times a second: dodges what is close, otherwise
-// goes for the nearest foe. It shows that every meadow can be cleared, not how
-// hard it is for a person.
-test('a careful player can clear every meadow', async ({ page }) => {
-    test.setTimeout(60_000);
-    const cleared = await page.evaluate(() => {
-        view.w = view.h = 640;
-        const play = (number, seed) => {
-            seedRandom(seed);
-            startGame(number);
-            for (let i = 0; i < 120 * 200 && state === 'running' && meadow === number; i++) {
-                if (i % 12 === 0) {
-                    const angle = (o) => turnTo(bee.heading, Math.atan2(o.y - bee.y, o.x - bee.x));
-                    const alive = foes.filter((f) => !f.leaving);
-                    const threat = [...gusts, ...alive].filter((o) => toBee(o) < (o.kind ? 75 : 95)).sort((a, b) => toBee(a) - toBee(b))[0];
-                    const goal = alive.sort((a, b) => toBee(a) - toBee(b))[0];
-                    steer.pollen = !!goal && toBee(goal) < 330 && Math.abs(angle(goal)) < 0.25;
-                    if (threat) steer.turn = angle(threat) > 0 ? -1 : 1;
-                    else if (goal) steer.turn = Math.abs(angle(goal)) < 0.12 ? 0 : Math.sign(angle(goal));
-                    else steer.turn = 0;
+// A careful player: it tries five plans on the engine itself, a
+// second and a half ahead, without knowing when foes will come or blow. It takes the one
+// that loses fewest bees and sends most foes away. It shows that every meadow can be
+// cleared, not how hard it is for a person.
+for (const group of [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]]) { // apart, to run at once
+    test(`a careful player can clear meadows ${group[0] + 1} to ${group[3] + 1}`, async ({ page }) => {
+        test.setTimeout(60_000);
+        const cleared = await page.evaluate((numbers) => {
+            view.w = view.h = 640;
+            const copy = (list) => list.map((o) => ({ ...o }));
+            const save = () => {
+                const old = [{ ...bee }, copy(foes), copy(pollen), copy(gusts), copy(young), copy(puffs),
+                    score, lives, driven, brought, pollenWait, foeTimer, youngTimer, banner, randomState];
+                return () => {
+                    [bee, foes, pollen, gusts, young, puffs,
+                        score, lives, driven, brought, pollenWait, foeTimer, youngTimer, banner, randomState] = old;
+                };
+            };
+            let off = 0; // how far the nearest foe is from dead ahead
+            const chase = () => { // turn to the nearest foe, and throw when it is ahead
+                const goal = foes.filter((f) => !f.leaving).sort((a, b) => toBee(a) - toBee(b))[0];
+                off = goal ? turnTo(bee.heading, Math.atan2(goal.y - bee.y, goal.x - bee.x)) : 0;
+                steer.pollen = !!goal && toBee(goal) < 330 && Math.abs(off) < 0.3;
+                for (const g of gusts) { // step out of the way of one about to hit
+                    const [x, y] = [g.x - bee.x, g.y - bee.y];
+                    const [vx, vy] = [g.vx - Math.cos(bee.heading) * BEE_SPEED, g.vy - Math.sin(bee.heading) * BEE_SPEED];
+                    const t = -(x * vx + y * vy) / (vx * vx + vy * vy);
+                    if (t < 0 || t > 0.6 || Math.hypot(x + vx * t, y + vy * t) > 24) continue;
+                    return turnTo(bee.heading, Math.atan2(y, x)) > 0 ? -1 : 1;
                 }
-                step(DT);
-            }
-            return state === 'won' || meadow > number;
-        };
-        return MEADOWS.map((_, i) => [1, 2, 3, 4, 5, 6].filter((seed) => play(i, seed)).length);
+                return Math.abs(off) < 0.06 ? 0 : Math.sign(off);
+            };
+            const PLANS = [[0, 0], [0, 0.5], [-1, 0.6], [1, 0.6], [0, 1.1]]; // a turn, and for how long before the chase
+            const worth = ([turn, time]) => {
+                const undo = save();
+                seedRandom(99);
+                lives = 99; // so that nothing ends while it thinks
+                driven = -99;
+                for (let i = 0; i < 200; i++) {
+                    if (i % 6 === 0) {
+                        const way = chase();
+                        steer.turn = i * DT < time ? turn : way;
+                    }
+                    step(DT);
+                }
+                const value = (lives - 99) * 10 + driven + 99 - Math.abs(off) / 2;
+                undo();
+                return value;
+            };
+            const play = (number, seed) => {
+                seedRandom(seed);
+                startGame(number);
+                let [turn, left, age] = [0, 0, Infinity];
+                let [last, bold] = [0, 0]; // when bold, it turns on its foes instead of keeping away
+                for (let i = 0; i < 120 * 180 && state === 'running' && meadow === number; i++) {
+                    // It sees a plan through, or would put off turning back for ever, unless trouble comes.
+                    bold = driven === last ? bold + DT : 0;
+                    last = driven;
+                    if (bold > 4) left = 0;
+                    else if (i % 15 === 0 && (age > 1.5 || worth([turn, left]) < -3)) {
+                        [turn, left] = PLANS.map((p) => [worth(p), p]).sort((a, b) => b[0] - a[0])[0][1];
+                        age = 0;
+                    }
+                    if (i % 6 === 0) {
+                        const way = chase();
+                        steer.turn = left > 0 ? turn : way;
+                    }
+                    left = Math.max(0, left - DT);
+                    age += DT;
+                    if (bold > 8) bold = 0;
+                    step(DT);
+                }
+                return state === 'won' || meadow > number;
+            };
+            return numbers.map((n) => [1, 2, 3, 4, 5, 6].filter((seed) => play(n, seed)).length);
+        }, group);
+        console.log(`meadows ${group[0] + 1} to ${group[3] + 1} cleared, of 6 tries:`, cleared.join(' '));
+        expect(Math.min(...cleared)).toBeGreaterThan(0);
     });
-    console.log('cleared, of 6 tries:', cleared.join(' '));
-    expect(Math.min(...cleared)).toBeGreaterThan(0);
-});
+}
