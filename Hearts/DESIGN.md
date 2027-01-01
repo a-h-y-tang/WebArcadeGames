@@ -76,6 +76,7 @@ closed before signing, the result comes back on the next visit.
 |---|---|
 | `hearts-scores` | The top five: `{ name, score, table }` |
 | `hearts-name` | The last name signed |
+| `hearts-table` | The last table played |
 | `hearts-won` | The tables won |
 | `hearts-game` | The game under way |
 | `hearts-level` | The level chosen in the old version; read, never written |

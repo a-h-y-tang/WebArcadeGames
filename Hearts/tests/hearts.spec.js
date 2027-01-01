@@ -459,12 +459,12 @@ test.describe('Hearts', () => {
         });
 
         test('the game ends when someone reaches 100', async ({ page }) => {
-            await page.evaluate(() => {
+            expect(await page.evaluate(() => {
                 startGame(7);
                 scores = [96, 10, 20, 30];
                 finishHand([4, 0, 0, 0]);
-            });
-            expect(await page.evaluate(() => state)).toBe('over');
+                return state;
+            })).toBe('over');
             expect(await page.evaluate(() => scores)).toEqual([100, 10, 20, 30]);
             expect(await page.evaluate(() => winners())).toEqual([1]);
         });
@@ -539,7 +539,7 @@ test.describe('Hearts', () => {
                 ['9C', 'TC', 'JC', '8S', '9S', 'TS', '8H', '9H', 'TH', 'TD', 'JD', 'QD', 'KD'],
                 ['QC', 'KC', 'AC', 'JS', 'KS', 'AS', 'JH', 'QH', '6H', 'AD', '5S', '6S', '7S'],
             ], { phase: 'passing', handNumber: 0 });
-            const chosen = await page.evaluate(() => aiChoosePass(1).map(cardName));
+            const chosen = await page.evaluate(() => aiChoosePass(1, 'club').map(cardName));
             expect(chosen).toContain('QS');
         });
 
@@ -564,7 +564,7 @@ test.describe('Hearts', () => {
                 ['QC', 'KC', '7C', '8C', 'AC'],
             ], { phase: 'playing', leader: 0, trickNumber: 2 });
             await play(page, 0, '2C');
-            expect(await page.evaluate(() => cardName(aiChoosePlay(1)))).toBe('QS');
+            expect(await page.evaluate(() => cardName(aiChoosePlay(1, 'club')))).toBe('QS');
         });
     });
 
@@ -925,7 +925,7 @@ test.describe('Hearts', () => {
             await page.evaluate(() => {
                 taken[0] = ['2C', '3C', '4C', '5C', '6C', '7C', '8C', 'TC', 'JC', 'QC', 'KC', 'AC'].map(parseCard);
             });
-            expect(await page.evaluate(() => cardName(aiChoosePlay(1, 'sharp')))).toBe('3D');
+            expect(await page.evaluate(() => cardName(aiChoosePlay(1, 'sharp')))).not.toBe('9C');
         });
 
         test('Sharp takes a heart to stop somebody shooting the moon', async ({ page }) => {

@@ -50,13 +50,13 @@ test.describe('the twelve tables', () => {
     test('any table can be chosen, and its players and finish are told', async ({ page }) => {
         await open(page);
         await expect(page.locator('#pick-name')).toContainText('1. A Merry Heart');
-        await page.click('#btn-prev'); // there is nothing before the first
+        await page.click('#btn-prev', { force: true }); // there is nothing before the first
         await expect(page.locator('#pick-name')).toContainText('1. ');
         await page.click('#btn-next');
         await expect(page.locator('#pick-name')).toContainText('2. ');
         await expect(page.locator('#pick-about')).toContainText('North Club');
         await expect(page.locator('#pick-about')).toContainText('50');
-        for (let i = 0; i < 12; i++) await page.click('#btn-next');
+        for (let i = 0; i < 12; i++) await page.click('#btn-next', { force: true });
         await expect(page.locator('#pick-name')).toContainText('12. ');
         await page.click('#btn-start');
         expect(await page.evaluate(() => [table, target()])).toEqual([12, 100]);
@@ -208,12 +208,12 @@ test.describe('the top five', () => {
 
     test('closing the page before signing does not lose the score', async ({ page }) => {
         await open(page);
-        await finish(page, [10, 50, 20, 30], 3);
+        await finish(page, [10, 100, 20, 30], 3);
         await page.reload();
         await expect(page.locator('#overlay-title')).toHaveText('You win!');
         await page.fill('#name-input', 'Boaz');
         await page.click('#name-form button');
-        expect(await saved(page, 'scores')).toEqual([{ name: 'Boaz', score: 150, table: 3 }]);
+        expect(await saved(page, 'scores')).toEqual([{ name: 'Boaz', score: 200, table: 3 }]);
     });
 
     test('names are tidied and never read as HTML', async ({ page }) => {
@@ -439,13 +439,15 @@ test('whole games can be played through the page, from the menu to the result', 
     test.setTimeout(40_000);
     await open(page);
     await page.click('#btn-start');
-    for (let guard = 0; guard < 400 && await page.evaluate(() => state !== 'over'); guard++) {
+    for (let guard = 0; guard < 400; guard++) {
         await page.waitForFunction(() => screen || state === 'passing' || (state === 'playing' && turn === 0 && !holdingTrick()));
         const next = await page.evaluate(() => {
+            if (screen === 'result') return null;
             if (screen) return { click: '#btn-start' };
             const cards = state === 'passing' ? aiChoosePass(0) : [aiChoosePlay(0)];
             return { cards: cards.map(cardName), pass: state === 'passing' };
         });
+        if (!next) break;
         if (next.click) await page.click(next.click);
         else {
             for (const code of next.cards) await clickCard(page, code);
