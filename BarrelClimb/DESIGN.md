@@ -1,158 +1,163 @@
-# Barrel Climb — Design
+# Barrel Climb: design
+
+A floor-and-ladder climbing game. A watchman runs, jumps and climbs up twelve
+towers of the Bible to the trumpet at the top (Ezekiel 33:3), while barrels of
+meal that have broken loose from the store roll down at him.
 
 ## Concept
 
-Barrel Climb is a single-screen climbing arcade game. A **barrel machine** bolted
-to the top-left of a five-storey scaffold spits out barrels that zig-zag their
-way down the girders. The player starts on the bottom floor and has to run, jump
-and climb their way up to the **prize** at the far end of the top floor without
-being flattened.
+It used to be one scaffold, climbed for ever, a little faster each time. It is now
+twelve towers, each laid out differently and each with the verse it comes from, and
+it can be finished. The rules, the controls and the points are the same.
 
-Every barrel you hurdle is worth points, and a **bonus** timer drains while you
-climb — reach the prize quickly and you bank what's left of it. Each level you
-clear sends barrels out faster and more often, so the same scaffold gets harder
-every time you climb it.
+The name stays: it describes the game and is nobody's trademark. The old picture did
+not stay. A climber in a red cap and blue trousers, on pink girders with cyan
+ladders, was too close to a famous arcade game. He is now a watchman in a robe, in a
+tower of stone and timber.
 
 ## Mechanics
 
-### The stage
+### The tower
 
-- The board is a 600×480 canvas holding **five girders** (`platforms`) at
-  `y = 450, 360, 270, 180, 90`. The bottom girder spans the full width; the four
-  above it are 540px wide with the gap alternating left/right. Those alternating
-  gaps are the whole reason barrels zig-zag.
-- **Four ladders** (`ladders`) join consecutive girders at
-  `x = 520, 100, 480, 120`, so the player's route up the scaffold zig-zags too.
-  Each ladder records the floor *below* it; `platforms[floor]` and
-  `platforms[floor + 1]` are the girders it joins.
-- The barrel machine sits at `x = 40` on the top floor, the prize at `x = 500`.
+The board is 600×480 with five floors, 90 px apart. `TOWERS` (`towers.js`) gives each
+floor as a list of solid `[from, to]` stretches, so a floor can stop short of a wall
+or have holes in it. Ladders join a floor to the next one up. `hatch` is where the
+barrels come out, `goal` where the trumpet hangs and `start` where he begins.
 
-### The player
+| # | Tower | New |
+|---|---|---|
+| 1 | Tower in the Vineyard | The original layout |
+| 2 | Tower of Edar | A choice of ladders |
+| 3 | Asa's Tower | The other way round |
+| 4 | Tower in Jezreel | A hole to jump |
+| 5 | Tower in the Desert | Two holes |
+| 6 | Tower at the Corner Gate | A shaft that barrels fall down |
+| 7 | Tower in the Forest | Two ladders from every floor |
+| 8 | Tower of the Furnaces | Two holes in one floor |
+| 9 | Tower of Meah | The store is in the middle: barrels go both ways |
+| 10 | Tower of Hananeel | Shafts on both sides |
+| 11 | The Watchtower | A hole in every upper floor but the top |
+| 12 | The Strong Tower | All of it together |
 
-- **Running** moves at `RUN_SPEED` (160 px/s) and is clamped to the canvas.
-- **Gravity** (`GRAVITY`, 1400 px/s²) applies whenever the player isn't on a
-  ladder. Girders are *one-way*: the player rises through them and lands on top
-  of one only while falling, which keeps jumping simple and predictable.
-- **Jumping** applies `JUMP_V` (-380 px/s), giving a ~52px hop — enough to clear
-  a barrel, deliberately less than the 90px floor spacing, so you can never jump
-  your way up a storey.
-- **Climbing** starts when the player holds up/down while standing within
-  `LADDER_GRAB` (14px) of a ladder that runs in that direction. While climbing,
-  gravity is off and `x` is snapped to the ladder's centre; the player pops out
-  onto the girder above or below on reaching its end. Releasing the key mid-climb
-  leaves the player hanging still on the ladder.
-- Walking off the open end of a girder makes the player fall to whatever girder
-  is below — a shortcut down, not a death.
+### The watchman
 
-### The barrels
+- He runs at 160 px/s. A jump rises about 52 px, enough for a barrel and not for a
+  floor, and carries him about 87 px. Holes are at most 50 px wide.
+- Floors are one-way: he rises through them and lands only when falling. Walking off
+  an edge or into a hole drops him a floor and does not hurt.
+- Up or down within 14 px of a ladder takes hold of it. Left and right do nothing
+  while he climbs.
 
-Each barrel is in exactly one of three states:
+### Barrels
 
-| State | Behaviour |
+- A barrel is rolling, falling or on a ladder. It turns round whenever it comes down
+  to another floor.
+- Rolling over the top of a ladder, it goes down it four times in ten.
+- At a wall it bounces back; at ground level it rolls out of the door.
+- A store in the middle sends them right and left by turns.
+- The lamp over the store flares half a second before one comes out.
+
+| | |
 |---|---|
-| rolling | Travels along its girder at `barrelSpeed()`, spinning as it goes |
-| falling | Free-falls under gravity until it lands on a girder whose span contains its `x` |
-| on a ladder | Descends a ladder at `LADDER_DESCENT` (110 px/s) with `x` pinned to the ladder |
+| Speed | `150 + 9 × (tower − 1)` px/s |
+| Time between barrels | `2.4 − 0.09 × (tower − 1)` s |
 
-- A rolling barrel that passes the open end of its girder starts **falling**. On
-  landing it **reverses direction**, which is what produces the zig-zag descent.
-- A rolling barrel that crosses a ladder leading down from its floor takes it
-  with probability `LADDER_CHANCE` (0.4). Barrels that drop a floor early are the
-  main source of surprise — a girder is never guaranteed clear just because you
-  watched the barrels above it.
-- Barrels that fall past the bottom girder leave the board and are removed.
-- The machine drops a fresh barrel every `spawnInterval()` seconds.
+### Points
 
-### Difficulty scaling (pure functions of `level`)
+- **100** for each barrel that passes under him in a jump, paid when he lands.
+- The **bonus** starts at 5000 and loses 100 a second. The trumpet pays what is left.
+  Once it is gone, barrels pay nothing either, so waiting is never worth it.
+- Being hit costs one of three lives and starts the tower again with a full bonus.
 
-| Quantity | Formula |
+### High scores
+
+The top five are kept with a name in `localStorage` and shown from the menu. A score
+nobody signs is kept under the last name used, also when a game is left halfway or
+the page is closed.
+
+| Key | Holds |
 |---|---|
-| `barrelSpeed()` | `150 + (level - 1) * 18` px/s |
-| `spawnInterval()` | `max(0.9, 2.4 - (level - 1) * 0.22)` s |
+| `barrel-climb-best` | Best score, from before the list; it still counts |
+| `barrel-climb-scores` | `[{ name, score, tower }]`, best first |
+| `barrel-climb-reached` | How many towers are open, from 1 |
+| `barrel-climb-name` | Last name used |
+| `barrel-climb-hidden` | `{ score, tower }` of an unfinished game while its page is hidden |
 
-Because these depend only on `level`, and the only other source of variation is
-a seeded xorshift RNG (`setSeed`/`rng`), an entire run is reproducible — which is
-what makes the Playwright tests reliable.
+A phone may drop a hidden page without telling it. So hiding the page notes the score,
+coming back forgets the note, and a note still there at the next visit goes in the list.
 
-### Scoring, lives and levels
-
-- Hurdling a barrel (airborne, directly above it, within 26px horizontally) scores
-  `JUMP_POINTS` (100). Each barrel can only be hurdled once.
-- The `bonus` starts at `BONUS_START` (5000) and drains at `BONUS_RATE`
-  (100/second), clamped at 0. Reaching the prize banks whatever is left, bumps
-  `level`, refills the bonus and resets the stage.
-- Touching a barrel costs a life, clears the board and returns the player to the
-  start of the same level with a fresh bonus. The game ends when the third life
-  goes. The best score is persisted in `localStorage` under `barrel-climb-best`.
+Everything read back is checked. If the browser refuses storage, the page keeps it
+in memory until it is closed.
 
 ## Controls
 
-| Key | Action |
+| | Keyboard | Phone |
+|---|---|---|
+| Run | ← → or A D | ◀ ▶ |
+| Climb | ↑ ↓ or W S | ▲ ▼ |
+| Jump | Space | Jump |
+| Pause | P | ❚❚ |
+
+Space or Enter presses the main button of whatever card is up.
+
+## Code
+
+Classic scripts, so the page opens straight from disk and the tests can reach the
+state. They load in this order:
+
+| File | What it does |
 |---|---|
-| ← / → (or A / D) | Run left / right |
-| ↑ / ↓ (or W / S) | Climb a ladder up / down |
-| Space | Jump — or start / restart when the overlay is up |
-| P | Pause / resume |
+| `towers.js` | The twelve towers |
+| `scores.js` | Everything the browser remembers |
+| `game.js` | Rules and state |
+| `draw.js` | Draws the state, and decides nothing |
+| `ui.js` | Figures, cards, input, fitting the screen, main loop |
 
-## Code layout
+`advance(dt)` cuts a frame into steps of at most 1/60 s for `step(dt)`, so a jump is
+the same height on any screen. Within a step the order is: watchman, barrels, hits,
+hurdles, trumpet, bonus, next barrel. A hit therefore always comes before any points.
 
-`game.js` is a single classic (non-module) script, matching the rest of the repo
-so the tests can reach state as plain globals:
+`player.dir` and `player.climbDir` mirror the keys that are held and nothing else sets
+them, so a key held through a lost life goes on working.
 
-- **Constants & stage data** — geometry, speeds, `platforms`, `ladders`, `GOAL`.
-- **`setSeed` / `rng`** — seeded xorshift32 for barrel ladder choices.
-- **Player** — `setPlayerX`, `placePlayerOnFloor`, `movePlayer`, `climb`, `jump`,
-  `isOnLadder`, `updatePlayer`.
-- **Barrels** — `spawnBarrel`, `ladderCrossed`, `updateBarrels`.
-- **Interactions** — `scoreHurdles`, `hitsPlayer`, `checkCollisions`, `atGoal`,
-  `loseLife`, `completeLevel`.
-- **`step(dt)`** — advances one frame of simulation. Everything is expressed per
-  second, so the tests can call `step(0.016)` in a loop instead of waiting on
-  `requestAnimationFrame`.
-- **Game flow** — `startGame`, `endGame`, `togglePause`, `updateHud`.
-- **Rendering** — `draw` and its helpers; purely a function of state, never a
-  place where game logic hides.
-- **Input** — keyboard handlers that only translate keys into `movePlayer`,
-  `climb`, `jump`, `togglePause`.
+`fitBoard()` gives the board all the room there is. Upright, the touch buttons get a
+strip along the bottom; sideways they sit on either side.
 
-The `step(dt)` order matters: player → barrels → hurdle scoring → collisions →
-goal → bonus drain → barrel spawn. Collisions resolve before the goal check so a
-barrel to the face never becomes a level win, and the goal is checked before the
-bonus drains so the banked bonus is exactly what the HUD showed.
+## Bugs fixed
+
+- A barrel that took a ladder kept its direction and rolled out through the wall.
+- The 100 points were paid as soon as he was above a barrel, even if it then hit him,
+  or never passed under him.
+- Standing still and hopping scored for ever, bonus or not.
+- After a lost life, or a new level, a direction still held was forgotten. On a phone
+  he stopped until the finger was lifted.
+- Holding Space when the last life went started a new game before the score was seen.
+- Keys stayed down after switching windows, and the game went on without the player.
+- `A` pressed, then Shift, then let go, left him running.
+- A best score was lost if the page was closed before the game ended.
+- With storage blocked the game did not start.
 
 ## Testing
 
-`tests/barrelclimb.spec.js` holds 64 Playwright tests written before the
-implementation, covering the idle screen, starting, running, jumping, ladders,
-barrel rolling/falling/laddering, collisions, hurdle scoring, the goal, the bonus
-timer, best-score persistence, and pause/restart. Tests drive the simulation
-through `step(dt)` and assert on state rather than pixels.
+```
+npx playwright test BarrelClimb/
+```
+
+`barrel-climb.spec.js` holds the original rules, `towers.spec.js` everything since and
+`barrel-climb.touch.spec.js` the phone. `careful-climber.js` climbs every tower: it
+sees only the barrels on the board, reckons that each may or may not take any ladder,
+and does not know when the next one comes.
 
 ## Assumptions
 
-These were decisions the brief left open; the simpler option was taken each time
-and noted here.
-
-1. **Branch naming.** The task asked for a branch named after the game
-   (`barrel-climb`), while the session's standing instructions pin development to
-   `claude/loving-euler-t8hk1h`. Work was done on `barrel-climb` locally and
-   pushed to the designated branch, which satisfies the pinned-branch rule.
-2. **Original artwork, not a licensed clone.** The game is inspired by the
-   girder-and-ladder arcade genre but uses its own stage layout, a neutral
-   "barrel machine" instead of any recognisable character, and a generic trophy
-   as the prize.
-3. **Flat girders.** Real cabinet versions slope their girders. Flat girders keep
-   the physics (and the tests) simple without changing how the game plays.
-4. **One-way girders.** The player passes upward through a girder and lands on it
-   only when falling. Ceiling collisions would add nothing at this jump height.
-5. **No hammer / no smashing barrels.** Cut for scope. Barrels are dodged and
-   hurdled only.
-6. **One stage layout for every level.** Levels change barrel speed and drop
-   rate, not the scaffold. Simpler to reason about and to test.
-7. **Climbing locks horizontal movement.** Left/right input is ignored while on a
-   ladder, so the player can't drift off a rung mid-climb.
-8. **A death resets the level, not the score.** Score is kept, the stage is
-   cleared and the bonus refills — losing a life shouldn't erase the climb you
-   already paid for.
-9. **Fixed 600×480 canvas.** Matches the repo's other games; no responsive
-   scaling.
+- **The name is kept**, as it infringes on nothing. The look is changed for the reason
+  above, and the Bible setting comes from `CLAUDE.md`.
+- **Gentler steps in speed.** Barrels gained 18 px/s a level without end. The layouts
+  now add difficulty of their own, so the step is 9.
+- **A card between towers**, so there is time to read the verse and look at the next
+  tower. Before, the next level began at once.
+- **Play Again** starts at the tower where the game ended, with the score at zero.
+- **Quotations are from the King James Version**, shortened and in the public domain.
+- **Two tabs at once.** Towers and the best score only ever go up. Opening a second tab
+  during a game lists that game as it stands, and it is listed again when it ends.
+- **No hammer and flat floors**, as before.

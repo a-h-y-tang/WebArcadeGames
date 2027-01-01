@@ -1,49 +1,52 @@
-# Pill Drop
+# Balm in Gilead
 
-Clear the bottle of viruses! Drop two-tone capsules from the top and line up
-**four or more** cells of the same colour in a row or column to wipe them out —
-including the viruses lurking at the bottom. Clear every virus to advance; let
-the capsules stack to the ceiling and it's game over.
+*"Is there no balm in Gilead? Is there no physician there?"* (Jeremiah 8:22)
 
-A falling-capsule colour-matching puzzle (in the Dr. Mario / Puyo family) built
-as an original implementation on an HTML5 canvas.
+Balm comes down two halves at a time. Line up **four or more alike**, across or
+down, to soothe the hurts of the same colour. Soothe every hurt to go on to the
+next of twelve places of healing in the Bible, from the Jericho Road to the
+River of Life.
 
-![Pill Drop](screenshot.png)
+![Balm in Gilead](screenshot.png)
 
 ## How to play
 
-1. Open `index.html` in a browser — no server or build step needed.
-2. Press **Start Game** (or **Space**) to begin level 1.
-3. Steer each falling capsule so its coloured halves line up with matching
-   viruses and settled halves. **Four in a line clears them.**
-4. Clear cascades for bonus points. Remove every virus to win the level and
-   move on to a tougher one.
+Open `index.html` in a browser. There is nothing to install or build.
 
-### Controls
+| | Keyboard | Phone | On the board |
+|---|---|---|---|
+| Move | ← → or A D | ◀ ▶ | Drag sideways |
+| Turn | ↑, W or X (Z the other way) | Turn | Tap or click |
+| Lower a row | ↓ or S | | Drag down |
+| Drop | Space | Drop | |
+| Pause | P | ❚❚ | |
 
-| Input | Action |
-|-------|--------|
-| ← / → &nbsp;or&nbsp; **A** / **D** | Move left / right |
-| ↑ / **W** / **X** | Rotate clockwise |
-| **Z** | Rotate counter-clockwise |
-| ↓ / **S** | Soft drop |
-| **Space** | Hard drop |
-| **P** | Pause / resume |
-
-Your **best** score is saved in the browser between sessions.
+- The outline shows where the pair will land, and **Next** shows what follows.
+- Each colour has its own sign: a red heart, a blue drop, a gold star.
+- Two halves stay joined and fall together until one of them is cleared.
+- From the fourth place on some boards have **stone**, which never moves or clears.
+- From the sixth place on, some hurts are **bandaged** and need soothing twice.
+- If balm fills the top of the board you lose one of three lives and the place
+  starts again.
+- Once you have reached a place you can start from it on the menu.
 
 ## Scoring
 
-- Capsule half cleared: **10 pts**
-- Virus cleared: **100 pts × cascade depth** — chains pay off
-- Level cleared: **+1000 pts**
+| For | Points |
+|---|---|
+| Each half of balm cleared | 10 |
+| Each hurt soothed | 100 × the length of the chain |
+| Clearing a place | 1000 |
+| Each life left after the twelfth place | 1000 |
+
+A chain is one clearing that sets off another as the balm falls. The best five
+scores are kept in your browser with the name you give, and open from **High
+scores** on the home screen.
 
 ## Development
 
-See [`design.md`](design.md) for the internal design and the (documented)
-simplifications made. Tests live in
-[`tests/pilldrop.spec.js`](tests/pilldrop.spec.js) and run with the repo's
-Playwright setup:
+[`DESIGN.md`](DESIGN.md) explains how it works. To run its tests, from the root
+of the repository:
 
 ```powershell
 npx playwright test PillDrop/tests/

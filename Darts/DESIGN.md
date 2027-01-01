@@ -1,83 +1,113 @@
-# Darts (501) — Design
+# Jonathan's Arrows — Design
 
-A single-player **501** darts game on an HTML5 canvas. You throw at a
-regulation dartboard, subtracting each throw's value from a running total that
-starts at 501, racing to land on **exactly zero** — finishing on a double, as
-the real game demands. Your best (fewest darts to finish) is saved.
+Darts 501 as archery, on 1 Samuel 20:20. The folder, the `darts-` storage keys and a
+few names in the code (`scoreDart`, `throwDart`) keep the game's first name, Darts.
 
-## Game concept
+## Concept
 
-- The board is a standard dartboard: twenty numbered sectors, single / double /
-  triple rings, a 25 outer bull and a 50 bullseye.
-- You start at **501**. Each dart's score is subtracted from what remains.
-- Darts come in **turns of three**. After three throws the turn ends and the
-  next begins.
-- **Double-out:** to win you must reduce the total to *exactly* 0 with a
-  **double** (the double ring) or the **bullseye** (50, which counts as a double
-  bull). Anything else that would take you to 0, past 0, or to 1 is a **bust**:
-  the whole turn is voided and your total reverts to where it stood at the start
-  of the turn.
-- Reaching exactly 0 on a double **wins**. There is no losing condition — this
-  is a solo skill game — so the score to beat is your **fewest darts** (saved to
-  `localStorage`).
+A turn of darts is three darts, and Jonathan shot three arrows "as though I shot at a
+mark". The skill is timing; the thought is in which bed to aim for.
 
-## Board scoring
+## Files
 
-Geometry uses a normalized radius `r` (0 at centre, 1.0 at the outer edge of the
-double ring) and the standard sector order clockwise from the top:
+| File | Holds |
+|---|---|
+| `rules.js` | The target, the twelve fields, wind, scoring, advice. Pure |
+| `scores.js` | Everything read from or written to `localStorage` |
+| `view.js` | Drawing. Given a scene, changes nothing |
+| `game.js` | State, panels and controls |
 
-```
-20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5
-```
+## Mechanics
 
-| Region                 | Normalized radius   | Value        |
-|------------------------|---------------------|--------------|
-| Bullseye               | `r ≤ 0.037`         | 50           |
-| Outer bull             | `r ≤ 0.094`         | 25           |
-| Triple ring            | `0.582 ≤ r ≤ 0.629` | sector × 3   |
-| Double ring            | `r ≥ 0.953`         | sector × 2   |
-| Single (inner / outer) | everything else in  | sector × 1   |
-| Miss                   | `r > 1.0`           | 0            |
+### Target
 
-The sector under a point is `ORDER[floor(((angleDeg + 9) mod 360) / 18)]`, with
-`angle` measured clockwise from straight up. This puts 20 at the top, 6 at 3
-o'clock, 3 at the bottom and 11 at 9 o'clock — matching a real board.
+`scoreDart(x, y, stones)` works on a full-sized target: centre (250, 250), radius 190.
 
-## Controls
+| Region | Radius, as a fraction | Value |
+|---|---|---|
+| Bullseye | up to 0.037 | 50, and counts as a double |
+| Outer bull | up to 0.094 | 25 |
+| Treble ring | 0.582 to 0.629 | number × 3 |
+| Double ring | 0.953 to 1 | number × 2 |
+| Elsewhere on the target | | number |
 
-Aiming is a classic two-stage sweep so it plays well on a keyboard:
+A smaller target or a wind never reaches this function: `landing()` turns the point
+aimed at into a point on the full-sized target first.
 
-1. Press **Space** (or click **Throw**) to lock the horizontal aim — a vertical
-   line sweeping left↔right across the board.
-2. Press **Space** again to lock the vertical aim — a horizontal line sweeping
-   up↔down — which releases the dart at the crosshair.
+### Aiming
 
-You can also **click anywhere on the board** to throw a dart straight at that
-point. **Space** from the start/win overlay begins a new game.
+`step(ms)` moves the line by the distance covered, folded back and forth, so it is in
+the same place at any frame rate. The line starts from the same edge for every arrow,
+after a rest of 250 ms in which presses are ignored: a bounced tap costs nothing.
+It sweeps 30 px past the target, to leave room to aim off for wind.
 
-## State exposed for tests
+### What makes a field harder
 
-To match the other games in this repo, the core state lives in script-level
-variables reachable from `page.evaluate`: `remaining`, `turnStart`,
-`dartsThisTurn`, `totalDarts`, `state` (`idle | running | over`), `phase`
-(`x | y`), `aimX`, `aimY`, `best`, plus `startGame()`, `throwDart(x, y)`, and the
-pure `scoreDart(x, y)` (returns `{ value, mult, label }`) and board constants
-`CX`, `CY`, `R`.
+- **Speed** of the line, from 170 to 320 px a second. Classic keeps the original 360.
+- **Wind**, up to 18 px. It changes each turn but is the same for the same turn of a
+  field, so a field can be learnt. The vane's needle is twice the drift in length.
+- **Distance**: the target is drawn at 80 to 90% of its size.
+- **Stone**: some numbers count nothing. The 1 is never covered, since a count of 3
+  can only be finished through it. A test checks that no count is a dead end.
+
+### Advice
+
+`adviceFor(stones)` works upwards from a count of 2 and finds the fewest arrows to
+finish from each count. Between beds that do equally well it takes the largest one.
+The outline and the message show it.
+
+### Quivers and points
+
+Quiver sizes come from a simulated archer who follows the advice with a random timing
+error. At 45 ms (a casual player) a quiver is enough on 82 to 99% of tries, depending
+on the field; at 30 ms on 97% or more. These are simulated figures, not play tests.
+
+A field earns `100 + 10 × arrows left`. The five best runs are kept; between equals
+the older stays ahead.
+
+### States
+
+`idle` → `running` ⇄ `paused`; `running` → `over` when a field ends. In `over` the
+last arrow is shown for 900 ms, then a panel opens.
+
+## Layout
+
+`fitBoard()` gives the target whatever the rest of the page leaves. A short, wide
+window puts everything else in a column beside it. The canvas is drawn at the
+screen's own pixel density; the field and target are drawn once per field and copied.
+
+## Saved in the browser
+
+| Key | Holds |
+|---|---|
+| `darts-scores` | Up to five `{ name, score, field }` |
+| `darts-name` | The last name signed |
+| `darts-field` | The furthest field reached |
+| `darts-best` | Fewest arrows in Classic 501, carried over from the old game |
+
+Everything is checked when read. If storage is blocked, memory is used instead.
+
+## Bugs fixed
+
+- Clicking the board put the dart exactly there, so 501 could be finished with nine
+  clicks. A click is now a press, timed like any other.
+- Holding Space threw dart after dart.
+- After a dart the line set off from where it had been, so pressing at once hit the
+  same spot again.
+- A bust went by without a word, and the third dart vanished as it landed.
+- With browser storage blocked the game did not start.
+- A damaged saved best showed as "NaN".
+- The numbers were printed over the double ring.
+- On a high-density screen the board was blurred.
 
 ## Assumptions
 
-Where the brief left room, the simpler reading was chosen and recorded here:
-
-1. **Solo, not versus.** Standard 501 is two players; here it's a single-player
-   race for fewest darts. Avoids opponent AI and keeps the simulation
-   deterministic. The "score to beat" is your own best.
-2. **No losing condition.** Because it's solo, you can keep throwing until you
-   finish; the game ends only on a win. Difficulty is self-imposed accuracy.
-3. **Double-out, no double-in.** You may start scoring immediately (no
-   "double to start"), but must finish on a double — the most common ruleset.
-4. **Bull is a double.** The 50 bullseye counts as a valid double for
-   finishing, as in standard rules.
-5. **Deterministic throws.** A locked aim lands exactly on the crosshair — no
-   random wobble — so the challenge is timing the sweep, and tests can drive
-   `throwDart(x, y)` reproducibly (the same pattern the Snake tests use).
-6. **Canvas is 500×500**, board centred at (250, 250) with radius 210.
+1. **A solo game**, as before: no opponent.
+2. **No random wobble.** An arrow lands where the lines cross, plus the wind shown.
+3. **Classic 501 has no table of names.** It has one number to beat, the fewest
+   arrows; the five high scores are for runs, whose points can be compared.
+4. **A run started from a later field** earns points only from there on, so it needs
+   no rule of its own in the table.
+5. **A run is not saved half-way.** Closing the page ends it without a score; the
+   field reached is kept. A finished run left unsigned is saved under the last name.
+6. **Pressing the target at a point is gone as a way to aim** (see the first bug).

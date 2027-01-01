@@ -3,33 +3,95 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Peg Solitaire</title>
+    <title>Gideon's Few</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Peg Solitaire</h1>
-        <div id="hud">
-            <span>Pegs: <strong id="pegs">32</strong></span>
-            <span>Removed: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <defs>
+            <linearGradient id="clay"><stop offset="0" stop-color="#8f4a26"/><stop offset=".35" stop-color="#e39a62"/><stop offset="1" stop-color="#7a3b1e"/></linearGradient>
+            <radialGradient id="glow"><stop offset="0" stop-color="#ffe9a3"/><stop offset=".4" stop-color="#ffb743" stop-opacity=".55"/><stop offset="1" stop-color="#ffb743" stop-opacity="0"/></radialGradient>
+            <symbol id="jar" viewBox="0 0 60 60">
+                <ellipse cx="30" cy="53" rx="17" ry="4.5" fill="#000" opacity=".35"/>
+                <path d="M21 16c-9 1-9 13-1 14M39 16c9 1 9 13 1 14" fill="none" stroke="#7a3b1e" stroke-width="3.5"/>
+                <path d="M22 12h16l-1.5 6c9 5 13 12 11 20-2 7-7 12-10 15H22.5C19.5 50 14.5 45 12.5 38c-2-8 2-15 11-20z" fill="url(#clay)"/>
+                <path d="M13 32q17 7 34 0M14.5 40q15.5 7 31 0" fill="none" stroke="#6b3117" stroke-width="2"/>
+                <ellipse cx="30" cy="12" rx="9.5" ry="3.5" fill="#b8683a"/>
+                <ellipse cx="30" cy="12" rx="6.5" ry="2" fill="#3b1a0b"/>
+            </symbol>
+            <symbol id="flame" viewBox="0 0 60 60">
+                <circle cx="30" cy="30" r="30" fill="url(#glow)"/>
+                <path d="M30 8c2 9 10 13 9 22a9 9 0 0 1-18 0c0-6 4-8 5-13 2 2 3 3 3 6 2-4 2-9 1-15z" fill="#ff9a2e"/>
+                <path d="M30 20c1 5 5 7 4 12a4 4 0 0 1-8 0c0-4 4-6 4-12z" fill="#fff0b0"/>
+            </symbol>
+        </defs>
+    </svg>
+    <div id="sky" aria-hidden="true"></div>
+
+    <main id="play">
+        <header>
+            <div class="stats">
+                <div class="stat"><span class="label">Board</span><span id="level"></span></div>
+                <div class="stat"><span class="label">Jars</span><span id="jars"></span></div>
+                <div class="stat"><span class="label">Taken back</span><span id="back"></span></div>
+                <div class="stat"><span class="label">Hints</span><span id="hints"></span></div>
+                <div class="stat"><span class="label">Time</span><span id="time"></span></div>
+            </div>
+            <button id="btn-pause" type="button" aria-label="Pause">
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z" fill="currentColor"/></svg>
+            </button>
+        </header>
+        <div class="subhead">
+            <h2 id="board-name"></h2>
+            <span id="run"></span>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="420" height="420"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Peg Solitaire</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Click Start, then click a peg and a highlighted hole</p>
-                <button id="btn-start">Start Game</button>
+        <div id="stage"><div id="board" role="group" aria-label="Board"></div></div>
+        <p id="status" aria-live="polite"></p>
+        <div class="tools">
+            <button id="btn-undo" type="button">Take back</button>
+            <button id="btn-hint" type="button">Hint</button>
+        </div>
+        <p class="help"><kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd> move, <kbd>Enter</kbd> pick and jump, <kbd>U</kbd> take back, <kbd>H</kbd> hint, <kbd>P</kbd> pause</p>
+    </main>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" hidden>
+        <div class="panel" tabindex="-1">
+            <h1 id="overlay-title"></h1>
+            <p id="overlay-sub"></p>
+            <p id="overlay-points"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">Your name</label>
+                <input id="name-input" type="text" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                <button type="submit" class="primary">Save</button>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col"></th><th scope="col">Name</th><th scope="col">Points</th><th scope="col">Time</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <nav id="level-select" aria-label="Boards" hidden></nav>
+            <blockquote id="overlay-verse"></blockquote>
+            <div class="buttons">
+                <button id="btn-resume" type="button" class="primary" hidden></button>
+                <button id="btn-next" type="button" class="primary" hidden></button>
+                <button id="btn-journey" type="button" class="primary" hidden></button>
+                <button id="btn-over" type="button" hidden></button>
+                <button id="btn-again" type="button" hidden></button>
+                <button id="btn-end" type="button" hidden></button>
+                <button id="btn-finish" type="button" hidden></button>
+                <button id="btn-boards" type="button" hidden></button>
+                <button id="btn-scores" type="button" hidden></button>
+                <button id="btn-home" type="button" hidden></button>
             </div>
         </div>
-        <p id="status">Clear the board to a single peg</p>
-        <p id="controls-hint">Click a peg, then click a highlighted hole to jump</p>
     </div>
+
+    <script src="rules.js"></script>
+    <script src="solver.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({ say: [[/Click/g, 'Tap'], [/click/g, 'tap']] });
+        TouchControls.init({ hide: '.help' });
     </script>
 </body>
 </html>

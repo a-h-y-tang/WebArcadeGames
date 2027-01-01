@@ -1,64 +1,59 @@
 # Land of Inheritance
 
-*"There Joshua cast lots for them in Shiloh before the Lord, and there he
-divided the land to the Israelites according to their allotted portions."*
-— Joshua 18:10
+> There Joshua divided the land unto the children of Israel according to their divisions.
+> — Joshua 18:10
 
-A logic puzzle on an HTML5 canvas. The land is spread out before you and the
-boundary stones are already set; each one carries the number of squares in that
-tribe's field. Mark out a rectangular field around every stone until the whole
-land is divided and no square is left over.
+A quiet puzzle of stones and fields. There are twelve lands, one for each tribe that was
+given ground in Joshua 13 to 19, and they grow from 7×7 squares to 11×11. The stones fall
+differently every time, always with exactly one answer that can be reached without a guess.
 
-![Land of Inheritance screenshot](screenshot.png)
+Open `index.html` in any browser. There is no build step and no server.
+
+![Land of Inheritance](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any modern browser — no build step, no server, no
-dependencies.
+- **Divide the whole land into fields.** A field is a square or a rectangle.
+- **Every field has exactly one stone in it**, and as many squares as the number on the
+  stone.
+- A field of the wrong size may stand while you think. It is red, with a broken border,
+  and does not count.
+- A gold border means the size is right. It does not promise that the place is.
 
-### Controls
-
-| Action | Mouse | Keyboard |
+| Mouse or touch | Key | Action |
 |---|---|---|
-| Mark out a field | drag from corner to corner | **Space** on one corner, move, **Space** on the other |
-| Cancel a half-made field | release on the square you started on | **Esc** |
-| Clear a field | click or right-click inside it | **Backspace** / **Delete** |
-| Move around the land | — | **arrow keys** or **WASD** |
-| Hint | **Hint** button | **H** |
-| New land | **New Land** button | **N** |
-| Clear the whole land | **Reset** button | **R** |
+| Drag from corner to corner, or click or tap each corner | Arrows or `W` `A` `S` `D`, with `Space` at each corner | mark a field |
+| Click or tap the same corner again | `Esc` | let go of a corner |
+| Click, tap or right-click a field | `Backspace` or `Delete` | clear it |
+| Undo | `U` or `Ctrl`+`Z` | take back a move |
+| Hint | `H` | mark one field and say why |
+| Restart | `R` | clear the land, except fields set by hints |
+| New land | `N` | other stones on ground of the same size; Undo brings the old back |
+| Menu | `Esc` or `M` | leave the land; the journey is kept |
 
-### Rules
+## Scoring
 
-- Every field is a rectangle (or a square).
-- A field must take in **exactly one** boundary stone.
-- A field must hold **as many squares as the number** on its stone.
-- Fields may never overlap, and when the land is divided every square belongs
-  to one.
+| | Points |
+|---|---|
+| Each square in a field you marked | 10 |
+| Care, for each such square | 10 |
+| Each field of the right size marked over the fewest needed | −20, from care only |
+| Each square in a field set by a hint | 0 |
+| A hint that takes wrong fields away | −100, but a land never pays less than 0 |
 
-A field of the wrong size is allowed to stand while you think — it is drawn in
-dashed red and does not count — so you can try an idea and clear it again. The
-drag preview shows the running square count, and turns green the moment it
-matches the stone inside it.
+If something on the land is wrong, a hint takes that away instead of marking a field.
+Slips of the wrong size cost nothing. There is no clock and no way to lose.
 
-### The three lands
+The journey is saved after every move. **End and keep score** on the menu finishes it
+early. Any land you have reached can be the start of a new journey.
 
-| Land | Grid | Largest field |
-|---|---|---|
-| Hill country | 7 × 7 | 6 squares |
-| Shephelah | 9 × 9 | 8 squares |
-| Beyond Jordan | 11 × 11 | 9 squares |
-
-Every land is generated fresh and always has **exactly one** lawful division.
-Before a land is handed to you it is also checked to be solvable by forced
-moves alone, so there is always a next square you can reason out, and guessing
-is never required. Finish one and the overlay leads you on to the next.
+The best five scores are kept in the browser with the names you give them. Open them with
+**High scores** on the menu.
 
 ## Tests
-
-Playwright covers the rules, the generator (coverage, field sizes, unique
-solutions), mouse and keyboard play, the buttons and winning:
 
 ```powershell
 npx playwright test LandOfInheritance/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how it works.

@@ -25,7 +25,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Lamps Burning | [LightsOut/](LightsOut/) | Complete |
 | Dino Run | [DinoRun/](DinoRun/) | Complete |
 | Whack-a-Mole | [WhackAMole/](WhackAMole/) | Complete |
-| Bubble Shooter | [BubbleShooter/](BubbleShooter/) | Complete |
+| Clusters of Eshcol | [BubbleShooter/](BubbleShooter/) | Complete |
 | Gleaning Fields | [GleaningFields/](GleaningFields/) | Complete |
 | Bomberman | [Bomberman/](Bomberman/) | Complete |
 | Vineyard Keeper | [VineyardKeeper/](VineyardKeeper/) | Complete |
@@ -78,7 +78,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Mancala | [Mancala/](Mancala/) | Complete |
 | Xonix | [Xonix/](Xonix/) | Complete |
 | Sudoku | [Sudoku/](Sudoku/) | Complete |
-| Pill Drop | [PillDrop/](PillDrop/) | Complete |
+| Balm in Gilead | [PillDrop/](PillDrop/) | Complete |
 | Road Racer | [RoadRacer/](RoadRacer/) | Complete |
 | Turbo Racer | [TurboRacer/](TurboRacer/) | Complete |
 | Twelve Foundations | [Columns/](Columns/) | Complete |
@@ -88,8 +88,8 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Checkers | [Checkers/](Checkers/) | Complete |
 | Flood It | [FloodIt/](FloodIt/) | Complete |
 | Gomoku | [Gomoku/](Gomoku/) | Complete |
-| Peg Solitaire | [PegSolitaire/](PegSolitaire/) | Complete |
-| Frostbite | [Frostbite/](Frostbite/) | Complete |
+| Gideon's Few | [PegSolitaire/](PegSolitaire/) | Complete |
+| Cedars to Joppa | [Frostbite/](Frostbite/) | Complete |
 | Calcudoku | [Calcudoku/](Calcudoku/) | Complete |
 | Pinball | [Pinball/](Pinball/) | Complete |
 | The Little Foxes | [FoxAndHounds/](FoxAndHounds/) | Complete |
@@ -97,10 +97,10 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Golf Solitaire | [GolfSolitaire/](GolfSolitaire/) | Complete |
 | Chain Reaction | [ChainReaction/](ChainReaction/) | Complete |
 | Futoshiki | [Futoshiki/](Futoshiki/) | Complete |
-| Darts (501) | [Darts/](Darts/) | Complete |
-| Light Up (Akari) | [LightUp/](LightUp/) | Complete |
-| Faithful Scribe | [FaithfulScribe/](FaithfulScribe/) | Complete |
+| Jonathan's Arrows | [Darts/](Darts/) | Complete |
+| Light Up | [LightUp/](LightUp/) | Complete |
 | Jacob's Ladder | [JacobsLadder/](JacobsLadder/) | Complete |
+| Faithful Scribe | [FaithfulScribe/](FaithfulScribe/) | Complete |
 | Hnefatafl | [Hnefatafl/](Hnefatafl/) | Complete |
 | Klotski | [Klotski/](Klotski/) | Complete |
 | Farkle | [Farkle/](Farkle/) | Complete |
@@ -114,7 +114,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Slitherlink | [Slitherlink/](Slitherlink/) | Complete |
 | Temple Vessels | [TempleVessels/](TempleVessels/) | Complete |
 | Tank Battle | [TankBattle/](TankBattle/) | Complete |
-| Marble Loop | [MarbleLoop/](MarbleLoop/) | Complete |
+| Prepare the Way | [MarbleLoop/](MarbleLoop/) | Complete |
 | Quoridor | [Quoridor/](Quoridor/) | Complete |
 | Curling | [Curling/](Curling/) | Complete |
 | 8-Ball Pool | [Pool/](Pool/) | Complete |
@@ -129,9 +129,9 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Peg Pop | [PegPop/](PegPop/) | Complete |
 | Nehemiah's Wall | [NehemiahsWall/](NehemiahsWall/) | Complete |
 | Shepherd's Sling | [ShepherdsSling/](ShepherdsSling/) | Complete |
-| Cavern Raider | [CavernRaider/](CavernRaider/) | Complete |
+| Hezekiah's Tunnel | [CavernRaider/](CavernRaider/) | Complete |
 | The Lion and the Bear | [DroidArena/](DroidArena/) | Complete |
-| Paratrooper | [Paratrooper/](Paratrooper/) | Complete |
+| Good Ground | [Paratrooper/](Paratrooper/) | Complete |
 | Rally Chase | [RallyChase/](RallyChase/) | Complete |
 | Peg Blast | [PegBlast/](PegBlast/) | Complete |
 | Rally-X | [RallyX/](RallyX/) | Complete |
@@ -142,11 +142,11 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Canyon Raider | [CanyonRaider/](CanyonRaider/) | Complete |
 | Air Traffic Control | [AirTrafficControl/](AirTrafficControl/) | Complete |
 | Ophir Gold | [OphirGold/](OphirGold/) | Complete |
-| Skyscraper Spy | [SkyscraperSpy/](SkyscraperSpy/) | Complete |
+| Down in a Basket | [SkyscraperSpy/](SkyscraperSpy/) | Complete |
 | Time Pilot | [TimePilot/](TimePilot/) | Complete |
 | Light of the World | [LightOfTheWorld/](LightOfTheWorld/) | Complete |
 | Chariot of Fire | [ChariotOfFire/](ChariotOfFire/) | Complete |
-| Split Ball | [SplitBall/](SplitBall/) | Complete |
+| Folds of Gilead | [SplitBall/](SplitBall/) | Complete |
 | Flock to the Fold | [FlockToTheFold/](FlockToTheFold/) | Complete |
 | Promised Land | [PromisedLand/](PromisedLand/) | Complete |
 | Lamp unto My Feet | [LampUntoMyFeet/](LampUntoMyFeet/) | Complete |

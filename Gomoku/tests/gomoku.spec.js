@@ -1,374 +1,477 @@
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
+const { URL, quick, open, begin, setUp, weave, spot, click, WINNING, LOSING } = require('./helpers');
 
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
+const title = (page) => page.locator('#overlay-title');
+const overlay = (page) => page.locator('#overlay');
+const tip = (page) => page.locator('#tip');
+const moves = (page) => page.evaluate(() => game.table.moves);
+const cell = (page, i) => page.evaluate((n) => game.table.cells[n], i);
+const yourTurn = (page) => expect.poll(() => page.evaluate(() => yourTurn())).toBe(true);
+const helps = (page) => page.evaluate(() => journey.helps);
 
-test.describe('Gomoku', () => {
-    test.beforeEach(async ({ page }) => {
-        await page.goto(GAME_URL);
+const FIVE = [500, 400, 300, 200, 100].map((score, i) => ({ name: `P${i}`, score, place: 1 }));
+
+let errors;
+test.beforeEach(({ page }) => {
+    errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+});
+test.afterEach(() => expect(errors).toEqual([]));
+
+test.describe('the menu', () => {
+    test('opens with the name, a verse and a way to begin', async ({ page }) => {
+        await open(page);
+        await expect(page).toHaveTitle(/Gomoku/);
+        await expect(title(page)).toHaveText('Gomoku');
+        await expect(page.locator('#overlay-verse')).toContainText('Psalm 23:1');
+        await expect(page.locator('#picker')).toBeHidden();
+        await page.locator('#btn-start').click();
+        await expect(overlay(page)).toBeHidden();
+        expect(await page.evaluate(() => game.state)).toBe('playing');
     });
 
-    // -----------------------------------------------------------------------
-    // Initial state
-    // -----------------------------------------------------------------------
-    test.describe('initial state', () => {
-        test('page title is Gomoku', async ({ page }) => {
-            await expect(page).toHaveTitle(/Gomoku/);
-        });
-
-        test('start overlay is visible', async ({ page }) => {
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-        });
-
-        test('overlay prompts the player to start', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText('start');
-        });
-
-        test('canvas is 540×540', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '540');
-            await expect(canvas).toHaveAttribute('height', '540');
-        });
-
-        test('the board is 15×15', async ({ page }) => {
-            const n = await page.evaluate(() => BOARD_SIZE);
-            expect(n).toBe(15);
-        });
-
-        test('the board starts empty', async ({ page }) => {
-            const filled = await page.evaluate(() =>
-                board.flat().filter((v) => v !== 0).length);
-            expect(filled).toBe(0);
-        });
-
-        test('move count starts at 0', async ({ page }) => {
-            const n = await page.evaluate(() => moveCount);
-            expect(n).toBe(0);
-        });
-
-        test('state is idle before starting', async ({ page }) => {
-            const s = await page.evaluate(() => state);
-            expect(s).toBe('idle');
-        });
-
-        test('wins counter starts at 0 when localStorage is empty', async ({ page }) => {
-            await expect(page.locator('#wins')).toHaveText('0');
-        });
+    test('Enter begins, as the main button has the focus', async ({ page }) => {
+        await open(page);
+        await page.keyboard.press('Enter');
+        await expect(overlay(page)).toBeHidden();
+        expect(await moves(page)).toEqual([]);
     });
 
-    // -----------------------------------------------------------------------
-    // Starting the game
-    // -----------------------------------------------------------------------
-    test.describe('starting the game', () => {
-        test('Start button dismisses the overlay', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-        });
-
-        test('state is playing after start', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            const s = await page.evaluate(() => state);
-            expect(s).toBe('playing');
-        });
-
-        test('Black (the human) moves first', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            const p = await page.evaluate(() => currentPlayer);
-            expect(p).toBe(1);
-        });
-
-        test('Enter starts the game', async ({ page }) => {
-            await page.keyboard.press('Enter');
-            const s = await page.evaluate(() => state);
-            expect(s).toBe('playing');
-        });
+    test('how to play and high scores open from it and go back', async ({ page }) => {
+        await open(page);
+        await page.locator('#btn-help').click();
+        await expect(title(page)).toHaveText('How to play');
+        await page.locator('#btn-home').click();
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#overlay-text')).toContainText('No scores yet');
+        await page.keyboard.press('Escape');
+        await expect(title(page)).toHaveText('Gomoku');
     });
 
-    // -----------------------------------------------------------------------
-    // Placing stones
-    // -----------------------------------------------------------------------
-    test.describe('placing stones', () => {
-        test.beforeEach(async ({ page }) => {
-            await page.locator('#btn-start').click();
-        });
+    test('a place already reached can be chosen, with its verse', async ({ page }) => {
+        await open(page, { reached: '3' });
+        await expect(page.locator('#pick-name')).toHaveText(/^3\. /);
+        await page.locator('#btn-next').click({ force: true }); // marked as disabled
+        await expect(page.locator('#pick-name')).toHaveText(/^3\. /);
+        await page.locator('#btn-prev').click();
+        await expect(page.locator('#pick-name')).toHaveText(/^2\. /);
+        await expect(page.locator('#overlay-verse')).toContainText('five smooth stones');
+        await page.locator('#btn-start').click();
+        await expect(page.locator('#place')).toHaveText('2/12');
+    });
 
-        test('placeStone puts a Black stone on the board', async ({ page }) => {
-            const r = await page.evaluate(() => {
-                const ok = placeStone(7, 7);
-                return { ok, cell: board[7][7], moves: moveCount };
-            });
-            expect(r.ok).toBe(true);
-            expect(r.cell).toBe(1);
-            expect(r.moves).toBe(1);
-        });
+    test('White waits while the menu is open', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await page.evaluate(() => { pace.reply = 150; });
+        await click(page, 112);
+        await page.keyboard.press('m');
+        await expect(overlay(page)).toBeVisible();
+        await page.waitForTimeout(350);
+        expect(await moves(page)).toEqual([112]);
+        await page.keyboard.press('Escape');
+        await expect.poll(async () => (await moves(page)).length).toBe(2);
+    });
+});
 
-        test('the turn passes to White after a Black move', async ({ page }) => {
-            const p = await page.evaluate(() => { placeStone(7, 7); return currentPlayer; });
-            expect(p).toBe(2);
-        });
+test.describe('playing', () => {
+    test.beforeEach(async ({ page }) => { await open(page); await begin(page); });
 
-        test('turns alternate between the two players', async ({ page }) => {
-            const seq = await page.evaluate(() => {
-                const out = [];
-                placeStone(0, 0); out.push(board[0][0]); // Black
-                placeStone(1, 1); out.push(board[1][1]); // White
-                placeStone(0, 1); out.push(board[0][1]); // Black
-                return out;
-            });
-            expect(seq).toEqual([1, 2, 1]);
-        });
+    test('a click places a black stone and White answers', async ({ page }) => {
+        await expect(page.locator('#turn')).toHaveText('You');
+        await click(page, 112);
+        await expect.poll(async () => (await moves(page)).length).toBe(2);
+        expect(await cell(page, 112)).toBe(1);
+        await expect(page.locator('#moves')).toHaveText('2');
+        await yourTurn(page);
+    });
 
-        test('placing on an occupied cell is rejected', async ({ page }) => {
-            const r = await page.evaluate(() => {
-                placeStone(7, 7);           // Black
-                const before = { cell: board[7][7], moves: moveCount, player: currentPlayer };
-                const ok = placeStone(7, 7); // White tries the same cell
-                return { ok, before, after: { cell: board[7][7], moves: moveCount, player: currentPlayer } };
-            });
-            expect(r.ok).toBe(false);
-            expect(r.after).toEqual(r.before);
-        });
+    test('White is shown as thinking, and clicks then do nothing', async ({ page }) => {
+        await page.evaluate(() => { pace.reply = 60000; });
+        await click(page, 112);
+        await expect(page.locator('#turn')).toHaveText('White');
+        await expect(tip(page)).toContainText('thinking');
+        await click(page, 0);
+        expect(await moves(page)).toEqual([112]);
+    });
 
-        test('placing off the board is rejected', async ({ page }) => {
-            const r = await page.evaluate(() => ({
-                neg: placeStone(-1, 5),
-                over: placeStone(15, 0),
-                moves: moveCount,
+    test('a click on a stone is refused with a reason', async ({ page }) => {
+        await setUp(page, [112, 113]);
+        await click(page, 113);
+        await expect(tip(page)).toContainText('already a stone');
+        expect(await moves(page)).toEqual([112, 113]);
+    });
+
+    test('the pointer can slide to the right point before letting go, or off the board to cancel', async ({ page }) => {
+        await page.evaluate(() => { pace.reply = 60000; });
+        const [a, b] = [await spot(page, 20), await spot(page, 80)];
+        const box = await page.locator('#canvas').boundingBox();
+        await page.mouse.move(a.x, a.y);
+        await page.mouse.down();
+        await page.mouse.move(box.x - 15, a.y, { steps: 3 });
+        await page.mouse.up();
+        expect(await moves(page)).toEqual([]);
+        await page.mouse.move(a.x, a.y);
+        await page.mouse.down();
+        await page.mouse.move(b.x, b.y, { steps: 3 });
+        await page.mouse.up();
+        expect(await moves(page)).toEqual([80]);
+    });
+
+    test('only the main mouse button plays', async ({ page }) => {
+        const p = await spot(page, 112);
+        await page.mouse.click(p.x, p.y, { button: 'right' });
+        expect(await moves(page)).toEqual([]);
+    });
+
+    test('a board can be played from the keyboard alone', async ({ page }) => {
+        await page.keyboard.press('ArrowUp'); // shows the cursor in the middle
+        await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('Enter');
+        await expect.poll(() => cell(page, 97)).toBe(1);
+        await expect(page.locator('#live')).not.toBeEmpty();
+        await yourTurn(page);
+        for (let n = 0; n < 20; n++) await page.keyboard.press('ArrowLeft');
+        expect(await page.evaluate(() => marked)).toBe(90); // stops at the edge
+    });
+
+    test('browser shortcuts such as Ctrl+R are left alone', async ({ page }) => {
+        await click(page, 112);
+        await yourTurn(page);
+        const stopped = await page.evaluate(() => !document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true, cancelable: true })));
+        expect(stopped).toBe(false);
+        expect(await moves(page)).toHaveLength(2);
+    });
+
+    test('White plays first where a place says so', async ({ page }) => {
+        const place = await page.evaluate(() => PLACES.findIndex((p) => p.first === WHITE) + 1);
+        expect(place).toBeGreaterThan(1);
+        await begin(page, place);
+        await yourTurn(page);
+        expect(await page.evaluate(() => [game.table.moves.length, game.table.cells[game.table.moves[0]]])).toEqual([1, 2]);
+        await expect(page.locator('#btn-undo')).toBeDisabled(); // there is nothing of yours to take back
+        await expect(page.locator('#btn-restart')).toBeDisabled();
+    });
+});
+
+test.describe('help', () => {
+    test.beforeEach(async ({ page }) => { await open(page); await begin(page); });
+
+    test('undo takes back your stone and the reply, and costs points', async ({ page }) => {
+        await expect(page.locator('#btn-undo')).toBeDisabled();
+        await click(page, 112);
+        await yourTurn(page);
+        await page.locator('#btn-undo').click();
+        expect(await moves(page)).toEqual([]);
+        expect(await helps(page)).toBe(1);
+        await expect(page.locator('#btn-undo')).toBeDisabled();
+    });
+
+    test('undo while White is thinking takes back only your stone', async ({ page }) => {
+        await setUp(page, [112, 113]);
+        await page.evaluate(() => { pace.reply = 100; });
+        await click(page, 111);
+        await page.keyboard.press('u');
+        await page.waitForTimeout(250);
+        expect(await moves(page)).toEqual([112, 113]);
+    });
+
+    test('a hint rings a point once and says why', async ({ page }) => {
+        await setUp(page, WINNING);
+        await page.keyboard.press('h');
+        await page.keyboard.press('h');
+        expect([107, 112]).toContain(await page.evaluate(() => game.hint.at));
+        await expect(tip(page)).toContainText('makes five');
+        expect(await helps(page)).toBe(1);
+        await click(page, await page.evaluate(() => game.hint.at));
+        expect(await page.evaluate(() => [game.hint, result.kind])).toEqual([null, 'won']);
+    });
+
+    test('a hint names a four that has to be blocked', async ({ page }) => {
+        await setUp(page, weave([107, 0, 2, 4], [108, 109, 110, 111]));
+        await page.keyboard.press('h');
+        expect(await page.evaluate(() => game.hint.at)).toBe(112);
+        await expect(tip(page)).toContainText('Block');
+    });
+
+    test('restart clears the board, and can be undone', async ({ page }) => {
+        await setUp(page, [112, 113, 98, 99]);
+        await page.keyboard.press('r');
+        expect(await moves(page)).toEqual([]);
+        await expect(page.locator('#btn-restart')).toBeDisabled();
+        await page.keyboard.press('u');
+        expect(await moves(page)).toEqual([112, 113, 98, 99]);
+        expect(await helps(page)).toBe(2);
+    });
+
+    test('restart drops the reply White was about to make', async ({ page }) => {
+        await page.evaluate(() => { pace.reply = 100; });
+        await click(page, 112);
+        await page.keyboard.press('r');
+        await page.waitForTimeout(300);
+        expect(await moves(page)).toEqual([]);
+    });
+
+    test('Enter plays at the cursor, even just after a button was clicked', async ({ page }) => {
+        await page.locator('#btn-hint').click();
+        await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('Enter');
+        await expect.poll(() => cell(page, 112)).toBe(1);
+        expect(await helps(page)).toBe(1);
+    });
+});
+
+test.describe('the journey', () => {
+    test('a win pays points and opens the next place', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await setUp(page, WINNING);
+        await click(page, 112);
+        await expect(title(page)).toHaveText('Bethlehem is yours');
+        const points = await page.evaluate(() => winPoints(1, 5, 0));
+        await expect(page.locator('#overlay-text')).toContainText(`${points} points`);
+        await expect(page.locator('#score')).toHaveText(String(points));
+        await page.locator('#btn-start').click();
+        await expect(page.locator('#place')).toHaveText('2/12');
+        expect(await page.evaluate(() => localStorage.getItem('gomoku.reached'))).toBe('2');
+    });
+
+    test('the winning five is shown before the result covers it', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await page.evaluate(() => { pace.result = 60000; });
+        await setUp(page, WINNING);
+        await click(page, 112);
+        expect(await page.evaluate(() => [game.line.length, overlay.hidden])).toEqual([5, true]);
+        await expect(tip(page)).toHaveText('You have five in a row!');
+        await expect(page.locator('#turn')).toHaveText('–');
+        await page.locator('#btn-menu').click(); // no need to wait for it
+        await expect(title(page)).toHaveText('Bethlehem is yours');
+    });
+
+    test('points rise with the place and with fewer stones, fall with help, and have a least', async ({ page }) => {
+        await open(page);
+        expect(await page.evaluate(() => [winPoints(1, 40, 0), winPoints(12, 40, 0), winPoints(1, 10, 0), winPoints(1, 90, 0), winPoints(1, 40, 1), winPoints(1, 40, 9)]))
+            .toEqual([120, 340, 210, 120, 90, 50]);
+    });
+
+    test('a loss uses a try and the place is played again', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await setUp(page, LOSING);
+        await expect(title(page)).toHaveText('White has this one');
+        await expect(page.locator('#tries')).toHaveText('2');
+        await page.locator('#btn-start').click();
+        await expect(page.locator('#place')).toHaveText('1/12');
+        expect(await moves(page)).toEqual([]);
+    });
+
+    test('the last try ends the journey', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await page.evaluate(() => { journey.tries = 1; journey.score = 250; });
+        await setUp(page, LOSING);
+        await expect(title(page)).toHaveText('The journey ends');
+        await expect(page.locator('#name-form')).toBeVisible();
+    });
+
+    test('a draw costs nothing', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await page.evaluate(() => finish({ winner: 0, line: [] }));
+        await expect(title(page)).toHaveText('A draw');
+        await expect(page.locator('#tries')).toHaveText('3');
+        await expect(page.locator('#place')).toHaveText('1/12');
+    });
+
+    test('winning the last place finishes the journey', async ({ page }) => {
+        await open(page);
+        await begin(page, 12);
+        await page.evaluate(() => finish({ winner: BLACK, line: [] }));
+        await expect(title(page)).toHaveText('All twelve places');
+        await expect(page.locator('#name-form')).toBeVisible();
+    });
+
+    test('a journey is picked up again after closing the page', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await click(page, 112);
+        await yourTurn(page);
+        const before = await moves(page);
+        await page.reload();
+        await expect(page.locator('#btn-start')).toHaveText('Continue place 1');
+        await page.locator('#btn-start').click();
+        expect(await moves(page)).toEqual(before);
+        await expect(page.locator('#btn-undo')).toBeEnabled();
+    });
+
+    test('a page closed while White is thinking goes on with the reply', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await page.evaluate(() => { pace.reply = 60000; });
+        await click(page, 112);
+        await page.reload();
+        await quick(page);
+        await page.locator('#btn-start').click();
+        await yourTurn(page);
+        expect(await moves(page)).toHaveLength(2);
+    });
+
+    test('games won before are still counted', async ({ page }) => {
+        await open(page, { wins: '7' });
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#overlay-text')).toContainText('7 games won');
+        await begin(page);
+        await setUp(page, WINNING);
+        await click(page, 112);
+        await expect(title(page)).toHaveText('Bethlehem is yours');
+        expect(await page.evaluate(() => localStorage.getItem('gomoku.wins'))).toBe('8');
+    });
+});
+
+test.describe('high scores', () => {
+    const list = (page) => page.evaluate(() => loadScores());
+
+    async function endWith(page, score) {
+        await begin(page);
+        await page.evaluate((s) => { journey.score = s; showMenu(); }, score);
+        await page.locator('#btn-end').click();
+    }
+
+    test('a top five score is signed, kept and shown from the menu', async ({ page }) => {
+        await open(page);
+        await endWith(page, 250);
+        await expect(title(page)).toHaveText('The journey ends');
+        await expect(page.locator('#name-input')).toBeFocused();
+        await page.keyboard.type('Ruth');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#scores .mine')).toContainText('Ruth');
+        await page.reload();
+        await page.locator('#btn-scores').click();
+        await expect(page.locator('#scores tbody tr')).toHaveCount(1);
+        await expect(page.locator('#scores tbody')).toContainText('Ruth');
+        await expect(page.locator('#scores tbody')).toContainText('250');
+    });
+
+    test('a new journey begun from the result has a working menu', async ({ page }) => {
+        await open(page);
+        await endWith(page, 0);
+        await page.locator('#btn-start').click();
+        await page.locator('#btn-menu').click();
+        await expect(page.locator('#btn-start')).toHaveText('Continue place 1');
+        await page.keyboard.press('m');
+        await expect(overlay(page)).toBeHidden();
+    });
+
+    test('only five are kept, best first', async ({ page }) => {
+        await open(page, { scores: FIVE });
+        await endWith(page, 350);
+        await page.keyboard.type('Boaz');
+        await page.keyboard.press('Enter');
+        expect((await list(page)).map((s) => s.name)).toEqual(['P0', 'P1', 'Boaz', 'P2', 'P3']);
+    });
+
+    test('a lower score, an equal fifth or nothing at all is not asked to sign', async ({ page }) => {
+        await open(page, { scores: FIVE });
+        for (const score of [50, 100, 0]) {
+            await endWith(page, score);
+            await expect(page.locator('#name-form')).toBeHidden();
+            await expect(page.locator('#scores')).toBeVisible();
+        }
+        expect(await list(page)).toEqual(FIVE);
+    });
+
+    test('a name left blank, or a page closed before signing, still keeps the score', async ({ page }) => {
+        await open(page);
+        await endWith(page, 250);
+        await page.locator('#btn-home').click();
+        expect(await list(page)).toEqual([{ name: 'Friend', score: 250, place: 1 }]);
+        await endWith(page, 300);
+        await page.reload();
+        expect((await list(page)).map((s) => s.score)).toEqual([300, 250]);
+        await page.reload();
+        expect(await list(page)).toHaveLength(2);
+    });
+
+    test('keys typed in a name are not taken for commands, and markup stays text', async ({ page }) => {
+        await open(page);
+        await endWith(page, 250);
+        await page.keyboard.type('<b>mhru</b>');
+        await expect(page.locator('#name-input')).toHaveValue('<b>mhru</b>');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#scores tbody')).toContainText('<b>mhru</b>');
+        expect(await page.locator('#scores b').count()).toBe(0);
+    });
+
+    test('damaged saves are ignored', async ({ page }) => {
+        const journey = { place: 1, score: 5, tries: 2, helps: 0 };
+        // A stone twice on one point, off the board, not a number, not a list, a game already won.
+        for (const bad of [[112, 112], [225], ['7'], 'x', [...WINNING, 112]]) {
+            await open(page, { scores: '{"a":', reached: '99', wins: 'many', journey: { ...journey, moves: bad } });
+            await expect(page.locator('#btn-start')).toHaveText('Begin');
+            expect(await page.evaluate(() => [loadScores(), loadReached(), loadWins()])).toEqual([[], 1, 0]);
+        }
+        await open(page, { scores: [{ name: 'A', score: -4, place: 1 }, null, { name: 'B', score: 7, place: 40 }, { name: 'C', score: 7, place: 3 }] });
+        expect(await list(page)).toEqual([{ name: 'C', score: 7, place: 3 }]);
+    });
+
+    test('works with storage blocked', async ({ page }) => {
+        await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }));
+        await page.goto(URL);
+        await quick(page);
+        await endWith(page, 250);
+        await page.keyboard.type('Ruth');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#scores tbody')).toContainText('Ruth');
+    });
+});
+
+test.describe('fitting the window', () => {
+    for (const [width, height] of [[1280, 720], [1024, 500], [320, 568], [1920, 1080], [700, 900]]) {
+        test(`everything shows at ${width} x ${height}`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await open(page);
+            await begin(page);
+            const m = await page.evaluate(() => ({
+                over: [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight],
+                canvas: canvas.getBoundingClientRect().toJSON(),
             }));
-            expect(r.neg).toBe(false);
-            expect(r.over).toBe(false);
-            expect(r.moves).toBe(0);
+            expect(Math.max(...m.over)).toBeLessThanOrEqual(0);
+            expect(m.canvas.width).toBeCloseTo(m.canvas.height, 0);
+            expect(m.canvas.width).toBeGreaterThanOrEqual(Math.min(width, height) * 0.6);
         });
+    }
 
-        test('clicking the board places a Black stone at the nearest intersection', async ({ page }) => {
-            // Centre intersection (7,7) sits at MARGIN + 7*CELL = 32 + 238 = 270.
-            await page.locator('#canvas').click({ position: { x: 270, y: 270 } });
-            const cell = await page.evaluate(() => board[7][7]);
-            expect(cell).toBe(1);
+    test('everything said below the board fits its two lines on a small phone', async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await open(page);
+        await begin(page);
+        const tall = await page.evaluate(() => {
+            const el = document.getElementById('tip');
+            return [...PLACES.map((p) => p.tip), ...Object.values(TIPS), ...Object.values(HINTS)]
+                .filter((text) => { el.textContent = text; return el.scrollHeight > el.clientHeight; });
         });
+        expect(tall).toEqual([]);
     });
 
-    // -----------------------------------------------------------------------
-    // Win detection
-    // -----------------------------------------------------------------------
-    test.describe('winning', () => {
-        test.beforeEach(async ({ page }) => {
-            await page.locator('#btn-start').click();
-        });
-
-        test('checkWin detects a horizontal five', async ({ page }) => {
-            const win = await page.evaluate(() => {
-                for (let c = 0; c < 5; c++) board[3][c] = 1;
-                return checkWin(3, 4, 1);
-            });
-            expect(win).toBe(true);
-        });
-
-        test('checkWin detects a vertical five', async ({ page }) => {
-            const win = await page.evaluate(() => {
-                for (let r = 2; r < 7; r++) board[r][8] = 2;
-                return checkWin(4, 8, 2);
-            });
-            expect(win).toBe(true);
-        });
-
-        test('checkWin detects a diagonal five', async ({ page }) => {
-            const win = await page.evaluate(() => {
-                for (let i = 0; i < 5; i++) board[5 + i][5 + i] = 1;
-                return checkWin(7, 7, 1);
-            });
-            expect(win).toBe(true);
-        });
-
-        test('four in a row is not a win', async ({ page }) => {
-            const win = await page.evaluate(() => {
-                for (let c = 0; c < 4; c++) board[3][c] = 1;
-                return checkWin(3, 3, 1);
-            });
-            expect(win).toBe(false);
-        });
-
-        test('completing five ends the game with the right winner', async ({ page }) => {
-            const r = await page.evaluate(() => {
-                board[6][0] = 1; board[6][1] = 1; board[6][2] = 1; board[6][3] = 1;
-                currentPlayer = 1;
-                const ok = placeStone(6, 4); // Black completes the row
-                return { ok, state, winner };
-            });
-            expect(r.ok).toBe(true);
-            expect(r.state).toBe('over');
-            expect(r.winner).toBe(1);
-        });
-
-        test('no further stones can be placed after the game is over', async ({ page }) => {
-            const r = await page.evaluate(() => {
-                board[6][0] = 1; board[6][1] = 1; board[6][2] = 1; board[6][3] = 1;
-                currentPlayer = 1;
-                placeStone(6, 4);            // win -> over
-                const ok = placeStone(0, 0); // ignored
-                return { ok, cell: board[0][0] };
-            });
-            expect(r.ok).toBe(false);
-            expect(r.cell).toBe(0);
-        });
+    test('clicks land after the window changes size', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await page.setViewportSize({ width: 600, height: 700 });
+        await expect.poll(() => page.evaluate(() => canvas.getBoundingClientRect().right <= innerWidth)).toBe(true);
+        await click(page, 224);
+        expect(await cell(page, 224)).toBe(1);
     });
+});
 
-    // -----------------------------------------------------------------------
-    // Draw
-    // -----------------------------------------------------------------------
-    test.describe('draw', () => {
-        test('a full board with no five is a draw', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            const r = await page.evaluate(() => {
-                // Fill every cell with White, leave (0,0) open, then drop a lone
-                // Black there so its placement makes no five.
-                for (let rr = 0; rr < BOARD_SIZE; rr++)
-                    for (let cc = 0; cc < BOARD_SIZE; cc++) board[rr][cc] = 2;
-                board[0][0] = 0;
-                moveCount = BOARD_SIZE * BOARD_SIZE - 1;
-                currentPlayer = 1;
-                const ok = placeStone(0, 0);
-                return { ok, state, winner };
-            });
-            expect(r.ok).toBe(true);
-            expect(r.state).toBe('over');
-            expect(r.winner).toBe(0);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // The AI opponent
-    // -----------------------------------------------------------------------
-    test.describe('AI opponent', () => {
-        test.beforeEach(async ({ page }) => {
-            await page.locator('#btn-start').click();
-        });
-
-        test('aiMove places a White stone and returns the turn to Black', async ({ page }) => {
-            const r = await page.evaluate(() => {
-                placeStone(7, 7);                 // Black; now White to move
-                const whitesBefore = board.flat().filter((v) => v === 2).length;
-                aiMove();
-                const whitesAfter = board.flat().filter((v) => v === 2).length;
-                return { whitesBefore, whitesAfter, player: currentPlayer };
-            });
-            expect(r.whitesBefore).toBe(0);
-            expect(r.whitesAfter).toBe(1);
-            expect(r.player).toBe(1);             // back to Black
-        });
-
-        test('the AI completes its own five when it can', async ({ page }) => {
-            const r = await page.evaluate(() => {
-                board[9][1] = 2; board[9][2] = 2; board[9][3] = 2; board[9][4] = 2;
-                currentPlayer = 2;                // White to move
-                aiMove();
-                return { state, winner, cell: board[9][0] === 2 || board[9][5] === 2 };
-            });
-            expect(r.cell).toBe(true);            // played the winning end
-            expect(r.state).toBe('over');
-            expect(r.winner).toBe(2);
-        });
-
-        test('the AI blocks an open Black four', async ({ page }) => {
-            const blocked = await page.evaluate(() => {
-                board[7][3] = 1; board[7][4] = 1; board[7][5] = 1; board[7][6] = 1;
-                currentPlayer = 2;                // White to move; must block (7,2) or (7,7)
-                aiMove();
-                return board[7][2] === 2 || board[7][7] === 2;
-            });
-            expect(blocked).toBe(true);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // HUD, game over and restart
-    // -----------------------------------------------------------------------
-    test.describe('HUD and game over', () => {
-        test.beforeEach(async ({ page }) => {
-            await page.locator('#btn-start').click();
-        });
-
-        test('the move counter updates in the DOM', async ({ page }) => {
-            await page.evaluate(() => { placeStone(7, 7); });
-            await expect(page.locator('#moves')).toHaveText('1');
-        });
-
-        test('the turn indicator reflects the current player', async ({ page }) => {
-            await expect(page.locator('#turn')).toContainText(/black/i);
-            await page.evaluate(() => { placeStone(7, 7); });
-            await expect(page.locator('#turn')).toContainText(/white/i);
-        });
-
-        test('the game over overlay names the winner', async ({ page }) => {
-            await page.evaluate(() => {
-                board[6][0] = 1; board[6][1] = 1; board[6][2] = 1; board[6][3] = 1;
-                currentPlayer = 1;
-                placeStone(6, 4);
-            });
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText(/black wins|you win/i);
-        });
-
-        test('a Play Again button is offered after the game ends', async ({ page }) => {
-            await page.evaluate(() => {
-                board[6][0] = 1; board[6][1] = 1; board[6][2] = 1; board[6][3] = 1;
-                currentPlayer = 1;
-                placeStone(6, 4);
-            });
-            await expect(page.locator('#btn-start')).toBeVisible();
-        });
-
-        test('restarting clears the board and resets state', async ({ page }) => {
-            await page.evaluate(() => {
-                placeStone(7, 7); placeStone(1, 1);
-                board[6][0] = 1; board[6][1] = 1; board[6][2] = 1; board[6][3] = 1;
-                currentPlayer = 1; placeStone(6, 4); // force game over
-            });
-            await page.locator('#btn-start').click();
-            const r = await page.evaluate(() => ({
-                filled: board.flat().filter((v) => v !== 0).length,
-                moves: moveCount,
-                state,
-                player: currentPlayer,
-            }));
-            expect(r).toEqual({ filled: 0, moves: 0, state: 'playing', player: 1 });
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Wins counter persistence
-    // -----------------------------------------------------------------------
-    test.describe('wins counter', () => {
-        test('winning as Black increments the wins counter', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await page.evaluate(() => {
-                board[6][0] = 1; board[6][1] = 1; board[6][2] = 1; board[6][3] = 1;
-                currentPlayer = 1;
-                placeStone(6, 4);
-            });
-            await expect(page.locator('#wins')).toHaveText('1');
-        });
-
-        test('the wins counter persists to localStorage', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await page.evaluate(() => {
-                board[6][0] = 1; board[6][1] = 1; board[6][2] = 1; board[6][3] = 1;
-                currentPlayer = 1;
-                placeStone(6, 4);
-            });
-            const stored = await page.evaluate(() => localStorage.getItem('gomoku.wins'));
-            expect(Number(stored)).toBe(1);
-        });
-
-        test('losing to the AI does not increment the wins counter', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await page.evaluate(() => {
-                board[9][0] = 2; board[9][1] = 2; board[9][2] = 2; board[9][3] = 2;
-                currentPlayer = 2;
-                placeStone(9, 4); // White (AI colour) completes five
-            });
-            await expect(page.locator('#wins')).toHaveText('0');
-        });
-    });
+test('each size of board is drawn, and points answer all over it', async ({ page }) => {
+    await open(page);
+    const places = await page.evaluate(() => [11, 13, 15].map((size) => PLACES.findIndex((p) => p.size === size) + 1));
+    const looks = [];
+    for (const place of places) {
+        await begin(page, place);
+        looks.push(await page.evaluate(() => canvas.toDataURL()));
+        expect(await page.evaluate(() => game.table.cells.every((_, i) => pointNear(...pointAt(i)) === i))).toBe(true);
+    }
+    expect(new Set(looks).size).toBe(3);
 });

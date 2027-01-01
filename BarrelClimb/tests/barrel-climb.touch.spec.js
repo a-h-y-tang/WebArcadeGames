@@ -1,23 +1,88 @@
 const { test, expect } = require('@playwright/test');
 const T = require('../../shared/test-helpers/touch');
 
+const KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'p'];
+
 test.describe('Barrel Climb on a phone', () => {
     test.beforeEach(async ({ page }) => { await T.openGame(page, 'BarrelClimb'); });
 
     test('fits the screen with a d-pad, jump and pause', async ({ page }) => {
         await T.expectPhoneReady(page);
-        for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', ' ', 'p']) await expect(T.control(page, k)).toBeVisible();
+        await page.locator('#btn-start').tap();
+        for (const k of KEYS) await expect(T.control(page, k)).toBeVisible();
+        await expect(page.getByText(/Press (Space|P)\b/)).toHaveCount(0);
     });
 
-    test('jump starts the game, the pad walks and jump jumps', async ({ page }) => {
-        await T.tapControl(page, ' ');
+    test('Start begins, the pad walks, Jump jumps and pause pauses', async ({ page }) => {
+        await page.locator('#btn-start').tap();
         await expect.poll(() => page.evaluate(() => state)).toBe('running');
         const x0 = await page.evaluate(() => player.x);
         await T.hold(page, T.control(page, 'ArrowRight'), 400);
         expect(await page.evaluate(() => player.x)).toBeGreaterThan(x0);
-        await page.waitForTimeout(200);
         await T.touchDown(page, T.control(page, ' '));
         await expect.poll(() => page.evaluate(() => player.onGround)).toBe(false);
         await T.touchUp(page);
+        await T.tapControl(page, 'p');
+        await expect.poll(() => page.evaluate(() => state)).toBe('paused');
+        await expect(page.locator('#overlay-help')).toHaveText('Tap Resume to go on');
+        await page.locator('#btn-start').tap();
+        await expect.poll(() => page.evaluate(() => state)).toBe('running');
+    });
+
+    test('a finger held on the pad keeps him running after a lost life', async ({ page }) => {
+        await page.evaluate(() => { autoStep = false; startGame(); });
+        await T.touchDown(page, T.control(page, 'ArrowRight'));
+        await expect.poll(() => page.evaluate(() => player.dir)).toBe(1);
+        const r = await page.evaluate(() => {
+            loseLife();
+            const x = player.x;
+            for (let i = 0; i < 10; i++) step(0.016);
+            return player.x - x;
+        });
+        expect(r).toBeGreaterThan(10);
+        await T.touchUp(page);
+    });
+
+    test('the board, the figures and the buttons keep clear of each other, upright or sideways', async ({ page }) => {
+        await page.evaluate(() => { startGame(); autoStep = false; });
+        for (const size of [{ width: 390, height: 664 }, { width: 750, height: 342 }, { width: 667, height: 331 }, { width: 320, height: 500 }]) {
+            await page.setViewportSize(size);
+            await page.waitForTimeout(200);
+            await T.expectPhoneReady(page);
+            const at = `${size.width}×${size.height}`;
+            const board = await page.locator('#canvas').boundingBox();
+            expect(board.y, at).toBeGreaterThanOrEqual(0);
+            expect(board.y + board.height, at).toBeLessThanOrEqual(size.height + 1);
+            expect(board.width, at).toBeGreaterThan(Math.min(size.width, size.height) * 0.85);
+            const boxes = [board];
+            for (const id of ['#score', '#level', '#lives', '#bonus']) boxes.push(await page.locator(id).boundingBox());
+            for (const k of KEYS) {
+                const b = await T.control(page, k).boundingBox();
+                expect(Math.min(b.width, b.height), `${k} at ${at}`).toBeGreaterThanOrEqual(38);
+                for (const o of boxes) {
+                    const apart = b.x >= o.x + o.width - 1 || b.x + b.width <= o.x + 1 || b.y >= o.y + o.height - 1 || b.y + b.height <= o.y + 1;
+                    expect(apart, `${k} at ${at}`).toBe(true);
+                }
+            }
+        }
+    });
+
+    test('sign a top five score by touch and find it on the menu', async ({ page }) => {
+        await page.locator('#btn-start').tap();
+        await page.evaluate(() => { score = 1234; endGame(); });
+        await page.waitForTimeout(600);
+        await page.locator('#name-input').tap();
+        await page.locator('#name-input').fill('Ruth');
+        await page.locator('#name-form button').tap();
+        await page.locator('#btn-home').tap();
+        await page.locator('#btn-scores').tap();
+        await expect(page.locator('#scores tbody tr')).toContainText(['Ruth']);
+    });
+
+    test('every menu button is big enough for a finger', async ({ page }) => {
+        for (const b of await page.locator('#overlay button:visible').all()) {
+            const box = await b.boundingBox();
+            expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(43.5);
+        }
     });
 });

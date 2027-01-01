@@ -2,51 +2,70 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Skyscraper Spy</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Down in a Basket</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="game">
         <header class="hud">
-            <h1>SKYSCRAPER SPY</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Docs</span><span id="docs">0</span></div>
-                <div class="stat"><span class="label">Level</span><span id="level">1</span></div>
-                <div class="stat"><span class="label">Lives</span><span id="lives">3</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-            </div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Scrolls</span><strong id="scrolls">0</strong></div>
+            <div class="stat"><span class="label">City</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
         </header>
-
-        <div class="board-wrap">
-            <canvas id="canvas" width="720" height="480"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">SKYSCRAPER SPY</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Game</button>
-            </div>
+        <div id="board-wrap">
+            <canvas id="canvas" width="720" height="480" role="img" aria-label="A tower in a city wall at night, with baskets on ropes"></canvas>
         </div>
+        <p id="controls-hint"><kbd>←</kbd> <kbd>→</kbd> walk, step out &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> call and work the basket &nbsp; <kbd>↓</kbd> crouch &nbsp; <kbd>Space</kbd> throw &nbsp; <kbd>P</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
 
-        <div class="help">
-            <p><kbd>←</kbd> <kbd>→</kbd> walk / leave the lift</p>
-            <p><kbd>↑</kbd> <kbd>↓</kbd> call &amp; drive the lift</p>
-            <p><kbd>↓</kbd> crouch on a floor</p>
-            <p><kbd>Space</kbd> <kbd>Z</kbd> fire</p>
-            <p><kbd>P</kbd> pause</p>
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Down in a Basket</h1>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub"></p>
+                <p id="overlay-goal"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">City</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous city">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next city">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start Game</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
+            </div>
         </div>
     </main>
 
+    <script src="cities.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false, // the game sizes its own board: see fitBoard()
             pad: 'dpad',
-            buttons: [{ label: 'Fire', key: ' ' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: '◀ ▶ walk · ▲ ▼ drive the lift · ▼ crouch · Fire · ❚❚ pause',
-            help: '.help',
-            say: [['Press Space or click Start to play', 'Tap Start to play'], [/Press P or Space/g, 'Tap ❚❚'], [/Press Space/g, 'Tap Fire']],
+            buttons: [{ label: 'Throw', key: ' ' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
+            hide: '#controls-hint',
+            say: [['Press P to resume', 'Tap Resume to go on'], ['Press Space to start', '◀ ▶ walk · ▲ ▼ work the basket · ▼ crouch']],
         });
     </script>
 </body>

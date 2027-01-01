@@ -2,52 +2,86 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Nehemiah's Wall</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="game">
         <header class="hud">
-            <h1>NEHEMIAH'S WALL</h1>
+            <h1>Nehemiah's Wall</h1>
             <div class="stats">
                 <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Round</span><span id="round">1</span></div>
-                <div class="stat"><span class="label">Phase</span><span id="phase">Place Catapults</span></div>
-                <div class="stat"><span class="label">Time</span><span id="timer">10</span></div>
-                <div class="stat"><span class="label">Catapults</span><span id="cannons">0</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
+                <div class="stat"><span class="label">Gate</span><span id="gate">1/12</span></div>
+                <div class="stat"><span class="label">Watch</span><span id="round">1/2</span></div>
+                <div class="stat"><span class="label">Towers</span><span id="towers">1/3</span></div>
+                <div class="stat"><span class="label" id="cannons-label">To set</span><span id="cannons">0</span></div>
+                <div class="stat best"><span class="label">Best</span><span id="best">0</span></div>
+                <div class="stat wide"><span class="label" id="phase">Set Catapults</span><span id="timer">15</span></div>
             </div>
         </header>
 
-        <div class="board-wrap">
-            <canvas id="canvas" width="560" height="440"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">NEHEMIAH'S WALL</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Game</button>
-            </div>
+        <div id="board-wrap">
+            <canvas id="canvas" width="560" height="440" role="img" aria-label="The city, its wall and towers, with the valley to the left"></canvas>
+        </div>
+
+        <div class="under">
+            <p id="tip"></p>
+            <button id="btn-ready" type="button">Ready (N)</button>
         </div>
 
         <div class="help">
-            <p><strong>Place</strong> — set catapults inside your walls</p>
-            <p><strong>Defend</strong> — click to drive off the raiders' boats</p>
-            <p><strong>Rebuild</strong> — close the wall again before the clock runs out</p>
-            <p><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> move cursor</p>
-            <p><kbd>Space</kbd> act &nbsp; <kbd>R</kbd> / right-click rotate &nbsp; <kbd>P</kbd> pause</p>
-            <p class="verse">&ldquo;Those who carried materials did their work with one hand and held a weapon in the other.&rdquo; &mdash; Nehemiah 4:17</p>
+            <p>Mouse, or <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> move cursor &nbsp; Click / <kbd>Space</kbd> build or throw &nbsp; Right-click / <kbd>R</kbd> rotate &nbsp; <kbd>N</kbd> ready &nbsp; <kbd>P</kbd> pause</p>
+        </div>
+        <p id="live" class="sr-only" role="status"></p>
+
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h2 id="overlay-title"></h2>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Builder" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Gate</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous gate">◀</button>
+                    <div aria-live="polite"><strong id="pick-name"></strong><span id="pick-note"></span></div>
+                    <button id="btn-next" type="button" aria-label="Next gate">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p class="verse">&ldquo;Those who carried materials did their work with one hand and held a weapon in the other.&rdquo; Nehemiah 4:17</p>
+            </div>
         </div>
     </main>
 
+    <script src="gates.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            buttons: [{ label: 'Rotate', key: 'r' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Tap to place, fire and build · Rotate turns the wall piece · ❚❚ pause',
-            hide: ['.help p:nth-child(4)', '.help p:nth-child(5)'],
-            say: [['Press Space or click Start to play', 'Tap Start to play'], [/click/g, 'tap'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            fit: false, // the game sizes its own board: see fitBoard()
+            buttons: [
+                { label: 'Ready', key: 'n', side: 'left' },
+                { label: '❚❚', key: 'p', aria: 'Pause', small: true },
+                { label: 'Rotate', key: 'r' },
+            ],
+            hide: ['.help'],
+            say: [['Press Space or click Start to play', 'Tap Start to play'], ['Click a wagon', 'Tap a wagon']],
         });
     </script>
 </body>
