@@ -105,7 +105,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Farkle | [Farkle/](Farkle/) | Complete |
 | Hashi (Bridges) | [Hashi/](Hashi/) | Complete |
 | Mahjong Solitaire | [MahjongSolitaire/](MahjongSolitaire/) | Complete |
-| TriPeaks Solitaire | [TriPeaks/](TriPeaks/) | Complete |
+| Tents of Abraham | [TriPeaks/](TriPeaks/) | Complete |
 | Kakuro | [Kakuro/](Kakuro/) | Complete |
 | Manna Catch | [MannaCatch/](MannaCatch/) | Complete |
 | Ski Slalom | [SkiSlalom/](SkiSlalom/) | Complete |
