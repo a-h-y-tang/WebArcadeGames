@@ -497,7 +497,7 @@
   {
     "id": "gopher-wood",
     "name": "Gopher Wood",
-    "description": "Help Noah chop cypress wood for the ark across twelve stages from Genesis - chop fast from left or right and dodge the falling branches",
+    "description": "Chop timber for Noah's ark through twelve stages of Genesis 6 and 7 - keep to the clear side of the trunk and win back the daylight",
     "category": "Action",
     "dir": "GopherWood",
     "path": "games/GopherWood/index.html",
