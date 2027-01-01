@@ -75,10 +75,14 @@ kept if no hint was used. Restart does not set it back.
 
 The board is the largest square its grid row leaves free (`container-type: size`), so
 no script sizes it. In a short, wide window the figures, number pad and tools move
-beside it. A `ResizeObserver` gives the canvas real device pixels. The line under the
+beside it; so they do in a split screen that is nearly square. A `ResizeObserver` gives the canvas real device pixels. The line under the
 board has room for the longest hint, so the board never changes size. Mistakes are told
 by shape as well as colour. The card after a board waits a moment, so that the finished
 board is seen, and cannot be pressed until it shows.
+
+`#live` tells a screen reader the chosen square and what the line under the board says,
+so that nothing is read twice. The squares are reached with the arrow keys; they cannot
+be felt for by touch with a phone's screen reader.
 
 ## Saves
 
@@ -94,7 +98,13 @@ board is seen, and cannot be pressed until it shows.
 If the browser blocks storage they last as long as the page. Numbers in a save that the
 board cannot hold are dropped, and a score higher than the boards before it could have
 paid is refused. A top five score nobody signs, or a journey dropped for a new one, is
-kept under the last name used. A journey changed in another tab is taken up from there.
+kept under the last name used.
+
+A browser may drop a page that is out of sight without a word, so everything is saved as
+it is hidden. A score still waiting for its name goes on the list then, and is replaced
+when it is signed. A journey changed in another tab is taken up from there.
+
+A button that would drop a board with numbers or notes on it asks to be pressed twice.
 
 ## Bugs fixed
 

@@ -70,6 +70,14 @@ function addScore(name, points, boardNumber) {
     return rank;
 }
 
+/** Takes one such score off the list. */
+function dropScore({ name, score: points, board: boardNumber }) {
+    const list = loadScores();
+    const i = list.findIndex((s) => s.name === name && s.score === points && s.board === boardNumber);
+    if (i >= 0) list.splice(i, 1);
+    store.set(SCORES_KEY, JSON.stringify(list));
+}
+
 /** A record for each board, or null where there is none. */
 function loadRecords(key) {
     const raw = store.getJSON(key) || {}; // older versions saved the times as an object

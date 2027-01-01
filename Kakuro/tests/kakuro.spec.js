@@ -307,7 +307,33 @@ test.describe('Kakuro', () => {
             await choose(page, 9);
             await page.keyboard.press('1');
             await expect(page.locator('#live')).toContainText('1, wrong');
-            await expect(page.locator('#status')).toHaveAttribute('role', 'status');
+            await expect(page.locator('#live')).toContainText('A number is repeated in a run.');
+        });
+
+        test('each thing is read out once: the board, notes, and what undo changed', async ({ page }) => {
+            const live = page.locator('#live');
+            await start(page);
+            await expect(live).toHaveText('Row 2, column 2: empty. 13 across in 2 squares. 7 down in 3 squares.');
+            await expect(page.locator('[role=status], [aria-live]:not(#picker *)')).toHaveCount(1);
+            await page.keyboard.press('n');
+            await expect(live).toHaveText('Notes on.');
+            await page.keyboard.press('n');
+            await expect(live).toHaveText('Notes off.');
+            await page.evaluate(() => { writeNumber(11, 1); select(23); });
+            await page.keyboard.press('u');
+            await expect(live).toContainText('Row 3, column 2: empty');
+            expect(await page.evaluate(() => selected)).toBe(11);
+        });
+
+        test('letters work where the keyboard is not a Latin one', async ({ page }) => {
+            await start(page);
+            const press = (init) => page.evaluate((e) => document.body.dispatchEvent(new KeyboardEvent('keydown', { ...e, bubbles: true })), init);
+            await press({ key: 'т', code: 'KeyN' });
+            expect(await page.evaluate(() => noting)).toBe(true);
+            await press({ key: 'т', code: 'KeyN' });
+            await page.evaluate(() => writeNumber(6, 1));
+            await press({ key: 'я', code: 'KeyZ', ctrlKey: true });
+            expect((await board(page))[6]).toBe(0);
         });
 
         test('Space on a tool button works that button', async ({ page }) => {
@@ -359,6 +385,29 @@ test.describe('Kakuro', () => {
         });
     });
 
+    test('the picture has each sum on its own side of the slant, and marks mistakes', async ({ page }) => {
+        await start(page);
+        const drawn = () => page.evaluate(() => {
+            const said = [];
+            const real = ctx.fillText;
+            const pitch = canvas.width / size;
+            ctx.fillText = (text, x, y) => said.push([String(text), Math.floor(y / pitch) * size + Math.floor(x / pitch), x % pitch > y % pitch ? 'right' : 'below']);
+            draw();
+            ctx.fillText = real;
+            return said;
+        });
+        expect((await drawn()).sort()).toEqual([
+            ['7', 1, 'below'], ['25', 2, 'below'], ['13', 5, 'right'], ['18', 8, 'below'],
+            ['6', 10, 'right'], ['19', 15, 'right'], ['12', 21, 'right'],
+        ].sort());
+        await page.evaluate(() => { writeNumber(6, 2); writeNumber(7, 2); });
+        expect((await drawn()).filter(([text]) => text === '!').map(([, i]) => i)).toEqual([6, 7]);
+        const colour = () => page.evaluate(() => { draw(); return [...ctx.getImageData(canvas.width / size * 1.15, canvas.width / size * 1.85, 1, 1).data].join(); });
+        const wrong = await colour();
+        await page.evaluate(() => erase(7));
+        expect(await colour()).not.toBe(wrong);
+    });
+
     test('the board is sharp from the next move when only the pixel ratio changes', async ({ page }) => {
         await start(page);
         const cdp = await page.context().newCDPSession(page);
@@ -369,7 +418,7 @@ test.describe('Kakuro', () => {
 
     test('everything fits any window without scrolling', async ({ page }) => {
         await start(page, 12);
-        for (const [width, height] of [[1920, 1080], [1280, 720], [1024, 768], [800, 600], [768, 1024], [360, 640], [320, 480], [640, 360]]) {
+        for (const [width, height] of [[1920, 1080], [1280, 720], [1024, 768], [800, 600], [768, 1024], [360, 640], [320, 480], [640, 360], [280, 653], [360, 340], [390, 380], [412, 400]]) {
             await page.setViewportSize({ width, height });
             const where = `${width}×${height}`;
             const fit = await page.evaluate(() => {
@@ -383,7 +432,7 @@ test.describe('Kakuro', () => {
             });
             expect(fit.scrolls, where).toBe(false);
             expect(fit.inside, where).toBe(true);
-            expect(fit.side, where).toBeGreaterThan(Math.min(width, height) * 0.5);
+            expect(fit.side, where).toBeGreaterThan(Math.min(width, height) * 0.45);
         }
     });
 });

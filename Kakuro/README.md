@@ -22,7 +22,8 @@ Open `index.html` in any browser. There is no build step and no server.
   as it repeats a number, goes over its sum, or is full and does not make it.
 - The line under the board says what the two runs of the chosen square still need.
 - **Notes** are small numbers for what a square might hold. They cost nothing. Writing a
-  number rubs it out of the notes in its runs.
+  number rubs it out of the notes in its runs. (`Shift` and a number does not make a note
+  on keyboards that need `Shift` for the numbers themselves; use `N` there.)
 
 | Mouse or touch | Key | Action |
 |---|---|---|

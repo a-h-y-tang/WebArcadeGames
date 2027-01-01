@@ -2,6 +2,12 @@
 const { test, expect } = require('@playwright/test');
 const { open, start, solve } = require('./helpers');
 
+/** As when the player goes to another tab or app, and comes back. */
+const setHidden = (page, hidden) => page.evaluate((h) => {
+    Object.defineProperty(document, 'hidden', { value: h, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+}, hidden);
+
 const top = (n, score = 100) => Array.from({ length: n }, (_, i) => ({ name: `P${i + 1}`, score: score * (n - i), board: 1 }));
 
 test.describe('the journey', () => {
@@ -135,6 +141,20 @@ test.describe('the clock', () => {
         await expect(page.locator('#time')).toHaveText('1:05');
     });
 
+    test('stops while the page is hidden, and is saved then', async ({ page }) => {
+        await page.clock.install();
+        await open(page);
+        await start(page);
+        await page.clock.runFor(4000);
+        await setHidden(page, true);
+        expect(await page.evaluate(() => Math.round(loadJourney().elapsed))).toBe(4);
+        await page.clock.runFor(60000);
+        await expect(page.locator('#time')).toHaveText('0:04');
+        await setHidden(page, false);
+        await page.clock.runFor(2000);
+        await expect(page.locator('#time')).toHaveText('0:06');
+    });
+
     test('time since the last move is not lost by a reload', async ({ page }) => {
         await open(page);
         await start(page);
@@ -165,6 +185,30 @@ test.describe('the clock', () => {
         await finishIn(page, 30);
         expect(await page.evaluate(() => loadRecords(TIMES_KEY).slice(0, 4))).toEqual([30, null, 400, null]);
     });
+});
+
+test.describe('giving up, asked about', () => {
+    test('only one button asks at a time, and notes count as work', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.evaluate(() => { score = 50; toggleNote(6, 1); goHome(); });
+        await page.locator('#btn-new').click();
+        await expect(page.locator('#btn-new')).toHaveText('Press again to drop this board');
+        await page.locator('#btn-end').click();
+        await expect(page.locator('#btn-end')).toHaveText('Press again to drop this board');
+        await expect(page.locator('#btn-new')).toHaveText('New journey here');
+        expect(await page.evaluate(() => state)).toBe('menu');
+    });
+});
+
+test('a page brought back by the Back button takes up what was saved since', async ({ page }) => {
+    await open(page);
+    await start(page);
+    await page.evaluate(() => {
+        localStorage.setItem('kakuro-journey', JSON.stringify({ ...loadJourney(), board: 2, score: 900, numbers: [] }));
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    await expect(page.locator('#overlay-score')).toHaveText('Crossroads, 900 points so far');
 });
 
 test.describe('two tabs', () => {
@@ -200,12 +244,25 @@ test.describe('two tabs', () => {
         expect(await other.evaluate(() => loadScores().length)).toBe(1);
     });
 
+    test('New Journey after a score does not drop a board begun in the other tab', async ({ page }) => {
+        await open(page);
+        const other = await second(page);
+        await page.evaluate(() => { startJourney(1); score = 70; endJourney(); });
+        await start(other, 2);
+        await other.evaluate(() => writeNumber(8, 2));
+        await expect.poll(() => page.evaluate(() => (loadJourney() || {}).written)).toBe(1); // the tabs share it a moment later
+        await page.locator('#btn-start').click();
+        await expect(page.locator('#btn-start')).toHaveText('Continue');
+        expect(await page.evaluate(() => [state, board, numbers[8]])).toEqual(['menu', 2, 2]);
+    });
+
     test('a score being signed is not disturbed, and the other journey is found after it', async ({ page }) => {
         await open(page);
         const other = await second(page);
         await page.evaluate(() => { startJourney(1); score = 70; endJourney(); });
         await start(other);
         await other.evaluate(() => writeNumber(6, 2));
+        await expect.poll(() => page.evaluate(() => (loadJourney() || {}).written)).toBe(1);
         await expect(page.locator('#name-form')).toBeVisible();
         await page.locator('#btn-home').click();
         await expect(page.locator('#btn-start')).toHaveText('Continue');
@@ -267,6 +324,23 @@ test.describe('high scores', () => {
         await finish(page, 800);
         await page.reload();
         expect(await page.evaluate(() => loadScores().map((s) => s.score))).toEqual([900, 800]);
+    });
+
+    test('a score is safe if the browser drops the page, and can still be signed if not', async ({ page }) => {
+        await open(page, { 'kakuro-name': 'Naomi', 'kakuro-scores': top(5) });
+        await finish(page, 900);
+        const names = () => page.evaluate(() => JSON.parse(localStorage.getItem('kakuro-scores')).map((s) => s.name));
+        await setHidden(page, true);
+        expect(await names()).toEqual(['Naomi', 'P1', 'P2', 'P3', 'P4']);
+        await setHidden(page, false);
+        await setHidden(page, true);
+        expect(await names()).toEqual(['Naomi', 'P1', 'P2', 'P3', 'P4']);
+        await expect(page.locator('#name-form')).toBeVisible();
+        await page.locator('#name-input').fill('Ruth');
+        await page.keyboard.press('Enter');
+        expect(await names()).toEqual(['Ruth', 'P1', 'P2', 'P3', 'P4']);
+        await finish(page, 950);
+        await expect(page.locator('#name-input')).toHaveValue('Ruth');
     });
 
     test('a journey can be ended from the menu, and one left behind is kept', async ({ page }) => {

@@ -21,6 +21,7 @@ let pick = 1;          // the board chosen on the menu
 let best = 0;          // the best saved score, read when a screen opens or closes
 let asked = null;      // the button that has asked to be pressed again
 let signing = false;   // a top five score is waiting for a name
+let banked = null;     // that score, if it has been kept already in case the page is lost
 let heldOver = false;  // a key may still be down from before the screen opened
 
 const onTouch = () => document.documentElement.classList.contains('tc-touch');
@@ -79,8 +80,7 @@ function refresh() {
     byId('level').textContent = `${board}/${BOARDS.length}`;
     byId('time').textContent = formatTime(elapsed);
     byId('best').textContent = Math.max(score, best);
-    // Written only when it changes, or a screen reader would say it at every move.
-    if (byId('status').textContent !== statusText()) byId('status').textContent = statusText();
+    byId('status').textContent = statusText();
     // Not `disabled`: that would drop the keyboard focus.
     byId('btn-undo').setAttribute('aria-disabled', !undos.length);
     byId('btn-notes').setAttribute('aria-pressed', noting);
@@ -141,9 +141,7 @@ function showScreen(name) {
     btnStart.hidden = !action;
 
     const menu = name === 'menu';
-    asked = null;
-    btnNew.textContent = 'New journey here';
-    btnEnd.textContent = 'End and keep score';
+    ask(null);
     btnNew.hidden = !(menu && underway);
     btnEnd.hidden = !(menu && underway && score > 0);
     btnScores.hidden = !menu;
@@ -171,7 +169,8 @@ function hideOverlay() {
     overlay.classList.remove('visible');
     play.inert = false;
     note = '';
-    selected = map.squares.find((i) => !numbers[i]);
+    selected = map.squares.find((i) => !numbers[i]) || map.squares[0];
+    describe();
     canvas.focus({ preventScroll: true });
 }
 
@@ -201,6 +200,7 @@ function showScores(visible, mine = -1) {
 function signScore(name) {
     signing = false;
     nameForm.hidden = true;
+    unbank();
     if (name && name.trim()) store.set(NAME_KEY, cleanName(name));
     return addScore(name, score, board);
 }
@@ -208,6 +208,21 @@ function signScore(name) {
 /** A top five score nobody signed is kept under the last name used. */
 function keepUnsignedScore() {
     if (signing) signScore(nameInput.value.trim() || store.get(NAME_KEY));
+}
+
+/** Takes the banked score off the list, so that it can go back on with its name. */
+function unbank() {
+    if (banked) dropScore(banked);
+    banked = null;
+}
+
+/** The page may never come back once it is hidden, so nothing may be left unsaved. */
+function keepAll() {
+    if (state === 'playing') saveJourney();
+    if (!signing) return;
+    unbank();
+    banked = { name: cleanName(nameInput.value.trim() || store.get(NAME_KEY)), score, board };
+    addScore(banked.name, score, board);
 }
 
 function goHome() {
@@ -221,19 +236,27 @@ function goHome() {
 }
 
 function newJourney() {
-    keepUnsignedScore();
-    if (state === 'over') restoreJourney();
+    if (state === 'over') {
+        goHome();
+        if (underway) return; // another tab has begun one: ask, do not drop it
+    }
     if (underway) signScore(store.get(NAME_KEY)); // the journey left behind
     startJourney(pick);
 }
 
-/** Runs a button that gives up the board in hand, at the second press if it has numbers. */
+/** Has one button ask to be pressed again, or none. */
+function ask(button) {
+    asked = button;
+    btnNew.textContent = 'New journey here';
+    btnEnd.textContent = 'End and keep score';
+    if (button) button.textContent = 'Press again to drop this board';
+}
+
+/** Runs a button that gives up the board in hand, at the second press if anything is on it. */
 function giveUp(button, run) {
     return (e) => {
-        if (asked === button ? e.detail > 1 : numbers.some((v, i) => v && isFree(i))) {
-            asked = button;
-            button.textContent = 'Press again to drop this board';
-        } else run();
+        if (asked === button ? e.detail > 1 : numbers.some((v, i) => isFree(i) && (v || notes[i]))) ask(button);
+        else run();
     };
 }
 
@@ -272,10 +295,8 @@ nameForm.addEventListener('submit', (e) => {
     btnStart.focus();
 });
 
-window.addEventListener('pagehide', () => {
-    keepUnsignedScore();
-    if (state === 'playing') saveJourney();
-});
+window.addEventListener('pagehide', keepAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepAll(); });
 window.addEventListener('pageshow', (e) => { if (e.persisted) catchUp(); });
 window.addEventListener('storage', (e) => { if (e.key === JOURNEY_KEY || e.key === null) catchUp(); });
 
@@ -302,6 +323,7 @@ function select(i) {
 function setNoting(on) {
     noting = on;
     refresh();
+    byId('live').textContent = `Notes ${on ? 'on' : 'off'}.`;
 }
 
 /** Puts a number, or a note of one, on the chosen square. */
@@ -345,10 +367,22 @@ function hint() {
     describe();
 }
 
+/** Undoes, and goes to the square that changed if it is another. */
+function undoMove() {
+    const [before, noted] = [numbers, notes];
+    const changed = undo() ? map.squares.filter((i) => numbers[i] !== before[i] || notes[i] !== noted[i]) : [];
+    if (changed.length) {
+        note = '';
+        if (!changed.includes(selected)) [selected] = changed;
+    }
+    refresh();
+    describe();
+}
+
 const TOOLS = {
     'btn-notes': () => setNoting(!noting),
     'btn-erase': () => use(erase, selected),
-    'btn-undo': () => use(undo),
+    'btn-undo': undoMove,
     'btn-hint': hint,
     'btn-restart': () => use(restartBoard),
     'btn-menu': goHome,
@@ -382,12 +416,12 @@ const LETTERS = {
     0: 'btn-erase', Backspace: 'btn-erase', Delete: 'btn-erase',
 };
 
-/** Tells a screen reader about the chosen square. */
+/** Tells a screen reader about the chosen square, and what the line under the board says. */
 function describe() {
     const what = numbers[selected]
         ? `${numbers[selected]}${fixed.has(selected) ? ', set by a hint' : ''}${isWrong(selected) ? ', wrong' : ''}`
         : `empty${notes[selected] ? `, notes ${listed(listBits(notes[selected]))}` : ''}`;
-    byId('live').textContent = `${rowColumn(selected)}: ${what}. ${runsOf(selected).map(runText).join(' ')}`;
+    byId('live').textContent = `${rowColumn(selected)}: ${what}. ${statusText()}`;
 }
 
 /** Goes to the next white square that way, over any black cells. */
@@ -408,9 +442,16 @@ function readDigit(e) {
     return digit ? { value: Number(digit), asNote: noting || e.shiftKey } : null;
 }
 
+/** The key pressed: a letter by its place on the keyboard if that types no Latin one. */
+function readKey({ key, code }) {
+    if (code === 'Digit0') return '0';
+    if (/^[^\x00-\x7f]$/.test(key) && /^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
+    return key.length === 1 ? key.toLowerCase() : key;
+}
+
 document.addEventListener('keydown', (e) => {
     if (state !== 'playing') return;
-    const key = e.code === 'Digit0' ? '0' : e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const key = readKey(e);
     if (e.ctrlKey || e.metaKey || e.altKey) {
         if (key !== 'z' || e.altKey || e.shiftKey) return;
         TOOLS['btn-undo']();
