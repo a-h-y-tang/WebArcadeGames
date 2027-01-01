@@ -443,7 +443,7 @@
   {
     "id": "futoshiki",
     "name": "Futoshiki",
-    "description": "Logic puzzle with inequality constraints",
+    "description": "Fill each row and column so that every sign points at the smaller number",
     "category": "Puzzle",
     "dir": "Futoshiki",
     "path": "games/Futoshiki/index.html",
