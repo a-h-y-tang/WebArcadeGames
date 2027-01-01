@@ -1,23 +1,16 @@
-// ---------------------------------------------------------------------------
-// Light Cycles — a Tron-style grid duel.
+// Hand to the Plough: the rules. Every team ploughs on, one square to a stride,
+// and none can stop or turn back. A team is stopped by the edge of the field, by
+// ground already ploughed and by whatever stands in the way. The last team going
+// has the round; three rounds win the field.
 //
-// State lives in top-level globals so the Playwright suite can drive the
-// simulation deterministically (see tests/light-cycles.spec.js).
-// ---------------------------------------------------------------------------
+// Nothing here draws. ui.js calls step(ms); this calls showScreen, hideOverlay
+// and updateHud, which are in ui.js.
 
-// --- Board geometry --------------------------------------------------------
-const CELL = 20;
 const COLS = 30;
 const ROWS = 30;
-const WIDTH = COLS * CELL;   // 600
-const HEIGHT = ROWS * CELL;  // 600
+const EMPTY = 0; // in `ground`; a ploughed square holds the number of its team
+const BLOCK = 9;
 
-// --- Tuning ----------------------------------------------------------------
-const STEP_INTERVAL = 0.07;  // seconds between grid steps
-const WIN_SCORE = 5;         // round wins needed to take the match
-const BEST_KEY = 'light-cycles-best';
-
-// --- Directions (screen coordinates, y grows downward) ---------------------
 const DIRS = {
     up: { dx: 0, dy: -1 },
     down: { dx: 0, dy: 1 },
@@ -25,361 +18,276 @@ const DIRS = {
     right: { dx: 1, dy: 0 },
 };
 
-// --- Cell ownership in the occupancy grid ----------------------------------
-const EMPTY = 0;
-const PLAYER_ID = 1;
-const CPU_ID = 2;
+const ROUNDS = 3;
+const ROUND_POINTS = 100;
+const CLEAN_POINTS = 150; // a field won without losing a round
+const READY_MS = 900;     // the count before a round
+const DONE_MS = 1300;     // the look at how it ended
+const MAX_TURNS = 2;      // presses that can wait their turn
 
-// --- Cycles ----------------------------------------------------------------
-const player = { x: 5, y: 15, dir: DIRS.right, alive: true, id: PLAYER_ID, trail: 0 };
-const cpu = { x: 24, y: 15, dir: DIRS.left, alive: true, id: CPU_ID, trail: 0 };
+/** Where teams start: yours, then the neighbours, by how many there are. */
+const HOME = [5, 15, DIRS.right];
+const STARTS = [
+    [[24, 15, DIRS.left]],
+    [[24, 9, DIRS.left], [24, 20, DIRS.left]],
+    [[24, 15, DIRS.left], [15, 4, DIRS.down], [14, 25, DIRS.up]],
+];
 
-// --- Mutable game state ----------------------------------------------------
-let grid = makeGrid();
-let state = 'ready';        // 'ready' | 'running' | 'paused' | 'over'
-let aiEnabled = true;
-let playerScore = 0;
-let cpuScore = 0;
-let streak = 0;
-let bestStreak = loadBest();
-let lastTime = 0;
-let stepTimer = 0;
+let state = 'idle';  // idle, playing, paused, cleared or over
+let phase = 'ready'; // in play: ready, go, or done
+let won = false;     // the last field is won
+let level = 1;
+let score = 0;
+let rounds = { yours: 0, theirs: 0 };
+let lastRound = '';  // yours, theirs or nobody
+let run = 0;         // rounds won in a row
+let bestRun = loadBestRun();
+let best = loadBest();
+let reached = loadReached();
+let ground = [];
+let teams = [];      // yours is the first
+let turns = [];      // turns asked for and not yet made
+let clock = 0;       // ms into this stride, or this phase
+let hold = 0;        // ms still to count after a pause, before play goes on
 
-// --- DOM refs --------------------------------------------------------------
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-const elScoreP = document.getElementById('score-player');
-const elScoreC = document.getElementById('score-cpu');
-const elBest = document.getElementById('best');
+const field = () => FIELDS[level - 1];
+
+// Chance, from a seed, so that a round can be played again exactly.
+let seed = 1;
+function seedRng(n) { seed = (n % 2147483646) + 1; }
+function random() {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+}
+seedRng(Date.now());
 
 // ---------------------------------------------------------------------------
-// Helpers
+// The ground
 // ---------------------------------------------------------------------------
-function makeGrid() {
-    const g = [];
-    for (let y = 0; y < ROWS; y++) g.push(new Array(COLS).fill(EMPTY));
-    return g;
+
+const isOpen = (x, y) => x >= 0 && x < COLS && y >= 0 && y < ROWS && ground[y][x] === EMPTY;
+const canGo = (team, d) => isOpen(team.x + d.dx, team.y + d.dy);
+
+/** Everything standing in a field, both halves: { kind, x, y, w, h }. */
+function thingsIn({ lay }) {
+    return lay.flatMap(([kind, x, y, w, h]) => {
+        const there = COLS - x - w;
+        const sides = there === x ? [x] : [x, there];
+        return sides.map((side) => ({ kind, x: side, y, w, h }));
+    });
 }
 
-function loadBest() {
-    const v = parseInt(localStorage.getItem(BEST_KEY), 10);
-    return Number.isFinite(v) ? v : 0;
-}
-
-function saveBest() {
-    localStorage.setItem(BEST_KEY, String(bestStreak));
-}
-
-function isReverse(a, b) {
-    return a.dx === -b.dx && a.dy === -b.dy;
-}
-
-function turnLeft(d) {
-    return { dx: d.dy, dy: -d.dx };
-}
-
-function turnRight(d) {
-    return { dx: -d.dy, dy: d.dx };
-}
-
-function inBounds(x, y) {
-    return x >= 0 && x < COLS && y >= 0 && y < ROWS;
-}
-
-function isSafe(x, y) {
-    return inBounds(x, y) && grid[y][x] === EMPTY;
+function newRound() {
+    ground = Array.from({ length: ROWS }, () => new Array(COLS).fill(EMPTY));
+    for (const { x, y, w, h } of thingsIn(field())) {
+        for (let row = y; row < y + h; row++) ground[row].fill(BLOCK, x, x + w);
+    }
+    teams = [HOME, ...STARTS[field().neighbours - 1]].map(([x, y, dir], i) => {
+        ground[y][x] = i + 1;
+        return { id: i + 1, x, y, dir, going: true, path: [[x, y]] };
+    });
+    turns = [];
+    phase = 'ready';
+    clock = 0;
+    hold = 0;
 }
 
 // ---------------------------------------------------------------------------
-// Round / match lifecycle
+// Turning
 // ---------------------------------------------------------------------------
-function resetRound() {
-    grid = makeGrid();
 
-    player.x = 5;
-    player.y = 15;
-    player.dir = DIRS.right;
-    player.alive = true;
-    player.trail = 0;
+const turnLeft = (d) => Object.values(DIRS).find((o) => o.dx === d.dy && o.dy === -d.dx);
+const turnRight = (d) => Object.values(DIRS).find((o) => o.dx === -d.dy && o.dy === d.dx);
 
-    cpu.x = COLS - 6;
-    cpu.y = 15;
-    cpu.dir = DIRS.left;
-    cpu.alive = true;
-    cpu.trail = 0;
-
-    grid[player.y][player.x] = PLAYER_ID;
-    grid[cpu.y][cpu.x] = CPU_ID;
-
-    stepTimer = 0;
+/**
+ * Asks for a turn. Going back, or the way the team goes already, is no turn. The
+ * opposite of a turn not made yet takes its place, so a wrong press can be put right.
+ */
+function steer(dir) {
+    if (state !== 'playing' || phase === 'done') return;
+    const waiting = turns.length > 0;
+    const facing = waiting ? turns[turns.length - 1] : teams[0].dir;
+    const alike = dir.dx * facing.dx + dir.dy * facing.dy; // 1 the same way, -1 opposite
+    if (alike < 0 && waiting) turns[turns.length - 1] = dir;
+    else if (alike === 0 && turns.length < MAX_TURNS) turns.push(dir);
 }
 
-function startGame() {
-    playerScore = 0;
-    cpuScore = 0;
-    streak = 0;
-    aiEnabled = true;
-    resetRound();
-    updateHUD();
-    hideOverlay();
-    state = 'running';
-    lastTime = 0;
-}
+/** The ways a team can go without being stopped, straight on first. */
+const waysOn = (team) => [team.dir, turnLeft(team.dir), turnRight(team.dir)].filter((d) => canGo(team, d));
 
-function endMatch(winner) {
-    state = 'over';
-    const won = winner === 'player';
-    overlayTitle.textContent = won ? 'You Win!' : 'Game Over';
-    overlayScore.textContent = `${playerScore} — ${cpuScore}`;
-    overlaySub.textContent = won
-        ? 'You out-ran the grid. Ride again?'
-        : 'The CPU boxed you in. Try again?';
-    btnStart.textContent = 'Play Again';
-    showOverlay();
-}
-
-// Resolve the outcome of the step that was just applied. Called from step().
-function resolveRound() {
-    const pDead = !player.alive;
-    const cDead = !cpu.alive;
-
-    if (!pDead && !cDead) return; // both still riding — round continues
-
-    if (pDead && cDead) {
-        // draw — no score, streak unchanged
-    } else if (pDead) {
-        cpuScore++;
-        streak = 0;
-    } else if (cDead) {
-        playerScore++;
-        streak++;
-        if (streak > bestStreak) {
-            bestStreak = streak;
-            saveBest();
+/**
+ * How much ground a team would reach before any other, if it went this way: every
+ * team spreads out one square at a time until they meet. Between equals, keeping
+ * to an edge or a furrow is better, as it wastes less.
+ */
+function roomFor(team, dir) {
+    const start = [team.x + dir.dx, team.y + dir.dy];
+    const taken = new Set([start[1] * COLS + start[0]]);
+    const queue = teams.filter((t) => t.going && t !== team).map((t) => [t.x, t.y, false]);
+    queue.push([...start, true]);
+    let mine = 0;
+    for (const [x, y, own] of queue) {
+        if (own) mine += 1;
+        for (const { dx, dy } of Object.values(DIRS)) {
+            const key = (y + dy) * COLS + x + dx;
+            if (!isOpen(x + dx, y + dy) || taken.has(key)) continue;
+            taken.add(key);
+            queue.push([x + dx, y + dy, own]);
         }
     }
+    const edges = Object.values(DIRS).filter((d) => !isOpen(start[0] + d.dx, start[1] + d.dy)).length;
+    return mine + edges / 10;
+}
 
-    updateHUD();
-
-    if (playerScore >= WIN_SCORE) { endMatch('player'); return; }
-    if (cpuScore >= WIN_SCORE) { endMatch('cpu'); return; }
-
-    resetRound();
+/** Which way a neighbour goes next. */
+function think(team) {
+    const ways = waysOn(team);
+    if (ways.length < 2) return ways[0] || team.dir;
+    if (random() < field().stray) return ways[Math.floor(random() * ways.length)];
+    if (random() >= field().care) return ways[0];
+    return ways.map((dir) => ({ dir, room: roomFor(team, dir) }))
+        .reduce((a, b) => (b.room > a.room ? b : a)).dir;
 }
 
 // ---------------------------------------------------------------------------
-// Simulation
+// Time
 // ---------------------------------------------------------------------------
-function cpuThink() {
-    if (!cpu.alive) return;
-    // Greedy, deterministic: prefer straight, then left, then right.
-    const options = [cpu.dir, turnLeft(cpu.dir), turnRight(cpu.dir)];
-    for (const d of options) {
-        if (isSafe(cpu.x + d.dx, cpu.y + d.dy)) {
-            cpu.dir = d;
-            return;
-        }
-    }
-    // No safe move — keep going straight and crash.
-}
 
-// Advance the whole board by exactly one grid cell.
-function step() {
-    if (state === 'over') return;
+/** How long until the next stride, or the next phase. */
+const span = () => ({ ready: READY_MS, go: field().pace, done: DONE_MS }[phase]);
 
-    if (aiEnabled) cpuThink();
-
-    const movers = [player, cpu].filter((c) => c.alive);
-    const plans = movers.map((c) => ({
-        c,
-        nx: c.x + c.dir.dx,
-        ny: c.y + c.dir.dy,
-        dead: false,
-    }));
-
-    // Independent crashes: wall or an occupied cell.
-    for (const p of plans) {
-        if (!isSafe(p.nx, p.ny)) p.dead = true;
-    }
-
-    // Head-on: two cycles entering the same cell this step.
-    if (plans.length === 2 &&
-        plans[0].nx === plans[1].nx &&
-        plans[0].ny === plans[1].ny) {
-        plans[0].dead = true;
-        plans[1].dead = true;
-    }
-
-    // Apply.
-    for (const p of plans) {
-        if (p.dead) {
-            p.c.alive = false;
+/** Moves the game on by this many milliseconds. */
+function step(ms) {
+    if (state !== 'playing') return;
+    const held = Math.min(hold, ms);
+    hold -= held;
+    if (held && !hold) updateHud();
+    clock += ms - held;
+    while (state === 'playing' && clock >= span()) {
+        clock -= span();
+        if (phase === 'go') {
+            stride();
+        } else if (phase === 'ready') {
+            phase = 'go';
+            updateHud();
         } else {
-            p.c.x = p.nx;
-            p.c.y = p.ny;
-            grid[p.ny][p.nx] = p.c.id;
-            p.c.trail++;
-        }
-    }
-
-    resolveRound();
-}
-
-function update(dt) {
-    stepTimer += dt;
-    // Guard against huge dt (e.g. tab regaining focus) running away.
-    if (stepTimer > STEP_INTERVAL * 5) stepTimer = STEP_INTERVAL * 5;
-    while (stepTimer >= STEP_INTERVAL) {
-        stepTimer -= STEP_INTERVAL;
-        step();
-        if (state !== 'running' && state !== 'paused') break;
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
-function drawGrid() {
-    ctx.strokeStyle = '#0c1830';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = 0; x <= COLS; x++) {
-        ctx.moveTo(x * CELL + 0.5, 0);
-        ctx.lineTo(x * CELL + 0.5, HEIGHT);
-    }
-    for (let y = 0; y <= ROWS; y++) {
-        ctx.moveTo(0, y * CELL + 0.5);
-        ctx.lineTo(WIDTH, y * CELL + 0.5);
-    }
-    ctx.stroke();
-}
-
-function drawTrails() {
-    for (let y = 0; y < ROWS; y++) {
-        for (let x = 0; x < COLS; x++) {
-            const v = grid[y][x];
-            if (v === EMPTY) continue;
-            ctx.fillStyle = v === PLAYER_ID ? '#0e7490' : '#9a3412';
-            ctx.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
+            nextRound();
         }
     }
 }
 
-function drawHead(c, color, glow) {
-    ctx.save();
-    ctx.shadowColor = glow;
-    ctx.shadowBlur = 14;
-    ctx.fillStyle = color;
-    ctx.fillRect(c.x * CELL + 1, c.y * CELL + 1, CELL - 2, CELL - 2);
-    ctx.restore();
-}
+/** Every team still going moves one square, all at the same moment. */
+function stride() {
+    const [you, ...neighbours] = teams;
+    for (const t of neighbours) if (t.going) t.dir = think(t); // before you turn: nobody sees it coming
+    if (turns.length) you.dir = turns.shift();
 
-function render() {
-    ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    drawGrid();
-    drawTrails();
-    if (player.alive) drawHead(player, '#22d3ee', '#22d3ee');
-    if (cpu.alive) drawHead(cpu, '#fb923c', '#fb923c');
+    const moves = teams.filter((t) => t.going).map((t) => ({ t, x: t.x + t.dir.dx, y: t.y + t.dir.dy }));
+    const stopped = moves.filter((m) => !isOpen(m.x, m.y)
+        || moves.some((o) => o !== m && o.x === m.x && o.y === m.y));
+    for (const { t } of stopped) t.going = false;
+    for (const { t, x, y } of moves) {
+        if (!t.going) continue;
+        Object.assign(t, { x, y });
+        t.path.push([x, y]);
+        ground[y][x] = t.id;
+    }
+    if (!you.going || !neighbours.some((t) => t.going)) endRound();
 }
 
 // ---------------------------------------------------------------------------
-// Overlay & HUD
+// Rounds, fields and the end
 // ---------------------------------------------------------------------------
-function updateHUD() {
-    elScoreP.textContent = String(playerScore);
-    elScoreC.textContent = String(cpuScore);
-    elBest.textContent = String(bestStreak);
+
+function endRound() {
+    const [you, ...neighbours] = teams;
+    if (you.going) {
+        lastRound = 'yours';
+        rounds.yours += 1;
+        score += ROUND_POINTS + you.path.length;
+        run += 1;
+        // Read again first: another tab may have done better since.
+        bestRun = Math.max(run, loadBestRun());
+        store.set(RUN_KEY, bestRun);
+        if (rounds.yours >= ROUNDS) winField();
+    } else if (neighbours.some((t) => t.going)) {
+        lastRound = 'theirs';
+        rounds.theirs += 1;
+        run = 0;
+    } else {
+        lastRound = 'nobody'; // all stopped together: it is ploughed again
+    }
+    turns = [];
+    phase = 'done';
+    clock = 0;
+    updateHud();
 }
 
-function showOverlay() { overlay.classList.add('visible'); }
-function hideOverlay() { overlay.classList.remove('visible'); }
+/** Counted as soon as the last round is won, in case the page closes before the card. */
+function winField() {
+    if (rounds.theirs === 0) score += CLEAN_POINTS;
+    reached = Math.max(loadReached(), Math.min(level + 1, FIELDS.length));
+    store.set(REACHED_KEY, reached);
+}
+
+function nextRound() {
+    if (rounds.yours >= ROUNDS) clearField();
+    else if (rounds.theirs >= ROUNDS) endGame(false);
+    else newRound();
+    updateHud();
+}
+
+function openField(n) {
+    level = n;
+    rounds = { yours: 0, theirs: 0 };
+    newRound();
+}
+
+function beginPlay() {
+    state = 'playing';
+    hideOverlay();
+    updateHud();
+}
+
+function startGame(n) {
+    won = false;
+    score = 0;
+    run = 0;
+    openField(n);
+    beginPlay();
+}
+
+function nextField() {
+    openField(level + 1);
+    beginPlay();
+}
+
+function clearField() {
+    if (level === FIELDS.length) {
+        endGame(true);
+        return;
+    }
+    state = 'cleared';
+    updateHud();
+    showScreen('cleared');
+}
+
+function endGame(victory) {
+    won = victory;
+    state = 'over';
+    updateHud();
+    showScreen(won ? 'won' : 'over');
+}
 
 function pauseGame() {
-    if (state !== 'running') return;
+    if (state !== 'playing') return;
     state = 'paused';
-    overlayTitle.textContent = 'Paused';
-    overlayScore.textContent = '';
-    overlaySub.textContent = 'Press P to resume';
-    btnStart.textContent = 'Resume';
-    showOverlay();
+    showScreen('paused');
 }
 
 function resumeGame() {
     if (state !== 'paused') return;
-    state = 'running';
-    hideOverlay();
-    lastTime = 0;
+    if (phase === 'go') hold = READY_MS;
+    else if (phase === 'ready') clock = 0;
+    beginPlay();
 }
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-function steer(dir) {
-    if (!player.alive) return;
-    if (isReverse(dir, player.dir)) return; // no direct 180° flip
-    player.dir = dir;
-}
-
-const KEY_DIRS = {
-    ArrowUp: DIRS.up, w: DIRS.up, W: DIRS.up,
-    ArrowDown: DIRS.down, s: DIRS.down, S: DIRS.down,
-    ArrowLeft: DIRS.left, a: DIRS.left, A: DIRS.left,
-    ArrowRight: DIRS.right, d: DIRS.right, D: DIRS.right,
-};
-
-window.addEventListener('keydown', (e) => {
-    const key = e.key;
-
-    if (key === 'p' || key === 'P') {
-        e.preventDefault();
-        if (state === 'running') pauseGame();
-        else if (state === 'paused') resumeGame();
-        return;
-    }
-
-    if (key === ' ' || key === 'Spacebar') {
-        e.preventDefault();
-        if (state === 'ready' || state === 'over') startGame();
-        return;
-    }
-
-    const dir = KEY_DIRS[key];
-    if (!dir) return;
-    e.preventDefault();
-
-    if (state === 'ready' || state === 'over') {
-        startGame();
-    }
-    if (state === 'running') {
-        steer(dir);
-    }
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') resumeGame();
-    else startGame();
-});
-
-// ---------------------------------------------------------------------------
-// Main loop
-// ---------------------------------------------------------------------------
-function loop(ts) {
-    if (!lastTime) lastTime = ts;
-    const dt = Math.min((ts - lastTime) / 1000, 0.1);
-    lastTime = ts;
-
-    if (state === 'running') update(dt);
-    render();
-
-    requestAnimationFrame(loop);
-}
-
-updateHUD();
-resetRound();
-render();
-requestAnimationFrame(loop);
