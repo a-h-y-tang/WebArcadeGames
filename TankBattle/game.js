@@ -1,815 +1,296 @@
-// ---------------------------------------------------------------------------
-// Tank Battle — a top-down armoured skirmish on an HTML5 canvas.
-//
-// You command a single tank on a 15x15 tile battlefield. Enemy tanks roll in
-// from the top edge and push toward the eagle base you are defending at the
-// bottom. Brick walls crumble under fire, steel walls do not, and losing either
-// your last life or the base ends the war.
-//
-// Written as a single classic (non-module) script so the game state and logic
-// are reachable from the Playwright tests as plain globals, mirroring Kaboom,
-// Dino Run, Snake and Tetris in this repo. All motion is expressed per-second
-// and advanced through `step(dt)`, which runs fixed sub-steps internally, so
-// tests can simulate frames deterministically without depending on
-// requestAnimationFrame wall-clock timing. Every random choice goes through a
-// seeded PRNG, so a given level always builds the same battlefield.
-// ---------------------------------------------------------------------------
+// Boar out of the Wood: the rules. They work on a plain `run` object and touch
+// neither the page nor the clock, so the tests can play without a screen.
 
-// --- World geometry ---
 const COLS = 15;
 const ROWS = 15;
 const CELL = 32;
-const CANVAS_W = COLS * CELL;   // 480
-const CANVAS_H = ROWS * CELL;   // 480
+const SIZE = COLS * CELL;     // the field is square: 480 units a side
+const DT = 1 / 120;           // one step of the clock, in seconds
 
-// --- Tiles ---
-const T_EMPTY = 0;
-const T_BRICK = 1;   // destructible
-const T_STEEL = 2;   // indestructible
+const OPEN = 0;
+const HEDGE = 1;              // breaks at a touch
+const STONE = 2;              // never does
 
-// --- Tanks ---
-const TANK_HALF = 14;           // half-width of a tank (28px inside a 32px cell)
-const PLAYER_SPEED = 105;       // px/s
-const RESPAWN_DELAY = 1.0;      // s before a destroyed player rolls back out
-const SPAWN_INVULN = 2.0;       // s of shield after respawning
+const VINE = [7, 14];
+const FORT = [[6, 13], [7, 13], [8, 13], [6, 14], [8, 14]]; // the hedge round the vine
+const GATES = [[0, 0], [7, 0], [14, 0]];                    // where boars come out of the wood
+const HOMES = [[4, 14], [10, 14]];                          // where the keeper begins
+
+const WAYS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const WAY_NAMES = Object.keys(WAYS);
+
+const HALF = 14;              // half the width of a walker, in a lane of 32
+const KEEPER_SPEED = 105;
+const STONE_SPEED = 300;
+const CLOD_SPEED = 215;
+const AWAY = 1;               // seconds a hurt keeper is gone
+const SHELTER = 2;            // seconds the keeper cannot be hurt after coming back
+const FIRST_BOAR = 1;         // seconds before the first boar
+const NEXT_BOAR = 2.4;        // seconds between one boar and the next
+
 const START_LIVES = 3;
+const MAX_LIVES = 5;
+const BOAR_POINTS = 100;      // times the number of the field
+const HEDGE_POINTS = 20;      // for each piece still standing when a field is cleared
+const LIFE_POINTS = 500;      // for each life left after the last field
 
-// --- Shells ---
-const BULLET_SPEED = 300;       // px/s, player
-const ENEMY_BULLET_SPEED = 215; // px/s, enemy
-const BULLET_R = 3;
-const PLAYER_MAX_BULLETS = 1;   // one shell in flight at a time, as in the arcade original
+const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+const middle = (cell) => cell * CELL + CELL / 2;
+const isLast = (field) => field === FIELDS.length - 1;
 
-// --- Enemy waves (all pure functions of `level`) ---
-const ENEMY_BASE = 6, ENEMY_STEP = 2;          // enemies to destroy per level
-const SPEED_BASE = 58, SPEED_STEP = 7;         // enemy tank speed
-const FIRE_BASE = 1.7, FIRE_STEP = 0.12, FIRE_MIN = 0.55;
-const POINTS_BASE = 100;                       // points per kill, times the level
-const SPAWN_INTERVAL = 2.4;                    // s between reinforcements
-const FIRST_SPAWN_DELAY = 1.0;
+// How hard a field is. Fields are counted from 0 here.
+const boarsIn = (field) => 6 + Math.ceil(field / 2);
+const boarSpeed = (field) => 58 + field * 2;
+const tossEvery = (field) => 1.7 - field * 0.03;
+const mostAtOnce = (field) => (field < 6 ? 3 : 4);
+const boarPoints = (field) => BOAR_POINTS * (field + 1);
 
-const SPAWN_POINTS = [[0, 0], [7, 0], [14, 0]];
-const PLAYER_SPAWN = [4, 14];
-const BASE_CELL = [7, 14];
-const FORT = [[6, 13], [7, 13], [8, 13], [6, 14], [8, 14]];
-
-const DIRS = ['up', 'down', 'left', 'right'];
-const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-const KEYDIR = {
-    ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
-    w: 'up', s: 'down', a: 'left', d: 'right',
-    W: 'up', S: 'down', A: 'left', D: 'right',
-};
-
-// --- DOM ---
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const levelEl = document.getElementById('level');
-const livesEl = document.getElementById('lives');
-const enemiesEl = document.getElementById('enemies');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-
-// --- State ---
-// state: 'idle' | 'running' | 'paused' | 'over'
-let state, score, best, level, lives;
-let enemiesLeft, enemiesToSpawn, spawnTimer, spawnIndex;
-let grid = [];
-const player = {
-    x: 0, y: 0, dir: 'up', dirWanted: null, alive: true,
-    invuln: 0, respawn: 0, fireCooldown: 0,
-};
-const base = { cx: BASE_CELL[0], cy: BASE_CELL[1], alive: true };
-const enemies = [];
-const bullets = [];
-const particles = [];
-const heldKeys = new Set();
-
-// ---------------------------------------------------------------------------
-// Seeded RNG — keeps level layouts and AI reproducible for the tests
-// ---------------------------------------------------------------------------
-
-let rngState = 1;
-
-function seedRng(n) {
-    rngState = (n >>> 0) || 1;
+/** The map of a field, mirrored from its left half. */
+function buildGrid({ half }) {
+    const tiles = { '.': OPEN, '#': HEDGE, o: STONE };
+    return half.map((row) => [...row, ...[...row.slice(0, -1)].reverse()].map((ch) => tiles[ch]));
 }
 
-function rand() {
-    rngState = (Math.imul(rngState, 1664525) + 1013904223) >>> 0;
-    return rngState / 4294967296;
-}
+/** What is in a cell. Outside the field it is all stone. */
+const tileAt = (grid, cx, cy) => grid[cy]?.[cx] ?? STONE;
 
-// ---------------------------------------------------------------------------
-// Difficulty helpers (pure functions of `level`)
-// ---------------------------------------------------------------------------
+const countHedge = (grid) => grid.flat().filter((tile) => tile === HEDGE).length;
+const hedgePoints = (run) => countHedge(run.grid) * HEDGE_POINTS;
 
-function enemiesForLevel() { return ENEMY_BASE + (level - 1) * ENEMY_STEP; }
-function enemySpeed() { return SPEED_BASE + (level - 1) * SPEED_STEP; }
-function enemyFireInterval() { return Math.max(FIRE_MIN, FIRE_BASE - (level - 1) * FIRE_STEP); }
-function pointsPerKill() { return POINTS_BASE * level; }
-function maxActive() { return Math.min(5, 3 + Math.floor((level - 1) / 2)); }
-
-// ---------------------------------------------------------------------------
-// Grid
-// ---------------------------------------------------------------------------
-
-function cellCenter(c) { return c * CELL + CELL / 2; }
-
-function tileAt(cx, cy) {
-    if (cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS) return T_STEEL; // walls behave like steel
-    return grid[cy][cx];
-}
-
-function setTile(cx, cy, t) {
-    if (cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS) return;
-    grid[cy][cx] = t;
-}
-
-// Walls sit only on odd columns / even rows, which leaves every even column and
-// every odd row as an open lane — the map is therefore always navigable.
-function buildLevel(lv) {
-    seedRng(lv * 7919 + 13);
-    grid = [];
-    for (let cy = 0; cy < ROWS; cy++) grid.push(new Array(COLS).fill(T_EMPTY));
-
-    const steelChance = Math.min(0.24, 0.08 + (lv - 1) * 0.03);
-    for (let cy = 2; cy <= ROWS - 3; cy += 2) {
-        for (let cx = 1; cx <= COLS - 2; cx += 2) {
-            const r = rand();
-            if (r < 0.62) grid[cy][cx] = T_BRICK;
-            else if (r < 0.62 + steelChance) grid[cy][cx] = T_STEEL;
-        }
-    }
-
-    for (const [cx, cy] of FORT) grid[cy][cx] = T_BRICK;
-    grid[base.cy][base.cx] = T_EMPTY;
-}
-
-// ---------------------------------------------------------------------------
-// Collision
-// ---------------------------------------------------------------------------
-
-function allTanks() {
-    return player.alive ? [player, ...enemies] : enemies;
-}
-
-// Can a tank centred on (x, y) sit here? `self` is excluded from the tank-vs-tank
-// check; pass null to test a cell against every tank on the field.
-function canOccupy(x, y, self) {
-    const h = TANK_HALF;
-    if (x - h < 0 || y - h < 0 || x + h > CANVAS_W || y + h > CANVAS_H) return false;
-
-    const c0 = Math.floor((x - h) / CELL), c1 = Math.floor((x + h - 0.001) / CELL);
-    const r0 = Math.floor((y - h) / CELL), r1 = Math.floor((y + h - 0.001) / CELL);
-    for (let cy = r0; cy <= r1; cy++) {
-        for (let cx = c0; cx <= c1; cx++) {
-            if (tileAt(cx, cy) !== T_EMPTY) return false;
-            if (base.alive && cx === base.cx && cy === base.cy) return false;
-        }
-    }
-
-    for (const t of allTanks()) {
-        if (t === self || !t.alive) continue;
-        if (Math.abs(t.x - x) < 2 * h - 2 && Math.abs(t.y - y) < 2 * h - 2) return false;
-    }
-    return true;
-}
-
-// Move as far along (dx, dy) as the terrain allows; returns true if the whole
-// move went through. A blocked move creeps up flush against the obstacle.
-function slide(tank, dx, dy) {
-    if (canOccupy(tank.x + dx, tank.y + dy, tank)) {
-        tank.x += dx;
-        tank.y += dy;
-        return true;
-    }
-    let lo = 0, hi = 1;
-    for (let i = 0; i < 8; i++) {
-        const mid = (lo + hi) / 2;
-        if (canOccupy(tank.x + dx * mid, tank.y + dy * mid, tank)) lo = mid; else hi = mid;
-    }
-    tank.x += dx * lo;
-    tank.y += dy * lo;
-    return false;
-}
-
-// Point the tank in `dir` (snapping it onto the perpendicular lane, as in the
-// arcade original) and drive `dist` pixels.
-function tryMove(tank, dir, dist) {
-    if (!DIRV[dir]) return false;
-    if (tank.dir !== dir) {
-        tank.dir = dir;
-        if (dir === 'left' || dir === 'right') {
-            const snapped = cellCenter(Math.round((tank.y - CELL / 2) / CELL));
-            if (canOccupy(tank.x, snapped, tank)) tank.y = snapped;
-        } else {
-            const snapped = cellCenter(Math.round((tank.x - CELL / 2) / CELL));
-            if (canOccupy(snapped, tank.y, tank)) tank.x = snapped;
-        }
-    }
-    const [dx, dy] = DIRV[dir];
-    return slide(tank, dx * dist, dy * dist);
-}
-
-// ---------------------------------------------------------------------------
-// Shells
-// ---------------------------------------------------------------------------
-
-function spawnBullet(opts) {
-    const b = {
-        x: opts.x, y: opts.y, dir: opts.dir, owner: opts.owner,
-        tank: opts.tank || null, alive: true,
+/** A field at its beginning. `seed` settles everything that is left to chance. */
+function newRun(field, score = 0, lives = START_LIVES, seed = 1) {
+    return {
+        field,
+        score,
+        base: score,          // the score the field began with
+        lives,
+        seed: seed >>> 0,
+        grid: buildGrid(FIELDS[field]),
+        vine: true,
+        keeper: { x: middle(HOMES[0][0]), y: middle(HOMES[0][1]), dir: 'up', down: 0, shield: SHELTER },
+        boars: [],            // { x, y, dir, way, think, toss, stuck }
+        shots: [],            // { x, y, dir, mine, by }
+        left: boarsIn(field), // still to be driven off
+        toCome: boarsIn(field), // still in the wood
+        nextIn: FIRST_BOAR,
+        gate: 0,
     };
-    bullets.push(b);
-    return b;
 }
 
-function fire(tank) {
-    if (state !== 'running' || !tank || !tank.alive) return null;
-    const owner = tank === player ? 'player' : 'enemy';
-    let inFlight = 0;
-    for (const b of bullets) {
-        if (owner === 'player' ? b.owner === 'player' : b.tank === tank) inFlight++;
-    }
-    if (inFlight >= (owner === 'player' ? PLAYER_MAX_BULLETS : 1)) return null;
-
-    const [dx, dy] = DIRV[tank.dir];
-    return spawnBullet({
-        x: tank.x + dx * (TANK_HALF + 2),
-        y: tank.y + dy * (TANK_HALF + 2),
-        dir: tank.dir,
-        owner,
-        tank,
-    });
+/** A number from 0 up to 1. The run carries its own chance, so a seed always plays the same. */
+function chance(run) {
+    run.seed = (Math.imul(run.seed, 1664525) + 1013904223) >>> 0;
+    return run.seed / 2 ** 32;
 }
 
-function resolveBullet(b) {
-    if (b.x < 0 || b.y < 0 || b.x > CANVAS_W || b.y > CANVAS_H) {
-        b.alive = false;
-        sparks(b.x, b.y, '#cfd8c3', 4);
-        return;
-    }
+// ---------------------------------------------------------------------------
+// Walking
+// ---------------------------------------------------------------------------
 
-    const cx = Math.floor(b.x / CELL), cy = Math.floor(b.y / CELL);
-
-    if (base.alive && cx === base.cx && cy === base.cy) {
-        b.alive = false;
-        destroyBase();
-        return;
-    }
-
-    const tile = tileAt(cx, cy);
-    if (tile === T_BRICK) {
-        setTile(cx, cy, T_EMPTY);
-        b.alive = false;
-        sparks(b.x, b.y, '#d98352', 8);
-        return;
-    }
-    if (tile === T_STEEL) {
-        b.alive = false;
-        sparks(b.x, b.y, '#e8f0ff', 6);
-        return;
-    }
-
-    if (b.owner === 'player') {
-        for (const e of enemies) {
-            if (!e.alive) continue;
-            if (Math.abs(b.x - e.x) <= TANK_HALF && Math.abs(b.y - e.y) <= TANK_HALF) {
-                b.alive = false;
-                killEnemy(e);
-                return;
-            }
-        }
-    } else if (player.alive && player.invuln <= 0) {
-        if (Math.abs(b.x - player.x) <= TANK_HALF && Math.abs(b.y - player.y) <= TANK_HALF) {
-            b.alive = false;
-            killPlayer();
+/** Whether a walker centred on (x, y) has room. `self` does not stand in its own way. */
+function hasRoom(run, x, y, self) {
+    const [left, top] = [x - HALF, y - HALF];
+    const [right, bottom] = [x + HALF, y + HALF];
+    if (left < 0 || top < 0 || right > SIZE || bottom > SIZE) return false;
+    for (let cy = Math.floor(top / CELL); cy * CELL < bottom; cy++) {
+        for (let cx = Math.floor(left / CELL); cx * CELL < right; cx++) {
+            if (tileAt(run.grid, cx, cy) !== OPEN) return false;
+            if (cx === VINE[0] && cy === VINE[1]) return false;
         }
     }
+    // Two units of overlap are let pass, so that walkers do not catch on each other's corners.
+    const meets = (t) => t !== self && Math.abs(t.x - x) < 2 * HALF - 2 && Math.abs(t.y - y) < 2 * HALF - 2;
+    return !run.boars.some(meets) && (run.keeper.down > 0 || !meets(run.keeper));
 }
 
-function updateBullets(d) {
-    for (const b of bullets) {
-        if (!b.alive) continue;
-        const speed = b.owner === 'player' ? BULLET_SPEED : ENEMY_BULLET_SPEED;
-        const [dx, dy] = DIRV[b.dir];
-        let remaining = speed * d;
-        while (remaining > 0 && b.alive) {
-            const move = Math.min(remaining, 4);
-            b.x += dx * move;
-            b.y += dy * move;
-            remaining -= move;
-            resolveBullet(b);
-        }
+/** Walks a way, lining up with the lane on a turn. Returns false if something stopped it. */
+function walk(run, walker, dir, distance) {
+    const [dx, dy] = WAYS[dir];
+    if (walker.dir !== dir) {
+        walker.dir = dir;
+        const lane = (v) => middle(Math.floor(v / CELL));
+        const [x, y] = dx ? [walker.x, lane(walker.y)] : [lane(walker.x), walker.y];
+        if (hasRoom(run, x, y, walker)) Object.assign(walker, { x, y });
     }
-    for (let i = bullets.length - 1; i >= 0; i--) {
-        if (!bullets[i].alive) bullets.splice(i, 1);
+    const go = (d) => hasRoom(run, walker.x + dx * d, walker.y + dy * d, walker);
+    let far = distance;
+    if (!go(distance)) {
+        // As close to whatever is there as it will go.
+        far = 0;
+        for (let part = distance / 2; part > 0.01; part /= 2) if (go(far + part)) far += part;
     }
+    walker.x += dx * far;
+    walker.y += dy * far;
+    return far === distance;
 }
 
 // ---------------------------------------------------------------------------
-// Destruction
+// The keeper
 // ---------------------------------------------------------------------------
 
-function killEnemy(e) {
-    e.alive = false;
-    const i = enemies.indexOf(e);
-    if (i >= 0) enemies.splice(i, 1);
-    boom(e.x, e.y, '#8fd3ff');
-    score += pointsPerKill();
-    enemiesLeft = Math.max(0, enemiesLeft - 1);
-    updateHud();
-    if (enemiesLeft === 0) nextLevel();
-}
-
-function killPlayer() {
-    player.alive = false;
-    player.respawn = RESPAWN_DELAY;
-    player.dirWanted = null;
-    boom(player.x, player.y, '#f6c453');
-    lives -= 1;
-    if (lives <= 0) {
-        lives = 0;
-        updateHud();
-        endGame('GAME OVER');
+function moveKeeper(run, { dir, fire }) {
+    const { keeper } = run;
+    if (keeper.down > 0) {
+        keeper.down = Math.max(0, keeper.down - DT);
+        if (keeper.down === 0) comeBack(run);
         return;
     }
-    updateHud();
+    keeper.shield = Math.max(0, keeper.shield - DT);
+    if (dir) walk(run, keeper, dir, KEEPER_SPEED * DT);
+    if (fire) shoot(run, keeper);
 }
 
-function destroyBase() {
-    base.alive = false;
-    boom(cellCenter(base.cx), cellCenter(base.cy), '#f87171');
-    endGame('BASE DESTROYED');
-}
-
-function respawnPlayer() {
-    player.x = cellCenter(PLAYER_SPAWN[0]);
-    player.y = cellCenter(PLAYER_SPAWN[1]);
-    player.dir = 'up';
-    player.dirWanted = null;
-    player.alive = true;
-    player.respawn = 0;
-    player.invuln = SPAWN_INVULN;
-    refreshDir();
+/** Back to a place where no boar stands. If there is none, the keeper waits for one. */
+function comeBack(run) {
+    const { keeper } = run;
+    const home = HOMES.find(([cx, cy]) => hasRoom(run, middle(cx), middle(cy), keeper));
+    if (home) Object.assign(keeper, { x: middle(home[0]), y: middle(home[1]), dir: 'up', shield: SHELTER });
+    else keeper.down = DT;
 }
 
 // ---------------------------------------------------------------------------
-// Enemy AI
+// The boars
 // ---------------------------------------------------------------------------
 
-function chooseDir(e) {
-    if (rand() < 0.45) {
-        const target = (player.alive && rand() < 0.4)
-            ? player
-            : { x: cellCenter(base.cx), y: cellCenter(base.cy) };
-        const dx = target.x - e.x, dy = target.y - e.y;
+/** A little under half the time towards the vine or the keeper, and otherwise any way at all. */
+function chooseWay(run, boar) {
+    if (chance(run) < 0.45) {
+        const chase = run.keeper.down === 0 && chance(run) < 0.4;
+        const goal = chase ? run.keeper : { x: middle(VINE[0]), y: middle(VINE[1]) };
+        const [dx, dy] = [goal.x - boar.x, goal.y - boar.y];
         if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 'right' : 'left';
         return dy > 0 ? 'down' : 'up';
     }
-    return DIRS[Math.floor(rand() * 4) % 4];
+    return WAY_NAMES[Math.floor(chance(run) * 4)];
 }
 
-function updateEnemy(e, d) {
-    e.think -= d;
-    if (e.think <= 0) {
-        e.dirWanted = chooseDir(e);
-        e.think = 0.5 + rand() * 0.9;
+function moveBoar(run, boar) {
+    boar.think -= DT;
+    if (boar.think <= 0) {
+        boar.way = chooseWay(run, boar);
+        boar.think = 0.5 + chance(run) * 0.9;
     }
-    const moved = tryMove(e, e.dirWanted, enemySpeed() * d);
-    if (moved) {
-        e.stuck = 0;
-    } else {
-        e.stuck += d;
-        if (e.stuck > 0.18) {
-            e.dirWanted = chooseDir(e);
-            e.stuck = 0;
+    if (boar.way) {
+        boar.stuck = walk(run, boar, boar.way, boarSpeed(run.field) * DT) ? 0 : boar.stuck + DT;
+        if (boar.stuck > 0.18) {
+            boar.way = chooseWay(run, boar);
+            boar.stuck = 0;
         }
     }
-
-    e.fireTimer -= d;
-    if (e.fireTimer <= 0) {
-        e.fireTimer = fire(e)
-            ? enemyFireInterval() * (0.6 + rand() * 0.8)
-            : 0.1;
-    }
+    boar.toss -= DT;
+    if (boar.toss <= 0) boar.toss = shoot(run, boar) ? tossEvery(run.field) * (0.6 + chance(run) * 0.8) : 0.1;
 }
 
-function spawnEnemy(opts) {
-    opts = opts || {};
-    const point = SPAWN_POINTS[spawnIndex % SPAWN_POINTS.length];
-    const cx = opts.cx != null ? opts.cx : point[0];
-    const cy = opts.cy != null ? opts.cy : point[1];
-    const e = {
-        x: cellCenter(cx), y: cellCenter(cy),
-        dir: 'down', dirWanted: 'down', alive: true,
-        think: 0.2 + rand() * 0.5,
-        fireTimer: 0.5 + rand() * enemyFireInterval(),
+/** Lets the next boar out of the wood when it is time and there is room. */
+function letOut(run) {
+    if (!run.toCome) return;
+    run.nextIn -= DT;
+    if (run.nextIn > 0) return;
+    run.nextIn = 0.3; // if not now, soon
+    if (run.boars.length >= mostAtOnce(run.field)) return;
+    const [cx, cy] = GATES[run.gate];
+    run.gate = (run.gate + 1) % GATES.length;
+    if (!hasRoom(run, middle(cx), middle(cy), null)) return;
+    run.boars.push({
+        x: middle(cx),
+        y: middle(cy),
+        dir: 'down',
+        way: 'down',
+        think: 0.2 + chance(run) * 0.5,
+        toss: 0.5 + chance(run) * tossEvery(run.field),
         stuck: 0,
-        flash: 0.6,
-    };
-    enemies.push(e);
-    enemiesToSpawn = Math.max(0, enemiesToSpawn - 1);
-    updateHud();
-    return e;
-}
-
-function updateSpawns(d) {
-    if (enemiesToSpawn <= 0) return;
-    spawnTimer -= d;
-    if (spawnTimer > 0) return;
-    if (enemies.length >= maxActive()) {
-        spawnTimer = 0.3;
-        return;
-    }
-    const point = SPAWN_POINTS[spawnIndex % SPAWN_POINTS.length];
-    spawnIndex++;
-    if (!canOccupy(cellCenter(point[0]), cellCenter(point[1]), null)) {
-        spawnTimer = 0.3;
-        return;
-    }
-    spawnEnemy({ cx: point[0], cy: point[1] });
-    spawnTimer = SPAWN_INTERVAL;
-}
-
-// ---------------------------------------------------------------------------
-// Particles (purely cosmetic)
-// ---------------------------------------------------------------------------
-
-function pushParticle(x, y, speed, color, life) {
-    const a = rand() * Math.PI * 2;
-    const s = speed * (0.4 + rand() * 0.8);
-    particles.push({
-        x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
-        life, max: life, color,
     });
-}
-
-function boom(x, y, color) {
-    for (let i = 0; i < 18; i++) pushParticle(x, y, 130, color, 0.35 + rand() * 0.3);
-}
-
-function sparks(x, y, color, n) {
-    for (let i = 0; i < n; i++) pushParticle(x, y, 90, color, 0.15 + rand() * 0.15);
-}
-
-function updateParticles(d) {
-    for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.x += p.vx * d;
-        p.y += p.vy * d;
-        p.vx *= 0.94;
-        p.vy *= 0.94;
-        p.life -= d;
-        if (p.life <= 0) particles.splice(i, 1);
-    }
+    run.toCome--;
+    run.nextIn = NEXT_BOAR;
 }
 
 // ---------------------------------------------------------------------------
-// Simulation
+// Stones and clods
 // ---------------------------------------------------------------------------
 
-function updatePlayer(d) {
-    if (!player.alive) {
-        if (lives > 0) {
-            player.respawn -= d;
-            if (player.respawn <= 0) respawnPlayer();
-        }
-        return;
+/** Each walker has one shot in the air at a time. Returns whether it could. */
+function shoot(run, by) {
+    if (run.shots.some((s) => s.by === by)) return false;
+    const [dx, dy] = WAYS[by.dir];
+    run.shots.push({ x: by.x + dx * (HALF + 2), y: by.y + dy * (HALF + 2), dir: by.dir, mine: by === run.keeper, by });
+    return true;
+}
+
+/** Moves a shot on. Returns true while it is still in the air. */
+function moveShot(run, shot, now) {
+    const [dx, dy] = WAYS[shot.dir];
+    const far = (shot.mine ? STONE_SPEED : CLOD_SPEED) * DT;
+    shot.x += dx * far;
+    shot.y += dy * far;
+    if (shot.x < 0 || shot.y < 0 || shot.x >= SIZE || shot.y >= SIZE) return false;
+
+    const [cx, cy] = [Math.floor(shot.x / CELL), Math.floor(shot.y / CELL)];
+    if (cx === VINE[0] && cy === VINE[1]) {
+        run.vine = false;
+        now.end = shot.mine ? 'own' : 'wasted';
+        return false;
     }
-    if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - d);
-    if (player.fireCooldown > 0) player.fireCooldown = Math.max(0, player.fireCooldown - d);
-    if (player.dirWanted) tryMove(player, player.dirWanted, PLAYER_SPEED * d);
-}
-
-function substep(d) {
-    updatePlayer(d);
-    for (const e of enemies.slice()) {
-        if (e.alive) {
-            if (e.flash > 0) e.flash = Math.max(0, e.flash - d);
-            updateEnemy(e, d);
-        }
+    const tile = tileAt(run.grid, cx, cy);
+    if (tile === HEDGE) {
+        run.grid[cy][cx] = OPEN;
+        now.broke.push([cx, cy]);
+        return false;
     }
-    updateBullets(d);
-    updateSpawns(d);
-    updateParticles(d);
-}
-
-function step(dt) {
-    if (state !== 'running') return;
-    let remaining = dt;
-    while (remaining > 1e-9 && state === 'running') {
-        const d = Math.min(remaining, 1 / 120);
-        substep(d);
-        remaining -= d;
+    if (tile === STONE) {
+        now.stopped.push({ x: shot.x, y: shot.y });
+        return false;
     }
-}
 
-// ---------------------------------------------------------------------------
-// Game flow
-// ---------------------------------------------------------------------------
-
-function resetLevel() {
-    buildLevel(level);
-    enemies.length = 0;
-    bullets.length = 0;
-    particles.length = 0;
-    base.alive = true;
-    enemiesLeft = enemiesForLevel();
-    enemiesToSpawn = enemiesForLevel();
-    spawnTimer = FIRST_SPAWN_DELAY;
-    spawnIndex = 0;
-    respawnPlayer();
-    updateHud();
-}
-
-function nextLevel() {
-    level += 1;
-    resetLevel();
-}
-
-function startGame() {
-    score = 0;
-    level = 1;
-    lives = START_LIVES;
-    state = 'running';
-    heldKeys.clear();
-    resetLevel();
-    hideOverlay();
-    updateHud();
-}
-
-function endGame(title) {
-    if (state === 'over') return;
-    state = 'over';
-    if (score > best) {
-        best = score;
-        try { localStorage.setItem('tankbattle-best', String(best)); } catch (err) { /* ignore */ }
+    const strikes = (t) => Math.abs(shot.x - t.x) <= HALF && Math.abs(shot.y - t.y) <= HALF;
+    if (shot.mine) {
+        const boar = run.boars.find(strikes);
+        if (!boar) return true;
+        run.boars.splice(run.boars.indexOf(boar), 1);
+        run.left--;
+        run.score += boarPoints(run.field);
+        now.hit.push(boar);
+        return false;
     }
-    updateHud();
-    showOverlay(title || 'GAME OVER', `Score ${score} — Level ${level}`, 'Press Space to fight again');
-}
-
-function togglePause() {
-    if (state === 'running') {
-        state = 'paused';
-        showOverlay('PAUSED', `Score ${score}`, 'Press P to resume');
-    } else if (state === 'paused') {
-        state = 'running';
-        hideOverlay();
-    }
+    const { keeper } = run;
+    if (keeper.down > 0 || keeper.shield > 0 || !strikes(keeper)) return true;
+    keeper.down = AWAY;
+    run.lives--;
+    now.hurt = true;
+    if (run.lives === 0) now.end = 'hurt';
+    return false;
 }
 
 // ---------------------------------------------------------------------------
-// HUD / overlay
+// One step of the clock
 // ---------------------------------------------------------------------------
 
-function updateHud() {
-    scoreEl.textContent = String(score);
-    levelEl.textContent = String(level);
-    livesEl.textContent = String(lives);
-    enemiesEl.textContent = String(enemiesLeft);
-    bestEl.textContent = String(best);
+/**
+ * Moves the run on by DT. `input` is { dir, fire }. Returns what happened:
+ *   hit      boars that were driven off
+ *   broke    cells of hedge that were broken, as [col, row]
+ *   stopped  where a shot struck stone
+ *   hurt     whether the keeper lost a life
+ *   end      null, 'cleared', 'hurt' (no lives left), or the vine was
+ *            'wasted' by a clod or broken by the keeper's 'own' stone
+ *   gained   whether the cleared field gave a life
+ */
+function step(run, input) {
+    const now = { hit: [], broke: [], stopped: [], hurt: false, end: null, gained: false };
+    moveKeeper(run, input);
+    for (const boar of run.boars) moveBoar(run, boar);
+    run.shots = run.shots.filter((shot) => now.end || moveShot(run, shot, now));
+    if (!now.end && run.left === 0) finishField(run, now);
+    letOut(run);
+    return now;
 }
 
-function showOverlay(title, scoreText, sub) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreText || '';
-    overlaySub.textContent = sub || '';
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
-
-function drawBrick(px, py) {
-    ctx.fillStyle = '#7a3f28';                       // mortar
-    ctx.fillRect(px, py, CELL, CELL);
-    ctx.fillStyle = '#a85c3a';                       // brick faces
-    for (let r = 0; r < 4; r++) {
-        // every other course is offset by half a brick; the courses that run off
-        // the edge are clipped back to the cell so tiles stay square
-        const ox = (r % 2 === 0) ? 0 : -CELL / 4;
-        for (let c = -1; c < 3; c++) {
-            const bx = px + ox + c * (CELL / 2) + 1;
-            const left = Math.max(bx, px + 1);
-            const right = Math.min(bx + CELL / 2 - 2, px + CELL - 1);
-            if (right > left) ctx.fillRect(left, py + r * 8 + 1, right - left, 6);
-        }
+function finishField(run, now) {
+    now.end = 'cleared';
+    run.score += hedgePoints(run);
+    if (isLast(run.field)) {
+        run.score += run.lives * LIFE_POINTS;
+    } else if ((run.field + 1) % 4 === 0 && run.lives < MAX_LIVES) {
+        run.lives++;
+        now.gained = true;
     }
 }
-
-function drawSteel(px, py) {
-    ctx.fillStyle = '#9aa7b4';
-    ctx.fillRect(px, py, CELL, CELL);
-    ctx.fillStyle = '#c6d2de';
-    ctx.fillRect(px + 2, py + 2, CELL / 2 - 3, CELL / 2 - 3);
-    ctx.fillRect(px + CELL / 2 + 1, py + CELL / 2 + 1, CELL / 2 - 3, CELL / 2 - 3);
-    ctx.fillStyle = '#6f7d8b';
-    ctx.fillRect(px + CELL / 2 + 1, py + 2, CELL / 2 - 3, CELL / 2 - 3);
-    ctx.fillRect(px + 2, py + CELL / 2 + 1, CELL / 2 - 3, CELL / 2 - 3);
-}
-
-function drawBase() {
-    const px = base.cx * CELL, py = base.cy * CELL;
-    if (base.alive) {
-        ctx.fillStyle = '#1d2b21';
-        ctx.fillRect(px + 2, py + 2, CELL - 4, CELL - 4);
-        ctx.fillStyle = '#e8d36a';
-        // stylised eagle: body, spread wings, tail
-        ctx.beginPath();
-        ctx.moveTo(px + 16, py + 5);
-        ctx.lineTo(px + 24, py + 13);
-        ctx.lineTo(px + 21, py + 13);
-        ctx.lineTo(px + 26, py + 24);
-        ctx.lineTo(px + 16, py + 20);
-        ctx.lineTo(px + 6, py + 24);
-        ctx.lineTo(px + 11, py + 13);
-        ctx.lineTo(px + 8, py + 13);
-        ctx.closePath();
-        ctx.fill();
-    } else {
-        ctx.fillStyle = '#3a2a1e';
-        ctx.fillRect(px + 2, py + 2, CELL - 4, CELL - 4);
-        ctx.fillStyle = '#77644f';
-        ctx.fillRect(px + 5, py + 18, 9, 8);
-        ctx.fillRect(px + 17, py + 14, 10, 12);
-        ctx.fillRect(px + 10, py + 8, 7, 6);
-    }
-}
-
-function drawTank(t, body, tread, barrel) {
-    const x = t.x, y = t.y, h = TANK_HALF;
-
-    ctx.save();
-    ctx.translate(x, y);
-    const angle = { up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 }[t.dir] || 0;
-    ctx.rotate(angle);
-
-    // treads
-    ctx.fillStyle = tread;
-    ctx.fillRect(-h, -h, 7, 2 * h);
-    ctx.fillRect(h - 7, -h, 7, 2 * h);
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    for (let i = -h + 2; i < h - 2; i += 5) {
-        ctx.fillRect(-h, i, 7, 2);
-        ctx.fillRect(h - 7, i, 7, 2);
-    }
-
-    // hull + turret
-    ctx.fillStyle = body;
-    ctx.fillRect(-h + 6, -h + 3, 2 * h - 12, 2 * h - 6);
-    ctx.fillStyle = barrel;
-    ctx.fillRect(-3, -h - 2, 6, 12);
-    ctx.beginPath();
-    ctx.arc(0, 2, 6, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
-}
-
-function draw() {
-    // ground
-    ctx.fillStyle = '#0a0f0c';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-    ctx.strokeStyle = 'rgba(120, 160, 130, 0.06)';
-    ctx.lineWidth = 1;
-    for (let i = 1; i < COLS; i++) {
-        ctx.beginPath();
-        ctx.moveTo(i * CELL + 0.5, 0);
-        ctx.lineTo(i * CELL + 0.5, CANVAS_H);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(0, i * CELL + 0.5);
-        ctx.lineTo(CANVAS_W, i * CELL + 0.5);
-        ctx.stroke();
-    }
-
-    // terrain
-    for (let cy = 0; cy < ROWS; cy++) {
-        for (let cx = 0; cx < COLS; cx++) {
-            const t = grid[cy][cx];
-            if (t === T_BRICK) drawBrick(cx * CELL, cy * CELL);
-            else if (t === T_STEEL) drawSteel(cx * CELL, cy * CELL);
-        }
-    }
-
-    drawBase();
-
-    // tanks
-    for (const e of enemies) {
-        drawTank(e, e.flash > 0 && Math.floor(e.flash * 12) % 2 === 0 ? '#f4f8ff' : '#7f8fa6', '#4a5566', '#c7d3e4');
-    }
-    if (player.alive) {
-        const shielded = player.invuln > 0 && Math.floor(player.invuln * 10) % 2 === 0;
-        drawTank(player, shielded ? '#f7f3c0' : '#c8d63f', '#5a6b22', '#eef3b0');
-        if (player.invuln > 0) {
-            ctx.strokeStyle = 'rgba(200, 214, 63, 0.8)';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(player.x, player.y, TANK_HALF + 4, 0, Math.PI * 2);
-            ctx.stroke();
-        }
-    }
-
-    // shells
-    for (const b of bullets) {
-        ctx.fillStyle = b.owner === 'player' ? '#fdfbdc' : '#ffb4a2';
-        ctx.fillRect(b.x - BULLET_R, b.y - BULLET_R, BULLET_R * 2, BULLET_R * 2);
-    }
-
-    // particles
-    for (const p of particles) {
-        ctx.globalAlpha = Math.max(0, p.life / p.max);
-        ctx.fillStyle = p.color;
-        ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
-    }
-    ctx.globalAlpha = 1;
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-
-function refreshDir() {
-    const held = [...heldKeys];
-    player.dirWanted = held.length ? held[held.length - 1] : null;
-}
-
-window.addEventListener('keydown', (e) => {
-    if (e.key === ' ' || e.key === 'Spacebar') {
-        e.preventDefault();
-        if (state === 'idle' || state === 'over') startGame();
-        else if (state === 'running') fire(player);
-        return;
-    }
-    if (e.key === 'p' || e.key === 'P') {
-        e.preventDefault();
-        togglePause();
-        return;
-    }
-    const dir = KEYDIR[e.key];
-    if (dir) {
-        e.preventDefault();
-        heldKeys.delete(dir);
-        heldKeys.add(dir);
-        refreshDir();
-    }
-});
-
-window.addEventListener('keyup', (e) => {
-    const dir = KEYDIR[e.key];
-    if (dir) {
-        heldKeys.delete(dir);
-        refreshDir();
-    }
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') togglePause();
-    else startGame();
-});
-
-// ---------------------------------------------------------------------------
-// Main loop
-// ---------------------------------------------------------------------------
-
-let lastT = 0;
-
-function frame(t) {
-    const dt = lastT ? Math.min(0.05, (t - lastT) / 1000) : 0;
-    lastT = t;
-    if (state === 'running') step(dt);
-    draw();
-    requestAnimationFrame(frame);
-}
-
-// ---------------------------------------------------------------------------
-// Init
-// ---------------------------------------------------------------------------
-
-best = parseInt(localStorage.getItem('tankbattle-best') || '0', 10) || 0;
-state = 'idle';
-score = 0;
-level = 1;
-lives = START_LIVES;
-enemiesLeft = 0;
-enemiesToSpawn = 0;
-spawnTimer = FIRST_SPAWN_DELAY;
-spawnIndex = 0;
-buildLevel(1);
-player.x = cellCenter(PLAYER_SPAWN[0]);
-player.y = cellCenter(PLAYER_SPAWN[1]);
-updateHud();
-requestAnimationFrame(frame);

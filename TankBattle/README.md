@@ -1,59 +1,56 @@
-# Tank Battle
+# Boar out of the Wood
 
-A top-down armoured skirmish on an HTML5 canvas, inspired by the arcade classic
-*Battle City*. Defend the eagle at the bottom of the map while wiping out every
-enemy tank that rolls in from the top.
+> The boar out of the wood doth waste it, and the wild beast of the field doth devour it.
+> Return, we beseech thee, O God of hosts: look down from heaven, and behold, and visit
+> this vine. (Psalm 80:13-14)
 
-![Tank Battle](screenshot.png)
+A vine grows at the foot of the field with a hedge round it. Boars come out of the wood,
+tossing clods of earth wherever they go. Sling stones at them until the last has run back.
+There are twelve vineyards to keep, from Isaiah's very fruitful hill to Jerusalem.
+
+The verses are from the Bible; the clods are made up for the game.
+
+![Boar out of the Wood](screenshot.png)
 
 ## How to play
 
-Open `index.html` in a browser — no build step or server required.
+Open `index.html` in any browser. There is no build step and no server.
 
-Press **Space** (or click **Start Game**) to roll out.
+| To | Keys | Touch |
+|---|---|---|
+| Walk | `←` `↑` `↓` `→` or `W` `A` `S` `D` | ◀ ▲ ▼ ▶ |
+| Sling a stone | `Space` | Sling |
+| Pause | `P` or `Esc` | ❚❚ |
 
-| Input                       | Action                        |
-|-----------------------------|-------------------------------|
-| ← ↑ ↓ → / W A S D           | Drive the tank                |
-| Space                       | Fire (also starts / restarts) |
-| P                           | Pause / resume                |
+- **One stone at a time.** You can sling again when it has hit something or left the field.
+  Hold the key to sling again and again. A stone flies the way you face.
+- **Hedge** breaks when a stone or a clod hits it. **Stone walls** never do.
+- **Nothing must hit the vine.** A clod ends the game at once, and so does your own stone.
+- **A clod that hits you costs a life.** You are back in a second, and sheltered for two
+  more while the pale ring is round you.
 
-## Rules
+Every boar tosses the way it faces, so come at it from the side.
 
-- **Kill the quota.** Every level has a fixed number of enemy tanks to destroy.
-  They arrive from three spawn points along the top edge, a few at a time. The
-  HUD's **Enemies** counter shows how many are still left to kill.
-- **Defend the eagle.** The base sits behind a brick fort at the bottom centre.
-  If *any* shell reaches it — yours included — the game is over on the spot, no
-  matter how many lives you have left.
-- **Terrain.** Brick walls crumble to a single shell, so you can tunnel new
-  routes (and so can the enemy — watch your fort). Steel walls are
-  indestructible and stop shells dead.
-- **One shell at a time.** You can only have a single shell in flight, so a
-  missed shot leaves you defenceless for a moment. Enemy tanks are under the same
-  restriction.
-- **Lives.** You start with three tanks. A destroyed tank rolls back out from the
-  spawn point after a moment with a brief shield. Lose the last one and the war
-  is over.
-- **Score.** Each kill is worth `100 × level`. Clearing a level keeps your score
-  and lives, rebuilds the battlefield, and makes the enemy faster, more numerous
-  and quicker on the trigger. Your best score is remembered in the browser.
+## Scoring
 
-## Tips
+| | Points |
+|---|---|
+| Each boar driven off | 100 × the number of the field |
+| Each piece of hedge still standing when the field is clear | 20 |
+| Each life left after the last field | 500 |
 
-- Corners are safe: turning snaps you onto the lane centre, so you can duck
-  behind a brick block and pop out to fire.
-- Keep the fort intact. Shooting your own bricks opens a lane straight to the
-  eagle.
-- Enemies favour the base over you. If several get past, cut back and defend
-  rather than trading shots in the open field.
+You have three lives, and gain one after the fourth and the eighth field.
 
-## Development
+The best five scores are kept in the browser with the names you give them. Find them under
+**High scores** on the menu. A game left halfway can be continued from the start of its
+field, and you can start from any field you have reached, with the score at zero.
 
-Tests live in `tests/` and run with the repo's Playwright setup:
+## Tests
+
+From the repository root:
 
 ```powershell
 npx playwright test TankBattle/tests/
 ```
 
-See [DESIGN.md](DESIGN.md) for how the code is put together.
+[DESIGN.md](DESIGN.md) explains how it works. The folder keeps the game's old name.

@@ -45,10 +45,10 @@ interface shows it.
 
 | By field, `n` from 1 | |
 |---|---|
-| Boars | `5 + n` |
-| Speed of a boar | `55 + 3n` units a second; the keeper's is 105 |
-| Seconds between clods | about `1.77 - 0.07n` |
-| Boars at once | 3, then 4 from field 5 and 5 from field 9 |
+| Boars | 6, and one more every other field, up to 12 |
+| Speed of a boar | `56 + 2n` units a second; the keeper's is 105 |
+| Seconds between clods | about `1.73 - 0.03n` |
+| Boars at once | 3, and 4 from field 7 |
 
 **Difficulty** was measured, not guessed. `playField` in the test helpers looks up about
 four times a second, fails to notice one clod in four, and walks to wherever it has a clear

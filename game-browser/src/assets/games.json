@@ -1197,9 +1197,9 @@
     "thumbnail": "games/Sudoku/screenshot.png"
   },
   {
-    "id": "tank-battle",
-    "name": "Tank Battle",
-    "description": "Defend the eagle base and blast every enemy tank",
+    "id": "boar-out-of-the-wood",
+    "name": "Boar out of the Wood",
+    "description": "Guard the vine of Psalm 80 - sling stones at the boars tossing clods through its hedges, over twelve Bible vineyards and a top five to sign",
     "category": "Action",
     "dir": "TankBattle",
     "path": "games/TankBattle/index.html",

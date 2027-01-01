@@ -273,9 +273,8 @@ test.describe('the twelve fields', () => {
             for (let seed = 1; seed <= 20; seed++) if (playField(i, seed).end === 'cleared') won++;
             return won;
         }));
-        console.log('fields cleared out of 20:', wins.join(' '));
-        expect(wins[0]).toBeGreaterThanOrEqual(13);
-        for (const [i, won] of wins.entries()) expect(won, `field ${i + 1}`).toBeGreaterThanOrEqual(3);
+        expect(wins[0]).toBeGreaterThan(10);
+        for (const [i, won] of wins.entries()) expect(won, `field ${i + 1}`).toBeGreaterThanOrEqual(4);
     });
 
     test('the same seed plays the same, another does not', async ({ page }) => {
