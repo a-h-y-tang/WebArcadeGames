@@ -135,7 +135,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Peg Blast | [PegBlast/](PegBlast/) | Complete |
 | Rally-X | [RallyX/](RallyX/) | Complete |
 | Sky Climber | [SkyClimber/](SkyClimber/) | Complete |
-| Robot Arena | [RobotArena/](RobotArena/) | Complete |
+| Dan's Rearguard | [RobotArena/](RobotArena/) | Complete |
 | Scramble | [Scramble/](Scramble/) | Complete |
 | Planet Defender | [PlanetDefender/](PlanetDefender/) | Complete |
 | Canyon Raider | [CanyonRaider/](CanyonRaider/) | Complete |

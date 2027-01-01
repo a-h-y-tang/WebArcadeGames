@@ -1027,8 +1027,8 @@
   },
   {
     "id": "robot-arena",
-    "name": "Robot Arena",
-    "description": "Twin-stick arena shooter - blast robot waves and rescue the scientists",
+    "name": "Dan's Rearguard",
+    "description": "Walk and sling at once: guard the rear of the camp through twelve places and bring in the stragglers",
     "category": "Action",
     "dir": "RobotArena",
     "path": "games/RobotArena/index.html",
