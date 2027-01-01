@@ -94,7 +94,8 @@ function rideCity({ n, slow = 24, idle = false, high = false }) {
         step(1 / 120);
     }
     for (const k of Object.keys(keys)) keys[k] = false;
-    return { crossed: state === 'cleared' || won, lost: 99 - lives, seconds: Math.round(steps / 120), score };
+    const gained = state === 'cleared' && n % EXTRA_LIFE_EVERY === 0 ? 1 : 0;
+    return { crossed: state === 'cleared' || won, lost: 99 + gained - lives, seconds: Math.round(steps / 120), score };
 }
 
 module.exports = { GAME_URL, SETTLE, open, start, advance, place, left, finish, rideCity };

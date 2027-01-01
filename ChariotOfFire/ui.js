@@ -273,13 +273,15 @@ canvas.addEventListener('pointerdown', (e) => {
     dragging = { id: e.pointerId, x: e.clientX, y: e.clientY };
 });
 canvas.addEventListener('pointermove', (e) => {
-    if (!dragging || e.pointerId !== dragging.id || !flying()) return;
-    const scale = W / canvas.clientWidth;
-    const from = steer || chariot;
-    steer = {
-        x: clamp(from.x + (e.clientX - dragging.x) * scale, HALF_SPAN, CITY_W - HALF_SPAN),
-        alt: clamp(from.alt - ((e.clientY - dragging.y) * scale) / ALT_Y, 0, MAX_ALT),
-    };
+    if (!dragging || e.pointerId !== dragging.id) return;
+    if (flying()) {
+        const scale = W / canvas.clientWidth;
+        const from = steer || chariot;
+        steer = {
+            x: clamp(from.x + (e.clientX - dragging.x) * scale, HALF_SPAN, CITY_W - HALF_SPAN),
+            alt: clamp(from.alt - ((e.clientY - dragging.y) * scale) / ALT_Y, 0, MAX_ALT),
+        };
+    }
     dragging.x = e.clientX;
     dragging.y = e.clientY;
 });

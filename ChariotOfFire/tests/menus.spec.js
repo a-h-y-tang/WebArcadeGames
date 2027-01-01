@@ -249,6 +249,39 @@ test.describe('keys', () => {
     });
 });
 
+test.describe('a finger on the board', () => {
+    const finger = (page, type, x, y) => page.evaluate(([name, clientX, clientY]) => {
+        canvas.dispatchEvent(new PointerEvent(name, { pointerId: 7, pointerType: 'touch', clientX, clientY, bubbles: true }));
+    }, [type, x, y]);
+
+    test.beforeEach(async ({ page }) => {
+        await open(page);
+        await start(page);
+        await finger(page, 'pointerdown', 300, 300);
+    });
+
+    test('moved while the game is paused does not throw the chariot about after', async ({ page }) => {
+        await page.evaluate(() => pauseGame());
+        await finger(page, 'pointermove', 380, 200);
+        await page.evaluate(() => resumeGame());
+        await finger(page, 'pointermove', 381, 200);
+        expect(await page.evaluate(() => steer.x - chariot.x)).toBeLessThan(3);
+    });
+
+    test('still steers after a crash, from where the chariot then is', async ({ page }) => {
+        await finger(page, 'pointermove', 340, 300);
+        await page.evaluate(() => crash('Test'));
+        expect(await page.evaluate(() => steer)).toBe(null);
+        await finger(page, 'pointermove', 339, 300);
+        expect(await page.evaluate(() => Math.abs(steer.x - 100))).toBeLessThan(3);
+    });
+
+    test('a second finger on the board changes nothing', async ({ page }) => {
+        await page.evaluate(() => canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 8, pointerType: 'touch', clientX: 400, clientY: 300 })));
+        expect(await page.evaluate(() => steer)).toBe(null);
+    });
+});
+
 test.describe('window sizes', () => {
     for (const [w, h] of [[1920, 1080], [1280, 720], [1024, 600], [800, 480], [640, 480], [600, 400], [600, 900], [320, 568]]) {
         test(`everything fits at ${w}×${h}`, async ({ page }) => {
