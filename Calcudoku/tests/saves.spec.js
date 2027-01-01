@@ -82,6 +82,80 @@ test.describe('the journey', () => {
     });
 });
 
+test.describe('giving up a board', () => {
+    test('a board with numbers on it is given up only at the second press', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await solve(page, 2);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#btn-new')).toHaveText('New journey');
+        await page.locator('#btn-new').dblclick();
+        expect(await page.evaluate(() => [state, leftCount()])).toEqual(['menu', 2]);
+        await expect(page.locator('#btn-new')).toHaveText('Press again to drop this board');
+        await page.waitForTimeout(600); // no longer a double click
+        await page.locator('#btn-new').click();
+        expect(await page.evaluate(() => [state, leftCount()])).toEqual(['playing', 16]);
+    });
+
+    test('so it is with ending the journey, and an empty board needs one press', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await page.evaluate(() => { score = 50; writeNumber(0, 1); goHome(); });
+        await page.locator('#btn-end').click();
+        expect(await page.evaluate(() => state)).toBe('menu');
+        await page.evaluate(() => { resumeJourney(); erase(0); goHome(); });
+        await expect(page.locator('#btn-end')).toHaveText('End and keep score');
+        await page.locator('#btn-end').click();
+        expect(await page.evaluate(() => state)).toBe('over');
+    });
+});
+
+test.describe('two tabs', () => {
+    const second = async (page) => {
+        const other = await page.context().newPage();
+        await open(other);
+        return other;
+    };
+
+    test('a tab left open goes on from where the other has come to', async ({ page }) => {
+        await open(page);
+        await start(page);
+        const other = await second(page);
+        await solve(page);
+        await page.evaluate(() => { nextBoard(); writeNumber(0, 3); });
+        await expect(other.locator('#overlay-score')).toContainText('Joseph’s Corn, 1600 points');
+        await other.locator('#btn-start').click();
+        expect(await other.evaluate(() => [board, score, numbers[0], reached])).toEqual([2, 1600, 3, 2]);
+        await other.evaluate(() => writeNumber(1, 2));
+        await expect(page.locator('#overlay-title')).toBeVisible(); // the first steps back to its menu
+        expect(await page.evaluate(() => state)).toBe('menu');
+    });
+
+    test('a journey is scored once', async ({ page }) => {
+        await open(page);
+        await start(page);
+        await solve(page);
+        await page.evaluate(() => nextBoard());
+        const other = await second(page);
+        await page.evaluate(() => { endJourney(); signScore('Ruth'); });
+        await expect(other.locator('#btn-start')).toHaveText('Start Journey');
+        await expect(other.locator('#btn-end')).toBeHidden();
+        expect(await other.evaluate(() => loadScores().length)).toBe(1);
+    });
+
+    test('a score being signed is not disturbed, and the other journey is found after it', async ({ page }) => {
+        await open(page);
+        const other = await second(page);
+        await page.evaluate(() => { startJourney(1); score = 70; endJourney(); });
+        await start(other);
+        await other.evaluate(() => writeNumber(0, 2));
+        await expect(page.locator('#name-form')).toBeVisible();
+        await page.locator('#btn-home').click();
+        await expect(page.locator('#btn-start')).toHaveText('Continue');
+        expect(await page.evaluate(() => [numbers[0], loadScores()[0].score])).toEqual([2, 70]);
+    });
+});
+
 test.describe('high scores', () => {
     const finish = (page, points) => page.evaluate((s) => { startJourney(1); score = s; endJourney(); }, points);
 

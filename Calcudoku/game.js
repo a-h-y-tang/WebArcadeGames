@@ -132,13 +132,13 @@ function restartBoard() {
 
 /**
  * Takes away every number that is not right or, if none is wrong, reasons its way to
- * one more and sets it for good. Returns what it did: { kind: 'wrong', count } or
+ * one more and sets it for good. Returns what it did: { kind: 'wrong', squares } or
  * what findNumber() found.
  */
 function giveHint() {
     if (state !== 'playing') return null;
     const wrong = numbers.flatMap((v, i) => (v && v !== answer[i] ? [i] : []));
-    const found = wrong.length ? { kind: 'wrong', count: wrong.length } : findNumber(map, numbers);
+    const found = wrong.length ? { kind: 'wrong', squares: wrong } : findNumber(map, numbers);
     if (!found) return null;
 
     remember();
@@ -224,6 +224,9 @@ function saveJourney() {
 
 /** Puts the saved journey back on the board, if there is one that could have happened. */
 function restoreJourney() {
+    underway = false;
+    score = 0;
+    reached = Math.max(reached, loadReached());
     const saved = loadJourney();
     if (!saved || !isBoard(saved.board) || !isCount(saved.score) || saved.score > mostBefore(saved.board)) return;
     loadBoard(saved.board);

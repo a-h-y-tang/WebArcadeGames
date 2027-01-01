@@ -88,9 +88,12 @@ test.describe('hints', () => {
 
     test('names the line that has one place left', async ({ page }) => {
         await start(page);
-        const say = (line) => page.evaluate((l) => hintText({ square: 13, value: 4, line: l }), line);
+        const say = (line) => page.evaluate((l) => hintText({ square: 13, value: 4, line: l, cage: [], other: [] }), line);
         expect(await say(3)).toBe('Row 4, column 2 is 4: it is the only place left for 4 in row 4.');
         expect(await say(5)).toContain('for 4 in column 2.');
+        const longer = (f) => page.evaluate((more) => hintText({ square: 13, value: 4, ...more }), f);
+        expect(await longer({ line: 5, cage: [1, 5], other: [9] })).toBe('Row 4, column 2 is 4, as no other square of column 2 can be: cages rule out rows 1 and 2, and row 3 would go wrong later.');
+        expect(await longer({ line: 3, cage: [], other: [12] })).toBe('Row 4, column 2 is 4, as no other square of row 4 can be: column 1 would go wrong later.');
     });
 
     test('gives each kind of reason in words', async ({ page }) => {
@@ -117,6 +120,16 @@ test.describe('hints', () => {
         });
         expect(found).toEqual([true, 0, 0, 1, 0]);
         await expect(page.locator('#status')).toHaveText('2 numbers were not right, and have been rubbed out.');
+        expect(await page.evaluate(() => selected)).toBe(1);
+    });
+
+    test('says which number was wrong when there is one', async ({ page }) => {
+        await start(page);
+        await page.evaluate(() => { writeNumber(6, (answer[6] % 4) + 1); });
+        await page.keyboard.press('h');
+        await expect(page.locator('#status')).toHaveText('Row 2, column 3 was not right, and has been rubbed out.');
+        expect(await page.evaluate(() => selected)).toBe(6);
+        await expect(page.locator('#live')).toContainText('Row 2, column 3: empty');
     });
 
     test('a hinted number cannot be changed', async ({ page }) => {
@@ -124,26 +137,57 @@ test.describe('hints', () => {
         expect(await page.evaluate(() => { const { square } = giveHint(); return [writeNumber(square, 1), erase(square), undo()]; })).toEqual([false, false, false]);
     });
 
-    test('the reason goes at the next move', async ({ page }) => {
+    test('the reason goes when another square is chosen, or the board changes', async ({ page }) => {
         await start(page);
         await page.locator('#btn-hint').click();
+        await expect(page.locator('#status')).toContainText(/^Row/);
+        await page.evaluate(() => select(selected));
+        await expect(page.locator('#status')).toContainText(/^Row/);
         await page.evaluate(() => select(numbers.indexOf(0)));
+        await expect(page.locator('#status')).toContainText('means that');
+        // A hint that rubs a number out leaves its square chosen and free to write on.
+        await page.evaluate(() => { const i = numbers.indexOf(0); writeNumber(i, (answer[i] % 4) + 1); });
+        await page.locator('#btn-hint').click();
         await expect(page.locator('#status')).toContainText(/^Row/);
         await page.keyboard.press('n');
         await page.keyboard.press('1');
         await expect(page.locator('#status')).not.toContainText(/^Row/);
     });
 
+    test('"the only place left" is said only when it can be seen', async ({ page }) => {
+        const bad = await page.evaluate(() => {
+            const untrue = [];
+            for (let n = 1; n <= 12; n++) {
+                startJourney(n);
+                for (;;) {
+                    const before = numbers.slice();
+                    const found = giveHint();
+                    if (state !== 'playing') break;
+                    if (found.line === undefined) continue;
+                    const open = map.lines[found.line].filter((i) => i !== found.square && !before[i]
+                        && !map.peers[i].some((j) => before[j] === found.value));
+                    const told = [...found.cage, ...found.other];
+                    if (open.sort().join() !== told.sort().join()) untrue.push([n, found, open]);
+                    if (open.length > 0 === hintText(found).includes('only place left')) untrue.push(hintText(found));
+                }
+            }
+            return untrue;
+        });
+        expect(bad).toEqual([]);
+    });
+
     test('the board keeps its size however long the reason is', async ({ page }) => {
-        for (const [width, height] of [[320, 500], [375, 560], [390, 664], [430, 600], [568, 320], [640, 360], [1100, 760]]) {
+        for (const [width, height] of [[320, 500], [375, 560], [390, 664], [430, 600], [568, 320], [600, 480], [640, 360], [1100, 760]]) {
             await page.setViewportSize({ width, height });
-            await start(page, 12);
             const sizes = await page.evaluate(() => {
                 const seen = new Set();
-                while (leftCount() > 1) {
-                    hint();
-                    const { scrollHeight, clientHeight } = document.documentElement;
-                    seen.add(`${canvas.clientWidth}${scrollHeight > clientHeight ? ', scrolls' : ''}`);
+                for (const n of [7, 12]) { // the longest hints for each layout of the number pad
+                    startJourney(n);
+                    while (leftCount() > 1) {
+                        hint();
+                        const { scrollHeight, clientHeight } = document.documentElement;
+                        seen.add(`${canvas.clientWidth}${scrollHeight > clientHeight ? ', scrolls' : ''}`);
+                    }
                 }
                 return [...seen];
             });

@@ -147,11 +147,12 @@ function solveBoard(map) {
 }
 
 /**
- * Reasons from the board to one more number: { square, value, line } if it is the
- * last place for that number in a line (an index into map.lines), or else
- * { square, value, seen, cage, other }, which say what rules out each number that
- * will not go there: its row and column, its cage, or longer reasoning. Null if the
- * board cannot be right.
+ * Reasons from the board to one more number, and says what rules out the rest: what
+ * can be seen, a cage, or longer reasoning. Null if the board cannot be right.
+ *
+ * { square, value, seen, cage, other } lists the numbers that will not go in the square.
+ * { square, value, line, cage, other } is for the last place for a number in a line (an
+ * index into map.lines), and lists the squares it will not go in, but for those seen.
  */
 function findNumber(map, numbers) {
     const can = fromNumbers(map, numbers);
@@ -172,7 +173,16 @@ function findNumber(map, numbers) {
         for (const [line, squares] of map.lines.entries()) {
             for (let value = 1; value <= map.size; value++) {
                 const places = squares.filter((i) => can[i] & bit(value));
-                if (places.length === 1 && !numbers[places[0]]) return { square: places[0], value, line };
+                if (places.length !== 1 || numbers[places[0]]) continue;
+                const [square] = places;
+                const open = squares.filter((i) => i !== square && bySight[i] & bit(value));
+                return {
+                    square,
+                    value,
+                    line,
+                    cage: open.filter((i) => !(byCages[i] & bit(value))),
+                    other: open.filter((i) => byCages[i] & bit(value)),
+                };
             }
         }
         if (!narrow(map, can) || !followCages(map, can)) return null;

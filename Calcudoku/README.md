@@ -55,7 +55,8 @@ Undo and Restart are free, but numbers already written still count. There is no 
 and no way to lose. If something on the board is wrong, a hint takes that away instead.
 
 The journey is saved after every move. **End and keep score** on the menu finishes it
-early. Any board you have reached can be the start of a new journey.
+early. If there are numbers on the board, that and a new journey ask for a second
+press. Any board you have reached can be the start of a new journey.
 
 The best five scores are kept in the browser with the names you give them. Open them
 with **High scores** on the menu.

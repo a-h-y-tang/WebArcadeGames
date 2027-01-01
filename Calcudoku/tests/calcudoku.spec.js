@@ -263,11 +263,28 @@ test.describe('Calcudoku', () => {
             for (const key of ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowDown', 'ArrowRight']) await page.keyboard.press(key);
             expect(await page.evaluate(() => selected)).toBe(9);
             await page.keyboard.press('4');
-            await expect(page.locator('#live')).toHaveText('Row 3, column 2: 4. Cage 12×.');
+            await expect(page.locator('#live')).toHaveText('Row 3, column 2: 4. Cage 12×, with row 3, column 3; row 4, column 3.');
             await page.keyboard.press('Backspace');
-            await expect(page.locator('#live')).toHaveText('Row 3, column 2: empty. Cage 12×.');
+            await expect(page.locator('#live')).toHaveText('Row 3, column 2: empty. Cage 12×, with row 3, column 3; row 4, column 3.');
             await page.keyboard.press('5'); // not on this board
             expect((await board(page))[9]).toBe(0);
+        });
+
+        test('a number set by a hint is read out as one', async ({ page }) => {
+            await start(page);
+            await page.keyboard.press('h');
+            await expect(page.locator('#live')).toContainText(', set by a hint');
+        });
+
+        test('notes from a number pad with Shift, and 0 where it needs Shift', async ({ page }) => {
+            await start(page);
+            const press = (init) => page.evaluate((e) => document.body.dispatchEvent(new KeyboardEvent('keydown', { ...e, bubbles: true })), init);
+            await press({ key: '2', code: 'Numpad2', shiftKey: true });
+            expect([(await board(page))[0], await noted(page, 0)]).toEqual([0, [2]]);
+            await press({ key: '2', code: 'Digit2', shiftKey: true }); // as on a French keyboard
+            expect((await board(page))[0]).toBe(2);
+            await press({ key: 'à', code: 'Digit0' });
+            expect((await board(page))[0]).toBe(0);
         });
 
         test('a mistake and the reason are read out', async ({ page }) => {

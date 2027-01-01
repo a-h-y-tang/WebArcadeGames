@@ -15,10 +15,11 @@ const nameInput = byId('name-input');
 
 let selected = 0;      // the square that is written on
 let noting = false;    // numbers go in as notes
-let note = '';         // what a hint had to say, until the next move
+let note = '';         // what a hint had to say, until the next move or square
 let screen = 'menu';
 let pick = 1;          // the board chosen on the menu
 let best = 0;          // the best saved score, read when a screen opens or closes
+let asked = null;      // the button that has asked to be pressed again
 let signing = false;   // a top five score is waiting for a name
 let heldOver = false;  // a key may still be down from before the screen opened
 
@@ -148,6 +149,9 @@ function showScreen(name) {
     btnStart.hidden = !action;
 
     const menu = name === 'menu';
+    asked = null;
+    btnNew.textContent = reached < 2 ? 'New journey' : 'New journey here';
+    btnEnd.textContent = 'End and keep score';
     btnNew.hidden = !(menu && underway);
     btnEnd.hidden = !(menu && underway && score > 0);
     btnScores.hidden = !menu;
@@ -215,7 +219,7 @@ function keepUnsignedScore() {
 function goHome() {
     keepUnsignedScore();
     if (state === 'cleared') loadBoard(board + 1); // as it was saved
-    if (!underway) score = 0;
+    if (state === 'over') restoreJourney(); // another tab may have begun one
     state = 'menu';
     showScreen('menu');
     refresh();
@@ -223,8 +227,29 @@ function goHome() {
 
 function newJourney() {
     keepUnsignedScore();
+    if (state === 'over') restoreJourney();
     if (underway) signScore(store.get(NAME_KEY)); // the journey left behind
     startJourney(pick);
+}
+
+/** Runs a button that gives up the board in hand, at the second press if it has numbers. */
+function giveUp(button, run) {
+    return (e) => {
+        if (asked === button ? e.detail > 1 : numbers.some((v, i) => v && isFree(i))) {
+            asked = button;
+            button.textContent = 'Press again to drop this board';
+        } else run();
+    };
+}
+
+/** The journey was changed in another tab, or while this page was away: take it from there. */
+function catchUp() {
+    if (state === 'over') return; // goHome and newJourney will
+    const back = state === 'menu' ? screen : 'menu';
+    state = 'menu';
+    restoreJourney();
+    showScreen(back);
+    refresh();
 }
 
 /** The main button of whichever screen is up. */
@@ -238,8 +263,8 @@ function proceed() {
 }
 
 btnStart.addEventListener('click', proceed);
-btnNew.addEventListener('click', newJourney);
-btnEnd.addEventListener('click', endJourney);
+btnNew.addEventListener('click', giveUp(btnNew, newJourney));
+btnEnd.addEventListener('click', giveUp(btnEnd, endJourney));
 btnHome.addEventListener('click', goHome);
 btnScores.addEventListener('click', () => showScreen('scores'));
 btnPrev.addEventListener('click', () => { pick--; showPick(); });
@@ -253,6 +278,8 @@ nameForm.addEventListener('submit', (e) => {
 });
 
 window.addEventListener('pagehide', keepUnsignedScore);
+window.addEventListener('pageshow', (e) => { if (e.persisted) catchUp(); });
+window.addEventListener('storage', (e) => { if (e.key === JOURNEY_KEY || e.key === null) catchUp(); });
 
 // ---------------------------------------------------------------------------
 // Tools
@@ -268,6 +295,7 @@ function use(move, ...given) {
 }
 
 function select(i) {
+    if (i !== selected) note = '';
     selected = i;
     refresh();
     describe();
@@ -287,15 +315,24 @@ function listed(words) {
     return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
 }
 
-function hintText({ kind, count, square, value, line, seen, cage, other }) {
+/** Why a number has one place left in a line, naming the squares that only look open. */
+function placeText(square, value, line, cage, other) {
+    const inRow = line < size;
+    const where = inRow ? `row ${line + 1}` : `column ${line - size + 1}`;
+    if (!cage.length && !other.length) return `${rowColumn(square)} is ${value}: it is the only place left for ${value} in ${where}.`;
+    const places = (list) => `${inRow ? 'column' : 'row'}${list.length > 1 ? 's' : ''} ${listed(list.map((i) => (inRow ? i % size : Math.floor(i / size)) + 1))}`;
+    const why = [];
+    if (cage.length) why.push(`cages rule out ${places(cage)}`);
+    if (other.length) why.push(`${places(other)} would go wrong later`);
+    return `${rowColumn(square)} is ${value}, as no other square of ${where} can be: ${why.join(', and ')}.`;
+}
+
+function hintText({ kind, squares, square, value, line, seen, cage, other }) {
     if (kind === 'wrong') {
-        return count === 1 ? 'A number was not right, and has been rubbed out.' : `${count} numbers were not right, and have been rubbed out.`;
+        return squares.length === 1 ? `${rowColumn(squares[0])} was not right, and has been rubbed out.` : `${squares.length} numbers were not right, and have been rubbed out.`;
     }
+    if (line !== undefined) return placeText(square, value, line, cage, other);
     const found = `${rowColumn(square)} is ${value}: `;
-    if (line !== undefined) {
-        const where = line < size ? `row ${line + 1}` : `column ${line - size + 1}`;
-        return `${found}it is the only place left for ${value} in ${where}.`;
-    }
     const its = map.cageOf[square];
     if (!its.op) return `${found}its clue says so.`;
     const why = [];
@@ -310,9 +347,10 @@ function hint() {
     const found = giveHint();
     if (found && state === 'playing') {
         note = hintText(found);
-        if (found.kind !== 'wrong') selected = found.square;
+        selected = found.kind === 'wrong' ? found.squares[0] : found.square;
     }
     refresh();
+    describe();
 }
 
 const TOOLS = {
@@ -354,9 +392,11 @@ const LETTERS = {
 /** Tells a screen reader about the chosen square. */
 function describe() {
     const what = numbers[selected]
-        ? `${numbers[selected]}${isWrong(selected) ? ', wrong' : ''}`
+        ? `${numbers[selected]}${fixed.has(selected) ? ', set by a hint' : ''}${isWrong(selected) ? ', wrong' : ''}`
         : `empty${notes[selected] ? `, notes ${listed(listBits(notes[selected]))}` : ''}`;
-    byId('live').textContent = `${rowColumn(selected)}: ${what}. Cage ${clueOf(map.cageOf[selected])}.`;
+    const cage = map.cageOf[selected];
+    const rest = cage.squares.filter((i) => i !== selected).map((i) => rowColumn(i).toLowerCase());
+    byId('live').textContent = `${rowColumn(selected)}: ${what}. Cage ${clueOf(cage)}${rest.length ? `, with ${rest.join('; ')}` : ''}.`;
 }
 
 function moveSelected([dr, dc]) {
@@ -366,17 +406,17 @@ function moveSelected([dr, dc]) {
 
 /**
  * The number a key stands for, and whether Shift makes a note of it. On some
- * keyboards the numbers themselves need Shift, so there it does not.
+ * keyboards the numbers above the letters need Shift, so there it does not.
  */
 function readDigit(e) {
-    if (/^[1-9]$/.test(e.key)) return { value: Number(e.key), asNote: noting };
+    if (/^[1-9]$/.test(e.key)) return { value: Number(e.key), asNote: noting || (e.shiftKey && e.code.startsWith('Numpad')) };
     const [, digit] = /^Digit([1-9])$/.exec(e.code) || [];
     return digit ? { value: Number(digit), asNote: noting || e.shiftKey } : null;
 }
 
 document.addEventListener('keydown', (e) => {
     if (state !== 'playing') return;
-    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const key = e.code === 'Digit0' ? '0' : e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (e.ctrlKey || e.metaKey || e.altKey) {
         if (key !== 'z' || e.altKey || e.shiftKey) return;
         TOOLS['btn-undo']();

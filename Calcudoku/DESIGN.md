@@ -68,7 +68,8 @@ notes in its row and column.
    as there are squares takes those numbers from the rest of the line;
 3. and then a number is supposed in a square and struck out if it cannot come right.
 
-The number is set for good, in purple, and the reason is given in words. Undo cannot
+The number is set for good, in purple, and the reason is given in words. They name
+everything that looks open but is not, and whether a cage or longer reasoning shuts it. Undo cannot
 go back past it.
 
 **Scoring.** 100 for each square, half of it for care. Each number written over the
@@ -93,7 +94,7 @@ The board is the largest square its grid row leaves free (`container-type: size`
 no script sizes it. In a short, wide window the figures, number pad and tools move
 beside it. A `ResizeObserver` gives the canvas real device pixels. Mistakes are told by
 shape as well as colour. The line under the board has room for the longest hint, so the
-board never changes size during play. The card after a board waits a moment, so that
+board keeps its size as hints come and go, in any window at least 320 pixels each way. The card after a board waits a moment, so that
 the finished board is seen, and cannot be pressed until it shows.
 
 ## Saves
@@ -105,6 +106,9 @@ the finished board is seen, and cannot be pressed until it shows.
 | `calcudoku-journey` | `{ board, score, written, hints, numbers, notes, fixed }` |
 | `calcudoku-scores` | the top five: `[{ name, score, board }]` |
 | `calcudoku-name` | the last name used |
+
+A tab that sees the journey change in another goes back to its menu and takes the
+journey from there, so an old tab cannot write over newer play or score it twice.
 
 If the browser blocks storage they last as long as the page. Numbers in a save that
 the board cannot hold are dropped, and a score higher than the boards before it could
@@ -121,7 +125,8 @@ one, is kept under the last name used.
 - The canvas was a fixed 336 pixels: blurred on phones, small on desktops. Its cage
   lines were cut in half at the edge.
 - Nothing said why a square was red, or what a clue meant once the menu had gone.
-- Nothing on the board could be read by a screen reader.
+- Nothing on the board could be read by a screen reader. Now each square is spoken with
+  its number or notes, its clue, and the other squares of its cage.
 
 ## Assumptions
 
