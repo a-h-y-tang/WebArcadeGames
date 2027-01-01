@@ -1,26 +1,60 @@
-# Flow
+# Streams in the Desert
 
-A grid logic puzzle. Every level has pairs of coloured dots. Connect each pair
-with a **pipe** so that **no pipes cross** and **every cell is filled**. Solve
-all three levels.
+> For in the wilderness shall waters break out, and streams in the desert.
+> — Isaiah 35:6
+
+A quiet puzzle. Draw a stream from each spring to the other of its colour. Streams
+never cross, and every square must be watered. There are twelve places on the
+journey, from Hagar's well at Beersheba to the desert in bloom, each with a verse
+about water and each with exactly one answer.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Streams in the Desert](screenshot.png)
 
 ## How to play
 
-- **Press and drag** from a coloured dot through adjacent cells to its matching
-  dot to lay a pipe.
-- **Drag back** onto a pipe's previous cell to retract it.
-- Dragging one pipe across another **cuts** the older pipe at the crossing — but
-  you can never route through another colour's dot.
-- Fill the whole board with pipes and connect every pair to solve the level.
+- **Drag** from a spring through the squares to its partner. Each pair has its own
+  mark as well as its own colour.
+- **Drag back** along a stream to take it up again. You can also pick a stream up
+  from any of its squares.
+- Drawing across another stream **cuts** it. Draw back in the same stroke and it
+  mends. You cannot cross a spring.
+- Ground turns green when its stream joins two springs.
 
-| Input | Action |
+| Key | Button | Action |
+|---|---|---|
+| Arrows, then `Space` or `Enter` | | move about the board; begin and end a stream |
+| `U` or `Ctrl`+`Z` | Undo | take back a stroke |
+| `R` | Restart | clear the board, except what hints laid |
+| `H` | Hint | lay one right stream for good |
+| `Esc` or `M` | Menu | leave the board; the journey is kept |
+
+It plays on a phone, upright or sideways, and on any size of window.
+
+## Scoring
+
+| | Points |
 |---|---|
-| Mouse drag | Draw / re-route a pipe |
-| R | Reset the current level |
-| N / Enter | Next level (once solved) |
+| Each square of a stream you drew | 10 |
+| Care, for each stream you drew | 50 |
+| Each stroke over one a stream | −10, from care only |
+| A stream laid by a hint | 0 |
 
-Your fewest-moves best for each level is saved in `localStorage`. Open
-`index.html` in a browser — no build step or server required.
+Undo and Restart are free, but the strokes already made still count. There is no
+clock and no way to lose.
 
-See [DESIGN.md](DESIGN.md) for the mechanics, data structures, and design
-decisions (including why the levels are hand-authored rather than generated).
+The journey is saved after every stroke, so you can close the page and go on later.
+**End and keep score** on the menu finishes it early. Any place you have reached can
+be the start of a new journey.
+
+The best five scores are kept in the browser with the names you give them. Open
+them with **High scores** on the menu.
+
+## Tests
+
+```powershell
+npx playwright test Flow/tests/
+```
+
+[DESIGN.md](DESIGN.md) explains how it works.

@@ -388,8 +388,8 @@
   },
   {
     "id": "flow",
-    "name": "Flow",
-    "description": "Connect dots with paths without crossing",
+    "name": "Streams in the Desert",
+    "description": "Join each pair of springs without crossing, and water every square, through twelve places of the Bible",
     "category": "Puzzle",
     "dir": "Flow",
     "path": "games/Flow/index.html",
