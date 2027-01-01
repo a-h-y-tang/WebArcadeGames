@@ -1,4 +1,4 @@
-// Leaped over a Wall: the picture. Everything is in world coordinates, 1280 by 720; fitCanvas
+// Leaped over a Wall: the picture. Everything is in world coordinates, 1280 by 720; layoutStage
 // in ui.js decides how many dots that is on the screen.
 
 const canvas = document.getElementById('gameCanvas');

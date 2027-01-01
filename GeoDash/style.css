@@ -55,6 +55,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
     white-space: nowrap;
     cursor: pointer;
 }
+.ui-btn:disabled { opacity: 0.4; cursor: default; }
 .ui-btn:hover { filter: brightness(1.3); }
 .ui-btn.sky, .ui-btn.primary { --tint: var(--sky); }
 .ui-btn.green, .ui-btn[aria-pressed="true"] { --tint: var(--green); }
@@ -100,8 +101,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
     padding: 0; border: 0; overflow: hidden; white-space: nowrap; background: none; color: rgba(255, 255, 255, 0.35);
     font-size: calc(var(--ui) * 14px); font-weight: 900; letter-spacing: calc(var(--ui) * 4px);
 }
-#practice-tools { position: absolute; bottom: calc(var(--ui) * 56px); left: calc(var(--ui) * 25px); display: flex; gap: 10px; }
-#practice-tools .ui-btn { min-height: 40px; }
+#practice-tools { position: absolute; bottom: 2px; left: calc(var(--ui) * 25px); display: flex; gap: 10px; }
+#practice-tools .ui-btn { min-height: 36px; }
+/* In practice the marks take the place of the level's name, under the ground and clear of the runner. */
+body.wide.practising #biome-name, body.wide.practising #tang-brand-signature { display: none; }
 kbd { margin-left: 8px; padding: 1px 6px; border: 1px solid currentColor; border-radius: 4px; font: inherit; font-size: 0.85em; }
 #fps-counter { position: absolute; top: calc(var(--ui) * 80px); right: calc(var(--ui) * 25px); color: var(--green); font: calc(var(--ui) * 14px) monospace; }
 
@@ -247,6 +250,13 @@ body.compact.portrait #tap-zone-label {
     display: flex; align-items: center; justify-content: center; bottom: 34px;
     border: 2px dashed rgba(255, 255, 255, 0.15); color: rgba(255, 255, 255, 0.3); font-size: 11px; letter-spacing: 6px;
 }
+
+/* No room under the buttons: the marks take the place of two of them, and the rest gives way. */
+body.compact.short #rotate-hint, body.compact.short #tap-zone-label, body.compact.short #tang-brand-signature, body.small #tang-brand-signature { display: none; }
+body.compact.short.practising #achievements-btn, body.compact.short.practising #shop-btn { display: none; }
+body.compact.short.practising #menu-bar { justify-content: flex-start; right: auto; }
+body.compact.short.practising #practice-tools { top: calc(var(--stage-bottom) + 68px); left: auto; right: 8px; gap: 6px; }
+body.compact.short.practising .ui-btn { padding: 8px 9px; font-size: 11px; letter-spacing: 0; }
 
 @media (max-width: 560px) {
     .overlay { padding: 16px 10px; gap: 12px; }

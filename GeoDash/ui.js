@@ -22,6 +22,7 @@ function make(tag, { className, ...rest } = {}, ...kids) {
 // Under this width the figures do not fit on the picture's corners, and the phone layout takes over.
 const COMPACT_STAGE_W = 560;
 const BAND_TOP = 104, BAND_BOTTOM = 150; // room the phone layout needs above and below the picture
+const CORNERS_W = 470;                   // the least width of window that has room for the figures in its corners
 const MIN_UI_SCALE = 0.72;               // keeps the smallest figures just over 10 px
 // The figures stop shrinking, so a narrow picture sheds buttons. All of them are on the pause menu.
 const TIGHT_STAGE_W = 1000;              // drops practice and checkpoints
@@ -36,7 +37,11 @@ function layoutStage() {
     let w = Math.min(vw, vh * aspect);
     let h = w / aspect;
     let top = (vh - h) / 2;
-    const compact = w < COMPACT_STAGE_W;
+    // The bands are taken from the height the picture leaves. A low window has none to spare, so there
+    // the figures stay in the corners, of the window if the picture is small.
+    const low = vw >= CORNERS_W && vh - h < BAND_TOP + BAND_BOTTOM;
+    const compact = w < COMPACT_STAGE_W && !low;
+    const small = w < COMPACT_STAGE_W && low;
     if (compact) {
         h = Math.min(h, Math.max(80, vh - BAND_TOP - BAND_BOTTOM));
         w = h * aspect;
@@ -49,10 +54,12 @@ function layoutStage() {
     classList.toggle('compact', compact);
     classList.toggle('wide', !compact);
     classList.toggle('portrait', vh > vw);
+    classList.toggle('small', small);
+    classList.toggle('short', compact && vh - top - h < 290);
     classList.toggle('tight', !compact && w < TIGHT_STAGE_W);
     classList.toggle('very-tight', !compact && w < VERY_TIGHT_STAGE_W);
 
-    const layer = compact ? { left: 0, top: 0, w: vw, h: vh } : { left, top, w, h };
+    const layer = compact ? { left: 0, top: 0, w: vw, h: vh } : small ? { left: 0, top, w: vw, h } : { left, top, w, h };
     Object.assign(uiLayer.style, { left: `${layer.left}px`, top: `${layer.top}px`, width: `${layer.w}px`, height: `${layer.h}px` });
     uiLayer.style.setProperty('--stage-top', `${top}px`);
     uiLayer.style.setProperty('--stage-bottom', `${top + h}px`);
@@ -95,6 +102,11 @@ function layPrompt() {
     $('center-prompt').hidden = state.status !== 'ready';
 }
 
+/** From the goal until the result, only the way out to the levels can be pressed. */
+function lockControls(locked) {
+    for (const id of ['pause-btn', 'shop-btn', 'achievements-btn', 'practice-btn', 'auto-chk-btn']) $(id).disabled = locked;
+}
+
 /** Puts the buttons that can be on or off in step with what they stand for. */
 function showSwitches() {
     const { settings } = game;
@@ -128,9 +140,16 @@ function countFrame(now) {
 
 // Notes come one at a time, so that two trophies at once are both seen.
 const notes = [];
-function toast(title, more = '') {
-    notes.push({ title, more });
+function toast(title, more = '', passing = false) {
+    notes.push({ title, more, passing });
     if (notes.length === 1) showNote();
+}
+/** A note about what was just pressed. Only the latest waits its turn, and the same one is not said twice. */
+function hint(title, more) {
+    if (notes.length && notes[0].title === title && notes[0].more === more) return;
+    const waiting = notes.findIndex((n, i) => i > 0 && n.passing);
+    if (waiting > 0) notes.splice(waiting, 1);
+    toast(title, more, true);
 }
 function showNote() {
     const { title, more } = notes[0];
@@ -177,8 +196,11 @@ function closeMenus() {
     if (document.activeElement) document.activeElement.blur();
 }
 
+let listScroll = 0;
+
 /** Opens a menu that leads back to where it was opened from. */
 function visit(name) {
+    if (menu === 'level') listScroll = $('level-list-wrapper').scrollTop;
     if (menu) cameFrom = menu;
     else if (state.status === 'ready') cameFrom = null;
     else if (pause()) cameFrom = 'pause';
@@ -188,18 +210,30 @@ function visit(name) {
 
 function goBack() {
     if (cameFrom) showMenu(cameFrom); else closeMenus();
+    if (menu === 'level') $('level-list-wrapper').scrollTop = listScroll;
+}
+
+/** Opens the list of levels with this one in view. */
+function showLevels(index) {
+    showMenu('level');
+    const list = $('level-list');
+    $('level-list-wrapper').scrollTop = list.children[index].offsetTop - list.children[0].offsetTop - 70;
 }
 
 /** Stops the clock. False if there is nothing to stop. */
 function pause() {
-    if (state.status !== 'running' && state.status !== 'hurt') return false;
+    if (state.status === 'arriving' || state.status === 'won') return false;
     state.paused = true;
     state.holding = false;
     return true;
 }
 
 function togglePause() {
-    if (menu === 'pause') { state.paused = false; closeMenus(); }
+    if (menu === 'pause') {
+        state.paused = false;
+        state.holding = state.status === 'running' && isHeld();
+        closeMenus();
+    }
     else if (!menu && pause()) showMenu('pause');
 }
 
@@ -207,7 +241,6 @@ function togglePause() {
 const nextToClear = () => Math.max(0, game.levels.findIndex((l, i) => l.best < 100 && game.open[i]));
 
 function fillLevels() {
-    openHidden();
     const next = nextToClear();
     setText($('continue-btn'), LEVELS[next].secret ? '▶ PLAY A HIDDEN LEVEL' : `▶ PLAY LEVEL ${next + 1}`);
     $('level-list').replaceChildren(...LEVELS.map((level, i) => {
@@ -226,8 +259,6 @@ function fillLevels() {
                     badge(record.practised, 'prac', 'Cleared in practice'))));
         return card;
     }));
-    const card = $('level-list').children[next];
-    $('level-list-wrapper').scrollTop = next ? card.offsetTop - $('level-list').offsetTop - 60 : 0;
 }
 
 let shopTab = 'skins';
@@ -250,7 +281,7 @@ function buyOrWear(id) {
     const item = SHOP[shopTab].find((i) => i.id === id);
     if (!game.owned[shopTab].includes(id)) {
         if (game.coins < item.cost) {
-            toast(`${item.cost - game.coins} more coins needed`, 'There are three in every level.');
+            hint(`${item.cost - game.coins} more coins needed`, 'There are three in every level.');
             tone(180, 'sawtooth', 0.2);
             return;
         }
@@ -317,6 +348,12 @@ function showResult() {
     showMenu('clear');
 }
 
+/** Goes on from the result. A name that was typed but not saved still counts. */
+function leaveResult(go) {
+    if (!$('name-form').hidden && $('name-input').value.trim()) signScore();
+    go();
+}
+
 function signScore() {
     const { place, points } = state.result;
     saveName($('name-input').value);
@@ -328,16 +365,24 @@ function signScore() {
 
 // --- The run's one control -------------------------------------------------
 
-function pressDown() {
+/** What is pressed just now: keys, 'mouse' and 'touch'. A pause or a fall lets go of the run, not of these. */
+const held = new Set();
+const isHeld = () => held.size > 0;
+
+function pressDown(by = 'script') {
     wakeSound();
     if (menu || state.paused) return;
+    held.add(by);
     if (state.status === 'ready') { state.status = 'running'; layPrompt(); }
     if (state.status !== 'running' && state.status !== 'hurt') return;
     state.holding = true;
     press(state.run);
 }
 
-function letGo() { state.holding = false; }
+function letGo(by = 'script') {
+    held.delete(by);
+    state.holding = state.holding && isHeld();
+}
 
 const isLeapKey = (e) => e.code === 'Space' || e.code === 'ArrowUp' || e.key === ' ' || e.key === 'ArrowUp';
 
@@ -350,7 +395,7 @@ function onKeyDown(e) {
     if (e.key === 'Escape') {
         if (e.repeat) return;
         if (menu === 'pause' || !menu) togglePause();
-        else if (menu === 'clear') leaveLevel();
+        else if (menu === 'clear') leaveResult(leaveLevel);
         else if (menu !== 'level') goBack();
         return;
     }
@@ -362,7 +407,7 @@ function onKeyDown(e) {
     }
     if (isLeapKey(e)) {
         e.preventDefault(); // neither scrolls nor presses the button last clicked
-        if (!e.repeat) pressDown();
+        if (!e.repeat) pressDown(e.code || e.key);
     } else if (e.repeat) {
         return;
     } else if (letter === 'P') togglePause();
@@ -374,25 +419,26 @@ const isControl = (target) => target instanceof Element && !!target.closest('.in
 
 function listenForPresses() {
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', (e) => { if (isLeapKey(e)) letGo(); });
+    window.addEventListener('keyup', (e) => { if (isLeapKey(e)) letGo(e.code || e.key); });
     // The whole window is the control, so the space round the picture counts as well.
-    container.addEventListener('mousedown', (e) => { if (e.button === 0 && !isControl(e.target)) pressDown(); });
-    window.addEventListener('mouseup', letGo);
+    container.addEventListener('mousedown', (e) => { if (e.button === 0 && !isControl(e.target)) pressDown('mouse'); });
+    window.addEventListener('mouseup', (e) => { if (e.button === 0) letGo('mouse'); });
     container.addEventListener('touchstart', (e) => {
         if (isControl(e.target)) return;
         e.preventDefault(); // no mouse events after it, and no scrolling
-        pressDown();
+        pressDown('touch');
     }, { passive: false });
     // A thumb that lifts while the other still presses does not let go.
-    const lifted = (e) => { if (![...e.touches].some((t) => !isControl(t.target))) letGo(); };
+    const lifted = (e) => { if (![...e.touches].some((t) => !isControl(t.target))) letGo('touch'); };
     window.addEventListener('touchend', lifted);
     window.addEventListener('touchcancel', lifted);
 }
 
 /** Nobody is looking: keep what has been done, and wait. */
 function stepAway() {
+    held.clear();
+    state.holding = false;
     if (state.status === 'ready') return;
-    letGo();
     keepBest();
     keep();
     if (!menu) togglePause();
@@ -414,6 +460,7 @@ function clickBrand() {
     }
     keep();
     showCoins();
+    checkTrophies();
 }
 
 const switchSetting = (name) => () => { game.settings[name] = !game.settings[name]; keep(); showSwitches(); wakeSound(); };
@@ -431,9 +478,9 @@ const BUTTONS = {
     'level-select-stats-btn': () => visit('stats'), 'level-select-settings-btn': () => visit('settings'), 'level-select-scores-btn': () => visit('scores'),
     'close-shop': goBack, 'close-achievements': goBack, 'close-settings': goBack, 'close-stats': goBack, 'close-scores': goBack,
     'continue-btn': () => openLevelAt(nextToClear()),
-    'clear-next-btn': () => openLevelAt(state.level.index + 1),
-    'clear-again-btn': () => openLevelAt(state.level.index),
-    'clear-levels-btn': leaveLevel,
+    'clear-next-btn': () => leaveResult(() => openLevelAt(state.level.index + 1)),
+    'clear-again-btn': () => leaveResult(() => openLevelAt(state.level.index)),
+    'clear-levels-btn': () => leaveResult(leaveLevel),
     'toggle-sound-btn': switchSetting('sound'), 'toggle-particles-btn': switchSetting('sparks'), 'toggle-fps-btn': switchSetting('fps'),
     'rotate-hint': () => document.body.classList.add('hint-dismissed'),
     'tang-brand-signature': clickBrand,
@@ -454,7 +501,7 @@ function listenForButtons() {
         const index = Number(card.dataset.level);
         if (game.open[index]) { openLevelAt(index); return; }
         const { coins, clear } = LEVELS[index].lock;
-        toast('Still locked', coins ? `Have ${coins} coins at once to open it.` : `Clear Level ${clear} to open it.`);
+        hint('Still locked', coins ? `Have ${coins} coins at once to open it.` : `Clear Level ${clear} to open it.`);
         tone(140, 'sawtooth', 0.2);
     });
     $('shop-tabs').addEventListener('click', (e) => {
@@ -495,5 +542,6 @@ listenForButtons();
 layoutStage();
 openLevelAt(0);
 showSwitches();
-showMenu('level');
+checkTrophies();
+showLevels(nextToClear());
 requestAnimationFrame((now) => { last = now; frame(now); });

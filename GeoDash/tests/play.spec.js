@@ -333,7 +333,7 @@ test.describe('saves', () => {
         await open(page, { [SAVE]: {
             coins: 77, equipped: { skins: 'gold', trails: 'fire', deaths: 'pixel' },
             stats: [{ prog: 100, noChk: false, prac: true }, { prog: 42, noChk: false, prac: false }],
-            unlockedSecrets: ['VOID SINGULARITY'], unlockedAchievements: ['level_1'], totalJumps: 12, totalDeaths: 9,
+            unlockedSecrets: ['VOID SINGULARITY'], unlockedAchievements: ['level_1', 'practice', 'first_death'], totalJumps: 12, totalDeaths: 9,
             settings: { volume: 0.5, particles: false, showFPS: false, musicEnabled: false },
             unlockedSkins: ['cyan', 'gold'], unlockedTrails: ['classic', 'fire'], unlockedDeaths: ['explode', 'pixel'],
         } });

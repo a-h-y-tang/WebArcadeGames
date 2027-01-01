@@ -49,7 +49,7 @@ level upside down, and **»** and **«** gates change the pace.
 |---|---|
 | Clearing a level, outside practice | 1,000 for the first, 50 more for each after it, 6,000 for a hidden one |
 | Each coin | 200 |
-| Never going back to a checkpoint | 1,000 |
+| The run that clears it began at the start, not at a checkpoint | 1,000 |
 | Each fall | −100, up to half of what the level is worth |
 
 The five best scores are kept in your browser. If yours is one of them you can
@@ -58,7 +58,8 @@ sign it. See them any time with **High scores** on the home screen.
 ## Help along the way
 
 - **Checkpoints** can be turned off, if you would rather run for the bonus.
-- **Practice** lets you set your own marks anywhere. It earns a badge and its
+- **Practice** lets you set your own marks, on the ground or, in Wind, Lightning and
+  Cloud, in the air. It earns a badge and its
   coins, but no score.
 - **Coins** buy looks, trails and falls in the shop, and open some of the hidden
   levels. Nothing you buy makes a level easier.

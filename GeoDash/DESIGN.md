@@ -70,7 +70,7 @@ Clearing a level outside practice gives a score.
 |---|---|
 | The level | 1,000 for level 1 and 50 more for each after it; 6,000 for a hidden one |
 | Each coin | +200 |
-| Never went back to a checkpoint | +1,000 |
+| The run that clears it began at the start, not at a checkpoint | +1,000 |
 | Each fall since the level was opened | −100, but never more than half of what the level is worth |
 
 The best five are kept with the name and the level, and are opened from the home
@@ -114,8 +114,8 @@ pause and cannot reach into another level.
 
 `layoutStage()` gives the picture the largest 16:9 box that fits. From 560 px
 across, the figures sit on its corners. Under that, on an upright phone, they use
-the space above and below it, and the rest of the screen is a tap zone. Narrower
-boxes drop buttons that are also on the pause menu. The canvas has as many dots
+the space above and below it, and the rest of the screen is a tap zone. A window too low to spare that space keeps the
+figures in its corners. Narrower boxes drop buttons that are also on the pause menu. The canvas has as many dots
 as the box shows, up to 1920 across.
 
 ### What is stored
@@ -138,6 +138,7 @@ until it is closed.
 - A fall counted down on a timer that went off in the next level opened.
 - Opening the trophies during a run lost the run.
 - A held key turned the hail over and over; a held finger did not.
+- A press in hail just before it landed was lost. It now counts on landing, as in run.
 - The gate into lightning hurt anyone who was on the ground.
 - Leaving a level threw away the best percentage of that run.
 - The "Photon Stream" trail cost 15 coins and drew nothing.
@@ -152,6 +153,7 @@ until it is closed.
 
 - `rules.spec.js`: the levels, the solver's proof, and how each mode moves. No page.
 - `play.spec.js`: clearing, scores, falls, keys, menus and saves.
+- `review.spec.js`: cases found in review.
 - `screen.spec.js`: the picture, the figures and the menus at many window sizes.
 - `wall.touch.spec.js`: the same by touch on a phone.
 

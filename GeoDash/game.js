@@ -87,6 +87,7 @@ function checkTrophies() {
     const won = Object.keys(earned).filter((id) => earned[id] && !game.trophies.includes(id));
     won.forEach(award);
     if (won.length) checkTrophies(); // the coins they bring may win another
+    else openHidden();
 }
 
 /** Opens the hidden levels whose time has come. */
@@ -126,6 +127,7 @@ function resetLevel() {
     });
     placeRunner();
     layPrompt();
+    lockControls(false);
 }
 
 function openLevelAt(index) {
@@ -161,7 +163,10 @@ function setCheckpoints(on) {
 function addMark() {
     if (!state.practice || !isPlaying()) return;
     const { run } = state;
-    if ((run.mode === 'run' || run.mode === 'hail') && !run.grounded) return; // only from a footing
+    if ((run.mode === 'run' || run.mode === 'hail') && !run.grounded) {
+        hint('Not in the air', 'Set the mark while you are on the ground.');
+        return;
+    }
     state.marks.push(save(run));
     tone(1000, 'sine', 0.1);
 }
@@ -188,6 +193,7 @@ function riseAgain() {
     state.attempts++;
     state.status = 'running';
     placeRunner();
+    state.holding = isHeld();
 }
 
 /** The goal is reached. It is paid and scored at once, so that leaving before the cheering is over loses nothing. */
@@ -195,6 +201,7 @@ function arrive() {
     const { level, run, practice, usedCheckpoint } = state;
     const record = game.levels[level.index];
     state.status = 'arriving';
+    lockControls(true);
     state.wait = ARRIVE_TIME;
     state.holding = false;
     const coins = run.coins.size;
@@ -209,7 +216,6 @@ function arrive() {
         const points = scoreFor(level, { coins, falls: state.attempts - 1, usedCheckpoint });
         state.result = { coins, points, place: addScore(loadName(), points.total, level.index + 1) };
     }
-    openHidden();
     keep();
     checkTrophies();
     showCoins();
@@ -227,7 +233,7 @@ function leaveLevel() {
     keep();
     state.paused = false;
     resetLevel();
-    showMenu('level');
+    showLevels(state.level.index);
 }
 
 // --- Time ------------------------------------------------------------------
@@ -262,6 +268,7 @@ function tickGame() {
         if (run.over === 'goal') arrive();
         else if (run.over === 'hurt') stumble();
     } else if (state.status !== 'ready') {
+        state.before = { scroll: run.scroll, y: run.y }; // the course stands still
         state.wait -= TICK;
         if (state.wait <= 0) {
             if (state.status === 'hurt') riseAgain();
