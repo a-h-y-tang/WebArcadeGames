@@ -77,6 +77,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Ultimate Tic-Tac-Toe | [UltimateTicTacToe/](UltimateTicTacToe/) | Complete |
 | Mancala | [Mancala/](Mancala/) | Complete |
 | Xonix | [Xonix/](Xonix/) | Complete |
+| Pearl of Great Price | [PearlOfGreatPrice/](PearlOfGreatPrice/) | Complete |
 | Sudoku | [Sudoku/](Sudoku/) | Complete |
 | Balm in Gilead | [PillDrop/](PillDrop/) | Complete |
 | Road Racer | [RoadRacer/](RoadRacer/) | Complete |
