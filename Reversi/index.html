@@ -2,42 +2,80 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Reversi</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Two Great Lights</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Reversi</h1>
+    <main class="wrap" id="wrap">
+        <header class="hud">
+            <div class="stat" id="chip-sun"><span class="label">Suns</span><strong id="sun-score">2</strong></div>
+            <div class="stat"><span class="label">Sky</span><strong id="sky">1/12</strong></div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Tries</span><strong id="tries">3</strong></div>
+            <div class="stat" id="chip-moon"><span class="label">Moons</span><strong id="moon-score">2</strong></div>
+        </header>
+        <p id="sky-name"></p>
+        <canvas id="canvas" role="img" aria-label="The board of suns and moons"></canvas>
+        <p id="tip"></p>
+        <div class="tools">
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-hint" type="button">Hint</button>
+            <button id="btn-restart" type="button">Restart</button>
+            <button id="btn-menu" type="button">Menu</button>
+        </div>
+        <footer class="help">
+            <span><kbd>↑↓←→</kbd> <kbd>Enter</kbd> play</span>
+            <span><kbd>U</kbd> undo</span>
+            <span><kbd>H</kbd> hint</span>
+            <span><kbd>R</kbd> restart</span>
+            <span><kbd>M</kbd> menu</span>
+        </footer>
+    </main>
 
-        <div id="scoreboard">
-            <div class="score-chip black" id="chip-black">
-                <span class="disc-icon black"></span>
-                <span class="score-num" id="black-score">2</span>
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-text">
+        <div class="card">
+            <h1 id="overlay-title">Two Great Lights</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-text"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Stargazer" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Sky</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous sky">◀</button>
+                <strong id="pick-name" aria-live="polite"></strong>
+                <button id="btn-next" type="button" aria-label="Next sky">▶</button>
             </div>
-            <div id="status">
-                <div id="turn-indicator">Black's turn</div>
-                <div id="message"></div>
-            </div>
-            <div class="score-chip white" id="chip-white">
-                <span class="score-num" id="white-score">2</span>
-                <span class="disc-icon white"></span>
+            <button id="btn-start" type="button" class="primary">Begin</button>
+            <div class="actions">
+                <button id="btn-two" type="button">Two players</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-help" type="button">How to play</button>
+                <button id="btn-end" type="button" hidden>End journey</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
         </div>
-
-        <div id="board-wrap">
-            <canvas id="canvas" width="480" height="480"></canvas>
-        </div>
-
-        <div id="controls">
-            <button id="new-game">New Game</button>
-        </div>
-        <p id="hint">You are <strong>black</strong>. Click a highlighted square to play · R for a new game</p>
     </div>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <script src="rules.js"></script>
+    <script src="skies.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({ say: [[/\s*·\s*R for a new game/g, ''], [/Click/g, 'Tap'], [/click/g, 'tap']] });
+        // The game sizes its own board (see fitBoard) and has its own buttons.
+        TouchControls.init({ fit: false, hide: '.help' });
     </script>
 </body>
 </html>

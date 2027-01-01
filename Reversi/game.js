@@ -1,331 +1,309 @@
-/* Reversi (Othello) — classic disc-flipping board game on an HTML5 canvas.
- *
- * The human plays black, a deterministic heuristic AI plays white. All game
- * logic lives in the `game` object exposed on `window` so the Playwright suite
- * can drive it deterministically. Turn / pass / game-over are always derived
- * from the board, never stored as a flag that could drift. */
+// Two Great Lights: the game being played, and the journey it belongs to.
+// The rules are in rules.js. What this file needs from the page it calls from
+// ui.js: render(), animate(), say() and showScreen().
 
-const N = 8;          // board size
-const CELL = 60;      // pixels per cell
-const EMPTY = 0, BLACK = 1, WHITE = 2;
+const POINTS = { win: 100, sky: 20, disc: 10, help: -30, least: 50 };
 
-const DIRS = [
-    [-1, -1], [-1, 0], [-1, 1],
-    [0, -1],           [0, 1],
-    [1, -1],  [1, 0],  [1, 1],
-];
+// Waits in ms: before the moon answers, before it answers again when you have
+// had to miss a turn, and before the result covers the board.
+const pace = { reply: 800, pass: 1700, result: 1500 };
 
-// Positional weights for the AI: corners are gold, cells next to empty corners
-// are traps.
-const WEIGHTS = [
-    [120, -20,  20,   5,   5,  20, -20, 120],
-    [-20, -40,  -5,  -5,  -5,  -5, -40, -20],
-    [ 20,  -5,  15,   3,   3,  15,  -5,  20],
-    [  5,  -5,   3,   3,   3,   3,  -5,   5],
-    [  5,  -5,   3,   3,   3,   3,  -5,   5],
-    [ 20,  -5,  15,   3,   3,  15,  -5,  20],
-    [-20, -40,  -5,  -5,  -5,  -5, -40, -20],
-    [120, -20,  20,   5,   5,  20, -20, 120],
-];
+let journey = null;    // { sky, score, tries, helps, board, turn, ended }, or null
+let twoPlayers = false;
+let paused = true;     // a menu covers the board
+let result = null;     // how the last game ended, for the result screen
+let timer = 0;
 
-const AI_DELAY = 420; // ms pause before the AI replies
+const START = { cells: parseSky(PLAIN_EIGHT).cells, turn: SUN };
 
-// --- DOM ---
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const blackScoreEl = document.getElementById('black-score');
-const whiteScoreEl = document.getElementById('white-score');
-const turnEl = document.getElementById('turn-indicator');
-const messageEl = document.getElementById('message');
-const chipBlack = document.getElementById('chip-black');
-const chipWhite = document.getElementById('chip-white');
-const newGameBtn = document.getElementById('new-game');
-
-// -------------------------------------------------------------------------
-// Pure helpers (operate on an explicit board so they are easy to reason about)
-// -------------------------------------------------------------------------
-function inBounds(r, c) {
-    return r >= 0 && r < N && c >= 0 && c < N;
-}
-
-function other(player) {
-    return player === BLACK ? WHITE : BLACK;
-}
-
-function emptyBoard() {
-    return Array.from({ length: N }, () => Array(N).fill(EMPTY));
-}
-
-// Discs that placing `player` at (r,c) would flip. Empty array => illegal.
-function capturesOn(board, r, c, player) {
-    if (!inBounds(r, c) || board[r][c] !== EMPTY) return [];
-    const opp = other(player);
-    const flips = [];
-    for (const [dr, dc] of DIRS) {
-        const line = [];
-        let nr = r + dr, nc = c + dc;
-        while (inBounds(nr, nc) && board[nr][nc] === opp) {
-            line.push([nr, nc]);
-            nr += dr; nc += dc;
-        }
-        if (line.length && inBounds(nr, nc) && board[nr][nc] === player) {
-            flips.push(...line);
-        }
-    }
-    return flips;
-}
-
-function legalMovesOn(board, player) {
-    const moves = [];
-    for (let r = 0; r < N; r++)
-        for (let c = 0; c < N; c++)
-            if (board[r][c] === EMPTY && capturesOn(board, r, c, player).length)
-                moves.push([r, c]);
-    return moves;
-}
-
-function countOn(board) {
-    let black = 0, white = 0;
-    for (let r = 0; r < N; r++)
-        for (let c = 0; c < N; c++) {
-            if (board[r][c] === BLACK) black++;
-            else if (board[r][c] === WHITE) white++;
-        }
-    return { black, white };
-}
-
-// -------------------------------------------------------------------------
-// Game object
-// -------------------------------------------------------------------------
 const game = {
-    board: emptyBoard(),
-    currentPlayer: BLACK,
-    state: 'playing', // 'playing' | 'gameover'
-    winner: null,     // null | 'black' | 'white' | 'draw'
+    size: 8,
+    cells: START.cells.slice(),
+    currentPlayer: SUN,
+    state: 'idle',     // 'idle' | 'playing' | 'gameover'
+    winner: null,      // null | 'sun' | 'moon' | 'draw'
+    past: [],          // { cells, turn } before each move, for undo
+    last: -1,          // the cell last played on
+    hint: null,        // [r, c]
+    notice: '',        // a missed turn
 
-    reset() {
-        this.board = emptyBoard();
-        this.board[3][3] = WHITE;
-        this.board[4][4] = WHITE;
-        this.board[3][4] = BLACK;
-        this.board[4][3] = BLACK;
-        this.currentPlayer = BLACK;
-        this.state = 'playing';
-        this.winner = null;
-        afterChange();
+    /** The squares as rows, for reading only. */
+    get board() {
+        return Array.from({ length: this.size }, (_, r) =>
+            Array.from({ length: this.size }, (__, c) => this.cells[cellIndex(r, c)]));
     },
 
     scores() {
-        return countOn(this.board);
+        const counts = count(this.cells);
+        return { sun: counts[SUN], moon: counts[MOON] };
     },
 
-    legalMoves(player) {
-        return legalMovesOn(this.board, player);
+    legalMoves(side) {
+        return movesFor(this.cells, side).map(cellPlace);
     },
 
-    isLegalMove(r, c, player) {
-        return capturesOn(this.board, r, c, player).length > 0;
+    isLegalMove(r, c, side) {
+        return onBoard(r, c) && canPlay(this.cells, cellIndex(r, c), side);
     },
 
-    // Apply a move for the current player. Returns true if it was legal.
+    /** Plays for whoever's turn it is. Returns false, changing nothing, if it is not allowed. */
     play(r, c) {
-        if (this.state !== 'playing') return false;
-        const player = this.currentPlayer;
-        const flips = capturesOn(this.board, r, c, player);
-        if (!flips.length) return false;
-        this.board[r][c] = player;
-        for (const [fr, fc] of flips) this.board[fr][fc] = player;
-        advanceTurn(this);
-        afterChange();
+        const side = this.currentPlayer;
+        if (this.state !== 'playing' || !this.isLegalMove(r, c, side)) return false;
+        this.past.push({ cells: this.cells.slice(), turn: side });
+        const i = cellIndex(r, c);
+        const flips = applyMove(this.cells, i, side);
+        this.last = i;
+        this.hint = null;
+        animate(i, flips, side);
+        say(`${sideName(side)} on ${squareName(r, c)}, turning ${flips.length}.`);
+        passTurn(nextSide(this.cells, side), other(side));
         return true;
     },
 
-    // The white AI chooses and plays its best move.
+    /** The computer plays the moon's best move, as well as this sky lets it. */
     aiMove() {
-        if (this.state !== 'playing' || this.currentPlayer !== WHITE) return false;
-        const moves = this.legalMoves(WHITE);
-        if (!moves.length) return false;
-        let best = null, bestScore = -Infinity;
-        for (const [r, c] of moves) { // scan order => deterministic tie-break
-            const score = WEIGHTS[r][c] + capturesOn(this.board, r, c, WHITE).length;
-            if (score > bestScore) { bestScore = score; best = [r, c]; }
-        }
-        return this.play(best[0], best[1]);
+        if (this.state !== 'playing' || this.currentPlayer !== MOON || twoPlayers) return false;
+        const i = bestMove(this.cells, MOON, SKIES[journey.sky - 1].skill, Math.random);
+        return this.play(...cellPlace(i));
     },
 
-    // Test hook: install an arbitrary position and whose turn it is, then
-    // normalise (auto-pass / detect game over) exactly as real play would.
-    setBoard(grid, currentPlayer) {
-        this.board = grid.map((row) => row.slice());
-        this.currentPlayer = currentPlayer;
-        this.state = 'playing';
-        this.winner = null;
-        normaliseMover(this);
-        afterChange();
+    reset() { restart(); },
+
+    /** Sets up any position, for tests. If the side to move cannot, its turn is missed. */
+    setBoard(grid, side) {
+        this.size = grid.length;
+        this.cells.fill(CLOUD);
+        grid.forEach((row, r) => row.forEach((v, c) => { this.cells[cellIndex(r, c)] = v; }));
+        begin(side);
+        const next = canMove(this.cells, side) ? side : nextSide(this.cells, side);
+        passTurn(next, side);
     },
 };
 
 window.game = game;
-window.EMPTY = EMPTY;
-window.BLACK = BLACK;
-window.WHITE = WHITE;
 
-// After a move, hand the turn to whoever can move; end the game if nobody can.
-function advanceTurn(g) {
-    const opp = other(g.currentPlayer);
-    if (legalMovesOn(g.board, opp).length) {
-        g.currentPlayer = opp;
-    } else if (legalMovesOn(g.board, g.currentPlayer).length) {
-        // Opponent passes; same player moves again.
-    } else {
-        endGame(g);
-    }
+const onBoard = (r, c) => r >= 0 && c >= 0 && r < game.size && c < game.size;
+const canMove = (cells, side) => movesFor(cells, side).length > 0;
+const squareName = (r, c) => 'abcdefgh'[c] + (r + 1);
+const sideName = (side) => (side === SUN ? 'Sun' : 'Moon');
+
+/** Whether the person at the screen is to move. */
+function yourTurn() {
+    return game.state === 'playing' && !paused && (twoPlayers || game.currentPlayer === SUN);
 }
 
-// Ensure the nominated mover actually has a move; otherwise pass or end.
-function normaliseMover(g) {
-    if (legalMovesOn(g.board, g.currentPlayer).length) return;
-    const opp = other(g.currentPlayer);
-    if (legalMovesOn(g.board, opp).length) {
-        g.currentPlayer = opp;
-    } else {
-        endGame(g);
-    }
+// ---------------------------------------------------------------------------
+// Turns
+// ---------------------------------------------------------------------------
+
+/** Clears what belonged to the last game. The cells are already in place. */
+function begin(side) {
+    clearTimeout(timer);
+    Object.assign(game, { currentPlayer: side, state: 'playing', winner: null, past: [], last: -1, hint: null, notice: '' });
+    result = null;
+    animate(-1, []);
 }
 
-function endGame(g) {
-    g.state = 'gameover';
-    const { black, white } = countOn(g.board);
-    g.winner = black > white ? 'black' : white > black ? 'white' : 'draw';
-}
-
-// -------------------------------------------------------------------------
-// Rendering
-// -------------------------------------------------------------------------
-function render() {
-    // Felt board.
-    ctx.fillStyle = '#1f6b41';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Grid lines.
-    ctx.strokeStyle = '#12472b';
-    ctx.lineWidth = 2;
-    for (let i = 0; i <= N; i++) {
-        ctx.beginPath();
-        ctx.moveTo(i * CELL, 0); ctx.lineTo(i * CELL, canvas.height); ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(0, i * CELL); ctx.lineTo(canvas.width, i * CELL); ctx.stroke();
+/** Gives the turn to `next`, or ends the game if it is 0. `due` should have been next. */
+function passTurn(next, due) {
+    game.notice = '';
+    if (!next) {
+        finish();
+        return;
     }
-
-    // Legal-move hints for the human (black) player.
-    if (game.state === 'playing' && game.currentPlayer === BLACK) {
-        ctx.fillStyle = 'rgba(20, 20, 20, 0.28)';
-        for (const [r, c] of game.legalMoves(BLACK)) {
-            ctx.beginPath();
-            ctx.arc(c * CELL + CELL / 2, r * CELL + CELL / 2, 7, 0, Math.PI * 2);
-            ctx.fill();
-        }
+    game.currentPlayer = next;
+    if (next !== due) {
+        if (twoPlayers) game.notice = `${sideName(due)} has no move. ${sideName(next)} goes again.`;
+        else game.notice = due === MOON ? 'The moon has no move. You go again.' : 'You have no move. The moon goes again.';
+        say(game.notice);
     }
-
-    // Discs.
-    for (let r = 0; r < N; r++)
-        for (let c = 0; c < N; c++)
-            if (game.board[r][c] !== EMPTY) drawDisc(r, c, game.board[r][c]);
-}
-
-function drawDisc(r, c, colour) {
-    const cx = c * CELL + CELL / 2;
-    const cy = r * CELL + CELL / 2;
-    const radius = CELL / 2 - 6;
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    const grad = ctx.createRadialGradient(
-        cx - radius * 0.35, cy - radius * 0.35, radius * 0.2,
-        cx, cy, radius
-    );
-    if (colour === BLACK) {
-        grad.addColorStop(0, '#5a5a5a');
-        grad.addColorStop(1, '#080808');
-    } else {
-        grad.addColorStop(0, '#ffffff');
-        grad.addColorStop(1, '#c2c9c4');
-    }
-    ctx.fillStyle = grad;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-}
-
-// -------------------------------------------------------------------------
-// HUD
-// -------------------------------------------------------------------------
-function updateHUD() {
-    const { black, white } = game.scores();
-    blackScoreEl.textContent = String(black);
-    whiteScoreEl.textContent = String(white);
-
-    chipBlack.classList.toggle('active',
-        game.state === 'playing' && game.currentPlayer === BLACK);
-    chipWhite.classList.toggle('active',
-        game.state === 'playing' && game.currentPlayer === WHITE);
-
-    if (game.state === 'gameover') {
-        turnEl.textContent = 'Game over';
-        messageEl.textContent =
-            game.winner === 'black' ? 'You win!' :
-            game.winner === 'white' ? 'White wins' : 'Draw';
-    } else {
-        turnEl.textContent = game.currentPlayer === BLACK
-            ? "Black's turn" : 'White is thinking…';
-        messageEl.textContent = '';
-    }
-}
-
-function afterChange() {
-    updateHUD();
+    keepBoard();
+    awaitMoon();
     render();
 }
 
-// -------------------------------------------------------------------------
-// Turn driving (UI layer): human clicks, then the AI replies after a pause.
-// -------------------------------------------------------------------------
-function runAiTurn() {
-    if (game.state !== 'playing' || game.currentPlayer !== WHITE) return;
-    game.aiMove();
-    afterChange();
-    // If the human has no move, white keeps going after another pause.
-    if (game.state === 'playing' && game.currentPlayer === WHITE) {
-        setTimeout(runAiTurn, AI_DELAY);
-    }
+/** The moon answers after a pause, unless a menu is open. */
+function awaitMoon() {
+    clearTimeout(timer);
+    if (game.state !== 'playing' || paused || twoPlayers || game.currentPlayer !== MOON) return;
+    timer = setTimeout(() => game.aiMove(), game.notice ? pace.pass : pace.reply);
 }
 
-function scheduleAi() {
-    if (game.state === 'playing' && game.currentPlayer === WHITE) {
-        setTimeout(runAiTurn, AI_DELAY);
-    }
+/** A person plays here. */
+function choose(r, c) {
+    return yourTurn() && game.play(r, c);
 }
 
-// -------------------------------------------------------------------------
-// Input
-// -------------------------------------------------------------------------
-canvas.addEventListener('click', (e) => {
-    if (game.state !== 'playing' || game.currentPlayer !== BLACK) return;
-    const rect = canvas.getBoundingClientRect();
-    const c = Math.floor((e.clientX - rect.left) / CELL);
-    const r = Math.floor((e.clientY - rect.top) / CELL);
-    if (!inBounds(r, c)) return;
-    if (game.play(r, c)) scheduleAi();
-});
+// ---------------------------------------------------------------------------
+// Help
+// ---------------------------------------------------------------------------
 
-document.addEventListener('keydown', (e) => {
-    if (e.key.toLowerCase() === 'r') game.reset();
-});
+function chargeHelp() {
+    if (!twoPlayers) journey.helps++;
+}
 
-newGameBtn.addEventListener('click', () => game.reset());
+/** The last position in which it was a person's turn, or -1. */
+function undoPoint() {
+    return game.past.findLastIndex((p) => twoPlayers || p.turn === SUN);
+}
 
-// -------------------------------------------------------------------------
-// Boot
-// -------------------------------------------------------------------------
-game.reset();
+function canUndo() {
+    return game.state === 'playing' && !paused && undoPoint() >= 0;
+}
+
+function goTo(position) {
+    game.cells = position.cells.slice();
+    Object.assign(game, { currentPlayer: position.turn, last: -1, hint: null, notice: '' });
+    animate(-1, []);
+    keepBoard();
+    awaitMoon();
+    render();
+}
+
+function undo() {
+    if (!canUndo()) return;
+    chargeHelp();
+    const at = undoPoint();
+    const position = game.past[at];
+    game.past.length = at;
+    goTo(position);
+    say('Move taken back.');
+}
+
+function showHint() {
+    if (!yourTurn() || game.hint) return;
+    chargeHelp();
+    const i = bestMove(game.cells, game.currentPlayer, HINT_SKILL, Math.random);
+    game.hint = cellPlace(i);
+    keepBoard();
+    say(`Hint: ${squareName(...game.hint)}.`);
+    render();
+}
+
+/** Back to the start of this game. It can be undone, so a slip of the finger is no loss. */
+function restart() {
+    if (game.state !== 'playing' || paused) return;
+    const fresh = twoPlayers ? START : { cells: parseSky(SKIES[journey.sky - 1].map).cells, turn: SUN };
+    if (fresh.cells.every((v, i) => v === game.cells[i])) return;
+    chargeHelp();
+    game.past.push({ cells: game.cells.slice(), turn: game.currentPlayer });
+    goTo(fresh);
+    say('Started again.');
+}
+
+// ---------------------------------------------------------------------------
+// The journey
+// ---------------------------------------------------------------------------
+
+/** Points for a win: more for later skies and wider margins, fewer for each hint or undo. */
+function winPoints(sky, margin, helps) {
+    return Math.max(POINTS.least, POINTS.win + POINTS.sky * sky + POINTS.disc * margin + POINTS.help * helps);
+}
+
+function newJourney(sky) {
+    journey = { sky, score: 0, tries: TRIES, helps: 0 };
+    playSky();
+}
+
+/** Opens the journey's sky, taking up the saved position if there is one. */
+function playSky() {
+    const { size, cells } = parseSky(SKIES[journey.sky - 1].map);
+    twoPlayers = false;
+    paused = false;
+    game.size = size;
+    game.cells = journey.board ? Int8Array.from(journey.board, Number) : cells;
+    begin(journey.board ? journey.turn : SUN);
+    hideOverlay();
+    keepBoard();
+    awaitMoon();
+    render();
+}
+
+function playTwo() {
+    twoPlayers = true;
+    paused = false;
+    game.size = 8;
+    game.cells = START.cells.slice();
+    begin(START.turn);
+    hideOverlay();
+    render();
+}
+
+/** Saves the position after every move, so a journey survives the page closing. */
+function keepBoard() {
+    if (twoPlayers || !journey) return;
+    journey.board = game.cells.join('');
+    journey.turn = game.currentPlayer;
+    saveJourney(journey);
+}
+
+/** The game is over. What it does to the journey is saved at once; the screen follows. */
+function finish() {
+    clearTimeout(timer);
+    const { sun, moon } = game.scores();
+    game.state = 'gameover';
+    game.winner = sun > moon ? 'sun' : moon > sun ? 'moon' : 'draw';
+    result = { kind: game.winner, sun, moon, twoPlayers };
+    if (!twoPlayers) settle();
+    render();
+    timer = setTimeout(() => showScreen('result'), pace.result);
+}
+
+function settle() {
+    Object.assign(result, { sky: journey.sky, points: 0 });
+    if (game.winner === 'sun') {
+        result.points = winPoints(journey.sky, result.sun - result.moon, journey.helps);
+        journey.score += result.points;
+    } else if (game.winner === 'moon') {
+        journey.tries--;
+    }
+    const last = game.winner === 'sun' && journey.sky === SKIES.length;
+    if (last || !journey.tries) {
+        closeJourney(last);
+        return;
+    }
+    if (game.winner === 'sun') {
+        journey.sky++;
+        reach(journey.sky);
+    }
+    result.score = journey.score;
+    result.tries = journey.tries;
+    journey = { sky: journey.sky, score: journey.score, tries: journey.tries, helps: 0 };
+    saveJourney(journey);
+}
+
+/** Ends the journey. Until its score is signed it stays saved, marked as ended. */
+function closeJourney(finished) {
+    result = { ...result, ended: true, finished, score: journey.score, sky: journey.sky };
+    saveJourney({ sky: journey.sky, score: journey.score, tries: journey.tries, helps: 0, ended: true });
+    journey = null;
+}
+
+/** Ended by choice, from the menu. */
+function endJourney() {
+    clearTimeout(timer);
+    game.state = 'idle';
+    twoPlayers = false;
+    result = { kind: 'left' };
+    closeJourney(false);
+    showScreen('result');
+}
+
+/** Puts an ended journey in the list, if it belongs there, and forgets it. */
+function signScore(name) {
+    const rank = result ? addScore(name, result.score, result.sky) : -1;
+    saveJourney(null);
+    return rank;
+}
+
+/** What the last visit left behind: a journey to go on with, or a score nobody signed. */
+function restoreJourney() {
+    const saved = loadJourney();
+    if (saved && saved.ended) {
+        addScore(store.get(NAME_KEY), saved.score, saved.sky);
+        saveJourney(null);
+    } else {
+        journey = saved;
+    }
+}

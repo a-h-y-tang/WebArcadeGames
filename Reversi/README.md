@@ -1,61 +1,60 @@
-# Reversi (Othello)
+# Two Great Lights
 
-The classic disc-flipping strategy game, rendered on an HTML5 canvas. You play
-**black** against a computer opponent playing **white**. Out-flank your
-opponent's discs to flip them to your colour and finish with the most discs on
-the board.
+*"And God made two great lights; the greater light to rule the day, and the lesser
+light to rule the night."* Genesis 1:16
+
+Reversi, with a sun on one side of every disc and a moon on the other. Win under
+twelve skies, each named for a verse about the sun, the moon or the light.
+
+![Two Great Lights](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any browser — no build step or server required.
+Open `index.html` in a browser. There is nothing to build.
 
-1. The board starts with four discs in the centre. **Black moves first** — that's
-   you.
-2. Legal squares are marked with a small dot. **Click** one to place a disc.
-   Your disc must **flank** a straight line of one or more white discs, capping
-   it with one of your own — every disc in that line flips to black.
-3. After you move, the **white AI** replies automatically after a short pause.
-4. If you have no legal move, your turn is passed automatically; if the AI has
-   none, play comes straight back to you.
-5. The game ends when neither side can move (usually a full board). **The player
-   with more discs wins.** Equal counts are a draw.
+1. You play the suns and move first. Squares you may play are marked with a dot.
+2. Catch one or more moons in a straight line between the sun you play and another
+   of yours, and they all turn over. The moon does the same to you.
+3. A side that cannot play misses its turn. When neither can, the side with more
+   discs wins.
+4. Clouds are not part of the board: nothing is played on one or turned across one.
 
-## Strategy tips
+| Action | Keyboard or mouse | Phone or tablet |
+|---|---|---|
+| Play | Click a marked square, or the arrow keys and **Enter** | Tap a marked square |
+| Take back a move | **U** or Undo | Undo |
+| Hint | **H** or Hint | Hint |
+| Start this game again | **R** or Restart | Restart |
+| Menu | **M** or Menu (**Esc** closes it) | Menu |
 
-- **Corners are king** — they can never be flipped. The AI values them highly, so
-  grab them when you can and avoid giving them away.
-- Beware the squares diagonally next to an empty corner; playing there often lets
-  your opponent take the corner.
-- Having *fewer* discs in the mid-game is often good — it means more flipping
-  opportunities remain for you later.
+### The journey
 
-## Controls
+- Win a sky to go on to the next. The moon plays better in each one.
+- You have three tries. Losing uses one; a draw does not.
+- A win pays 100 points, 20 for each sky number and 10 for each disc you are ahead,
+  less 30 for each hint, undo or restart, but never under 50.
+- The five best scores are kept in your browser with the name you sign. See them with
+  **High scores** on the menu.
+- Your journey is saved after every move. Close the page and continue later, or
+  choose **End journey** on the menu to sign your score.
+- Once you have reached a sky you can start from it, with a score of 0.
 
-| Input | Action |
-|---|---|
-| Left-click a highlighted square | Place your (black) disc |
-| `R` key or **New Game** button | Restart |
+**Two players** is a plain game for two people sharing a screen.
 
-## The AI
+### Tips
 
-White is a deterministic one-ply heuristic: it scores each legal move by a
-positional weight table (corners high, corner-adjacent traps low) plus how many
-discs the move flips, and plays the best one. It's a genuine challenge but
-beatable — and predictable enough to be unit-tested.
+- A disc in a corner can never be turned. Neither can one that clouds close in on
+  every line.
+- Keep off the squares next to an empty corner.
+- Having fewer discs in the middle of the game is often good: it leaves you more moves.
 
-## Files
-
-- `index.html` — page scaffold (scoreboard, canvas, controls).
-- `style.css` — felt-board and disc styling.
-- `game.js` — all game logic and canvas rendering. Logic is exposed on
-  `window.game` for testing.
-- `design.md` — how the game and its code work.
-- `tests/reversi.spec.js` — Playwright test suite.
-
-## Running the tests
+## Tests
 
 From the repository root:
 
 ```powershell
+npm install
 npx playwright test Reversi/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how the code works.
