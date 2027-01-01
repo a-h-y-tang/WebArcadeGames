@@ -1,600 +1,401 @@
+// The rules, and playing with a mouse and a keyboard.
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
+const { open, start, solve, at, drag, corners, useSmall } = require('./helpers');
 
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
+const F = (r, c, w, h) => ({ r, c, w, h });
+const A = F(0, 0, 3, 1);
+const B = F(1, 0, 1, 2);
+const C = F(1, 1, 2, 2);
 
-// ---------------------------------------------------------------------------
-// Helpers — the canvas renders 1:1 at the default viewport, so cell centres in
-// board coordinates double as click / drag positions.
-// ---------------------------------------------------------------------------
-async function cellCentre(page, r, c) {
-    return page.evaluate(([r, c]) => cellCentre(r, c), [r, c]);
-}
-
-async function dragCells(page, r1, c1, r2, c2) {
-    const box = await page.locator('#canvas').boundingBox();
-    const a = await cellCentre(page, r1, c1);
-    const b = await cellCentre(page, r2, c2);
-    await page.mouse.move(box.x + a.x, box.y + a.y);
-    await page.mouse.down();
-    await page.mouse.move(box.x + (a.x + b.x) / 2, box.y + (a.y + b.y) / 2);
-    await page.mouse.move(box.x + b.x, box.y + b.y);
-    await page.mouse.up();
-}
-
-async function clickCell(page, r, c, options = {}) {
-    const pos = await cellCentre(page, r, c);
-    await page.locator('#canvas').click({ position: pos, ...options });
-}
-
-// The generated solution: one rectangle per numbered boundary stone.
-async function solutionRects(page) {
-    return page.evaluate(() => puzzle.solution.map((s) => ({ r: s.r, c: s.c, w: s.w, h: s.h, n: s.n })));
-}
-
-// Draw every rectangle of the solution, which must finish the puzzle.
-async function solvePuzzle(page) {
-    const rects = await solutionRects(page);
-    for (const s of rects) {
-        await dragCells(page, s.r, s.c, s.r + s.h - 1, s.c + s.w - 1);
-    }
-}
+const marks = (page) => page.evaluate(() => fields.map(({ r, c, w, h }) => ({ r, c, w, h })));
+const mark = (page, field) => page.evaluate((f) => markField(f), field);
 
 test.describe('Land of Inheritance', () => {
-    const errors = [];
-    test.beforeEach(async ({ page }) => {
-        errors.length = 0;
-        page.on('pageerror', (e) => errors.push(String(e)));
-        page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-        await page.goto(GAME_URL);
-    });
+    test.beforeEach(async ({ page }) => { await open(page); });
 
-    // -------------------------------------------------------------------
-    // Initial state
-    // -------------------------------------------------------------------
-    test.describe('initial state', () => {
-        test('page title is Land of Inheritance', async ({ page }) => {
+    test.describe('starting', () => {
+        test('opens on the menu', async ({ page }) => {
             await expect(page).toHaveTitle('Land of Inheritance');
+            await expect(page.locator('#overlay-title')).toHaveText('Land of Inheritance');
+            await expect(page.locator('#overlay-sub')).toContainText('Joshua 18:10');
+            await expect(page.locator('#overlay-detail')).toContainText('stone');
+            await expect(page.locator('#btn-scores')).toBeVisible();
+            expect(await page.evaluate(() => state)).toBe('menu');
         });
 
-        test('canvas is 460x460', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '460');
-            await expect(canvas).toHaveAttribute('height', '460');
+        test('Enter starts a journey in the first land', async ({ page }) => {
+            await page.keyboard.press('Enter');
+            await expect(page.locator('#overlay')).toBeHidden();
+            await expect(page.locator('#level')).toHaveText('1/12');
+            await expect(page.locator('#count')).toHaveText(/^0\/\d+$/);
+            await expect(page.locator('#canvas')).toBeFocused();
+            expect(await page.evaluate(() => [state, size])).toEqual(['playing', 7]);
         });
 
-        test('loads with no page or console errors', async ({ page }) => {
-            await page.waitForTimeout(200);
-            expect(errors).toEqual([]);
-        });
-
-        test('the whole board fits inside the canvas', async ({ page }) => {
-            const fits = await page.evaluate(() =>
-                ORIGIN_X >= 0 &&
-                ORIGIN_Y >= 0 &&
-                ORIGIN_X + cols * cellSize <= canvas.width + 0.001 &&
-                ORIGIN_Y + rows * cellSize <= canvas.height + 0.001);
-            expect(fits).toBe(true);
-        });
-
-        test('starts on the hill country: 7x7', async ({ page }) => {
-            expect(await page.evaluate(() => [cols, rows])).toEqual([7, 7]);
-            expect(await page.evaluate(() => LEVELS[levelIndex].name)).toBe('Hill country');
-            await expect(page.locator('#level-label')).toHaveText('Hill country');
-        });
-
-        test('three lands are offered, each larger than the last', async ({ page }) => {
-            const sizes = await page.evaluate(() => LEVELS.map((l) => l.cols * l.rows));
-            expect(sizes).toHaveLength(3);
-            expect(sizes[0]).toBeLessThan(sizes[1]);
-            expect(sizes[1]).toBeLessThan(sizes[2]);
-        });
-
-        test('no allotments are marked out yet', async ({ page }) => {
-            expect(await page.evaluate(() => regions.length)).toBe(0);
-            expect(await page.evaluate(() => isSolved())).toBe(false);
-        });
-
-        test('the HUD counts allotments and land claimed', async ({ page }) => {
-            const total = await page.evaluate(() => puzzle.solution.length);
-            await expect(page.locator('#allotments')).toHaveText(`0 / ${total}`);
-            await expect(page.locator('#claimed')).toHaveText('0 / 49');
-        });
-
-        test('the win overlay is hidden', async ({ page }) => {
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
+        test('nothing can be marked behind the menu', async ({ page }) => {
+            expect(await page.evaluate(() => [markField(answer[0]), fields.length])).toEqual([false, 0]);
         });
     });
 
-    // -------------------------------------------------------------------
-    // The generated puzzle
-    // -------------------------------------------------------------------
-    test.describe('puzzle generation', () => {
-        test('the solution covers every square exactly once', async ({ page }) => {
-            const counts = await page.evaluate(() => {
-                const seen = Array.from({ length: rows }, () => new Array(cols).fill(0));
-                for (const s of puzzle.solution)
-                    for (let r = s.r; r < s.r + s.h; r++)
-                        for (let c = s.c; c < s.c + s.w; c++) seen[r][c]++;
-                return seen.flat();
-            });
-            expect(counts.every((n) => n === 1)).toBe(true);
-        });
-
-        test('every allotment holds between two squares and the level maximum', async ({ page }) => {
-            const bad = await page.evaluate(() => {
-                const max = LEVELS[levelIndex].maxArea;
-                return puzzle.solution.filter((s) => s.w * s.h < 2 || s.w * s.h > max).length;
-            });
-            expect(bad).toBe(0);
-        });
-
-        test('every allotment carries exactly one boundary stone, numbered with its size', async ({ page }) => {
-            const report = await page.evaluate(() => {
-                const inside = (s, clue) =>
-                    clue.r >= s.r && clue.r < s.r + s.h && clue.c >= s.c && clue.c < s.c + s.w;
-                return puzzle.solution.map((s) => {
-                    const held = puzzle.clues.filter((clue) => inside(s, clue));
-                    return { count: held.length, matches: held.length === 1 && held[0].n === s.w * s.h };
-                });
-            });
-            expect(report.every((x) => x.count === 1 && x.matches)).toBe(true);
-            expect(report.length).toBeGreaterThan(3);
-        });
-
-        test('there are as many boundary stones as allotments', async ({ page }) => {
-            const [clues, sol] = await page.evaluate(() => [puzzle.clues.length, puzzle.solution.length]);
-            expect(clues).toBe(sol);
-        });
-
-        test('every allotment is named after a tribe of Israel', async ({ page }) => {
-            const ok = await page.evaluate(() =>
-                puzzle.solution.every((s) => TRIBES.includes(s.tribe)));
-            expect(ok).toBe(true);
-        });
-
-        test('the same seed always builds the same land', async ({ page }) => {
-            const same = await page.evaluate(() => {
-                const a = buildPuzzle(9, 9, 8, 1234);
-                const b = buildPuzzle(9, 9, 8, 1234);
-                return JSON.stringify(a) === JSON.stringify(b);
-            });
-            expect(same).toBe(true);
-        });
-
-        test('different seeds build different lands', async ({ page }) => {
-            const differ = await page.evaluate(() => {
-                const a = JSON.stringify(buildPuzzle(9, 9, 8, 1));
-                const b = JSON.stringify(buildPuzzle(9, 9, 8, 2));
-                return a !== b;
-            });
-            expect(differ).toBe(true);
-        });
-
-        test('the land on screen can be divided in exactly one lawful way', async ({ page }) => {
-            expect(await page.evaluate(() => countSolutions(puzzle, 3))).toBe(1);
-        });
-
-        test('every candidate field for a stone holds it, and only it, at the right size', async ({ page }) => {
-            const report = await page.evaluate(() => {
-                const clue = puzzle.clues[0];
-                const options = rectOptionsFor(clue, puzzle.clues, cols, rows);
-                return {
-                    count: options.length,
-                    ok: options.every((rect) =>
-                        rect.w * rect.h === clue.n &&
-                        cluesInRect(rect, puzzle.clues).length === 1 &&
-                        rect.r >= 0 && rect.c >= 0 &&
-                        rect.r + rect.h <= rows && rect.c + rect.w <= cols),
-                    includesAnswer: options.some((rect) =>
-                        puzzle.solution.some((s) =>
-                            s.r === rect.r && s.c === rect.c && s.w === rect.w && s.h === rect.h)),
-                };
-            });
-            expect(report.count).toBeGreaterThan(0);
-            expect(report.ok).toBe(true);
-            expect(report.includesAnswer).toBe(true);
-        });
-
-        test('every level builds lands with a single lawful division', async ({ page }) => {
-            const report = await page.evaluate(() => {
-                const out = [];
-                for (const level of LEVELS) {
-                    let unique = 0;
-                    const seeds = 12;
-                    for (let seed = 1; seed <= seeds; seed++) {
-                        const p = buildPuzzle(level.cols, level.rows, level.maxArea, seed);
-                        if (countSolutions(p, 2) === 1) unique++;
-                    }
-                    out.push({ name: level.name, unique, seeds });
-                }
-                return out;
-            });
-            for (const level of report) expect(level.unique).toBe(level.seeds);
-        });
-
-        test('the land on screen needs no guessing', async ({ page }) => {
-            expect(await page.evaluate(() => isDeducible(puzzle))).toBe(true);
-        });
-
-        test('lands can be worked out by forced moves alone', async ({ page }) => {
-            const report = await page.evaluate(() => LEVELS.map((level) => {
-                const seeds = 10;
-                let deducible = 0;
-                let unique = 0;
-                for (let seed = 1; seed <= seeds; seed++) {
-                    const p = buildPuzzle(level.cols, level.rows, level.maxArea, seed);
-                    if (isDeducible(p)) deducible++;
-                    if (countSolutions(p, 2) === 1) unique++;
-                }
-                return { name: level.name, deducible, unique, seeds };
-            }));
-            for (const level of report) {
-                expect(level.unique).toBe(level.seeds);              // never ambiguous
-                expect(level.deducible).toBeGreaterThanOrEqual(level.seeds - 1);
-            }
-        });
-
-        test('a land that needs guessing is rejected by the deduction check', async ({ page }) => {
-            // Four stones of 2 in a 2x4 strip can be split two ways, so the
-            // check must not call it deducible.
-            const verdict = await page.evaluate(() => {
-                const ambiguous = {
-                    cols: 2, rows: 2,
-                    clues: [{ r: 0, c: 0, n: 2, tribe: 'Judah' }, { r: 1, c: 1, n: 2, tribe: 'Dan' }],
-                    solution: [],
-                };
-                return { deducible: isDeducible(ambiguous), solutions: countSolutions(ambiguous, 3) };
-            });
-            expect(verdict.solutions).toBe(2);
-            expect(verdict.deducible).toBe(false);
-        });
-
-        test('fields are roomy: four squares each on average, never under three and a half', async ({ page }) => {
-            const report = await page.evaluate(() => LEVELS.map((level) => {
-                const cells = level.cols * level.rows;
-                let fields = 0;
-                let worst = 0;
-                const seeds = 12;
-                for (let seed = 1; seed <= seeds; seed++) {
-                    const p = buildPuzzle(level.cols, level.rows, level.maxArea, seed);
-                    fields += p.solution.length;
-                    worst = Math.max(worst, p.solution.length);
-                }
-                return { name: level.name, average: cells / (fields / seeds), worst: cells / worst };
-            }));
-            for (const level of report) {
-                expect(level.average).toBeGreaterThanOrEqual(4);
-                expect(level.worst).toBeGreaterThan(3.5);
-            }
-        });
-
-        test('two-square fields stay a minority of the land', async ({ page }) => {
-            const shares = await page.evaluate(() => LEVELS.map((level) => {
-                let fields = 0;
-                let twos = 0;
-                for (let seed = 1; seed <= 12; seed++) {
-                    const p = buildPuzzle(level.cols, level.rows, level.maxArea, seed);
-                    fields += p.solution.length;
-                    twos += p.solution.filter((s) => s.w * s.h === 2).length;
-                }
-                return twos / fields;
-            }));
-            for (const share of shares) expect(share).toBeLessThan(0.3);
-        });
-
-        test('generation holds for every level across many seeds', async ({ page }) => {
-            const bad = await page.evaluate(() => {
-                const failures = [];
-                for (const level of LEVELS) {
-                    for (let seed = 1; seed <= 40; seed++) {
-                        const p = buildPuzzle(level.cols, level.rows, level.maxArea, seed);
-                        const seen = Array.from({ length: level.rows }, () => new Array(level.cols).fill(0));
-                        for (const s of p.solution) {
-                            const area = s.w * s.h;
-                            if (area < 2 || area > level.maxArea) failures.push(`${level.name}/${seed}/area${area}`);
-                            for (let r = s.r; r < s.r + s.h; r++)
-                                for (let c = s.c; c < s.c + s.w; c++) seen[r][c]++;
-                        }
-                        if (!seen.flat().every((n) => n === 1)) failures.push(`${level.name}/${seed}/cover`);
-                        if (p.clues.length !== p.solution.length) failures.push(`${level.name}/${seed}/clues`);
-                    }
-                }
-                return failures.slice(0, 5);
-            });
-            expect(bad).toEqual([]);
-        });
-    });
-
-    // -------------------------------------------------------------------
-    // Pure rules
-    // -------------------------------------------------------------------
     test.describe('rules', () => {
-        test('a drag is read the same way in all four directions', async ({ page }) => {
-            const rects = await page.evaluate(() => [
-                normalizeRect(1, 2, 3, 5),
-                normalizeRect(3, 5, 1, 2),
-                normalizeRect(3, 2, 1, 5),
-                normalizeRect(1, 5, 3, 2),
-            ]);
-            for (const rect of rects) expect(rect).toEqual({ r: 1, c: 2, w: 4, h: 3 });
+        test.beforeEach(async ({ page }) => { await useSmall(page); });
+
+        test('a field needs one stone, and ground nobody has', async ({ page }) => {
+            expect(await page.evaluate(() => [
+                whyNot({ r: 2, c: 0, w: 3, h: 1 }),
+                whyNot({ r: 0, c: 0, w: 1, h: 2 }),
+                whyNot({ r: 1, c: 0, w: 1, h: 1 }),
+                whyNot({ r: 2, c: 2, w: 2, h: 1 }),
+                whyNot({ r: 0, c: 0, w: 3, h: 1 }),
+            ])).toEqual(['none', 'many', 'small', 'outside', null]);
+            await mark(page, A);
+            expect(await page.evaluate(() => whyNot({ r: 0, c: 1, w: 2, h: 2 }))).toBe('taken');
+            expect(await mark(page, F(0, 1, 2, 2))).toBe(false);
+            expect(await marks(page)).toEqual([A]);
         });
 
-        test('overlapping rectangles are detected', async ({ page }) => {
-            const results = await page.evaluate(() => [
-                rectsOverlap({ r: 0, c: 0, w: 2, h: 2 }, { r: 1, c: 1, w: 2, h: 2 }),
-                rectsOverlap({ r: 0, c: 0, w: 2, h: 2 }, { r: 0, c: 2, w: 2, h: 2 }),
-                rectsOverlap({ r: 0, c: 0, w: 2, h: 2 }, { r: 2, c: 0, w: 2, h: 2 }),
-                rectsOverlap({ r: 0, c: 0, w: 3, h: 3 }, { r: 1, c: 1, w: 1, h: 1 }),
-            ]);
-            expect(results).toEqual([true, false, false, true]);
+        test('a field of the wrong size may stand, but does not count', async ({ page }) => {
+            expect(await mark(page, F(0, 0, 2, 1))).toBe(true);
+            await expect(page.locator('#count')).toHaveText('0/3');
+            await expect(page.locator('#status')).toContainText('wrong size');
+            await page.evaluate(() => { clearField(0, 1); });
+            await mark(page, A);
+            await expect(page.locator('#count')).toHaveText('1/3');
         });
 
-        test('the stones inside a rectangle can be counted', async ({ page }) => {
-            const counts = await page.evaluate(() => {
-                const clue = puzzle.clues[0];
-                return [
-                    cluesInRect({ r: clue.r, c: clue.c, w: 1, h: 1 }).length,
-                    cluesInRect({ r: 0, c: 0, w: cols, h: rows }).length,
-                ];
-            });
-            expect(counts[0]).toBe(1);
-            expect(counts[1]).toBe(await page.evaluate(() => puzzle.clues.length));
+        test('a land with a wrong field in it is not divided', async ({ page }) => {
+            await page.evaluate(() => { markField({ r: 0, c: 0, w: 3, h: 1 }); markField({ r: 1, c: 0, w: 1, h: 2 }); markField({ r: 1, c: 1, w: 2, h: 1 }); });
+            expect(await page.evaluate(() => [state, isDivided()])).toEqual(['playing', false]);
         });
 
-        test('an allotment is exact only when its size matches its stone', async ({ page }) => {
-            const [exact, wrong] = await page.evaluate(() => {
-                const s = puzzle.solution[0];
-                const full = { r: s.r, c: s.c, w: s.w, h: s.h };
-                const clue = cluesInRect(full)[0];
-                const small = { r: clue.r, c: clue.c, w: 1, h: 1 };
-                return [isExact(full), isExact(small) && clue.n !== 1];
-            });
-            expect(exact).toBe(true);
-            expect(wrong).toBe(false);
+        test('a field of the right size in the wrong place is not given away', async ({ page }) => {
+            await page.evaluate(() => { stones = [{ r: 0, c: 0, n: 2 }, { r: 2, c: 2, n: 7 }]; refresh(); });
+            const said = async (to) => {
+                await drag(page, [0, 0], to);
+                const text = await page.locator('#status').textContent();
+                await page.evaluate(() => clearField(0, 0));
+                return text;
+            };
+            expect(await said([0, 1])).toBe(await said([1, 0]));
         });
     });
 
-    // -------------------------------------------------------------------
-    // Marking out allotments with the mouse
-    // -------------------------------------------------------------------
-    test.describe('marking out allotments', () => {
-        test('dragging over an allotment of the solution claims it', async ({ page }) => {
-            const s = (await solutionRects(page))[0];
-            await dragCells(page, s.r, s.c, s.r + s.h - 1, s.c + s.w - 1);
-            expect(await page.evaluate(() => regions.length)).toBe(1);
-            expect(await page.evaluate(() => regions[0])).toEqual({ r: s.r, c: s.c, w: s.w, h: s.h });
-            const total = await page.evaluate(() => puzzle.solution.length);
-            await expect(page.locator('#allotments')).toHaveText(`1 / ${total}`);
-            await expect(page.locator('#claimed')).toHaveText(`${s.n} / 49`);
+    test.describe('finishing a land', () => {
+        test('the last field finishes it, and pays 20 a square', async ({ page }) => {
+            await start(page);
+            await solve(page, 1);
+            expect(await page.evaluate(() => state)).toBe('playing');
+            await solve(page);
+            expect(await page.evaluate(() => [state, score])).toEqual(['cleared', 980]);
+            await expect(page.locator('#overlay-title')).toHaveText('The land of Reuben is divided');
+            await expect(page.locator('#overlay-sub')).toContainText('Joshua 13:23');
         });
 
-        test('an allotment that overlaps one already marked out is refused', async ({ page }) => {
-            const s = (await solutionRects(page))[0];
-            await dragCells(page, s.r, s.c, s.r + s.h - 1, s.c + s.w - 1);
-            // A second field that takes in one square of the first one.
-            const clash = await page.evaluate(([r, c, h, w]) =>
-                (r + h < rows ? { r1: r, c1: c, r2: r + h, c2: c }
-                    : { r1: r, c1: c, r2: r, c2: c + w }), [s.r, s.c, s.h, s.w]);
-            await dragCells(page, clash.r1, clash.c1, clash.r2, clash.c2);
-            expect(await page.evaluate(() => regions.length)).toBe(1);
-            await expect(page.locator('#status')).toHaveClass(/bad/);
-            await expect(page.locator('#status')).toContainText(/already/i);
+        test('a field of the right size over the fewest costs 20, a slip of the wrong size nothing', async ({ page }) => {
+            const pay = (slip, times) => page.evaluate(([short, n]) => {
+                startJourney(1, 7);
+                const long = answer.find((a) => a.w > 2);
+                const used = short ? { ...long, w: long.w - 1, c: long.c + (stones[answer.indexOf(long)].c > long.c ? 1 : 0) } : long;
+                for (let i = 0; i < n; i++) if (!markField(used) || !undo()) throw new Error('not marked');
+                for (const a of answer) markField(a);
+                return score;
+            }, [slip, times]);
+            expect(await pay(false, 3)).toBe(920);
+            expect(await pay(false, 500)).toBe(490);
+            expect(await pay(true, 9)).toBe(980);
         });
 
-        test('an allotment with no boundary stone is refused', async ({ page }) => {
-            const empty = await page.evaluate(() => {
-                for (let r = 0; r < rows; r++)
-                    for (let c = 0; c + 1 < cols; c++) {
-                        const rect = { r, c, w: 2, h: 1 };
-                        if (cluesInRect(rect).length === 0) return rect;
-                    }
-                return null;
-            });
-            expect(empty).not.toBeNull();
-            await dragCells(page, empty.r, empty.c, empty.r, empty.c + 1);
-            expect(await page.evaluate(() => regions.length)).toBe(0);
-            await expect(page.locator('#status')).toContainText(/stone/i);
+        test('squares marked by a hint pay nothing', async ({ page }) => {
+            await start(page);
+            const given = await page.evaluate(() => areaOf(giveHint().field));
+            await solve(page);
+            expect(await page.evaluate(() => score)).toBe(980 - 20 * given);
+            await start(page);
+            await page.evaluate(() => { while (state === 'playing') giveHint(); });
+            expect(await page.evaluate(() => [state, score])).toEqual(['cleared', 0]);
         });
 
-        test('an allotment holding two boundary stones is refused', async ({ page }) => {
-            await dragCells(page, 0, 0, 6, 6);
-            expect(await page.evaluate(() => regions.length)).toBe(0);
-            await expect(page.locator('#status')).toHaveClass(/bad/);
+        test('the button goes on to the next land with the score', async ({ page }) => {
+            await start(page);
+            await solve(page);
+            await expect(page.locator('#btn-start')).toHaveText('On to Gad');
+            await page.locator('#btn-start').click();
+            await expect(page.locator('#level')).toHaveText('2/12');
+            expect(await page.evaluate(() => [land, state, marked, score, fields.length])).toEqual([2, 'playing', 0, 980, 0]);
         });
 
-        test('an allotment of the wrong size is kept but not counted as exact', async ({ page }) => {
-            const found = await page.evaluate(() => {
-                for (const clue of puzzle.clues) {
-                    if (clue.n === 2) continue;
-                    const rect = { r: clue.r, c: clue.c, w: 2, h: 1 };
-                    if (clue.c + 1 < cols && cluesInRect(rect).length === 1) return { rect, n: clue.n };
-                }
-                return null;
-            });
-            expect(found).not.toBeNull();
-            await dragCells(page, found.rect.r, found.rect.c, found.rect.r, found.rect.c + 1);
-            expect(await page.evaluate(() => regions.length)).toBe(1);
-            expect(await page.evaluate(() => isExact(regions[0]))).toBe(false);
-            const total = await page.evaluate(() => puzzle.solution.length);
-            await expect(page.locator('#allotments')).toHaveText(`0 / ${total}`);
-            await expect(page.locator('#claimed')).toHaveText('2 / 49');
+        test('the last land ends the journey', async ({ page }) => {
+            await start(page, 12);
+            await solve(page);
+            await expect(page.locator('#overlay-title')).toHaveText('The whole land is divided');
+            await expect(page.locator('#name-form')).toBeVisible();
+            expect(await page.evaluate(() => [state, underway])).toEqual(['over', false]);
         });
 
-        test('clicking inside an allotment clears it', async ({ page }) => {
-            const s = (await solutionRects(page))[0];
-            await dragCells(page, s.r, s.c, s.r + s.h - 1, s.c + s.w - 1);
-            expect(await page.evaluate(() => regions.length)).toBe(1);
-            await clickCell(page, s.r, s.c);
-            expect(await page.evaluate(() => regions.length)).toBe(0);
-            await expect(page.locator('#claimed')).toHaveText('0 / 49');
+        test('the finished land is seen before the card can be pressed', async ({ page }) => {
+            await start(page);
+            await solve(page);
+            const look = (what) => page.evaluate((p) => getComputedStyle(overlay)[p], what);
+            expect([await look('opacity'), await look('pointerEvents')]).toEqual(['0', 'none']);
+            await expect.poll(() => look('opacity')).toBe('1');
+            expect(await look('pointerEvents')).toBe('auto');
+        });
+    });
+
+    test.describe('undo, restart, new land and hint', () => {
+        test.beforeEach(async ({ page }) => { await useSmall(page); });
+
+        test('undo takes back one thing at a time', async ({ page }) => {
+            await page.evaluate(([a, b]) => { markField(a); markField(b); clearField(0, 0); }, [A, B]);
+            await page.locator('#btn-undo').click();
+            expect(await marks(page)).toEqual([A, B]);
+            await page.keyboard.press('Control+z');
+            expect(await marks(page)).toEqual([A]);
+            await page.keyboard.press('u');
+            expect(await marks(page)).toEqual([]);
+            expect(await page.evaluate(() => marked)).toBe(2);
+            await expect(page.locator('#btn-undo')).toHaveAttribute('aria-disabled', 'true');
         });
 
-        test('right-clicking inside an allotment clears it', async ({ page }) => {
-            const s = (await solutionRects(page))[0];
-            await dragCells(page, s.r, s.c, s.r + s.h - 1, s.c + s.w - 1);
-            await clickCell(page, s.r + s.h - 1, s.c + s.w - 1, { button: 'right' });
-            expect(await page.evaluate(() => regions.length)).toBe(0);
+        test('restart clears all but the fields set by hints, and can be undone', async ({ page }) => {
+            const given = await page.evaluate(() => { const { field } = giveHint(); const { r, c, w, h } = field; return { r, c, w, h }; });
+            const free = [A, B, C].find((f) => JSON.stringify(f) !== JSON.stringify(given));
+            await mark(page, free);
+            await page.locator('#btn-restart').click();
+            expect(await marks(page)).toEqual([given]);
+            await page.keyboard.press('u');
+            expect(await marks(page)).toEqual([given, free]);
         });
 
-        test('a drag that leaves the board is clamped to the land', async ({ page }) => {
-            const box = await page.locator('#canvas').boundingBox();
-            const a = await cellCentre(page, 0, 0);
-            await page.mouse.move(box.x + a.x, box.y + a.y);
+        test('a field set by a hint stays', async ({ page }) => {
+            const [r, c] = await page.evaluate(() => { const { field } = giveHint(); return [field.r, field.c]; });
+            await page.mouse.click(...await at(page, r, c));
+            expect(await marks(page)).toHaveLength(1);
+            await expect(page.locator('#status')).toContainText('hint');
+            expect(await page.evaluate(() => undo())).toBe(false);
+        });
+
+        test('a hint takes away wrong fields first, for 100', async ({ page }) => {
+            await page.evaluate(() => { markField({ r: 0, c: 0, w: 2, h: 1 }); markField({ r: 1, c: 1, w: 2, h: 2 }); });
+            await page.locator('#btn-hint').click();
+            expect(await marks(page)).toEqual([C]);
+            await expect(page.locator('#status')).toContainText('taken away');
+            expect(await page.evaluate(() => corrections)).toBe(1);
+        });
+
+        test('a hint says why', async ({ page }) => {
+            await page.keyboard.press('h');
+            await expect(page.locator('#status')).toContainText(/only field of \d|nothing else can reach/);
+        });
+
+        test('a new land can be undone, with all that was marked', async ({ page }) => {
+            await start(page);
+            await solve(page, 3);
+            const before = await page.evaluate(() => [stones, fields, marked]);
+            await page.locator('#btn-new-land').click();
+            const after = await page.evaluate(() => [stones, fields, marked]);
+            expect(after[0]).not.toEqual(before[0]);
+            expect(after.slice(1)).toEqual([[], 0]);
+            await page.evaluate(() => markField(answer[0]));
+            await page.keyboard.press('u');
+            await page.keyboard.press('u');
+            expect(await page.evaluate(() => [stones, fields, marked])).toEqual(before);
+            await page.keyboard.press('u');
+            expect(await marks(page)).toHaveLength(before[1].length - 1);
+        });
+
+        test('keys with Ctrl or Alt are left to the browser', async ({ page }) => {
+            await mark(page, A);
+            const kept = await page.evaluate(() => ['r', 'n', 'h'].flatMap((key) => ['ctrlKey', 'metaKey', 'altKey'].map((held) => {
+                const e = new KeyboardEvent('keydown', { key, [held]: true, bubbles: true, cancelable: true });
+                document.body.dispatchEvent(e);
+                return e.defaultPrevented;
+            })));
+            expect(kept).toEqual(Array(9).fill(false));
+            expect(await marks(page)).toEqual([A]);
+        });
+    });
+
+    test.describe('mouse', () => {
+        test.beforeEach(async ({ page }) => { await useSmall(page); });
+
+        test('drag a field in any direction', async ({ page }) => {
+            for (const [from, to] of [[[1, 1], [2, 2]], [[2, 2], [1, 1]], [[1, 2], [2, 1]], [[2, 1], [1, 2]]]) {
+                await drag(page, from, to);
+                expect(await marks(page)).toEqual([C]);
+                await page.mouse.click(...await at(page, 2, 2));
+                expect(await marks(page)).toEqual([]);
+            }
+        });
+
+        test('a drag may end off the land', async ({ page }) => {
+            const [x, y] = await at(page, 0, 0);
+            await page.mouse.move(x, y);
             await page.mouse.down();
-            await page.mouse.move(box.x - 200, box.y - 200);
+            await page.mouse.move(x + 4000, y, { steps: 3 });
+            await page.mouse.move(1270, 2);
             await page.mouse.up();
-            const inside = await page.evaluate(() =>
-                regions.every((g) => g.r >= 0 && g.c >= 0 && g.r + g.h <= rows && g.c + g.w <= cols));
-            expect(inside).toBe(true);
+            expect(await marks(page)).toEqual([A]);
+        });
+
+        test('click one corner, then the other', async ({ page }) => {
+            await page.mouse.click(...await at(page, 1, 0));
+            expect(await page.evaluate(() => corner)).toEqual({ r: 1, c: 0 });
+            await page.mouse.click(...await at(page, 2, 0));
+            expect(await marks(page)).toEqual([B]);
+            expect(await page.evaluate(() => corner)).toBeNull();
+        });
+
+        test('the same corner clicked again is let go, and costs nothing', async ({ page }) => {
+            await page.mouse.click(...await at(page, 0, 0));
+            await page.mouse.click(...await at(page, 0, 0));
+            expect(await page.evaluate(() => [corner, fields.length, marked])).toEqual([null, 0, 0]);
+        });
+
+        test('right click clears a field', async ({ page }) => {
+            await mark(page, C);
+            await page.mouse.click(...await at(page, 1, 1), { button: 'right' });
+            expect(await marks(page)).toEqual([]);
+        });
+
+        test('the count is told while dragging, and why a field is refused', async ({ page }) => {
+            await page.mouse.move(...await at(page, 1, 1));
+            await page.mouse.down();
+            await page.mouse.move(...await at(page, 1, 2));
+            await expect(page.locator('#status')).toHaveText('2 squares. The stone asks for 4.');
+            await page.mouse.move(...await at(page, 2, 1));
+            await expect(page.locator('#status')).toHaveText('2 squares, and no stone.');
+            await page.mouse.up();
+            await expect(page.locator('#status')).toHaveText('Every field needs a stone in it.');
+        });
+
+        test('a drag cut short leaves nothing behind', async ({ page }) => {
+            await page.mouse.move(...await at(page, 1, 1));
+            await page.mouse.down();
+            await page.mouse.move(...await at(page, 2, 2));
+            await page.evaluate(() => canvas.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, isPrimary: true })));
+            await page.mouse.up();
+            expect(await page.evaluate(() => [press, fields.length])).toEqual([null, 0]);
+        });
+
+        test('works at every size the land is drawn', async ({ page }) => {
+            await start(page, 12);
+            for (const [width, height] of [[1600, 1000], [420, 600], [900, 420]]) {
+                await page.setViewportSize({ width, height });
+                const field = await page.evaluate(() => answer.at(-1));
+                await drag(page, ...corners(field));
+                expect(await marks(page), `${width}×${height}`).toEqual([field]);
+                await page.evaluate(() => restartLand());
+            }
         });
     });
 
-    // -------------------------------------------------------------------
-    // Keyboard play
-    // -------------------------------------------------------------------
-    test.describe('keyboard play', () => {
-        test('the arrow keys move the cursor over the land', async ({ page }) => {
-            await page.keyboard.press('ArrowRight');
-            await page.keyboard.press('ArrowDown');
-            await page.keyboard.press('ArrowDown');
-            expect(await page.evaluate(() => [cursor.r, cursor.c])).toEqual([2, 1]);
-        });
+    test.describe('keyboard', () => {
+        test.beforeEach(async ({ page }) => { await useSmall(page); });
 
-        test('the cursor box stays hidden until a key is pressed', async ({ page }) => {
-            expect(await page.evaluate(() => keyboardActive)).toBe(false);
-            await page.keyboard.press('ArrowRight');
-            expect(await page.evaluate(() => keyboardActive)).toBe(true);
-            await page.locator('#btn-new').click();
-            expect(await page.evaluate(() => keyboardActive)).toBe(false);
-        });
-
-        test('the cursor stops at the edge of the land', async ({ page }) => {
-            for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowUp');
-            for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowLeft');
-            expect(await page.evaluate(() => [cursor.r, cursor.c])).toEqual([0, 0]);
-        });
-
-        test('space anchors a corner and space again marks the allotment out', async ({ page }) => {
-            const s = (await solutionRects(page))[0];
-            await page.evaluate(([r, c]) => { cursor.r = r; cursor.c = c; draw(); }, [s.r, s.c]);
+        test('arrows move, Space sets each corner, Backspace clears', async ({ page }) => {
+            for (const key of ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ArrowDown', 'd', 'd']) await page.keyboard.press(key);
+            await expect(page.locator('#live')).toContainText('4 squares');
             await page.keyboard.press('Space');
-            expect(await page.evaluate(() => anchor !== null)).toBe(true);
-            for (let i = 0; i < s.h - 1; i++) await page.keyboard.press('ArrowDown');
-            for (let i = 0; i < s.w - 1; i++) await page.keyboard.press('ArrowRight');
-            await page.keyboard.press('Space');
-            expect(await page.evaluate(() => regions.length)).toBe(1);
-            expect(await page.evaluate(() => anchor === null)).toBe(true);
-        });
-
-        test('escape drops the anchored corner', async ({ page }) => {
-            await page.keyboard.press('Space');
-            expect(await page.evaluate(() => anchor !== null)).toBe(true);
-            await page.keyboard.press('Escape');
-            expect(await page.evaluate(() => anchor === null)).toBe(true);
-            expect(await page.evaluate(() => regions.length)).toBe(0);
-        });
-
-        test('backspace clears the allotment under the cursor', async ({ page }) => {
-            const s = (await solutionRects(page))[0];
-            await dragCells(page, s.r, s.c, s.r + s.h - 1, s.c + s.w - 1);
-            await page.evaluate(([r, c]) => { cursor.r = r; cursor.c = c; draw(); }, [s.r, s.c]);
+            expect(await marks(page)).toEqual([C]);
             await page.keyboard.press('Backspace');
-            expect(await page.evaluate(() => regions.length)).toBe(0);
-        });
-    });
-
-    // -------------------------------------------------------------------
-    // Buttons
-    // -------------------------------------------------------------------
-    test.describe('controls', () => {
-        test('Reset clears the allotments but keeps the same land', async ({ page }) => {
-            const before = await page.evaluate(() => JSON.stringify(puzzle.clues));
-            const s = (await solutionRects(page))[0];
-            await dragCells(page, s.r, s.c, s.r + s.h - 1, s.c + s.w - 1);
-            await page.locator('#btn-reset').click();
-            expect(await page.evaluate(() => regions.length)).toBe(0);
-            expect(await page.evaluate(() => JSON.stringify(puzzle.clues))).toBe(before);
+            expect(await marks(page)).toEqual([]);
         });
 
-        test('New Land deals a fresh puzzle and clears the allotments', async ({ page }) => {
-            const before = await page.evaluate(() => JSON.stringify(puzzle.clues));
-            const s = (await solutionRects(page))[0];
-            await dragCells(page, s.r, s.c, s.r + s.h - 1, s.c + s.w - 1);
-            await page.locator('#btn-new').click();
-            expect(await page.evaluate(() => regions.length)).toBe(0);
-            expect(await page.evaluate(() => JSON.stringify(puzzle.clues))).not.toBe(before);
-            expect(await page.evaluate(() => [cols, rows])).toEqual([7, 7]);
+        test('Escape lets go of a corner first, and then opens the menu', async ({ page }) => {
+            await page.keyboard.press('Space');
+            await page.keyboard.press('Escape');
+            expect(await page.evaluate(() => [corner, state])).toEqual([null, 'playing']);
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#btn-start')).toHaveText('Continue');
+            await page.keyboard.press('Enter');
+            expect(await page.evaluate(() => state)).toBe('playing');
         });
 
-        test('Hint marks out one correct allotment', async ({ page }) => {
-            await page.locator('#btn-hint').click();
-            expect(await page.evaluate(() => regions.length)).toBe(1);
-            expect(await page.evaluate(() => isExact(regions[0]))).toBe(true);
-            expect(await page.evaluate(() => hintsUsed)).toBe(1);
-            await expect(page.locator('#hints')).toHaveText('1');
+        test('the square is read out, with its stone and its field', async ({ page }) => {
+            await page.keyboard.press('ArrowDown');
+            await expect(page.locator('#live')).toHaveText('Row 2, column 1: a stone of 2. Free.');
+            await mark(page, F(0, 0, 2, 1));
+            await page.keyboard.press('ArrowUp');
+            await expect(page.locator('#live')).toHaveText('Row 1, column 1: a stone of 3. In a field of 2, the wrong size.');
         });
 
-        test('Hint replaces a wrong allotment that is in the way', async ({ page }) => {
-            const s = (await solutionRects(page))[0];
-            await dragCells(page, s.r, s.c, s.r, s.c + 0);
-            await page.locator('#btn-hint').click();
-            const ok = await page.evaluate(() => regions.some((g) => isExact(g)));
-            expect(ok).toBe(true);
-            expect(await page.evaluate(() =>
-                regions.every((a, i) => regions.every((b, j) => i === j || !rectsOverlap(a, b))))).toBe(true);
+        test('Space on a tool button works that button', async ({ page }) => {
+            await mark(page, A);
+            await page.locator('#btn-undo').focus();
+            await page.keyboard.press('Space');
+            expect(await marks(page)).toEqual([]);
+            expect(await page.evaluate(() => corner)).toBeNull();
         });
 
-        test('the land buttons switch to a bigger land', async ({ page }) => {
-            await page.locator('.level-btn[data-level="2"]').click();
-            expect(await page.evaluate(() => [cols, rows])).toEqual([11, 11]);
-            await expect(page.locator('#level-label')).toHaveText(await page.evaluate(() => LEVELS[2].name));
-            await expect(page.locator('.level-btn[data-level="2"]')).toHaveClass(/active/);
-            await expect(page.locator('#claimed')).toHaveText('0 / 121');
-        });
-    });
-
-    // -------------------------------------------------------------------
-    // Winning
-    // -------------------------------------------------------------------
-    test.describe('dividing the whole land', () => {
-        test('marking out every allotment wins the land', async ({ page }) => {
-            await solvePuzzle(page);
-            expect(await page.evaluate(() => isSolved())).toBe(true);
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText(/divided/i);
-            await expect(page.locator('#claimed')).toHaveText('49 / 49');
-            await expect(page.locator('#status')).toHaveClass(/good/);
+        test('held keys do not press a button or set corners again and again', async ({ page }) => {
+            await page.locator('#btn-hint').focus();
+            for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
+            await page.keyboard.up('Enter');
+            expect(await marks(page)).toHaveLength(1);
+            await page.locator('#canvas').focus();
+            for (let i = 0; i < 4; i++) await page.keyboard.down('Space');
+            expect(await page.evaluate(() => corner)).not.toBeNull();
         });
 
-        test('a won land cannot be scribbled on any further', async ({ page }) => {
-            await solvePuzzle(page);
-            const count = await page.evaluate(() => regions.length);
-            // The overlay covers the board, and the board itself refuses edits.
-            const after = await page.evaluate(() => {
-                addRegion({ r: 0, c: 0, w: 1, h: 1 });
-                removeRegionAt(0, 0);
-                hint();
-                return { count: regions.length, solved };
+        test('a whole land, and on to the next, without a mouse', async ({ page }) => {
+            await start(page);
+            const go = async (r, c) => {
+                const [dr, dc] = await page.evaluate(([y, x]) => [y - cursor.r, x - cursor.c], [r, c]);
+                for (let i = 0; i < Math.abs(dr); i++) await page.keyboard.press(dr > 0 ? 'ArrowDown' : 'ArrowUp');
+                for (let i = 0; i < Math.abs(dc); i++) await page.keyboard.press(dc > 0 ? 'ArrowRight' : 'ArrowLeft');
+            };
+            for (const field of await page.evaluate(() => answer)) {
+                for (const end of corners(field)) { await go(...end); await page.keyboard.press('Space'); }
+            }
+            await expect(page.locator('#btn-start')).toHaveText('On to Gad');
+            await expect.poll(() => page.evaluate(() => getComputedStyle(overlay).pointerEvents)).toBe('auto');
+            await page.keyboard.press('Enter');
+            await expect(page.locator('#level')).toHaveText('2/12');
+        });
+
+        test('a key held from play does nothing to the card that opens', async ({ page }) => {
+            await start(page, 12);
+            await solve(page, 1);
+            await page.evaluate(() => {
+                const last = answer.find((a) => !fields.some((f) => isSame(a, f)));
+                corner = { r: last.r, c: last.c };
+                cursor = { r: last.r + last.h - 1, c: last.c + last.w - 1 };
             });
-            expect(after).toEqual({ count, solved: true });
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
+            for (let i = 0; i < 4; i++) await page.keyboard.down('Space');
+            await expect(page.locator('#name-form')).toBeVisible();
+            await expect(page.locator('#name-input')).toHaveValue('');
+            await page.keyboard.up('Space');
+            await page.keyboard.press('Enter');
+            expect(await page.evaluate(() => loadScores())).toEqual([]);
         });
+    });
 
-        test('the overlay button leads on to the next land', async ({ page }) => {
-            await solvePuzzle(page);
-            await page.locator('#btn-next').click();
-            expect(await page.evaluate(() => levelIndex)).toBe(1);
-            expect(await page.evaluate(() => [cols, rows])).toEqual([9, 9]);
-            expect(await page.evaluate(() => regions.length)).toBe(0);
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-        });
+    test('everything fits any window without scrolling', async ({ page }) => {
+        await start(page, 12);
+        for (const [width, height] of [[1920, 1080], [1280, 720], [1024, 768], [800, 600], [768, 1024], [360, 640], [320, 480], [640, 360]]) {
+            await page.setViewportSize({ width, height });
+            const where = `${width}×${height}`;
+            const fit = await page.evaluate(() => {
+                const doc = document.documentElement;
+                const boxes = [canvas, ...document.querySelectorAll('.foot button, .hud strong')].map((el) => el.getBoundingClientRect());
+                return {
+                    side: Math.min(boxes[0].width, boxes[0].height),
+                    scrolls: doc.scrollHeight > doc.clientHeight || doc.scrollWidth > doc.clientWidth,
+                    inside: boxes.every((b) => b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight && b.right <= innerWidth),
+                };
+            });
+            expect(fit.scrolls, where).toBe(false);
+            expect(fit.inside, where).toBe(true);
+            expect(fit.side, where).toBeGreaterThan(Math.min(width, height) * 0.5);
+        }
+    });
 
-        test('solving the land draws it without error', async ({ page }) => {
-            await solvePuzzle(page);
-            await page.waitForTimeout(100);
-            expect(errors).toEqual([]);
-        });
+    test('the land is as sharp as the screen', async ({ browser }) => {
+        const page = await browser.newPage({ deviceScaleFactor: 2 });
+        await open(page);
+        await start(page);
+        await expect.poll(() => page.evaluate(() => canvas.width / canvas.clientWidth)).toBeCloseTo(2, 1);
+        await page.close();
     });
 });
