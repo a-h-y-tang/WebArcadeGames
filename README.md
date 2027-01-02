@@ -116,7 +116,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Prepare the Way | [MarbleLoop/](MarbleLoop/) | Complete |
 | Quoridor | [Quoridor/](Quoridor/) | Complete |
 | Curling | [Curling/](Curling/) | Complete |
-| 8-Ball Pool | [Pool/](Pool/) | Complete |
+| 8-Ball Pool | [Pool/](Pool/) | In Progress |
 | Berzerk | [Berzerk/](Berzerk/) | Complete |
 | Defender | [Defender/](Defender/) | Complete |
 | Tower Defense | [TowerDefense/](TowerDefense/) | Complete |
