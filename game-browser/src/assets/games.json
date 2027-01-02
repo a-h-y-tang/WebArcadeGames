@@ -524,7 +524,7 @@
   {
     "id": "hex",
     "name": "Hex",
-    "description": "Strategic hexagonal board game",
+    "description": "Join your two sides before the computer does, in twelve crossings from the Bible, or play a friend",
     "category": "Board Game",
     "dir": "Hex",
     "path": "games/Hex/index.html",

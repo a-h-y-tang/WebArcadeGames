@@ -343,7 +343,7 @@ test.describe('the journey', () => {
         await begin(page);
         await setUp(page, WINNING);
         await click(page, 22);
-        await expect(title(page)).toHaveText('Sichem is yours');
+        await expect(title(page)).toHaveText('You are across');
         const points = await page.evaluate(() => winPoints(1, 5, 5, 0));
         await expect(page.locator('#overlay-text')).toContainText(`${points} points`);
         await expect(page.locator('#score')).toHaveText(String(points));
@@ -362,7 +362,7 @@ test.describe('the journey', () => {
         await expect(tip(page)).toHaveText('You have joined your two sides!');
         await expect(page.locator('#turn')).toHaveText('–');
         await page.locator('#btn-menu').click(); // no need to wait for it
-        await expect(title(page)).toHaveText('Sichem is yours');
+        await expect(title(page)).toHaveText('You are across');
     });
 
     test('points rise with the place and with fewer stones, fall with help, and have a least', async ({ page }) => {
@@ -376,7 +376,7 @@ test.describe('the journey', () => {
         await open(page);
         await begin(page);
         await setUp(page, LOSING);
-        await expect(title(page)).toHaveText('Blue has this one');
+        await expect(title(page)).toHaveText('Blue got across first');
         await expect(page.locator('#tries')).toHaveText('2');
         await page.locator('#btn-start').click();
         await expect(page.locator('#place')).toHaveText('1/12');
@@ -396,7 +396,7 @@ test.describe('the journey', () => {
         await open(page);
         await begin(page, 12);
         await page.evaluate(() => finish({ winner: RED, line: [] }));
-        await expect(title(page)).toHaveText('All twelve places');
+        await expect(title(page)).toHaveText('All twelve crossings');
         await expect(page.locator('#name-form')).toBeVisible();
     });
 
@@ -512,6 +512,14 @@ test.describe('high scores', () => {
         expect(await list(page)).toEqual([{ name: 'C', score: 7, place: 3 }]);
     });
 
+    test('a damaged game for two players starts afresh', async ({ page }) => {
+        for (const bad of ['{', [5, 5], [999], { a: 1 }, [null]]) {
+            await open(page, { duo: bad });
+            await page.locator('#btn-duo').click();
+            expect(await moves(page)).toEqual([]);
+        }
+    });
+
     test('works with storage blocked', async ({ page }) => {
         await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }));
         await page.goto(URL);
@@ -545,10 +553,13 @@ test.describe('fitting the window', () => {
         await begin(page);
         const tall = await page.evaluate(() => {
             const el = document.getElementById('tip');
-            return [...PLACES.map((p) => p.tip), ...Object.values(TIPS), ...Object.values(HINTS)]
+            return [...PLACES.map((p) => p.tip), DUO.tip, ...Object.values(TIPS), ...Object.values(HINTS),
+                ...Object.values(DUO_TIPS).flatMap(Object.values)]
                 .filter((text) => { el.textContent = text; return el.scrollHeight > el.clientHeight; });
         });
         expect(tall).toEqual([]);
+        const wide = await page.evaluate(() => [...document.querySelectorAll('.tools button')].filter((b) => b.scrollWidth > b.clientWidth).length);
+        expect(wide).toBe(0);
     });
 
     test('clicks land after the window changes size', async ({ page }) => {

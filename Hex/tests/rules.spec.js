@@ -144,9 +144,11 @@ test.describe('the computer', () => {
     });
 
     test('takes a strong opening and leaves a weak one', async ({ page }) => {
-        const skill = { playouts: 2000, swap: true };
-        expect(await best(page, 7, 1, [24], skill)).toBe(-1);
-        expect(await best(page, 7, 1, [0], skill)).not.toBe(-1);
+        const skill = { playouts: 50, swap: true };
+        for (let n = 0; n < 5; n++) {
+            expect(await best(page, 7, 1, [24], skill)).toBe(-1);
+            expect(await best(page, 7, 1, [0], skill)).not.toBe(-1);
+        }
         expect(await best(page, 7, 1, [24], { playouts: 200 })).not.toBe(-1); // not every place swaps
     });
 
