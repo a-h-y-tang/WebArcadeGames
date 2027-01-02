@@ -2,52 +2,73 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Ophir Gold</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="game">
         <header class="hud">
-            <h1>OPHIR GOLD</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Gold</span><span id="gold">0</span></div>
-                <div class="stat"><span class="label">Level</span><span id="level">1</span></div>
-                <div class="stat"><span class="label">Lives</span><span id="lives">3</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-            </div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Gold</span><strong id="gold">0</strong></div>
+            <div class="stat"><span class="label">Mine</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
+                        <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
         </header>
-
-        <div class="board-wrap">
-            <canvas id="canvas" width="720" height="420"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">OPHIR GOLD</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Game</button>
-            </div>
+        <div id="board-wrap">
+            <canvas id="canvas" width="720" height="420" role="img" aria-label="A miner gathering gold among ladders, ropes and rock badgers"></canvas>
         </div>
+        <p id="controls-hint"><kbd>←</kbd> <kbd>→</kbd> run &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> climb &nbsp; <kbd>Z</kbd> <kbd>X</kbd> dig left, right &nbsp; <kbd>P</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
 
-        <div class="help">
-            <p><kbd>←</kbd> <kbd>→</kbd> run</p>
-            <p><kbd>↑</kbd> <kbd>↓</kbd> climb</p>
-            <p><kbd>Z</kbd> dig left</p>
-            <p><kbd>X</kbd> dig right</p>
-            <p><kbd>P</kbd> pause</p>
-            <p class="verse">&ldquo;They sailed to Ophir and brought back 420 talents of gold.&rdquo; &mdash; 1 Kings 9:28</p>
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Ophir Gold</h1>
+                <p id="overlay-score"></p>
+                <p id="overlay-sub"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="12" placeholder="Miner" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Mine</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous mine">◀</button>
+                    <span id="pick-name" aria-live="polite"></span>
+                    <button id="btn-next" type="button" aria-label="Next mine">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start Game</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
+            </div>
         </div>
     </main>
 
+    <script src="mines.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false, // the game sizes its own board: see fitBoard()
             pad: 'dpad',
-            buttons: [{ label: 'Dig ◀', key: 'z' }, { label: 'Dig ▶', key: 'x' }, { label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Arrows run and climb · Dig ◀ / Dig ▶ dig a hole beside you · ❚❚ pause',
-            help: '.help',
-            say: [['Press Space or click Start to play', 'Tap Start to play'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            buttons: [
+                { label: '❚❚', key: 'p', aria: 'Pause', small: true },
+                { label: 'Dig ◀', key: 'z', aria: 'Dig left' },
+                { label: 'Dig ▶', key: 'x', aria: 'Dig right' },
+            ],
+            hide: '#controls-hint',
+            say: [['Press P or Space to go on', 'Tap Resume to go on'], ['Press Space to start', 'Run and climb with the arrows, dig beside you with Dig ◀ and Dig ▶']],
         });
     </script>
 </body>

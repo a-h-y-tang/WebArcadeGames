@@ -56,6 +56,8 @@ test.describe('Ophir Gold on a phone', () => {
             expect(board.y, at).toBeGreaterThanOrEqual(0);
             expect(board.y + board.height, at).toBeLessThanOrEqual(size.height + 1);
             expect(board.width, at).toBeGreaterThan(Math.min(size.width, size.height) * 0.85);
+            const [left, right] = [await T.control(page, 'z').boundingBox(), await T.control(page, 'x').boundingBox()];
+            expect(right.x, `dig right is to the right of dig left at ${at}`).toBeGreaterThanOrEqual(left.x + left.width);
             const boxes = [board];
             for (const id of ['#score', '#level', '#lives', '#gold']) boxes.push(await page.locator(id).boundingBox());
             for (const k of KEYS) {

@@ -37,14 +37,14 @@ The grid is 24 × 14 tiles of 30 px. `MINES` (`mines.js`) holds the layouts as t
 |---|---|---|
 | 1 | Ophir | The original first layout |
 | 2 | Havilah | The original second |
-| 3 | Parvaim | One long way down |
+| 3 | Parvaim | Long floors, and a gap to swing across |
 | 4 | Uphaz | A drop through the middle |
 | 5 | Tarshish | A sealed room: dig in, dig out |
 | 6 | Sheba | Islands joined by ropes |
 | 7 | Ezion-geber | Gold set in the floor itself |
 | 8 | Dust of Gold | Twice the gold, four badgers |
 | 9 | The Vein | Three sealed rooms |
-| 10 | Rivers among the Rocks | The original third, with more badgers than the rest |
+| 10 | Rivers among the Rocks | The original third, moved later: four badgers and few ladders |
 | 11 | An End to Darkness | The start is at the bottom, under stone floors |
 | 12 | The House Overlaid | All of it together |
 

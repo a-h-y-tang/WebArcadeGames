@@ -839,7 +839,7 @@
   {
     "id": "ophir-gold",
     "name": "Ophir Gold",
-    "description": "Gather gold from the mines of Ophir for Solomon's temple while the rock badgers scamper after you",
+    "description": "Run, climb and dig for the gold of Solomon's temple with rock badgers after you - twelve Bible mines and a top five to sign",
     "category": "Action",
     "dir": "OphirGold",
     "path": "games/OphirGold/index.html",

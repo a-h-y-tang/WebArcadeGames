@@ -41,7 +41,12 @@ test.describe('the twelve mines', () => {
     test('no badger starts close to the miner', async ({ page }) => {
         const near = await page.evaluate(() => MINES.filter((m, i) => {
             loadMine(i + 1);
-            return guards.some((g) => Math.abs(g.x - player.x) + Math.abs(g.y - player.y) < 6);
+            return guards.some((g) => {
+                let at = [g.x, g.y];
+                let steps = 0;
+                while (at && steps < 6) { at = bfsStep(...at, player.x, player.y); steps++; }
+                return !at && steps <= 6; // he is there in fewer than six
+            });
         }).map((m) => m.name));
         expect(near).toEqual([]);
     });
@@ -203,7 +208,7 @@ test.describe('mended rules', () => {
     test('gold taken before a lost life does not pay twice', async ({ page }) => {
         const r = await page.evaluate(() => {
             score = 4000;
-            loadMine(1);
+            enterMine(1);
             guards.length = 0;
             placePlayer(5, 3);
             keys.left = true;

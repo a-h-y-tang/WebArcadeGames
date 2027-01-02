@@ -72,8 +72,11 @@ test.describe('Ophir Gold', () => {
             await expect(page.locator('#best')).toHaveText('8250');
         });
 
-        test('no guards before starting', async ({ page }) => {
-            expect(await page.evaluate(() => guards.length)).toBe(0);
+        test('the guards wait until the game starts', async ({ page }) => {
+            const where = () => page.evaluate(() => guards.map((g) => [g.x, g.y]));
+            const before = await where();
+            await advance(page, 60);
+            expect(await where()).toEqual(before);
         });
 
         test('step() does nothing while idle', async ({ page }) => {
@@ -646,7 +649,7 @@ test.describe('Ophir Gold', () => {
                 placePlayer(5, 3);
                 dig(1);
                 const g = spawnGuard(6, 4);
-                g.state = 'trapped';
+                trapGuard(g);
                 g.timer = 99;
                 placePlayer(6, 4);
                 for (let i = 0; i < 30; i++) step(1 / 60);
@@ -661,8 +664,7 @@ test.describe('Ophir Gold', () => {
                 placePlayer(5, 3);
                 dig(1);
                 const g = spawnGuard(6, 4);
-                g.state = 'trapped';
-                g.timer = GUARD_TRAP_TIME;
+                trapGuard(g);
                 // Keep the player far away so the guard is not chasing into a wall.
                 placePlayer(1, 12);
                 let freed = null;
@@ -684,7 +686,7 @@ test.describe('Ophir Gold', () => {
                 placePlayer(5, 3);
                 dig(1);
                 const g = spawnGuard(6, 4);
-                g.state = 'trapped';
+                trapGuard(g);
                 g.timer = 99; // never climbs out
                 placePlayer(1, 12);
                 for (let i = 0; i < 60 * 8; i++) step(1 / 60);

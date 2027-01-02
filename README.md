@@ -140,7 +140,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Planet Defender | [PlanetDefender/](PlanetDefender/) | Complete |
 | Canyon Raider | [CanyonRaider/](CanyonRaider/) | Complete |
 | Air Traffic Control | [AirTrafficControl/](AirTrafficControl/) | Complete |
-| Ophir Gold | [OphirGold/](OphirGold/) | In Progress |
+| Ophir Gold | [OphirGold/](OphirGold/) | Complete |
 | Down in a Basket | [SkyscraperSpy/](SkyscraperSpy/) | Complete |
 | Time Pilot | [TimePilot/](TimePilot/) | Complete |
 | Light of the World | [LightOfTheWorld/](LightOfTheWorld/) | Complete |
