@@ -776,7 +776,7 @@
   {
     "id": "mini-golf",
     "name": "Mini Golf",
-    "description": "Putt through creative holes",
+    "description": "Putt past walls, rocks, sand and water on twelve holes",
     "category": "Sports",
     "dir": "MiniGolf",
     "path": "games/MiniGolf/index.html",

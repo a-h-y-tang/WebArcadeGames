@@ -1,60 +1,35 @@
 # Mini Golf
 
-A top-down putting game. Aim, set your power, and putt the ball across a
-walled green toward the cup. The ball rolls under friction and bounces off
-the walls and wooden obstacles; it drops in when it reaches the cup slowly
-enough. Sink all the holes in as few strokes as you can — a lower total is a
-better score.
+Putt the ball into the cup, past walls, rocks, sand and water, in as few strokes as you can.
 
-## How to play
+*"He maketh me to lie down in green pastures: he leadeth me beside the still waters."* (Psalm 23:2)
 
-Open `index.html` directly in any modern browser — no build step or server
-required.
+![Mini Golf](screenshot.png)
 
-### Controls
+Open `index.html` in any browser, on a computer or a phone. There is nothing to build or install.
 
-| Input | Action |
-|---|---|
-| **Mouse drag** | Pull back from the ball to aim and set power (slingshot); release to putt |
-| **← / →** or **A / D** | Rotate the aim left / right |
-| **↑ / ↓** or **W / S** | Increase / decrease power |
-| **Space** | Putt (also starts the game and resumes from pause) |
-| **P** | Pause / resume |
-| **Start button** | Start or restart the course |
+## Controls
 
-### Goal
+| | Aim | Power | Putt | Menu |
+|---|---|---|---|---|
+| **Mouse or touch** | Pull back anywhere on the green | Pull further | Let go | ☰ |
+| **Buttons** | ◀ ▶ | − + | Putt | ☰ |
+| **Keyboard** | ← → or A D | ↑ ↓ or W S | Space or Enter | Esc or P |
 
-- Putt the ball into the **cup** on each hole. The ball only drops in if it
-  arrives slowly enough — a putt at full pace rolls over the lip.
-- The ball bounces off the boundary and off the **wooden obstacles**, so use
-  the walls to your advantage.
-- Sinking a hole moves you to the next tee; sink the **last** hole to finish
-  the course.
-- Your score is the **total strokes** across all holes, measured against the
-  course **par**. Your best (lowest) total is saved in the browser
-  (`localStorage`) and shown in the HUD.
+Aiming keys and buttons turn a little at a touch, and go on turning while held. To take a pull back,
+bring it back to where it began before letting go, or press Esc.
 
-## Files
+## Rules
 
-| File | Purpose |
-|---|---|
-| `index.html` | Page markup — canvas, HUD and overlay |
-| `style.css` | Styling / dark golf-green theme |
-| `game.js` | All game logic, physics and rendering |
-| `tests/minigolf.spec.js` | Playwright test suite |
-| `DESIGN.md` | Design notes, mechanics and assumptions |
+- The ball drops into the cup only if it is slow. A fast one runs over it.
+- Walls, rocks and the edge of the green send it back. Sand slows it down.
+- Water costs one stroke more, and the ball goes back to where you putted from.
+- A round is twelve holes, with a par of 40. It is kept in the browser, so you can close the page
+  and go on later.
+- **High scores:** the five best rounds are kept in the browser with your name.
+- **Practice:** choose any hole in the menu and play it as often as you like. It does not count, and
+  a round in hand waits for you.
 
 ## Development
 
-From the repository root:
-
-```powershell
-npm install
-npx playwright install chromium   # first time only
-npx playwright test MiniGolf/tests/
-```
-
-See [`DESIGN.md`](DESIGN.md) for the mechanics, state machine and the
-testable surface (`step(dtMs)`, `startGame()`, `shoot()`, `loadHole()`, …)
-that makes the physics deterministic and the courses reproducible, so the
-whole game can be driven from tests.
+From the top folder: `npx playwright test MiniGolf/`. [DESIGN.md](DESIGN.md) explains how the code works.
