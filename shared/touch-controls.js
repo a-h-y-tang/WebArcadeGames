@@ -19,7 +19,8 @@
  *     TouchControls.init({
  *       pad: 'dpad',                         // 'dpad' | 'leftright' | 'updown' | null,
  *                                            // or { kind: 'dpad', keys: { ArrowUp: 'w', ... } }
- *       pad2: { kind: 'dpad' },              // optional second pad on the right (twin-stick)
+ *       pad2: { kind: 'dpad' },              // optional second pad on the right (twin-stick);
+ *                                            // { name: 'Right hand' } tells two pads apart when read aloud
  *       buttons: [{ label: 'Fire', key: ' ' }],
  *       swipe: '#canvas',                    // swipe on this element = arrow key
  *       tap: { target: '#overlay', key: 'Enter' }, // tap on this element = key
@@ -177,7 +178,9 @@ html.tc-touch canvas { touch-action: none; }
                 pad.appendChild(document.createElement('span'));
                 continue;
             }
-            pad.appendChild(makeButton(ARROWS[key], keymap[key] || key, { repeat, aria: key.replace('Arrow', '') }));
+            const way = key.replace('Arrow', '');
+            const aria = spec.name ? `${spec.name} ${way.toLowerCase()}` : way;
+            pad.appendChild(makeButton(ARROWS[key], keymap[key] || key, { repeat, aria }));
         }
         return pad;
     }

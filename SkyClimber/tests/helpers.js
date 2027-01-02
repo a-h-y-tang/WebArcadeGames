@@ -48,7 +48,8 @@ async function finish(page, points) {
 /**
  * Climbs one mountain the way a fair player might, and says how it went. Runs in the
  * page: page.evaluate(climbMountain, { n, seedFrom }). It makes one press every `every`
- * seconds and sees danger only `slow` seconds late. `idle` never lets go.
+ * seconds and sees danger only `slow` seconds late. `idle` never lets go, and is
+ * watched only until it has slipped three times.
  */
 function climbMountain({ n, seedFrom = 1, every = 0.2, slow = 0.25, idle = false }) {
     startGame(n);
@@ -85,7 +86,7 @@ function climbMountain({ n, seedFrom = 1, every = 0.2, slow = 0.25, idle = false
 
     let wait = 0;
     let time = 0;
-    for (; state === 'running' && time < 300; time += dt) {
+    for (; state === 'running' && time < 300 && !(idle && lives < 97); time += dt) {
         seen.push({
             stones: stones.map((s) => ({ ...s })),
             loose: wall.flatMap((cells, row) => cells.flatMap((c, col) => (c.state === 'closing' || c.state === 'closed' ? [`${col},${row}`] : []))),

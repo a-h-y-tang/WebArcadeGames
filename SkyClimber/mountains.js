@@ -2,7 +2,8 @@
 //
 // `face` is a piece of the rock, top row first, laid over itself from the third row
 // up to just below the summit: '.' is a cleft to hold, '#' is bare rock. The two rows
-// at the foot and the summit are always all clefts. `colours` are the sky at the top
+// at the foot and the summit are always all clefts. Going sideways takes two open rows
+// together, as the hands must be staggered to pass. `colours` are the sky at the top
 // and at the bottom, the rock, and its shaded parts.
 
 const MOUNTAINS = [
@@ -87,11 +88,13 @@ const MOUNTAINS = [
         name: 'Bozez', ref: '1 Samuel 14:13', colours: ['#73a5d6', '#fdf0cf', '#c9b48d', '#9c8763'],
         verse: 'And Jonathan climbed up upon his hands and upon his feet, and his armourbearer after him.',
         face: [
-            '####...',
             '###....',
+            '##.....',
             '.......',
-            '...####',
+            '.......',
+            '.....##',
             '....###',
+            '.......',
             '.......',
         ],
     },
@@ -99,11 +102,12 @@ const MOUNTAINS = [
         name: 'Carmel', ref: '1 Kings 18:42', colours: ['#47657f', '#bccbd2', '#7d8576', '#586052'],
         verse: 'And Elijah went up to the top of Carmel; and he cast himself down upon the earth, and put his face between his knees.',
         face: [
-            '.##.##.',
+            '..#.#..',
+            '..#.#..',
+            '.......',
             '.......',
             '#..#..#',
             '.......',
-            '..###..',
             '.......',
         ],
     },
@@ -124,11 +128,11 @@ const MOUNTAINS = [
         name: 'The Mount', ref: 'Matthew 5:1', colours: ['#63a8dc', '#f3f3d2', '#91986b', '#6a7049'],
         verse: 'And seeing the multitudes, he went up into a mountain: and when he was set, his disciples came unto him.',
         face: [
-            '#####..',
             '####...',
+            '###....',
             '.......',
             '.......',
-            '..#####',
+            '....###',
             '...####',
             '.......',
             '.......',
@@ -140,11 +144,11 @@ const MOUNTAINS = [
         face: [
             '##..###',
             '##..###',
-            '##...##',
+            '.......',
             '.......',
             '###..##',
             '###..##',
-            '##...##',
+            '.......',
             '.......',
         ],
     },

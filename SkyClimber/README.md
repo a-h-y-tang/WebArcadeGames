@@ -1,74 +1,58 @@
-# Sky Climber
+# Clefts of the Rock
 
-A two-handed skyscraper climb on an HTML5 canvas, inspired by *Crazy Climber*.
-There is no "move" button: your left hand and your right hand are separate
-cursors on a wall of windows, and the only way up is to make them take turns.
-Shutters slam closed under your grip and flower pots drop off the roof.
+> O my dove, that art in the clefts of the rock, in the secret places of the stairs, let me
+> see thy countenance.
+> — Song of Solomon 2:14
 
-![Sky Climber](screenshot.png)
+Climb twelve mountains of the Bible, from Ararat to the high mountain of Revelation, one
+hand at a time. Your left hand and your right hand move separately, and the only way up is
+to let them take turns.
 
-## Playing
-
-Open `index.html` in any modern browser. No build step and no server required.
-
-## Controls
-
-| Input | Action |
-|---|---|
-| `W` `A` `S` `D` | move the **left** hand up / left / down / right |
-| `↑` `←` `↓` `→` | move the **right** hand up / left / down / right |
-| `Space` / `Enter` | start (also restarts after game over) |
-| `P` | pause / resume |
+![Clefts of the Rock](screenshot.png)
 
 ## How to play
 
-**Alternate your hands.** Each key press moves one hand exactly one window. The
-hands can never be more than one row apart, so a single hand cannot walk up the
-wall on its own — reach up with the left, bring the right alongside, repeat.
-Height only counts once the trailing hand catches up.
+Open `index.html` in a browser, or play it from the [game browser](../game-browser/).
 
-**Travelling sideways needs a stagger.** The left hand must stay left of, or
-level with, the right hand, never more than one column apart, and the two hands
-can never share a window. So to move across you first offset them by a row, lead
-one hand into the other's column, then bring the trailing hand across.
+| | Keyboard | Phone |
+|---|---|---|
+| Left hand | `W` `A` `S` `D` | the blue pad |
+| Right hand | arrow keys | the amber pad |
+| Start, go on | `Space` or `Enter` | tap the button |
+| Pause | `P`, or ❚❚ | ❚❚ |
 
-**Watch the shutters.** Any window can start closing: it turns amber and the
-shutter comes halfway down for about three quarters of a second, then slams. You
-cannot grab a closing or closed window, and if a shutter comes down on a window
-you are *holding*, you lose your grip. Shut windows re-open after a few seconds.
+- **Take turns.** One press moves one hand one cleft. The hands are never more than one row
+  or one column apart, so bring the other hand up before you reach again. If a press cannot
+  be, the game says why.
+- **Going sideways** takes a stagger. Put one hand a row higher, move it over the other, then
+  move the other on. The left hand never passes the right.
+- **Bare rock** has no clefts. Look ahead for the way round it.
+- **A cleft that turns amber** is about to fill with stones. Leave it in time. It clears again
+  after a few seconds.
+- **Falling stones** come down one column. A red mark at the top shows where the next will
+  come.
 
-**Dodge the pots.** Flower pots are pushed off the roof and fall straight down a
-single column. If one reaches a hand, it costs you. Move that hand — or the
-whole climber — out of the column.
+A stone or a lost hold costs a life and three rows. You have three lives, and each summit
+gives one back.
 
-**Get knocked, slide down.** A shutter or a pot costs one of your three lives and
-drops you three rows. You always land on open windows, and you get a moment of
-grace before anything can hit you again. At zero lives the climb is over.
+## Points
 
-**Reach the roof.** Get both hands onto the roof ledge — always shutter-free — to
-clear the building. The next building is five rows taller, its shutters come
-faster and its pots fall harder.
-
-## Scoring
-
-| Event | Points |
+| | |
 |---|---|
-| Each new row of height | 10 |
-| Reaching the roof | 500 × building number |
+| Each new row | 10 |
+| A summit | 500 times the number of the mountain |
+| Speed | 10 for each second under two a row |
 
-Ground you have already covered pays nothing, so sliding down and re-climbing is
-pure loss. Your best score is remembered in `localStorage`.
+Each mountain is taller and harder than the last, with a verse of its own at the top. Once
+you have reached a mountain you can start from it.
 
-## Development
+The top five scores are kept in your browser with your name. **High scores** on the menu
+shows them.
 
-`DESIGN.md` explains the movement rules, the hazard timings, the difficulty curve
-and the assumptions made while building it.
+See [DESIGN.md](DESIGN.md) for how it works.
 
-Tests are Playwright specs in `tests/`:
+## Tests
 
-```powershell
-npx playwright test SkyClimber/tests/
 ```
-
-All game motion is expressed per-second and advanced through `step(dt)`, so the
-specs simulate frames deterministically rather than waiting on wall-clock time.
+npx playwright test /SkyClimber/tests
+```
