@@ -45,6 +45,7 @@ const lay = (page, at, { groups = ['solid', 'stripe'], turn = 0, broken = true }
         Object.assign(ball, { potted: !spot, vx: 0, vy: 0 }, spot ? { x: spot[0], y: spot[1] } : {});
     }
     Object.assign(game.match, { groups: g, turn: t, broken: b });
+    game.note = null;
     nextTurn();
 }, [at, groups, turn, broken]);
 

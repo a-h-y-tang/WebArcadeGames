@@ -2,163 +2,126 @@
 
 ## Concept
 
-A two-player hot-seat game of 8-ball on a top-down HTML5 canvas pool table.
-Players alternate shots on the same keyboard/mouse. The table starts *open*:
-the first player to legally pot an object ball takes that group (solids or
-stripes) and their opponent gets the other. Clear your seven balls, then pot
-the 8 ball to win — pot it early and you lose on the spot.
-
-Everything runs from `index.html` with no build step, no assets and no
-randomness: the rack is fixed and the physics is deterministic, so the same
-shot always produces the same table.
+Eight-ball, against the computer in twelve rooms or against a friend. *8-ball pool* is the
+common name of the game, not a trademark, so it stays. Nobody plays for anything but the
+fun of it: the rooms are the sort a church keeps a table in.
 
 ## Mechanics
 
-### Table
+The rules are as they were, in `judge()`, with one mended: the 8 going down **on the
+break** used to lose the game. It is now put back, as is usual.
 
-- Canvas 800×440. The cushion faces enclose the play area `x ∈ [40, 760]`,
-  `y ∈ [40, 400]` — a 720×360 rectangle, the classic 2:1 pool table shape.
-- Six pockets: four corners plus the two long-rail middles. A ball whose
-  **centre** comes within `POCKET_R` (19px) of a pocket centre drops.
-- Balls have radius 10. The cue ball starts on the head spot (¼ of the way
-  down the table) and the rack apex sits at the ¾ point, with the 8 ball in
-  the middle of the triangle and one solid / one stripe in the back corners.
-  Racked balls are spaced a fraction of a pixel apart so the break's impulse
-  travels through the stack as real collisions rather than overlap corrections.
+### The twelve rooms
 
-### Physics
+`rooms.js` holds each room's rival, verse, pockets, cloth and the skill of the rival.
+Two players share the table the game has always had.
 
-All motion is expressed per second and advanced by `step(dt)`:
+### Journey, tries and score
 
-1. `step(dt)` charges the power meter (if the player is holding the shot
-   button), then calls `advance(dt)`.
-2. `advance(dt)` splits the frame into sub-steps small enough that the fastest
-   ball moves less than `0.4 × R` per sub-step, so nothing tunnels through a
-   cushion or past another ball.
-3. Each sub-step integrates position, applies cloth friction
-   (`FRICTION = 190 px/s²`, snapping to a dead stop below 6 px/s), drops balls
-   into pockets, bounces balls off cushions (86% restitution), then resolves
-   ball-to-ball collisions.
-4. Collisions are equal-mass impulses along the contact normal with 98.5%
-   restitution — a full-ball hit transfers almost all of the speed and leaves
-   the cue ball nearly dead, like a real stun shot. A second positional pass
-   pushes any remaining overlap apart so balls never settle inside each other.
+- `gamePoints()` scores a finished game. A loss takes one of three tries.
+- The journey ends at the last try, after room twelve, or by choice from the menu.
+- Fouls are counted as they happen. The shot that ends a game is not.
 
-When every ball has stopped and a shot was in progress, `resolveShot()` judges
-it.
+## The balls
 
-### Shot resolution
+`World` moves in steps of 1/240 second whatever the frame rate. That makes a shot end the
+same every time, which three things rely on: the computer tries shots out on a copy of the
+table, a save keeps a shot by its angle and power, and tests need no luck.
 
-Each shot records three things: which balls were potted, which ball the cue
-ball touched **first**, and whether the cue ball itself dropped.
+Racked balls each sit up to 0.15 pixels from their place, so no two breaks are the same.
+There is no spin.
 
-A shot is a foul when:
+`guideFor()` works out exactly where the cue ball first touches something.
 
-- the cue ball is potted (a scratch), or
-- the cue ball hits nothing at all, or
-- the first ball contacted is illegal — an opponent's ball, or the 8 ball
-  before your group is cleared. On an open table, any ball but the 8 is legal.
+## The computer
 
-"Group cleared" is snapshotted when the shot is taken, not after it, so
-clearing your last ball on a shot does not retroactively make that shot a
-foul for having hit your own ball first.
+`think.js`:
 
-Outcomes, in order:
+1. `findPots()` lists every straight pot and how far the aim may stray (`margin`).
+2. The best few, as many as the rival's `tries`, are played out on a copy. A pot is worth
+   more if it leaves an easy next one, and nothing if it ends in a foul. Rivals with no
+   tries just take the easiest, scratch or no scratch.
+3. With no pot on, it looks for a shot that is fair and leaves little, if need be off a
+   cushion.
+4. The aim then strays by a random amount set by `error`.
 
-1. **8 ball potted** → the game ends immediately. The shooter wins only if
-   they had a group, that group is now clear, and the shot was not a foul.
-   Otherwise the opponent wins.
-2. **Open table** → the first non-8 ball potted assigns the groups.
-3. **Foul** → the cue ball is respotted if it was scratched, and the turn
-   passes.
-4. **Potted one of your own** → shoot again.
-5. **Otherwise** → the turn passes.
+Strengths were set with simulated games (the script is not in the repository). Percent won
+by four made-up players, 16 games a figure, so read them loosely:
 
-After a scratch the cue ball returns to the head spot, or — if that spot is
-occupied — to the nearest clear position found by an outward spiral search
-that also avoids the pockets.
+| Room | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Novice (error 0.04) | 69 | 56 | 56 | 50 | 19 | 6 | 31 | 13 | 0 | 6 | 0 | 0 |
+| Casual (0.02) | 100 | 94 | 81 | 81 | 63 | 75 | 31 | 38 | 19 | 19 | 25 | 13 |
+| Good (0.009) | 100 | 88 | 94 | 81 | 81 | 81 | 88 | 81 | 56 | 50 | 50 | 25 |
+| Expert (0.005) | 94 | 100 | 94 | 94 | 94 | 94 | 88 | 94 | 81 | 75 | 44 | 38 |
+
+The slowest choice took about 150 ms on a busy desktop machine. No person has play-tested
+the rooms.
 
 ## Controls
 
-| Input | Action |
+Listed in [README.md](README.md). A finger covers what it points at, so on a touch screen
+the table only aims, and the shot is taken with a button. Those buttons are hidden from a
+mouse, which would spoil its aim on the way to them.
+
+A hold shorter than about a tenth of a second counts as a stray click, not a shot.
+
+In a tall window the table stands on end (`view.upright`), which makes it larger on a
+phone. `toView()` and `toTable()` go between the two, and only `draw.js` and the pointer
+need to know. In a short, wide window everything else goes beside the table.
+
+## Code shape
+
+| File | Holds |
 |---|---|
-| Mouse move | Aim (the cue points from the cue ball toward the pointer) |
-| Hold mouse button / `Space` | Charge power; release to shoot |
-| `←` `→` | Fine-tune the aim angle |
-| `↑` `↓` | Nudge power up/down without charging |
-| `R` | Re-rack |
-| `Space` (idle or after a win) | Start / rematch |
+| `physics.js` | The table, the balls and the guide. Never touches the page |
+| `rules.js` | Fouls, groups, turns and winning. Never touches the page |
+| `rooms.js` | The twelve rooms |
+| `think.js` | The computer. Never touches the page |
+| `scores.js` | Everything saved, and the checks on reading it back |
+| `game.js` | The game, turns, time and the journey |
+| `draw.js` | The table |
+| `ui.js` | Words, menus, input and fitting the screen |
 
-A dashed guide line traces the cue ball's path to the first ball or cushion it
-will meet, and the cue stick pulls back as power builds.
+`advance(dt)` is the only clock, so a menu stops everything by not calling it.
 
-## Code layout
+### Storage
 
-| File | Contents |
+| Key | Holds |
 |---|---|
-| `index.html` | Table markup, HUD, power meter, overlay |
-| `style.css` | Dark felt-green theme matching the rest of the arcade |
-| `game.js` | Geometry constants, rack, physics, rules, rendering, input |
-| `tests/pool.spec.js` | 53 Playwright tests |
+| `pool.scores` | Top five: name, score, room |
+| `pool.name` | The last name signed |
+| `pool.reached` | The last room that may be started from |
+| `pool.journey` | The journey, with its table and any shot under way |
+| `pool.duo` | The table for two players |
 
-`game.js` is a classic (non-module) script, so its state and functions are
-plain globals — the same convention as Kaboom, Snake and Tetris in this repo.
-Tests drive the game through `startGame()`, `setAim()`, `setPower()`,
-`shoot()` and `step(dt)`, and read state straight off `balls`, `players`,
-`currentPlayer`, `foul` and `winner`. Because `step(dt)` is the only clock,
-a whole shot can be simulated in a single `page.evaluate` without waiting on
-`requestAnimationFrame`.
+A shot is saved as it is struck, and played again if the page was closed, so closing it
+does not take a shot back. A finished journey stays saved, marked `ended`, until it is
+signed. If the page closes first, the next visit puts the score in the list under the last
+name used. With storage blocked, everything is kept in memory until the page closes.
 
-## Testing
+## Bugs and gaps fixed
 
-Tests were written first, then the implementation was built until they passed
-(the initial run failed on a missing `index.html`). Coverage:
-
-- initial/idle state, canvas size, pocket count
-- rack legality: 7 solids, 7 stripes, the 8 centred, nothing overlapping,
-  everything inside the cushions
-- aiming with the mouse and the arrow keys, power clamping, charge-and-release
-  on both mouse and `Space`, rejecting shots at zero power or while the table
-  is rolling
-- physics: friction to a dead stop, cushion bounces, staying in bounds,
-  momentum transfer, potting, `allStopped`
-- rules: group assignment from an open table, keeping/losing the turn, all
-  three foul types, cue-ball respotting without overlap
-- the 8 ball: early loss, clean win, either player winning, open-table loss
-- HUD text and the power meter, plus re-racking
-
-Two shot geometries do the heavy lifting: a straight 45° cut from (600, 240)
-into the bottom-right pocket for guaranteed pots, and a gentle straight roll
-along `y = 220` for shots that must hit but not pot. Balls that aren't part of
-a scenario are parked in the top-left corner, clear of the shot line.
-
-Run them with `npx playwright test Pool/tests/`.
+1. **The power keys did nothing.** ↑ and ↓ set the power, but the only way to shoot set it
+   back to zero first. Enter now shoots as set.
+2. **A stray click cost a turn**, as did a right click, and a charge could not be dropped.
+3. **Results depended on the frame rate**, though the code said otherwise.
+4. **Every break could be repeated exactly**, so one good break won them all.
+5. **The guide was up to 4 pixels out**, and the arrow keys turned the cue in steps of over
+   a degree, too coarse for a long pot.
+6. **R threw a game away** at one press.
+7. **On a phone** balls were under 10 pixels wide, and a finger hid what it aimed at while
+   the power was already rising.
+8. **It needed a second person**, and had no score, levels or save.
 
 ## Assumptions
 
-Ambiguities were resolved toward the simpler reading and recorded here.
+This pass ran unattended, so each ambiguity was settled the simpler way.
 
-- **Scope of the rules.** Simplified 8-ball: fouls are limited to scratches,
-  hitting nothing, and hitting an illegal ball first. The "no rail after
-  contact" rule, called shots/pockets, and jump/masse shots are not modelled.
-- **Ball in hand.** A foul respots the cue ball automatically at the head spot
-  rather than letting the opponent place it anywhere. This keeps the input
-  model to a single aim-and-shoot interaction.
-- **Break.** The table is assigned on the first legal pot even if that pot
-  happens on the break, instead of the official rule that the break always
-  leaves the table open.
-- **Last ball plus the 8.** Potting your final group ball and the 8 on the
-  same shot counts as a win, not a loss.
-- **Fouls do not respot object balls.** A potted ball stays down even if the
-  shot that sank it was a foul.
-- **Physics fidelity.** Balls are treated as sliding discs: no spin, English,
-  throw or cut-induced deflection. Rolling resistance is a constant
-  deceleration, which is close enough for arcade play and keeps every shot
-  exactly reproducible.
-- **Two humans.** No computer opponent — both players share the mouse and
-  keyboard, matching the other hot-seat games in the repo (Air Hockey,
-  Artillery Duel, Dots and Boxes).
-- **Branch name.** The scheduled task asked for a branch named after the game,
-  but the session's standing instructions pin all work to
-  `claude/loving-euler-991gp8`. The designated branch wins; no game-named
-  branch was created.
+- **"Levels" are rooms** with a better rival, tighter pockets and another cloth.
+- **The setting is light**: names and verses. A sport does not need more.
+- **The top five is for journeys.** A game between two people has no score.
+- **Simplified rules stay**: no called shots, no rail needed after a hit, groups may be
+  decided by the break, and after a foul the cue ball moves only if it went down.
+- **Quotations are from the King James Version**, some shortened.
+- **The branch is `eight-ball-pool`**, for the game's name.

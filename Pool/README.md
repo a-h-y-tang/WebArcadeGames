@@ -1,53 +1,61 @@
 # 8-Ball Pool
 
-A two-player hot-seat game of 8-ball on a top-down pool table, built with plain
-HTML5 canvas and JavaScript — no build step, no dependencies. Line up the cue,
-charge the shot and break; the first player to legally pot an object ball takes
-that group, and the first to clear their seven and sink the 8 ball wins.
+The classic game on a six-pocket table. Play through twelve rooms, each with a better
+rival, or play a friend on the same screen.
 
-![8-Ball Pool screenshot](screenshot.png)
+> Behold, how good and how pleasant it is for brethren to dwell together in unity!
+> — Psalm 133:1
+
+![8-Ball Pool](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any modern browser. Press **Space** (or click **Start
-Game**) to rack up.
+Open `index.html` in a browser. There is nothing to install. It works with a mouse, a
+keyboard or a touch screen.
 
-| Input | Action |
-|---|---|
-| Mouse move | Aim — the cue points from the cue ball toward the pointer |
-| Hold mouse button | Charge power, release to shoot |
-| Space (hold) | Charge power, release to shoot |
-| ← / → | Fine-tune the aim angle |
-| ↑ / ↓ | Nudge the power up / down |
-| R | Re-rack |
-| Space (idle / game over) | Start or rematch |
+- The first ball down decides who has the **solids** (1 to 7) and who the **stripes**
+  (9 to 15). Pot one of yours and you play again.
+- Pot all seven, then the **8 ball**, to win. Potting the 8 too early, or with a foul,
+  loses. On the break it is only put back.
+- It is a **foul**, and ends your turn, if the cue ball goes down, hits nothing, or hits
+  the wrong ball first. Balls you may hit have a faint ring.
 
-### Rules
+### Controls
 
-- The table starts **open**. The first player to legally pot an object ball is
-  assigned that group — **solids** (1–7) or **stripes** (9–15) — and the other
-  player gets the rest.
-- Pot one of your own balls and you shoot again. Otherwise the turn passes.
-- It's a **foul** if you pot the cue ball, hit nothing at all, or the first ball
-  you strike is not one of yours (the 8 ball counts as yours only once your
-  group is clear). A foul respots the cue ball on the head spot and hands the
-  table to your opponent.
-- Clear all seven of your balls, then pot the **8 ball** to win. Potting the 8
-  before your group is clear — or on a foul — loses the game immediately.
+| Action | Mouse | Keyboard | Phone or tablet |
+|---|---|---|---|
+| Aim | Move over the table | **←** **→**, faster when held | Touch the table, then ◀ ▶ |
+| Power | Hold the button | **↑** **↓**, or hold **Space** | Power slider |
+| Shoot | Let go | **Enter**, or let go of **Space** | Shoot |
+| Change your mind | | **Esc** while holding | |
+| Menu | Menu | **M** (**Esc** closes it) | Menu |
+| Rack up again (two players) | | **R** twice | |
 
-The dashed guide line shows where the cue ball is headed, and the cue stick
-pulls back as your power builds. The panel above the table tracks each player's
-group and how many balls they have left.
+The dashed line shows where the cue ball will go, and the yellow line where the ball it
+hits will go.
 
-## Development
+### The journey
 
-8-Ball Pool follows the repo-wide test setup. From the repository root:
+- Win in a room to go on to the next. Pockets narrow, some cloths are faster or slower,
+  and your rivals miss less. You break in the odd rooms, your rival in the even ones.
+- You have three tries. Each loss uses one.
+- A win pays 100 points, 20 for each room number, and 15 for each ball your rival has
+  left. Win or lose, each of your balls down is worth 10, and each foul takes off 5.
+- The five best scores are kept in your browser with the name you sign. See them with
+  **High scores** on the menu.
+- Your journey is saved at every shot. Close the page and continue later, or choose
+  **End journey** on the menu to sign your score.
+- Once you have reached a room you can start from it, with a score of 0.
+
+**Two players** is saved apart from the journey and has no score.
+
+## Tests
+
+From the repository root:
 
 ```powershell
 npm install
-npx playwright install chromium
 npx playwright test Pool/tests/
 ```
 
-See [DESIGN.md](DESIGN.md) for how the physics, the rules engine and the
-deterministic test harness fit together.
+[DESIGN.md](DESIGN.md) explains how the code works.

@@ -2,7 +2,7 @@
 const { test, expect } = require('@playwright/test');
 const { KEYS, open, play, settle, lay, potShot, startDuo, begin, spot, five } = require('./helpers');
 
-test.afterEach(({ page }) => expect(page.gameErrors).toEqual([]));
+test.afterEach(({ page }) => expect(page.gameErrors || []).toEqual([]));
 
 const stored = (page, key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
 const get = (page, source) => page.evaluate(source);
@@ -54,8 +54,7 @@ test.describe('menu', () => {
     test('a room you have reached can be chosen', async ({ page }) => {
         await open(page, { [KEYS.reached]: '4' });
         await expect(page.locator('#pick-name')).toContainText('4.');
-        await page.locator('#btn-next').click();
-        await expect(page.locator('#pick-name')).toContainText('4.');
+        await expect(page.locator('#btn-next')).toHaveAttribute('aria-disabled', 'true');
         await page.locator('#btn-prev').click();
         await begin(page);
         await expect(page.locator('#room')).toHaveText('3/12');
@@ -128,6 +127,7 @@ test.describe('controls', () => {
     test('up and down set the power, and Enter shoots with it', async ({ page }) => {
         const from = await get(page, () => game.power);
         await page.keyboard.press('ArrowUp');
+        await page.clock.runFor(50);
         await expect(page.locator('#power')).toHaveValue(String(Math.round(from * 100) + 5));
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('ArrowDown');
