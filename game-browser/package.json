@@ -4,7 +4,7 @@
   "scripts": {
     "ng": "ng",
     "start": "concurrently \"node dev-server.js\" \"ng serve\"",
-    "build": "ng build && node scripts/copy-games.mjs",
+    "build": "ng build && node scripts/copy-games.mjs && node scripts/add-analytics.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "e2e": "playwright test",

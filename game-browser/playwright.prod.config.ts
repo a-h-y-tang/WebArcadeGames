@@ -17,5 +17,8 @@ export default defineConfig({
     url: 'http://localhost:4300',
     reuseExistingServer: false,
     timeout: 180000,
+    // A fake Tag Manager ID so the analytics tests can check the tag; real builds
+    // use the GOOGLE_TAG_ID set in the Cloudflare dashboard.
+    env: { GOOGLE_TAG_ID: 'GTM-E2ETEST' },
   },
 });
