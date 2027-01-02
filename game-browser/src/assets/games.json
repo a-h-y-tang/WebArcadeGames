@@ -470,7 +470,7 @@
   {
     "id": "gleaning-fields",
     "name": "Gleaning Fields",
-    "description": "Help Ruth glean every grain of barley in Boaz's field while the little foxes chase her",
+    "description": "Help Ruth glean twelve fields of barley, with lamps to send the little foxes running home",
     "category": "Action",
     "dir": "GleaningFields",
     "path": "games/GleaningFields/index.html",

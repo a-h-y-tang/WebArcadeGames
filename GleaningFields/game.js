@@ -1,554 +1,432 @@
-// -----------------------------------------------------------------------
-// Maze. Legend: '#' wall, '.' pellet, 'o' power pellet, 'P' pac start,
-// 'G' ghost start, ' ' open (no pellet). The border is fully walled; the
-// whole open area is one connected region (validated when authored).
-// -----------------------------------------------------------------------
-const MAZE = [
-    '###################',
-    '#........#........#',
-    '#.##.###.#.###.##.#',
-    '#o##.###.#.###.##o#',
-    '#.................#',
-    '#.##.#.#####.#.##.#',
-    '#.##.#...#...#.##.#',
-    '#....#.#...#.#....#',
-    '####.#.#GGG#.#.####',
-    '#......#. .#......#',
-    '####.#.#####.#.####',
-    '#........#........#',
-    '#.##.###.#.###.##.#',
-    '#o.#.........#...o#',
-    '##.#.#.#####.#.#.##',
-    '#....#...#...#....#',
-    '#.######.#.######.#',
-    '#........P........#',
-    '#.####.#####.####.#',
-    '#.................#',
-    '###################',
-];
+// Gleaning Fields: the rules. Everything is measured in tiles and seconds. A walker's
+// `col, row` is the last tile it reached, `dir` the way out of it, and `t` how far
+// along it is to the next one, from 0 to 1.
 
-const ROWS = MAZE.length;      // 21
-const COLS = MAZE[0].length;   // 19
-const TILE = 24;
-const WIDTH = COLS * TILE;     // 456
-const HEIGHT = ROWS * TILE;    // 504
+const COLS = 19;
+const ROWS = 21;
+const RUTH_SPEED = 6.4;
+const JAR_BOOST = 1.33;
+const HOME_SPEED = 12;       // a fox running back to the den
+const AFRAID_SPEED = 0.55;   // times its usual speed
+const TOUCH = 0.6;           // how close counts as meeting
+const SLICE = 1 / 120;       // the longest step the rules take at once
 
-// Timing / scoring
-const BASE_STEP = 150;   // ms per one-tile move at level 1
-const FRIGHT_MS = 6000;  // power-pellet frightened duration
-const POINTS_PELLET = 10;
-const POINTS_POWER = 50;
-const POINTS_GHOST = 200;
+const START_LIVES = 3;
+const EXTRA_LIFE_AT = 10000;
+const POINTS = { grain: 10, lamp: 50, jar: 50, fox: 200, handful: 100, life: 1000 };
 
-// Directions and a fixed evaluation order for deterministic ghost tie-breaks.
-const UP = { dx: 0, dy: -1 };
-const DOWN = { dx: 0, dy: 1 };
-const LEFT = { dx: -1, dy: 0 };
-const RIGHT = { dx: 1, dy: 0 };
-const ORDER = [UP, DOWN, LEFT, RIGHT];
+const READY_TIME = 1.6;
+const CAUGHT_TIME = 1;
+const HANDFUL_TIME = 9;
+const JAR_TIME = 5;
+const DEN_GAP = 2.5;         // between one fox leaving the den and the next
+const DEN_REST = 1.5;        // after a fox has been sent home
+const SCATTER_TIME = 4;      // foxes go to their corners for this long,
+const CHASE_TIME = 16;       // and then chase for this long
+const SHY_DISTANCE = 6;
+const CUT_AHEAD = 4;
 
-// The little foxes (Song of Songs 2:15); the code keeps the genre's name "ghost".
-const GHOST_COLORS = ['#e8742c', '#c2410c', '#d97706'];
+const GRAIN = 1;
+const LAMP = 2;
+const WAYS = [[0, -1], [-1, 0], [0, 1], [1, 0]];
+const CORNERS = [{ col: 17, row: 1 }, { col: 1, row: 1 }, { col: 17, row: 19 }, { col: 1, row: 19 }];
 
-// Parse fixed spawn points from the maze.
-let PAC_START = { col: 9, row: 17 };
-const GHOST_HOMES = [];
-for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-        const ch = MAZE[r][c];
-        if (ch === 'P') PAC_START = { col: c, row: r };
-        if (ch === 'G') GHOST_HOMES.push({ col: c, row: r });
-    }
+let state = 'idle'; // 'idle' | 'running' | 'paused' | 'cleared' | 'over' | 'won'
+let field = 0;
+let score = 0;
+let lives = START_LIVES;
+let extraGiven = false;
+let reached = loadReached();
+let best = loadBest();
+
+let maze = FIELDS[0].maze;
+let grain = [];              // [row][col]: 0, GRAIN or LAMP
+let grainLeft = 0;
+let grainTotal = 0;
+let jarsLeft = [];
+let den = { col: 0, row: 0 };
+let homeWay = [];            // [row][col]: steps to the den
+let ruth = {};
+let foxes = [];
+let handful = { col: 0, row: 0, time: 0, fallen: 0 };
+
+let hold = 0;                // nobody moves while this counts down
+let caught = false;          // and the reason is that a fox caught her
+let lampTime = 0;
+let jarTime = 0;
+let chain = 0;               // foxes sent home under this lamp
+let chaseClock = 0;
+let scatter = true;
+let clock = 0;               // for the drawing only
+let popups = [];
+
+// A small seeded generator, so that a test can play the same game twice.
+let rngState = 1;
+function seedRng(seed) { rngState = (seed >>> 0) || 1; }
+function random() {
+    rngState = (Math.imul(rngState, 1664525) + 1013904223) >>> 0;
+    return rngState / 4294967296;
 }
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const livesEl = document.getElementById('lives');
-const levelEl = document.getElementById('level');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+// ---------------------------------------------------------------------------
+// The maze
+// ---------------------------------------------------------------------------
 
-// --- State ---
-let pac, ghosts, pellets, dotsLeft, score, best, lives, level, state;
-let frightTimer, stepMs, moveAcc, animT, lastTime, animId;
+const wrapCol = (col) => (col + COLS) % COLS;
+const tileAt = (col, row) => (maze[row] ? maze[row][wrapCol(col)] : '#');
+/** Whether Ruth can stand here. Foxes can also use the den and its mouth. */
+const isOpen = (col, row) => !'#D-'.includes(tileAt(col, row));
 
-// -----------------------------------------------------------------------
-// Helpers
-// -----------------------------------------------------------------------
-function isWall(col, row) {
-    if (row < 0 || col < 0 || row >= ROWS || col >= COLS) return true;
-    return MAZE[row][col] === '#';
+function loadField(index) {
+    field = index;
+    maze = FIELDS[index].maze;
+    grain = maze.map((row) => [...row].map((ch) => (ch === 'o' ? LAMP : '.h'.includes(ch) ? GRAIN : 0)));
+    grainTotal = grain.flat().filter(Boolean).length;
+    grainLeft = grainTotal;
+    jarsLeft = [];
+    handful = { col: 0, row: 0, time: 0, fallen: 0 };
+    let start = null;
+    maze.forEach((line, row) => [...line].forEach((ch, col) => {
+        if (ch === 'w') jarsLeft.push({ col, row });
+        else if (ch === 'D') den = { col, row };
+        else if (ch === 'h') Object.assign(handful, { col, row });
+        else if (ch === 'P') start = { col, row };
+    }));
+    homeWay = stepsTo(den);
+    ruth = { start };
+    popups = [];
+    resetPlaces();
 }
 
-function canMove(col, row, dir) {
-    return !isWall(col + dir.dx, row + dir.dy);
-}
-
-function buildPellets() {
-    pellets = [];
-    dotsLeft = 0;
-    for (let r = 0; r < ROWS; r++) {
-        pellets[r] = [];
-        for (let c = 0; c < COLS; c++) {
-            const ch = MAZE[r][c];
-            if (ch === '.') {
-                pellets[r][c] = 1;
-                dotsLeft++;
-            } else if (ch === 'o') {
-                pellets[r][c] = 2;
-                dotsLeft++;
-            } else {
-                pellets[r][c] = 0;
-            }
+/** How many steps every tile is from this one, by ways a fox can take. */
+function stepsTo(goal) {
+    const steps = maze.map(() => new Array(COLS).fill(Infinity));
+    steps[goal.row][goal.col] = 0;
+    const queue = [goal];
+    for (const { col, row } of queue) {
+        for (const [dx, dy] of WAYS) {
+            const next = { col: wrapCol(col + dx), row: row + dy };
+            if (tileAt(next.col, next.row) === '#' || steps[next.row][next.col] < Infinity) continue;
+            steps[next.row][next.col] = steps[row][col] + 1;
+            queue.push(next);
         }
     }
+    return steps;
 }
 
-function resetPositions() {
-    pac = {
-        col: PAC_START.col,
-        row: PAC_START.row,
-        prevCol: PAC_START.col,
-        prevRow: PAC_START.row,
-        dir: { ...LEFT },
-        nextDir: { ...LEFT },
-    };
-    ghosts = GHOST_HOMES.map((h, i) => ({
-        col: h.col,
-        row: h.row,
-        prevCol: h.col,
-        prevRow: h.row,
-        dir: { ...UP },
-        home: { col: h.col, row: h.row },
-        eaten: false,
-        color: GHOST_COLORS[i % GHOST_COLORS.length],
+function resetPlaces() {
+    const { start } = ruth;
+    ruth = { start, col: start.col, row: start.row, t: 0, dir: [-1, 0], want: [-1, 0], moving: false };
+    foxes = FIELDS[field].foxes.map((kind, i) => ({
+        kind, col: den.col, row: den.row, t: 0, dir: [0, -1], corner: CORNERS[i],
+        mode: 'den', // 'den' | 'leaving' | 'roam' | 'home'
+        wait: 0.5 + i * DEN_GAP,
+        afraid: false,
     }));
-    frightTimer = 0;
+    lampTime = 0;
+    jarTime = 0;
+    chain = 0;
+    chaseClock = 0;
+    scatter = true;
+    caught = false;
+    hold = READY_TIME;
 }
 
-// -----------------------------------------------------------------------
-// HUD
-// -----------------------------------------------------------------------
-function updateScore() { scoreEl.textContent = score; }
-function updateLives() { livesEl.textContent = Math.max(0, lives); }
-function updateLevel() { levelEl.textContent = level; }
+// ---------------------------------------------------------------------------
+// From start to end
+// ---------------------------------------------------------------------------
 
-// -----------------------------------------------------------------------
-// Game lifecycle
-// -----------------------------------------------------------------------
-function startGame() {
+function startGame(index = 0, seed = Date.now()) {
+    seedRng(seed);
     score = 0;
-    lives = 3;
-    level = 1;
-    stepMs = BASE_STEP;
-    moveAcc = 0;
-    animT = 0;
-    buildPellets();
-    resetPositions();
+    lives = START_LIVES;
+    extraGiven = false;
+    loadField(index);
     state = 'running';
-
-    updateScore();
-    updateLives();
-    updateLevel();
-    overlay.classList.remove('visible');
-
-    lastTime = null;
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
+    hideOverlay();
+    updateHud();
 }
 
-function nextLevel() {
-    level++;
-    updateLevel();
-    buildPellets();
-    resetPositions();
-    stepMs = Math.max(80, BASE_STEP - (level - 1) * 12);
-    moveAcc = 0;
+function keepBest() {
+    if (score <= best) return;
+    best = score;
+    store.set(BEST_KEY, best);
 }
 
-function loseLife() {
-    lives--;
-    updateLives();
-    if (lives <= 0) {
-        endGame();
-        return;
+function clearField() {
+    const last = field === FIELDS.length - 1;
+    if (last) {
+        score += lives * POINTS.life; // not addPoints(): too late to earn a life
+    } else if (reached < field + 2) {
+        reached = field + 2;
+        store.set(REACHED_KEY, reached);
     }
-    resetPositions();
-    moveAcc = 0;
+    stop(last ? 'won' : 'cleared');
 }
 
-function endGame() {
-    state = 'over';
-    if (score > best) {
-        best = score;
-        bestEl.textContent = best;
-        localStorage.setItem('pacman-best', best);
-    }
-    overlayTitle.textContent = 'Game Over';
-    overlayScore.textContent = `${score} pts`;
-    overlaySub.textContent = 'Press Space to play again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
+function nextField() {
+    loadField(field + 1);
+    state = 'running';
+    hideOverlay();
+    updateHud();
 }
 
-function winWave() {
-    // Cleared every pellet — advance to a faster wave.
-    nextLevel();
+function endGame() { stop('over'); }
+
+function stop(how) {
+    state = how;
+    keepBest();
+    updateHud();
+    showScreen(how);
 }
 
 function pauseGame() {
+    if (state !== 'running') return;
     state = 'paused';
-    overlayTitle.textContent = 'Paused';
-    overlayScore.textContent = '';
-    overlaySub.textContent = 'Press P to resume';
-    btnStart.textContent = 'Resume';
-    overlay.classList.add('visible');
+    showScreen('paused');
 }
 
 function resumeGame() {
+    if (state !== 'paused') return;
     state = 'running';
-    overlay.classList.remove('visible');
-    lastTime = null;
-    animId = requestAnimationFrame(loop);
+    hideOverlay();
 }
 
-// -----------------------------------------------------------------------
-// Simulation — everything advances in whole-tile ticks.
-// -----------------------------------------------------------------------
-function eatAt(col, row) {
-    const p = pellets[row][col];
-    if (p === 1) {
-        pellets[row][col] = 0;
-        dotsLeft--;
-        score += POINTS_PELLET;
-        updateScore();
-    } else if (p === 2) {
-        pellets[row][col] = 0;
-        dotsLeft--;
-        score += POINTS_POWER;
-        updateScore();
-        frightTimer = FRIGHT_MS;
+function addPoints(points) {
+    score += points;
+    if (!extraGiven && score >= EXTRA_LIFE_AT) {
+        extraGiven = true;
+        lives++;
+        addPopup(ruth.col, ruth.row - 1, '+1 life');
     }
-    if (dotsLeft <= 0) winWave();
+    updateHud();
 }
 
-function movePac() {
-    if (canMove(pac.col, pac.row, pac.nextDir)) pac.dir = { ...pac.nextDir };
-    pac.prevCol = pac.col;
-    pac.prevRow = pac.row;
-    if (canMove(pac.col, pac.row, pac.dir)) {
-        pac.col += pac.dir.dx;
-        pac.row += pac.dir.dy;
+function addPopup(col, row, text) { popups.push({ col, row, text, age: 0 }); }
+
+// ---------------------------------------------------------------------------
+// Walking
+// ---------------------------------------------------------------------------
+
+const position = (w) => ({ x: w.col + w.dir[0] * w.t, y: w.row + w.dir[1] * w.t });
+
+/** The distance between two walkers, the short way round if they are at a gap. */
+function apart(a, b) {
+    const p = position(a);
+    const q = position(b);
+    const dx = Math.abs(p.x - q.x);
+    return Math.hypot(Math.min(dx, COLS - dx), p.y - q.y);
+}
+
+function turnBack(w) {
+    if (w.t > 0) {
+        w.col = wrapCol(w.col + w.dir[0]);
+        w.row += w.dir[1];
+        w.t = 1 - w.t;
     }
-    eatAt(pac.col, pac.row);
+    w.dir = [-w.dir[0], -w.dir[1]];
 }
 
-function moveGhost(g) {
-    // Revive an eaten ghost once its eyes reach home.
-    if (g.eaten && g.col === g.home.col && g.row === g.home.row) g.eaten = false;
-
-    const flee = !g.eaten && frightTimer > 0;
-    const target = g.eaten ? g.home : { col: pac.col, row: pac.row };
-    const rev = { dx: -g.dir.dx, dy: -g.dir.dy };
-    const moving = !(g.dir.dx === 0 && g.dir.dy === 0);
-
-    // Prefer not to reverse; only reverse at a dead end.
-    let cands = ORDER.filter(
-        d => canMove(g.col, g.row, d) && !(moving && d.dx === rev.dx && d.dy === rev.dy)
-    );
-    if (cands.length === 0) cands = ORDER.filter(d => canMove(g.col, g.row, d));
-    if (cands.length === 0) return; // fully boxed in
-
-    let best = cands[0];
-    let bestScore = Infinity;
-    for (const d of cands) {
-        const nc = g.col + d.dx;
-        const nr = g.row + d.dy;
-        const dist = Math.abs(nc - target.col) + Math.abs(nr - target.row);
-        const sc = flee ? -dist : dist;
-        if (sc < bestScore) {
-            bestScore = sc;
-            best = d;
+/**
+ * Moves a walker this far. On each tile `choose` sets the way on, or returns false
+ * to stay; `arrive` is told of each new tile, and returns false to stop there.
+ */
+function walk(w, distance, choose, arrive) {
+    let left = distance;
+    while (left > 1e-9) {
+        if (w.t === 0 && !choose(w)) return false;
+        const go = Math.min(left, 1 - w.t);
+        w.t += go;
+        left -= go;
+        if (w.t > 1 - 1e-9) {
+            w.col = wrapCol(w.col + w.dir[0]);
+            w.row += w.dir[1];
+            w.t = 0;
+            if (arrive(w) === false) return true;
         }
     }
-    g.prevCol = g.col;
-    g.prevRow = g.row;
-    g.dir = best;
-    g.col += best.dx;
-    g.row += best.dy;
+    return true;
 }
 
-function handleCollisions() {
-    for (const g of ghosts) {
-        const same = g.col === pac.col && g.row === pac.row;
-        const swap =
-            g.col === pac.prevCol &&
-            g.row === pac.prevRow &&
-            pac.col === g.prevCol &&
-            pac.row === g.prevRow;
-        if (!same && !swap) continue;
+const ruthSpeed = () => RUTH_SPEED * (jarTime > 0 ? JAR_BOOST : 1);
 
-        if (g.eaten) continue; // just eyes; harmless
-        if (frightTimer > 0) {
-            score += POINTS_GHOST;
-            updateScore();
-            g.eaten = true; // becomes eyes, heads home
+function setDirection(dx, dy) {
+    ruth.want = [dx, dy];
+    const back = ruth.dir[0] === -dx && ruth.dir[1] === -dy;
+    if (back && ruth.t > 0 && hold <= 0) turnBack(ruth);
+}
+
+function chooseRuth(w) {
+    if (isOpen(w.col + w.want[0], w.row + w.want[1])) w.dir = [...w.want];
+    return isOpen(w.col + w.dir[0], w.row + w.dir[1]);
+}
+
+// ---------------------------------------------------------------------------
+// Gathering
+// ---------------------------------------------------------------------------
+
+const gathered = () => 1 - grainLeft / grainTotal;
+
+/** Takes what lies on a tile. Returns false when that was the last of the field. */
+function gather(col, row) {
+    const what = grain[row][col];
+    if (!what) return true;
+    grain[row][col] = 0;
+    grainLeft--;
+    if (what === LAMP) lightLamp();
+    addPoints(what === LAMP ? POINTS.lamp : POINTS.grain);
+    if (handful.fallen < 2 && gathered() >= (handful.fallen + 1) / 3) {
+        handful.fallen++;
+        handful.time = HANDFUL_TIME;
+    }
+    if (grainLeft > 0) return true;
+    clearField();
+    return false;
+}
+
+function lightLamp() {
+    lampTime = FIELDS[field].lamp;
+    chain = 0;
+    for (const f of foxes) {
+        if (f.mode === 'home') continue;
+        f.afraid = true;
+        if (f.mode === 'roam') turnBack(f);
+    }
+}
+
+function pickUp() {
+    const near = (thing) => apart(ruth, { ...thing, t: 0, dir: [0, 0] }) < TOUCH;
+    if (handful.time > 0 && near(handful)) {
+        const points = POINTS.handful * (field + 1);
+        handful.time = 0;
+        addPopup(handful.col, handful.row, points);
+        addPoints(points);
+    }
+    const jar = jarsLeft.find(near);
+    if (jar) {
+        jarsLeft = jarsLeft.filter((j) => j !== jar);
+        jarTime = JAR_TIME;
+        addPopup(jar.col, jar.row, POINTS.jar);
+        addPoints(POINTS.jar);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Foxes
+// ---------------------------------------------------------------------------
+
+/** The tile a fox is making for, or null for one that wanders. */
+function quarry(fox) {
+    if (scatter) return fox.corner;
+    switch (fox.kind) {
+    case 'cutter': return { col: ruth.col + ruth.dir[0] * CUT_AHEAD, row: ruth.row + ruth.dir[1] * CUT_AHEAD };
+    case 'shy': return Math.hypot(fox.col - ruth.col, fox.row - ruth.row) < SHY_DISTANCE ? fox.corner : ruth;
+    case 'wanderer': return null;
+    default: return ruth;
+    }
+}
+
+function chooseFox(fox) {
+    const { col, row, mode, dir } = fox;
+    if (mode === 'leaving' && isOpen(col, row)) fox.mode = 'roam';
+    if (fox.mode === 'leaving') {
+        fox.dir = [0, -1]; // every den opens upwards
+        return true;
+    }
+    if (mode === 'home') {
+        fox.dir = WAYS.find(([dx, dy]) => homeWay[row + dy][wrapCol(col + dx)] < homeWay[row][col]);
+        return true;
+    }
+    const open = WAYS.filter(([dx, dy]) => isOpen(col + dx, row + dy));
+    const onward = open.filter(([dx, dy]) => dx !== -dir[0] || dy !== -dir[1]);
+    const ways = onward.length ? onward : open;
+    const goal = fox.afraid ? ruth : quarry(fox);
+    if (!goal) {
+        fox.dir = ways[Math.floor(random() * ways.length)];
+        return true;
+    }
+    const cost = ([dx, dy]) => (fox.afraid ? -1 : 1) * Math.hypot(col + dx - goal.col, row + dy - goal.row);
+    fox.dir = ways.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+    return true;
+}
+
+function arriveFox(fox) {
+    if (fox.mode !== 'home' || fox.col !== den.col || fox.row !== den.row) return true;
+    fox.mode = 'den';
+    fox.wait = DEN_REST;
+    return false;
+}
+
+function moveFox(fox, dt) {
+    if (fox.mode === 'den') {
+        fox.wait -= dt;
+        if (fox.wait <= 0) fox.mode = 'leaving';
+        return;
+    }
+    let speed = FIELDS[field].speed;
+    if (fox.mode === 'home') speed = HOME_SPEED;
+    else if (fox.afraid) speed *= AFRAID_SPEED;
+    walk(fox, speed * dt, chooseFox, arriveFox);
+}
+
+function sendHome(fox) {
+    fox.mode = 'home';
+    fox.afraid = false;
+}
+
+/** Ruth and any foxes who have met. */
+function meetFoxes() {
+    for (const fox of foxes) {
+        if (fox.mode === 'home' || fox.mode === 'den' || apart(ruth, fox) >= TOUCH) continue;
+        if (fox.afraid) {
+            const points = POINTS.fox * 2 ** chain++;
+            sendHome(fox);
+            addPopup(fox.col, fox.row, points);
+            addPoints(points);
         } else {
-            loseLife();
-            return; // positions were reset
+            lives--;
+            caught = true;
+            hold = CAUGHT_TIME;
+            updateHud();
+            return;
         }
     }
 }
 
-// Advance the whole world by exactly one tile-tick.
-function moveOnce() {
-    movePac();
-    if (state !== 'running') return; // winWave/loseLife may have reset things
-    for (const g of ghosts) moveGhost(g);
-    handleCollisions();
-}
+// ---------------------------------------------------------------------------
+// Time
+// ---------------------------------------------------------------------------
 
 function step(dt) {
+    for (let left = dt; left > 1e-9 && state === 'running'; left -= SLICE) tick(Math.min(left, SLICE));
+}
+
+function tick(dt) {
+    clock += dt;
+    for (const p of popups) p.age += dt;
+    popups = popups.filter((p) => p.age < 1);
+
+    if (hold > 0) {
+        hold = Math.max(0, hold - dt);
+        if (hold > 0 || !caught) return;
+        if (lives > 0) resetPlaces();
+        else endGame();
+        return;
+    }
+
+    jarTime = Math.max(0, jarTime - dt);
+    handful.time = Math.max(0, handful.time - dt);
+    if (lampTime > 0) { // the chase waits while a lamp burns
+        lampTime = Math.max(0, lampTime - dt);
+        if (!lampTime) for (const f of foxes) f.afraid = false;
+    } else {
+        chaseClock += dt;
+        scatter = chaseClock % (SCATTER_TIME + CHASE_TIME) < SCATTER_TIME;
+    }
+
+    ruth.moving = walk(ruth, ruthSpeed() * dt, chooseRuth, (w) => gather(w.col, w.row));
     if (state !== 'running') return;
-    if (frightTimer > 0) frightTimer = Math.max(0, frightTimer - dt);
-    moveAcc += dt;
-    let guard = 0;
-    while (moveAcc >= stepMs && state === 'running' && guard < 100) {
-        moveAcc -= stepMs;
-        moveOnce();
-        guard++;
-    }
+    pickUp();
+    for (const fox of foxes) moveFox(fox, dt);
+    meetFoxes();
 }
-
-// -----------------------------------------------------------------------
-// Main loop
-// -----------------------------------------------------------------------
-function loop(timestamp) {
-    if (!lastTime) lastTime = timestamp;
-    const elapsed = Math.min(50, timestamp - lastTime);
-    lastTime = timestamp;
-
-    if (state === 'running') {
-        animT += elapsed;
-        step(elapsed);
-    }
-
-    draw();
-
-    if (state === 'running') {
-        animId = requestAnimationFrame(loop);
-    }
-}
-
-// -----------------------------------------------------------------------
-// Rendering
-// -----------------------------------------------------------------------
-function lerp(a, b, t) { return a + (b - a) * t; }
-
-function tileCenter(e) {
-    const frac = stepMs ? Math.min(1, moveAcc / stepMs) : 0;
-    return {
-        x: (lerp(e.prevCol, e.col, frac) + 0.5) * TILE,
-        y: (lerp(e.prevRow, e.row, frac) + 0.5) * TILE,
-    };
-}
-
-function draw() {
-    ctx.fillStyle = '#3d3214';            // harvested field
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    // Walls
-    for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-            if (MAZE[r][c] === '#') {
-                ctx.fillStyle = '#3f6b2e';    // hedgerows
-                ctx.strokeStyle = '#6a9a4a';
-                ctx.lineWidth = 2;
-                const x = c * TILE;
-                const y = r * TILE;
-                ctx.beginPath();
-                ctx.roundRect(x + 2, y + 2, TILE - 4, TILE - 4, 5);
-                ctx.fill();
-                ctx.stroke();
-            }
-        }
-    }
-
-    // Pellets
-    for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-            const p = pellets[r][c];
-            if (!p) continue;
-            const x = (c + 0.5) * TILE;
-            const y = (r + 0.5) * TILE;
-            ctx.beginPath();
-            if (p === 2) {
-                // an oil lamp with a flickering flame
-                const blink = Math.floor(animT / 250) % 2 === 0 ? 1 : 0.7;
-                ctx.fillStyle = '#b5652d';
-                ctx.ellipse(x, y + 2, 6, 3.5, 0, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.fillStyle = '#ffd166';
-                ctx.beginPath();
-                ctx.ellipse(x + 3, y - 3, 2.2 * blink, 4 * blink, 0, 0, Math.PI * 2);
-            } else {
-                // a grain of barley
-                ctx.fillStyle = '#f5d48a';
-                ctx.ellipse(x, y, 1.6, 3, 0.5, 0, Math.PI * 2);
-            }
-            ctx.fill();
-        }
-    }
-
-    // Ghosts
-    for (const g of ghosts) drawGhost(g);
-
-    // Pac-Man
-    if (pac) drawPac();
-}
-
-// Ruth the gleaner: a face framed by a blue head covering, facing her way.
-function drawPac() {
-    const { x, y } = tileCenter(pac);
-    const rad = TILE * 0.42;
-    const step = Math.sin(animT / 90) * 1.2;
-
-    ctx.fillStyle = '#3b6fb6';            // head covering
-    ctx.shadowColor = '#fde68aaa';
-    ctx.shadowBlur = 8;
-    ctx.beginPath();
-    ctx.arc(x, y + step * 0.3, rad, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = '#f2c9a0';            // face
-    ctx.beginPath();
-    ctx.arc(x + pac.dir.dx * rad * 0.18, y + pac.dir.dy * rad * 0.18 + step * 0.3, rad * 0.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#3b2a1f';            // eyes, looking where she walks
-    for (const s of [-1, 1]) {
-        ctx.beginPath();
-        ctx.arc(x + s * rad * 0.22 + pac.dir.dx * rad * 0.3, y - rad * 0.08 + pac.dir.dy * rad * 0.3, rad * 0.09, 0, Math.PI * 2);
-        ctx.fill();
-    }
-}
-
-// A little fox: pointed ears, a pale muzzle and a bushy tail. A frightened
-// fox turns grey and flees; a caught fox shows only its eyes running home.
-function drawGhost(g) {
-    const { x, y } = tileCenter(g);
-    const rad = TILE * 0.42;
-    const frightened = !g.eaten && frightTimer > 0;
-
-    if (!g.eaten) {
-        let body = g.color;
-        if (frightened) {
-            // Flash near the end of the frightened window.
-            const ending = frightTimer < 1500 && Math.floor(frightTimer / 200) % 2 === 0;
-            body = ending ? '#e6edf3' : '#8a94a6';
-        }
-        ctx.fillStyle = body;
-        // tail
-        ctx.beginPath();
-        ctx.ellipse(x - rad * 0.75, y + rad * 0.45, rad * 0.45, rad * 0.22, -0.6, 0, Math.PI * 2);
-        ctx.fill();
-        // head
-        ctx.beginPath();
-        ctx.arc(x, y, rad * 0.8, 0, Math.PI * 2);
-        ctx.fill();
-        // ears
-        for (const s of [-1, 1]) {
-            ctx.beginPath();
-            ctx.moveTo(x + s * rad * 0.75, y - rad * 0.2);
-            ctx.lineTo(x + s * rad * 0.55, y - rad * 1.05);
-            ctx.lineTo(x + s * rad * 0.15, y - rad * 0.65);
-            ctx.closePath();
-            ctx.fill();
-        }
-        // muzzle
-        ctx.fillStyle = '#fff7ed';
-        ctx.beginPath();
-        ctx.ellipse(x, y + rad * 0.35, rad * 0.38, rad * 0.3, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#1f1610';
-        ctx.beginPath();
-        ctx.arc(x, y + rad * 0.3, rad * 0.1, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // Eyes (always drawn; for caught foxes, only eyes show)
-    const ex = Math.sign(g.dir.dx) * 1.5;
-    const ey = Math.sign(g.dir.dy) * 1.5;
-    for (const s of [-1, 1]) {
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(x + s * rad * 0.3, y - rad * 0.2, rad * 0.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#1f1610';
-        ctx.beginPath();
-        ctx.arc(x + s * rad * 0.3 + ex, y - rad * 0.2 + ey, rad * 0.1, 0, Math.PI * 2);
-        ctx.fill();
-    }
-}
-
-// -----------------------------------------------------------------------
-// Input
-// -----------------------------------------------------------------------
-const START_KEYS = [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'W', 'a', 'A', 's', 'S', 'd', 'D'];
-
-function dirForKey(k) {
-    if (k === 'ArrowUp' || k === 'w' || k === 'W') return UP;
-    if (k === 'ArrowDown' || k === 's' || k === 'S') return DOWN;
-    if (k === 'ArrowLeft' || k === 'a' || k === 'A') return LEFT;
-    if (k === 'ArrowRight' || k === 'd' || k === 'D') return RIGHT;
-    return null;
-}
-
-document.addEventListener('keydown', e => {
-    const k = e.key;
-
-    if (k === 'p' || k === 'P') {
-        if (state === 'running') pauseGame();
-        else if (state === 'paused') resumeGame();
-        return;
-    }
-
-    if (state !== 'running' && state !== 'paused' && START_KEYS.includes(k)) {
-        startGame();
-        e.preventDefault();
-        return;
-    }
-
-    if (state === 'running') {
-        const d = dirForKey(k);
-        if (d) {
-            pac.nextDir = { ...d };
-            e.preventDefault();
-        }
-    }
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') resumeGame();
-    else startGame();
-});
-
-// -----------------------------------------------------------------------
-// Init (idle screen)
-// -----------------------------------------------------------------------
-best = parseInt(localStorage.getItem('pacman-best') || '0', 10);
-bestEl.textContent = best;
-score = 0;
-lives = 3;
-level = 1;
-stepMs = BASE_STEP;
-moveAcc = 0;
-animT = 0;
-state = 'idle';
-buildPellets();
-resetPositions();
-draw();
