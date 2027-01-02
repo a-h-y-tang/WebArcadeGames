@@ -1,577 +1,226 @@
-// =============================================================================
-// Living Water — lay pipe to carry the water that gushes from the rock
-// (Exodus 17:6) as far as you can before it spills. Internally the flowing
-// water is still called the ooze.
-//
-// The whole simulation is a deterministic state machine exposed on `window`, so
-// Playwright can drive it without depending on timers or rendered pixels. See
-// DESIGN.md for the full model.
-// =============================================================================
+// Living Water: the rules. Nothing here touches the page or keeps time: ui.js
+// calls advance() with the milliseconds that have gone by.
 
-// --- side bit flags ----------------------------------------------------------
+const ROWS = 7;
+const COLS = 9;
+const QUEUE_LENGTH = 5;
+const MAX_POTS = 3;
+
+// The sides of a square, as bits, so that a pipe's openings are a sum of them.
 const N = 1, E = 2, S = 4, W = 8;
+const SPOUTS = { '^': N, '>': E, v: S, '<': W };
+const OPENINGS = { h: E | W, v: N | S, ne: N | E, es: E | S, sw: S | W, wn: W | N, cross: N | E | S | W };
+const BAG = ['h', 'h', 'v', 'v', 'ne', 'ne', 'es', 'es', 'sw', 'sw', 'wn', 'wn', 'cross'];
 
-// open sides for each piece type
-const OPEN = {
-    h: E | W,
-    v: N | S,
-    ne: N | E,
-    es: E | S,
-    sw: S | W,
-    wn: W | N,
-    cross: N | E | S | W,
+const PIPE_POINTS = 50;
+const EXTRA_POINTS = 100; // for each pipe past the target
+const PALM_POINTS = 200;
+const PLACE_POINTS = 250;
+const POT_POINTS = 500;   // for each waterpot left at the very end
+const FAST_PACE = 120;
+
+const opposite = (dir) => (dir === N ? S : dir === S ? N : dir === E ? W : E);
+const axisOf = (dir) => (dir === N || dir === S ? 'v' : 'h');
+const neighbour = (row, col, dir) => ({
+    row: row + (dir === S) - (dir === N),
+    col: col + (dir === E) - (dir === W),
+});
+const makePipe = (type) => ({ type, axes: { h: false, v: false }, wet: false });
+
+const game = {
+    // idle → laying → flowing → cleared | spilled → laying … → over.
+    // 'waiting' is a game read back from the browser, before it goes on.
+    phase: 'idle',
+    place: 0,
+    score: 0,
+    base: 0,          // the score this place was come to with
+    gained: 0,        // points from the place just cleared
+    pots: MAX_POTS,
+    won: false,
+    target: PLACES[0].target,
+    filled: 0,
+    wait: 0,          // milliseconds until the water comes
+    fast: false,
+    grid: [],         // grid[row][col]: null or a pipe
+    stones: new Set(), // 'row,col'
+    palms: new Set(),  // those not watered yet
+    source: null,     // { row, col, dir }
+    head: null,       // { row, col, from, dir, progress }: the square the water is in, 0 to 1 through it
+    spill: null,      // { row, col, dir }: where it ran out
+    queue: [],
+    bag: [],
 };
 
-// the bag of pieces the queue draws from (curves + straights common, cross rare)
-const BAG = ['h', 'v', 'ne', 'es', 'sw', 'wn', 'h', 'v', 'ne', 'es', 'sw', 'wn', 'cross'];
+// ---------------------------------------------------------------------
+// The pieces
+// ---------------------------------------------------------------------
 
-const COLS = 9;
-const ROWS = 7;
-const CELL = 64;
-const QLEN = 5;
-
-const POINTS_PER_PIPE = 50;
-const CLEAR_BONUS = 250;
-const COUNTDOWN_SECONDS = 15;
-const TICK_MS = 700;
-
-// --- direction helpers -------------------------------------------------------
-function opposite(dir) {
-    return dir === N ? S : dir === S ? N : dir === E ? W : E;
-}
-function step(row, col, dir) {
-    if (dir === N) return { row: row - 1, col };
-    if (dir === S) return { row: row + 1, col };
-    if (dir === E) return { row, col: col + 1 };
-    return { row, col: col - 1 };
-}
-function axisOf(dir) {
-    return dir === N || dir === S ? 'v' : 'h';
-}
-
-// --- seeded RNG (mulberry32) so the queue is reproducible for tests ----------
-let rngState = 0x9e3779b9 >>> 0;
-function rand() {
-    rngState |= 0;
-    rngState = (rngState + 0x6d2b79f5) | 0;
-    let t = Math.imul(rngState ^ (rngState >>> 15), 1 | rngState);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-}
-function setSeed(n) {
-    rngState = (n >>> 0) || 1;
-}
-
-// =============================================================================
-// Game state (all mirrored on window for the test harness)
-// =============================================================================
-window.grid = [];                 // grid[row][col] = null | { type, filled, filledAxes }
-window.queue = [];                // upcoming piece types; queue[0] is placed next
-window.source = { row: 3, col: 0, dir: E };
-window.cursor = { row: 3, col: 1 };
-window.state = 'ready';           // 'ready' | 'flowing' | 'won' | 'lost'
-window.flowLength = 0;
-window.score = 0;
-window.level = 1;
-window.target = 8;
-
-let flowHead = null;              // { row, col, dir } — dir is the exit/travel side
-let countdownTimer = null;
-let flowTimer = null;
-let countdownLeft = COUNTDOWN_SECONDS;
-
-function targetForLevel(lvl) {
-    return 8 + 2 * (lvl - 1);
-}
-
-// --- board construction ------------------------------------------------------
-function makeCell(type) {
-    return { type, filled: false, filledAxes: { h: false, v: false } };
-}
-
+/** Shapes come from a shuffled bag, so none of them stays away for long. */
 function drawPiece() {
-    return BAG[Math.floor(rand() * BAG.length)];
-}
-
-function refillQueue() {
-    while (window.queue.length < QLEN) window.queue.push(drawPiece());
-}
-
-function blankGrid(rows, cols) {
-    const g = [];
-    for (let r = 0; r < rows; r++) {
-        g.push(new Array(cols).fill(null));
+    if (!game.bag.length) {
+        game.bag = [...BAG];
+        for (let i = game.bag.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [game.bag[i], game.bag[j]] = [game.bag[j], game.bag[i]];
+        }
     }
-    return g;
+    return game.bag.pop();
 }
 
-function buildLevel() {
-    clearTimers();
-    window.grid = blankGrid(ROWS, COLS);
-    window.source = { row: Math.floor(ROWS / 2), col: 0, dir: E };
-    window.cursor = { row: window.source.row, col: 1 };
-    window.queue = [];
-    refillQueue();
-    window.flowLength = 0;
-    window.target = targetForLevel(window.level);
-    flowHead = null;
-    countdownLeft = COUNTDOWN_SECONDS;
-    window.state = 'ready';
+function isFree(row, col) {
+    return row >= 0 && col >= 0 && row < ROWS && col < COLS
+        && !game.grid[row][col]
+        && !game.stones.has(`${row},${col}`)
+        && !(row === game.source.row && col === game.source.col);
 }
 
-// =============================================================================
-// Placement
-// =============================================================================
-function inBounds(row, col) {
-    return (
-        row >= 0 &&
-        col >= 0 &&
-        row < window.grid.length &&
-        col < window.grid[0].length
-    );
-}
-function isSource(row, col) {
-    return row === window.source.row && col === window.source.col;
-}
+const canLay = () => game.phase === 'laying' || game.phase === 'flowing';
 
-function placeAt(row, col) {
-    if (window.state !== 'ready' && window.state !== 'flowing') return false;
-    if (!inBounds(row, col)) return false;
-    if (isSource(row, col)) return false;
-    const cell = window.grid[row][col];
-    if (cell !== null) {
-        // Cannot overwrite; but never touch a cell the ooze has already reached.
-        return false;
-    }
-    window.grid[row][col] = makeCell(window.queue.shift());
-    refillQueue();
-    render();
-    updateHud();
+/** Lays the first pipe of the queue on a square. Returns whether it could. */
+function layAt(row, col) {
+    if (!canLay() || !isFree(row, col)) return false;
+    game.grid[row][col] = makePipe(game.queue.shift());
+    game.queue.push(drawPiece());
     return true;
 }
 
-// =============================================================================
-// Flow simulation
-// =============================================================================
+// ---------------------------------------------------------------------
+// The water
+// ---------------------------------------------------------------------
+
+/** Lets the water out before its time; if it is running already, hurries it. */
+function release() {
+    if (game.phase === 'flowing') game.fast = true;
+    else if (game.phase === 'laying') startFlow();
+}
+
 function startFlow() {
-    if (window.state !== 'ready') return;
-    window.state = 'flowing';
-    window.flowLength = 0;
-    flowHead = { row: window.source.row, col: window.source.col, dir: window.source.dir };
-    updateHud();
-    render();
+    game.phase = 'flowing';
+    game.wait = 0;
+    game.head = { ...game.source, from: null, progress: 0 };
 }
 
-function leak() {
-    window.state = 'lost';
-    flowHead = null;
-    updateHud();
-    render();
-    return false;
-}
-
-function win() {
-    window.state = 'won';
-    window.score += CLEAR_BONUS;
-    flowHead = null;
-    updateHud();
-    render();
-}
-
-// Advance the ooze by one pipe. Returns true if it advanced, false if it stopped.
-function flowStep() {
-    if (window.state !== 'flowing' || !flowHead) return false;
-
-    const next = step(flowHead.row, flowHead.col, flowHead.dir);
-    if (!inBounds(next.row, next.col)) return leak();
-    if (isSource(next.row, next.col)) return leak();
-
-    const cell = window.grid[next.row][next.col];
-    if (cell === null) return leak();
-
-    const entrySide = opposite(flowHead.dir);
-    const openings = OPEN[cell.type];
-    if ((openings & entrySide) === 0) return leak();
-
-    if (cell.type === 'cross') {
-        const axis = axisOf(entrySide);
-        if (cell.filledAxes[axis]) return leak(); // already used on this axis
-        cell.filledAxes[axis] = true;
-    } else if (cell.filled) {
-        return leak(); // loop back into a filled pipe
-    }
-
-    cell.filled = true;
-    window.flowLength += 1;
-    window.score += POINTS_PER_PIPE;
-
-    let exitSide;
-    if (cell.type === 'cross') {
-        exitSide = opposite(entrySide); // straight through
-    } else {
-        exitSide = openings ^ entrySide; // the other of the two openings
-    }
-    flowHead = { row: next.row, col: next.col, dir: exitSide };
-
-    if (window.flowLength >= window.target) {
-        win();
-        return false;
-    }
-    updateHud();
-    render();
-    return true;
-}
-
-// Step until the flow stops (win or leak). Guarded against runaway loops.
-function runFlow() {
-    let guard = 0;
-    while (window.state === 'flowing' && guard < 100000) {
-        flowStep();
-        guard += 1;
+/** Lets `ms` go by: first the wait, then the water from pipe to pipe. */
+function advance(ms) {
+    while (ms > 0) {
+        if (game.phase === 'laying') {
+            if (game.wait > ms) { game.wait -= ms; return; }
+            ms -= game.wait;
+            startFlow();
+        } else if (game.phase === 'flowing') {
+            const pace = game.fast ? FAST_PACE : PLACES[game.place].pace;
+            const left = (1 - game.head.progress) * pace;
+            // A hair's breadth of leeway, so that many short steps come out as one long one.
+            if (left > ms + 1e-6) { game.head.progress += ms / pace; return; }
+            ms -= left;
+            enterNext();
+        } else return;
     }
 }
 
-// =============================================================================
-// Lifecycle
-// =============================================================================
-function reset() {
-    window.score = 0;
-    buildLevel();
-    hideOverlay();
-    showOverlay('Living Water', 'Lay pipe to guide the water — the longer the connected path, the higher the score.');
-    updateHud();
-    render();
+/** The water leaves its square for the next, or runs out on the ground. */
+function enterNext() {
+    const { row, col, dir } = game.head;
+    const next = neighbour(row, col, dir);
+    const pipe = game.grid[next.row]?.[next.col];
+    const from = opposite(dir);
+    const axis = axisOf(dir);
+    const crossing = pipe?.type === 'cross';
+    if (!pipe || !(OPENINGS[pipe.type] & from) || (crossing ? pipe.axes[axis] : pipe.wet)) {
+        game.head.progress = 1;
+        game.spill = { row, col, dir };
+        return endFlow();
+    }
+
+    pipe.wet = true;
+    pipe.axes[axis] = true;
+    game.filled += 1;
+    game.score += game.filled > game.target ? EXTRA_POINTS : PIPE_POINTS;
+    if (game.palms.delete(`${next.row},${next.col}`)) game.score += PALM_POINTS;
+    game.head = { ...next, from, dir: crossing ? dir : OPENINGS[pipe.type] ^ from, progress: 0 };
 }
 
-function nextLevel() {
-    if (window.state !== 'won') return;
-    window.level += 1;
-    buildLevel();
-    hideOverlay();
-    updateHud();
-    render();
-}
-
-// =============================================================================
-// Real-time play: countdown + auto-advance (never armed by loadTest / tests)
-// =============================================================================
-function clearTimers() {
-    if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
-    if (flowTimer) { clearInterval(flowTimer); flowTimer = null; }
-}
-
-function startGame() {
-    if (window.state === 'won' || window.state === 'lost') reset();
-    hideOverlay();
-    window.state = 'ready';
-    countdownLeft = COUNTDOWN_SECONDS;
-    clearTimers();
-    countdownTimer = setInterval(() => {
-        countdownLeft -= 1;
-        if (countdownLeft <= 0) {
-            clearInterval(countdownTimer);
-            countdownTimer = null;
-            releaseFlow();
+function endFlow() {
+    if (game.filled >= game.target) {
+        game.score += PLACE_POINTS;
+        game.gained = game.score - game.base;
+        game.phase = 'cleared';
+        saveReached(game.place + 2);
+        if (game.place === PLACES.length - 1) {
+            game.score += game.pots * POT_POINTS;
+            game.won = true;
+            game.phase = 'over';
         }
-        updateHud();
-    }, 1000);
-    updateHud();
-    render();
-}
-
-function releaseFlow() {
-    if (window.state !== 'ready') return;
-    if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
-    startFlow();
-    flowTimer = setInterval(() => {
-        flowStep();
-        if (window.state !== 'flowing') {
-            clearInterval(flowTimer);
-            flowTimer = null;
-            onFlowEnd();
-        }
-    }, TICK_MS);
-}
-
-function onFlowEnd() {
-    if (window.state === 'won') {
-        showOverlay('Level Clear!', `Score ${window.score}. Ready for level ${window.level + 1}?`);
-        overlayButton('Next Level', nextLevel);
     } else {
-        showOverlay('Spilled!', `The water spilled out after ${window.flowLength} pipes. Score ${window.score}.`);
-        overlayButton('Try Again', () => { window.level = 1; startGame(); });
+        game.pots -= 1;
+        game.phase = game.pots > 0 ? 'spilled' : 'over';
     }
+    saveGame();
 }
 
-// =============================================================================
-// Test entry point — install an exact scenario with NO timers armed.
-// =============================================================================
-function loadTest(cfg) {
-    clearTimers();
-    const rows = cfg.grid;
-    window.grid = rows.map((row) => row.map((t) => (t === null ? null : makeCell(t))));
-    window.source = { row: cfg.source.row, col: cfg.source.col, dir: cfg.source.dir };
-    window.queue = (cfg.queue || []).slice();
-    window.target = cfg.target != null ? cfg.target : 8;
-    window.cursor = { row: window.source.row, col: Math.min(1, window.grid[0].length - 1) };
-    window.flowLength = 0;
-    window.state = 'ready';
-    flowHead = null;
-    hideOverlay();
-    updateHud();
-    render();
+// ---------------------------------------------------------------------
+// From place to place
+// ---------------------------------------------------------------------
+
+/** Sets out the ground of a place, with nothing on it. */
+function startPlace() {
+    const { map, target, wait } = PLACES[game.place];
+    Object.assign(game, {
+        phase: 'laying', score: game.base, gained: 0, target, wait, filled: 0, fast: false, head: null, spill: null,
+        grid: Array.from({ length: ROWS }, () => Array(COLS).fill(null)),
+        stones: new Set(), palms: new Set(), bag: [], queue: [],
+    });
+    map.forEach((line, row) => [...line].forEach((sign, col) => {
+        if (sign === '#') game.stones.add(`${row},${col}`);
+        else if (sign === 'p') game.palms.add(`${row},${col}`);
+        else if (SPOUTS[sign]) game.source = { row, col, dir: SPOUTS[sign] };
+    }));
+    while (game.queue.length < QUEUE_LENGTH) game.queue.push(drawPiece());
 }
 
-// =============================================================================
-// Rendering
-// =============================================================================
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const queueCanvas = document.getElementById('queue');
-const qctx = queueCanvas.getContext('2d');
-
-function cellCenter(row, col) {
-    return { x: (col + 0.5) * CELL, y: (row + 0.5) * CELL };
-}
-function cellFromPixel(x, y) {
-    return { row: Math.floor(y / CELL), col: Math.floor(x / CELL) };
+/** A new game, from any place (from 0). */
+function newGame(place = 0) {
+    Object.assign(game, { place, base: 0, pots: MAX_POTS, won: false });
+    startPlace();
+    saveGame();
 }
 
-function drawPipeShape(c, cx, cy, type, size, filled) {
-    const half = size / 2;
-    const thick = Math.max(8, size * 0.34);
-    c.lineCap = 'round';
-    c.lineWidth = thick;
-    c.strokeStyle = filled ? '#7dd3fc' : '#8a7560';
-    const ends = {
-        [N]: [cx, cy - half],
-        [S]: [cx, cy + half],
-        [E]: [cx + half, cy],
-        [W]: [cx - half, cy],
-    };
-    const openings = OPEN[type];
-    const dirs = [N, E, S, W].filter((d) => openings & d);
-    if (type === 'cross') {
-        c.beginPath(); c.moveTo(...ends[N]); c.lineTo(...ends[S]); c.stroke();
-        c.beginPath(); c.moveTo(...ends[E]); c.lineTo(...ends[W]); c.stroke();
-    } else {
-        c.beginPath();
-        c.moveTo(...ends[dirs[0]]);
-        c.lineTo(cx, cy);
-        c.lineTo(...ends[dirs[1]]);
-        c.stroke();
+/** After a place: on to the next one, or the same again after a spill. */
+function goOn() {
+    if (!['cleared', 'spilled', 'waiting'].includes(game.phase)) return;
+    if (game.phase === 'cleared') {
+        game.place += 1;
+        game.base = game.score;
     }
+    startPlace();
+    saveGame();
 }
 
-function drawSource(cx, cy) {
-    // the rock in the wilderness, with the spring bursting from it
-    ctx.fillStyle = '#78716c';
-    ctx.beginPath();
-    ctx.arc(cx, cy, CELL * 0.42, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#38bdf8';
-    ctx.beginPath();
-    ctx.arc(cx, cy, CELL * 0.28, 0, Math.PI * 2);
-    ctx.fill();
-    // nozzle in the flow direction
-    const s = step(0, 0, window.source.dir);
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 12;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + s.col * CELL * 0.45, cy + s.row * CELL * 0.45);
-    ctx.stroke();
+/** Puts a finished game away. */
+function closeGame() {
+    game.phase = 'idle';
+    saveGame();
 }
 
-function render() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const rows = window.grid.length;
-    const cols = window.grid[0] ? window.grid[0].length : 0;
+// ---------------------------------------------------------------------
+// Keeping the game. A place under way is kept as it was at its start.
+// ---------------------------------------------------------------------
 
-    // grid background cells
-    for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-            const x = c * CELL, y = r * CELL;
-            ctx.fillStyle = '#c9a46a';
-            ctx.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
-        }
-    }
-    // grid lines
-    ctx.strokeStyle = '#a8865a';
-    ctx.lineWidth = 1;
-    for (let r = 0; r <= rows; r++) {
-        ctx.beginPath(); ctx.moveTo(0, r * CELL); ctx.lineTo(cols * CELL, r * CELL); ctx.stroke();
-    }
-    for (let c = 0; c <= cols; c++) {
-        ctx.beginPath(); ctx.moveTo(c * CELL, 0); ctx.lineTo(c * CELL, rows * CELL); ctx.stroke();
-    }
-
-    // pipes
-    for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-            const cell = window.grid[r][c];
-            if (!cell) continue;
-            const { x, y } = cellCenter(r, c);
-            drawPipeShape(ctx, x, y, cell.type, CELL * 0.9, cell.filled);
-        }
-    }
-
-    // cursor highlight (only while placing)
-    if (window.state === 'ready' && inBounds(window.cursor.row, window.cursor.col)) {
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(
-            window.cursor.col * CELL + 2,
-            window.cursor.row * CELL + 2,
-            CELL - 4,
-            CELL - 4,
-        );
-    }
-
-    // source on top
-    const sc = cellCenter(window.source.row, window.source.col);
-    drawSource(sc.x, sc.y);
-
-    // flow head marker
-    if (flowHead) {
-        const fc = cellCenter(flowHead.row, flowHead.col);
-        ctx.fillStyle = 'rgba(155,225,93,0.9)';
-        ctx.beginPath();
-        ctx.arc(fc.x, fc.y, 6, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    renderQueue();
+function saveGame() {
+    const { phase, place, score, base, pots, won } = game;
+    if (phase === 'idle') store.set(SAVE_KEY, '');
+    else if (phase === 'over') store.set(SAVE_KEY, JSON.stringify({ over: true, place, score, pots, won }));
+    else if (phase === 'cleared') store.set(SAVE_KEY, JSON.stringify({ place: place + 1, score, pots }));
+    else store.set(SAVE_KEY, JSON.stringify({ place, score: base, pots }));
 }
 
-function renderQueue() {
-    qctx.clearRect(0, 0, queueCanvas.width, queueCanvas.height);
-    const slot = 72;
-    for (let i = 0; i < Math.min(QLEN, window.queue.length); i++) {
-        const cy = i * slot + slot / 2;
-        qctx.fillStyle = i === 0 ? '#8a6d47' : '#5c4630';
-        qctx.fillRect(6, i * slot + 6, slot - 12, slot - 12);
-        drawPipeShape(qctx, slot / 2, cy, window.queue[i], slot * 0.6, false);
-    }
+function restoreGame() {
+    const save = store.getJSON(SAVE_KEY);
+    if (!save || !isCount(save.place) || save.place >= PLACES.length || !isCount(save.score)
+        || !isCount(save.pots) || save.pots > MAX_POTS || (!save.over && save.pots === 0)) return;
+    const { place, score, pots } = save;
+    Object.assign(game, { place, base: score, pots });
+    startPlace(); // so that there is a board to show behind the menu
+    game.phase = save.over ? 'over' : 'waiting';
+    game.won = save.over === true && save.won === true;
 }
-
-// =============================================================================
-// HUD
-// =============================================================================
-const $level = document.getElementById('level');
-const $score = document.getElementById('score');
-const $length = document.getElementById('length');
-const $target = document.getElementById('target');
-const $countdown = document.getElementById('countdown');
-
-function updateHud() {
-    $level.textContent = window.level;
-    $score.textContent = window.score;
-    $length.textContent = window.flowLength;
-    $target.textContent = window.target;
-    if (window.state === 'flowing' || window.state === 'won' || window.state === 'lost') {
-        $countdown.textContent = window.state === 'flowing' ? 'go!' : '–';
-    } else if (countdownTimer) {
-        $countdown.textContent = countdownLeft + 's';
-    } else {
-        $countdown.textContent = '–';
-    }
-}
-
-// =============================================================================
-// Overlay
-// =============================================================================
-const overlay = document.getElementById('overlay');
-const $overlayTitle = document.getElementById('overlay-title');
-const $overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-
-function showOverlay(title, sub) {
-    $overlayTitle.textContent = title;
-    $overlaySub.textContent = sub;
-    overlay.classList.add('visible');
-}
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-function overlayButton(label, handler) {
-    btnStart.textContent = label;
-    btnStart.onclick = () => { handler(); };
-}
-
-// =============================================================================
-// Input
-// =============================================================================
-function handleClick(x, y) {
-    if (window.state !== 'ready' && window.state !== 'flowing') return;
-    const { row, col } = cellFromPixel(x, y);
-    if (placeAt(row, col)) {
-        window.cursor = { row, col };
-        render();
-    }
-}
-
-canvas.addEventListener('click', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    handleClick(e.clientX - rect.left, e.clientY - rect.top);
-});
-
-function moveCursor(dr, dc) {
-    const row = Math.max(0, Math.min(window.grid.length - 1, window.cursor.row + dr));
-    const col = Math.max(0, Math.min(window.grid[0].length - 1, window.cursor.col + dc));
-    window.cursor = { row, col };
-    render();
-}
-
-function setCursor(row, col) {
-    window.cursor = { row, col };
-    render();
-}
-
-document.addEventListener('keydown', (e) => {
-    const k = e.key.toLowerCase();
-    if (overlay.classList.contains('visible')) {
-        if (k === 'enter' || k === ' ') { btnStart.click(); e.preventDefault(); }
-        return;
-    }
-    if (k === 'arrowup' || k === 'w') { moveCursor(-1, 0); e.preventDefault(); }
-    else if (k === 'arrowdown' || k === 's') { moveCursor(1, 0); e.preventDefault(); }
-    else if (k === 'arrowleft' || k === 'a') { moveCursor(0, -1); e.preventDefault(); }
-    else if (k === 'arrowright' || k === 'd') { moveCursor(0, 1); e.preventDefault(); }
-    else if (k === ' ' || k === 'enter') {
-        placeAt(window.cursor.row, window.cursor.col); e.preventDefault();
-    }
-    else if (k === 'f') { releaseFlow(); }
-    else if (k === 'r') { window.level = 1; reset(); }
-});
-
-btnStart.onclick = () => { startGame(); };
-document.getElementById('btn-flow').addEventListener('click', releaseFlow);
-document.getElementById('btn-reset').addEventListener('click', () => { window.level = 1; reset(); });
-
-// convenience helpers used by tests to simulate a canvas click precisely
-window.cellCenter = cellCenter;
-window.dispatchCanvasClick = handleClick;
-window.setCursor = setCursor;
-
-// =============================================================================
-// Expose API for tests
-// =============================================================================
-window.placeAt = placeAt;
-window.startFlow = startFlow;
-window.flowStep = flowStep;
-window.runFlow = runFlow;
-window.reset = reset;
-window.nextLevel = nextLevel;
-window.setSeed = setSeed;
-window.loadTest = loadTest;
-
-// =============================================================================
-// Boot
-// =============================================================================
-setSeed(0x1a2b3c4d);
-buildLevel();
-showOverlay('Living Water', 'Lay pipe to guide the water — the longer the connected path, the higher the score.');
-updateHud();
-render();

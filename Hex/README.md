@@ -1,62 +1,72 @@
 # Hex
 
-The classic **connection** game, invented independently by Piet Hein (1942) and
-John Nash (1948), rendered on an HTML5 canvas. Two players share the board and
-race to link their own pair of opposite edges. Unlike align-in-a-row or capture
-games, in Hex you *build a path* — and by a famous theorem, the game can never
-end in a draw.
+The classic game of joining two sides of a board of six-sided cells. Play the computer
+in twelve crossings from the Bible, or a friend on the same screen.
+
+> Thus saith the LORD, which maketh a way in the sea, and a path in the mighty
+> waters. — Isaiah 43:16
+
+![Hex](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any browser — no build step or server required.
+Open `index.html` in a browser. There is nothing to install. It works with a mouse, a
+keyboard or a touch screen.
 
-1. The board is an **11×11 rhombus** of hexagons. **Red** owns the **top** and
-   **bottom** edges (drawn red); **Blue** owns the **left** and **right** edges
-   (drawn blue).
-2. **Red moves first.** Players take turns **clicking any empty cell** to drop a
-   stone of their colour.
-3. **Red wins** by forming an unbroken chain of red stones connecting the top
-   edge to the bottom edge. **Blue wins** by connecting left to right.
-4. Each hexagon touches **six** neighbours, so chains can weave diagonally — the
-   two "extra" hex diagonals (up-right and down-left) are what make Hex richer
-   than a square grid.
-5. The instant a player completes their connection the game ends and the winner
-   is announced.
+Take turns putting a stone on any empty cell. **Red** wins with an unbroken chain from
+the top to the bottom, **Blue** with one from left to right. A full board always has
+exactly one winner, so there are no draws. Against the computer you are Red.
 
-### The swap (pie) rule
+**The swap.** Going first is a big help. To keep it fair, the other side may answer the
+very first stone by taking it instead of playing. The stone changes colour and is turned
+over the board's long diagonal, where it is worth just as much to its new owner. In the
+first three places Blue never does this.
 
-Moving first is a genuine advantage, so Hex uses the standard **pie rule** to
-balance it: immediately after Red plays the opening stone, **Blue** may press
-**Swap** to take that stone over as their own instead of replying — after which
-the turn passes back to Red. Blue can also just ignore the offer and play a
-normal move. The Swap button only appears for that one decision.
+### Controls
 
-## Strategy tips
+| Action | Keyboard or mouse | Phone or tablet |
+|---|---|---|
+| Play a stone | Click a cell, or the arrow keys and **Enter** | Tap a cell, then **Place stone** or the same cell again |
+| Take the first stone | **S** or Swap | Swap |
+| Take back your last move | **U** or Undo | Undo |
+| Hint | **H** or Hint | Hint |
+| Clear the board | **R** or Restart | Restart |
+| Menu | **M** or Menu (**Esc** closes it) | Menu |
 
-- **Build bridges, not solid walls.** Two stones a knight-ish hop apart with two
-  empty cells between them are "connected" in practice — an opponent can only
-  block one of the two links, so you fill the other. Bridges advance fast and are
-  hard to cut.
-- **Block and build at once.** Because exactly one player can complete a
-  connection, every stone that extends your chain also obstructs your opponent's.
-  Look for moves that do both.
-- **Fight for the centre early.** Central stones have the most room to branch
-  toward either of your edges.
-- If you're Blue, **use the swap rule** — if Red opens on a strong central cell,
-  take it.
+Where cells are big enough for a finger, one tap plays. Where they are small, a tap only
+marks a cell, and you can slide your finger to the right one first.
 
-## Controls
+### The journey
 
-| Input | Action |
-|---|---|
-| Left-click / tap an empty cell | Place your stone |
-| **Swap** button | Take over Red's opening stone (Blue's first turn only) |
-| `R` key or **New Game** button | Restart |
-| Any key / button on the title screen | Start |
+- Win a place to go on to the next. Boards grow from 5 by 5 to the full 11 by 11, and
+  Blue plays better. In three places Blue goes first, and you may swap.
+- You have three tries. Each loss uses one.
+- A win pays 100 points, 20 for each place number, and 3 for each stone you play fewer
+  than three to a row. Each hint, undo or restart takes off 30. A win is never worth less
+  than 50.
+- The five best scores are kept in your browser with the name you sign. See them with
+  **High scores** on the menu.
+- Your journey is saved after every turn. Close the page and continue later, or choose
+  **End journey** on the menu to sign your score.
+- Once you have reached a place you can start from it, with a score of 0.
 
-## Implementation
+**Two players** on the menu opens the full board for two people. It is saved apart from
+the journey and has no score.
 
-See [DESIGN.md](DESIGN.md) for how the code works: the deterministic rule core
-(`neighbors` / `place` / `connects` / `checkWin`) is kept separate from
-rendering, so the full Playwright suite in [`tests/`](tests/) builds exact board
-positions and asserts outcomes with no timing dependence.
+### Tips
+
+- Two stones with two empty cells between them are a *bridge*. If one cell is taken,
+  play the other.
+- To block a chain, stand a few cells ahead of it, not right next to it.
+- The best block is also a step of your own.
+
+## Tests
+
+From the repository root:
+
+```powershell
+npm install
+npx playwright test Hex/tests/
+```
+
+[DESIGN.md](DESIGN.md) explains how the code works.

@@ -2,36 +2,66 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Fruit Slice</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Fruit Slice</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
-            <span>Lives: <strong id="lives">3</strong></span>
-        </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="600" height="600"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Fruit Slice</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Drag to slice the fruit — avoid the bombs!</p>
-                <button id="btn-start">Start Game</button>
+    <main id="game" inert>
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Orchard</span><strong id="orchard">1/12</strong></div>
+            <div class="stat"><span class="label">Fruit</span><strong id="fruit">0/15</strong></div>
+            <div class="stat"><span class="label">Lives</span><strong id="lives">3</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+        </header>
+        <canvas id="canvas" role="img" aria-label="Fruit flying up from an orchard, with stones among it"></canvas>
+        <p id="controls-hint">Hold the mouse button and sweep through the fruit &nbsp; <kbd>P</kbd> pause</p>
+    </main>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <div class="card">
+            <h1 id="overlay-title">Fruit Slice</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Orchard</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div class="actions">
+                <button id="btn-continue" type="button" hidden>Continue</button>
+                <button id="btn-start" type="button">Start</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+            <div id="picker" hidden>
+                <button id="btn-back" type="button" aria-label="Previous orchard">◀</button>
+                <span>Start from <strong id="pick-name" aria-live="polite"></strong></span>
+                <button id="btn-forward" type="button" aria-label="Next orchard">▶</button>
             </div>
         </div>
-        <p id="controls-hint">Drag to slice &nbsp;·&nbsp; Space to start &nbsp;·&nbsp; P to pause</p>
     </div>
+
+    <script src="orchards.js"></script>
     <script src="game.js"></script>
+    <script src="scores.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
+            fit: false, // the game sizes its own board: see fitBoard() in ui.js
             buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: 'Swipe across the fruit to slice · ❚❚ pause',
-            say: [[/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
+            hide: '#controls-hint',
         });
     </script>
 </body>

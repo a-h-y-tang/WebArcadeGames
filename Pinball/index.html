@@ -2,41 +2,81 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Pinball</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Pinball</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Balls: <strong id="balls">3</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
+    <main id="game" inert>
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat best"><span class="label">Best</span><strong id="best">0</strong></div>
+            <div class="stat"><span class="label">Balls</span><strong id="balls">3</strong></div>
+            <div class="stat"><span class="label">Lamps</span><strong id="lamps">0</strong></div>
+            <div class="stat"><span class="label">Table</span><strong id="table">1/12</strong></div>
+            <p id="table-name"></p>
+            <div class="buttons">
+                <button id="btn-sound" type="button" aria-label="Sound" aria-pressed="true">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 8v4h3l4 3V5L6 8z" fill="currentColor"/>
+                        <path class="on" d="M13 7.5a4 4 0 0 1 0 5M15.5 5a8 8 0 0 1 0 10"/>
+                        <path class="off" d="M13.5 8l4 4M17.5 8l-4 4"/>
+                    </svg>
+                </button>
+                <button id="btn-pause" type="button" aria-label="Pause">❚❚</button>
+            </div>
+        </header>
+        <div id="board">
+            <canvas id="canvas" role="img" aria-label="A pinball table with round brass bumpers, lamps to light, and two flippers at the foot"></canvas>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="400" height="620"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Pinball</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space to launch, arrow keys to flip</p>
-                <button id="btn-start">Start Game</button>
+        <p id="controls-hint"><kbd>Space</kbd> launch &nbsp; <kbd>←</kbd> <kbd>→</kbd> or <kbd>Z</kbd> <kbd>/</kbd> flippers &nbsp; <kbd>P</kbd> pause</p>
+    </main>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <div class="card">
+            <h1 id="overlay-title">Pinball</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Player" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Table</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div class="actions">
+                <button id="btn-continue" type="button" hidden>Continue</button>
+                <button id="btn-start" type="button">Start</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+            <div id="picker" hidden>
+                <button id="btn-back" type="button" aria-label="Previous table">◀</button>
+                <span>Start from <strong id="pick-name" aria-live="polite"></strong></span>
+                <button id="btn-forward" type="button" aria-label="Next table">▶</button>
             </div>
         </div>
-        <p id="status">Keep the ball alive and rack up points</p>
-        <p id="controls-hint">Space / Up: launch &nbsp;·&nbsp; Left (Z/A) &amp; Right (/ or L): flippers</p>
     </div>
+
+    <script src="tables.js"></script>
     <script src="game.js"></script>
+    <script src="scores.js"></script>
+    <script src="sound.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
+        // The game takes touches itself and sizes itself: see ui.js and draw.js.
         TouchControls.init({
-            buttons: [
-                { label: 'Flip', key: 'ArrowLeft', side: 'left', aria: 'Left flipper' },
-                { label: 'Launch', key: ' ', side: 'left', small: true },
-                { label: 'Flip', key: 'ArrowRight', aria: 'Right flipper' },
-            ],
-            hint: 'Launch the ball · hold the Flip buttons for the flippers',
-            say: [[/Press any key/g, 'Tap the button'], ['Press Space to launch, arrow keys to flip', 'Tap Launch, then the Flip buttons'], [/Press Space/g, 'Tap Launch'], [/press Space/g, 'tap Launch']],
+            fit: false,
+            hide: '#controls-hint',
+            say: [['Space sends the ball up and the arrow keys work the flippers.', 'Tap to send the ball up, then tap the left or right side of the screen for the flippers.']],
         });
     </script>
 </body>

@@ -1,23 +1,67 @@
 const { test, expect } = require('@playwright/test');
 const T = require('../../shared/test-helpers/touch');
+const { at } = require('./helpers');
 
 test.describe('Kakuro on a phone', () => {
-    test.beforeEach(async ({ page }) => { await T.openGame(page, 'Kakuro'); });
-
-    test('fits the screen with a 1-9 keypad', async ({ page }) => {
-        await T.expectPhoneReady(page);
-        for (const k of ['1', '5', '9', 'Backspace']) await expect(T.control(page, k)).toBeVisible();
+    test.beforeEach(async ({ page }) => {
+        await T.openGame(page, 'Kakuro');
+        await page.locator('#btn-start').tap();
     });
 
-    test('tap a white cell, then a number', async ({ page }) => {
-        const cell = await page.evaluate(() => {
-            for (let r = 0; r < gridRows; r++) for (let c = 0; c < gridCols; c++) if (grid[r][c].type === 'white') return { r, c };
-        });
-        await T.tapCanvas(page, page.locator('#canvas'), (cell.c + 0.5) * 54, (cell.r + 0.5) * 54);
-        expect(await page.evaluate(() => selected)).toEqual(cell);
-        await T.tapControl(page, '7');
-        expect(await page.evaluate(({ r, c }) => grid[r][c].value, cell)).toBe(7);
-        await T.tapControl(page, 'Backspace');
-        expect(await page.evaluate(({ r, c }) => grid[r][c].value, cell)).toBeFalsy();
+    test('fits the screen and talks of fingers, not keys', async ({ page }) => {
+        await T.expectPhoneReady(page);
+        await expect(page.locator('#controls-hint')).toBeHidden();
+        await expect(page.locator('#status')).toContainText('Tap');
+    });
+
+    test('a board can be finished with a finger', async ({ page }) => {
+        const todo = await page.evaluate(() => map.squares.map((i) => [i, answer[i]]));
+        for (const [i, v] of todo) {
+            await page.touchscreen.tap(...await at(page, i));
+            await page.locator('#pad button').nth(v - 1).tap();
+        }
+        await expect(page.locator('#overlay-title')).toHaveText('Warm-up is finished');
+        await page.locator('#btn-start').tap();
+        await expect(page.locator('#level')).toHaveText('2/12');
+    });
+
+    test('notes by touch', async ({ page }) => {
+        await page.touchscreen.tap(...await at(page, 7));
+        await page.locator('#btn-notes').tap();
+        await page.locator('#pad button').nth(0).tap();
+        await page.locator('#pad button').nth(3).tap();
+        expect(await page.evaluate(() => listBits(notes[7]))).toEqual([1, 4]);
+        await page.locator('#btn-erase').tap();
+        expect(await page.evaluate(() => notes[7])).toBe(0);
+    });
+
+    test('squares, pad and tools are big enough and apart, upright or sideways', async ({ page }) => {
+        await page.evaluate(() => startJourney(12));
+        for (const [width, height] of [[390, 664], [750, 342], [320, 500], [568, 320]]) {
+            await page.setViewportSize({ width, height });
+            await page.waitForTimeout(150);
+            await T.expectPhoneReady(page);
+            const board = await page.locator('#canvas').boundingBox();
+            expect(board.width / 8, `a square at ${width}×${height}`).toBeGreaterThan(32);
+            for (const button of await page.locator('.foot button').all()) {
+                const b = await button.boundingBox();
+                const where = `${await button.textContent()} at ${width}×${height}`;
+                expect(b.height, where).toBeGreaterThanOrEqual(43.5);
+                expect(b.width, where).toBeGreaterThanOrEqual(30);
+                expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth), where).toBe(true);
+                expect(b.x >= 0 && b.y >= 0 && b.x + b.width <= width + 1 && b.y + b.height <= height + 1, where).toBe(true);
+                expect(b.x >= board.x + board.width || b.y >= board.y + board.height, where).toBe(true);
+            }
+        }
+    });
+
+    test('sign a top five score by touch and find it on the menu', async ({ page }) => {
+        await page.evaluate(() => { score = 1234; endJourney(); });
+        await page.locator('#name-input').tap();
+        await page.locator('#name-input').fill('Tabitha');
+        await page.locator('#name-form button').tap();
+        await page.locator('#btn-home').tap();
+        await page.locator('#btn-scores').tap();
+        await expect(page.locator('#scores tbody tr')).toContainText(['Tabitha']);
     });
 });

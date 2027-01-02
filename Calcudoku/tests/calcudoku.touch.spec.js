@@ -1,26 +1,67 @@
 const { test, expect } = require('@playwright/test');
 const T = require('../../shared/test-helpers/touch');
+const { at } = require('./helpers');
 
 test.describe('Calcudoku on a phone', () => {
-    test.beforeEach(async ({ page }) => { await T.openGame(page, 'Calcudoku'); });
-
-    test('fits the screen with a number keypad', async ({ page }) => {
-        await T.expectPhoneReady(page);
-        for (const k of ['1', '2', '3', '4', 'Backspace']) await expect(T.control(page, k)).toBeVisible();
-    });
-
-    test('tap a cell, then a number to fill it and the eraser to clear it', async ({ page }) => {
+    test.beforeEach(async ({ page }) => {
+        await T.openGame(page, 'Calcudoku');
         await page.locator('#btn-start').tap();
-        await expect.poll(() => page.evaluate(() => state)).toBe('playing');
-        await T.tapCanvas(page, page.locator('#canvas'), 84 * 1.5, 84 * 2.5);
-        expect(await page.evaluate(() => selected)).toEqual({ r: 2, c: 1 });
-        await T.tapControl(page, '3');
-        expect(await page.evaluate(() => grid[2][1])).toBe(3);
-        await T.tapControl(page, 'Backspace');
-        expect(await page.evaluate(() => grid[2][1])).toBe(0);
     });
 
-    test('has an on-screen button for the R key (new game / restart)', async ({ page }) => {
-        await expect(T.control(page, 'r')).toBeVisible();
+    test('fits the screen and talks of fingers, not keys', async ({ page }) => {
+        await T.expectPhoneReady(page);
+        await expect(page.locator('#controls-hint')).toBeHidden();
+        await expect(page.locator('#status')).toContainText('Tap');
+    });
+
+    test('a board can be finished with a finger', async ({ page }) => {
+        const todo = await page.evaluate(() => answer.map((v, i) => [i, v]));
+        for (const [i, v] of todo) {
+            await page.touchscreen.tap(...await at(page, i));
+            await page.locator('#pad button').nth(v - 1).tap();
+        }
+        await expect(page.locator('#overlay-title')).toHaveText('Abraham’s Stars is finished');
+        await page.locator('#btn-start').tap();
+        await expect(page.locator('#level')).toHaveText('2/12');
+    });
+
+    test('notes by touch', async ({ page }) => {
+        await page.touchscreen.tap(...await at(page, 7));
+        await page.locator('#btn-notes').tap();
+        await page.locator('#pad button').nth(0).tap();
+        await page.locator('#pad button').nth(3).tap();
+        expect(await page.evaluate(() => listBits(notes[7]))).toEqual([1, 4]);
+        await page.locator('#btn-erase').tap();
+        expect(await page.evaluate(() => notes[7])).toBe(0);
+    });
+
+    test('squares, pad and tools are big enough and apart, upright or sideways', async ({ page }) => {
+        await page.evaluate(() => startJourney(12));
+        for (const [width, height] of [[390, 664], [750, 342], [320, 500], [568, 320]]) {
+            await page.setViewportSize({ width, height });
+            await page.waitForTimeout(150);
+            await T.expectPhoneReady(page);
+            const board = await page.locator('#canvas').boundingBox();
+            expect(board.width / 6, `a square at ${width}×${height}`).toBeGreaterThan(40);
+            for (const button of await page.locator('.foot button').all()) {
+                const b = await button.boundingBox();
+                const where = `${await button.textContent()} at ${width}×${height}`;
+                expect(b.height, where).toBeGreaterThanOrEqual(43.5);
+                expect(b.width, where).toBeGreaterThanOrEqual(36);
+                expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth), where).toBe(true);
+                expect(b.x >= 0 && b.y >= 0 && b.x + b.width <= width + 1 && b.y + b.height <= height + 1, where).toBe(true);
+                expect(b.x >= board.x + board.width || b.y >= board.y + board.height, where).toBe(true);
+            }
+        }
+    });
+
+    test('sign a top five score by touch and find it on the menu', async ({ page }) => {
+        await page.evaluate(() => { score = 1234; endJourney(); });
+        await page.locator('#name-input').tap();
+        await page.locator('#name-input').fill('Tabitha');
+        await page.locator('#name-form button').tap();
+        await page.locator('#btn-home').tap();
+        await page.locator('#btn-scores').tap();
+        await expect(page.locator('#scores tbody tr')).toContainText(['Tabitha']);
     });
 });

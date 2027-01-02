@@ -1,81 +1,111 @@
-# Golf Solitaire — Design
+# Golf Solitaire: design
 
 ## Concept
 
-**Golf Solitaire** is a fast, light single-player card game. Thirty-five cards
-are laid out face-up in **seven columns of five**. Below them sits a **stock**
-and a single **foundation** (waste) pile. You clear the tableau by moving the
-exposed (bottom) card of any column onto the foundation whenever it is **one rank
-higher or one rank lower** than the current foundation card. When you're stuck,
-flip the next card from the stock onto the foundation and keep going. Clear every
-tableau card to win the hole.
+The patience game Golf: seven columns of five cards, all face up, cleared onto one
+foundation by going up or down a rank. The rules are as they were. The twelve holes,
+points, named scores, hints, undo, restart, saving, number keys and the layout for phones
+are new.
 
-The name comes from golf scoring: fewer cards left on the table is a better
-"score" for the hole.
+## Files
+
+| File | What it holds |
+|---|---|
+| `rules.js` | cards, dealing, moves, and the search for a way to clear the columns |
+| `holes.js` | the twelve holes, and how a random deal is chosen |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the game in hand and its score |
+| `ui.js` | the cards on the page, menus, mouse, touch and keyboard |
+
+They are classic scripts loaded in that order, so the tests reach every name. `game.js`
+calls `refresh`, `showScreen` and `showBoard` in `ui.js`.
 
 ## Mechanics
 
-- **Layout.** A standard 52-card deck. 35 cards fill the seven columns (5 each,
-  all face-up). The remaining 17 cards form the stock; one is flipped up to start
-  the foundation, leaving 16 stock draws.
-- **Legal move.** Only the **exposed** card of a column (the last / lowest one)
-  can be played, and only if its rank differs from the foundation card's rank by
-  exactly 1. Ace is low (rank 1), King is high (rank 13). By default there is **no
-  wrap-around** — a King (13) and an Ace (1) are *not* adjacent ("no turning the
-  corner"), which is the classic rule.
-- **Playing a card.** A legal play moves the exposed card onto the foundation,
-  shortens that column, and increases your score (cards cleared) by one.
-- **Flipping the stock.** Clicking the stock moves its top card onto the
-  foundation. This is always allowed while the stock is non-empty and does not
-  score.
-- **Winning.** Clear all 35 tableau cards → you win.
-- **Losing / stuck.** When the stock is empty and no exposed card can be played,
-  the hole is over. Your score is the number of cards you cleared.
-- **Best.** The most cards cleared in a single hole is persisted to
-  `localStorage` under `golf-solitaire-best`.
+**Moves.** A move is the number of a column, or 7 to flip. `play` returns a new position,
+or null if the move is against the rules. The game keeps the list of moves, and undo,
+restart and loading a save replay it from the deal.
+
+**Dealing.** A deal is a number, shuffled by a seeded generator, so a number is always the
+same cards.
+
+**The search.** `findWay` tries every move from a position and never looks at the same
+position twice. Only the height of each column, the cards left in the stock and the rank
+on the foundation matter, so one bit each is enough to remember them. On about 2,400
+deals it took 45 ms on average and 0.4 s at worst, on a desktop. It is exact: when it
+finds no way, there is none. A test checks it against a plain search.
+
+**Random deals.** Only about 47% of deals can be cleared, so numbers are drawn until one
+can.
+
+**The twelve holes.** A throwaway script played each of 1,101 deals that can be cleared
+1,500 times, playing any card that goes at random and flipping when none does.
+
+| Hole | Cleared by random play |
+|---|---|
+| 1–3 | 41%, 30%, 20% |
+| 4–6 | 13%, 9%, 6% |
+| 7–9 | 4%, 2.5%, 1.5% |
+| 10–11 | 0.8%, 0.3% |
+| 12 | never; about 19 cards left on average |
+
+**Hints.** The way `findWay` finds is kept while it is followed, so one hint cannot undo
+the last. Asking again before moving is free, and so is hearing that no way is left.
+
+**States.** `menu`, `playing`, `stuck` (no move left) and `over`. A stuck game is still in
+hand: it can be taken back, restarted or finished.
 
 ## Controls
 
-- **Click a column** — play its exposed card onto the foundation (if legal).
-- **Click the stock** (or press **Space / Enter**) — flip the next stock card.
-- **N** — start a new deal.
+The columns and the stock are buttons, so the keyboard and screen readers can use them.
+Clicking anywhere on a column plays its bottom card, as before. A button that was clicked
+gives up the focus, so that Space goes on flipping the stock. One reached with Tab keeps
+it, and there Space and Enter press the button.
 
-## Code structure
+When a hole ends, the screen that comes up answers to nothing for half a second, so a tap
+or key meant for the cards cannot press it.
 
-Following the repo convention, `game.js` runs in global scope (no module
-wrapper) so the Playwright tests can read and drive state directly via
-`page.evaluate`.
+## Screen
 
-- **State** lives in top-level `let` bindings: `state`
-  (`idle` | `playing` | `won` | `lost`), `score`, `best`, plus the world
-  arrays `columns` (7 arrays of cards, bottom = last element), `stock`
-  (remaining draw cards), and `foundation` (the current top card, or `null`).
-- A card is `{ rank, suit }` with `rank` 1–13 (1 = Ace, 11 = J, 12 = Q, 13 = K)
-  and `suit` 0–3.
-- **`canPlay(card, foundation)`** is a **pure** predicate — `true` when the card's
-  rank is exactly one away from the foundation's. It is the whole rule of the
-  game and is exhaustively unit-testable in isolation.
-- **`playColumn(i)`, `drawStock()`, `startGame()`, `checkEnd()`,
-  `hasAnyMove()`** are small, single-purpose functions. `checkEnd()` runs after
-  every play/draw to flip the game into `won` (tableau empty) or `lost` (stock
-  empty and no legal move).
-- The only randomness is the Fisher–Yates **shuffle** in `startGame()`. Because
-  the rule predicate is pure and `columns` / `stock` / `foundation` are directly
-  settable, tests build exact positions and assert outcomes deterministically —
-  the shuffle is never relied on for correctness.
+All sizes come from `--w`, the largest card width that fits. The columns are spread out as
+far as the height allows. In a short, wide window the figures and buttons move beside the
+cards.
+
+## Saves
+
+| Key | Value |
+|---|---|
+| `golf-solitaire-game` | the game in hand; see `game` in `game.js` |
+| `golf-solitaire-holes` | the best score each hole was cleared with, which also says which are open |
+| `golf-solitaire-best` | the most cards cleared in one deal, kept from the older version |
+| `golf-solitaire-scores` | the top five: `[{ name, score, hole }]`, with hole 0 for a random deal |
+| `golf-solitaire-name` | the last name used |
+
+If the browser blocks storage they last as long as the page. A top five score is kept the
+moment a hole is over, under the last name used, and signing it changes the name. If
+another tab moves the game on, this one goes to the menu and reads it again.
+
+## Bugs fixed
+
+- More than half of all deals could not be cleared, and nothing said so.
+- `N` threw away a game in progress without asking, and closing the page lost it.
+- `Space` or `Enter`, pressed once more as the last card was flipped, skipped the result
+  and dealt a new game.
+- `N` with `Ctrl` or `Cmd` held also dealt a new game.
+- The game did not start when the browser blocked storage.
+- A card that did not go gave no reason.
+- The canvas shrank on a phone, and could not be used by keyboard or screen reader.
 
 ## Assumptions
 
-- "Novel game not yet in the repo" — there is no Golf Solitaire in the repo. It
-  is mechanically distinct from the existing solitaires (Klondike, FreeCell, Peg
-  Solitaire) — a seven-column, single-foundation "sequence off the tableau" game.
-- The classic **no wrap-around** rule is used (K and A are not adjacent). This is
-  the simpler and most common variant; it is noted here in case a wrap-around
-  ("around the corner") variant is expected instead.
-- All tableau cards are dealt **face-up** (standard Golf) so there is no hidden
-  information — every position is fully determined for the player and for tests.
-- Score is "cards cleared this hole"; there is no negative/par scoring, which is
-  the simpler interpretation of Golf scoring.
-- Canvas is 720×520 to fan seven columns of five cards with room for the
-  stock/foundation row beneath.
-- Preferred model for this work: `claude-opus-4-8`.
+1. **The name stays.** Golf is the common name of this patience game. Classic card games
+   may stay unthemed, so only the names of the holes and the verses are themed. The verses
+   are from the King James Version, some shortened.
+2. **Each hole is scored by itself**, and more points are better, not fewer as in golf. A
+   top five of high scores is what was asked for.
+3. **Runs pay more**, so there is a reason to plan beyond clearing the columns.
+4. **An uncleared hole still scores**, as before, but does not open the next.
+5. **Restarting is free, but undos and hints stay charged.** Dealing again from the menu
+   starts clean.
+6. **Best** beside the score is now the top score. The old record of most cards cleared is
+   kept, and shown on the menu until all 35 have been.

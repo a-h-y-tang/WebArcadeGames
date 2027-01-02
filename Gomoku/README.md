@@ -1,44 +1,62 @@
-# Gomoku (Five in a Row)
+# Gomoku
 
-A canvas version of the classic Go-board strategy game. You play **Black**
-against a computer opponent (**White**) on a 15 × 15 board. Alternate placing
-stones; the first to line up **five in a row** — horizontally, vertically, or
-diagonally — wins.
+The old board game of five in a row, against the computer in twelve places from the
+life of David.
 
-![Gomoku screenshot](screenshot.png)
+> And he took his staff in his hand, and chose him five smooth stones out of the
+> brook. — 1 Samuel 17:40
+
+![Gomoku](screenshot.png)
 
 ## How to play
 
-- **Click** any empty intersection to place your Black stone. The AI replies
-  automatically after a short pause.
-- Line up **five of your stones in an unbroken row** (any direction) to win.
-- Fill the board with no such line and it's a **draw**.
-- Press **Enter / Space**, or the **Start / Play Again** button, to begin or
-  restart.
+Open `index.html` in a browser. There is nothing to install. It works with a mouse, a
+keyboard or a touch screen.
 
-The last move is marked with a red ring, and the number of games you've won is
-saved in the browser via `localStorage`.
+You play black and the computer plays white. Take turns putting a stone on any empty
+point. The first to get **five in an unbroken row** wins: across, down or on a slant.
+More than five wins too. If neither side has room left for five, the game is a draw.
 
-## The AI
+### Controls
 
-White uses a deterministic heuristic: it takes an immediate five if one is
-available, blocks your five if you threaten one, and otherwise plays the move
-that best extends its own open runs while denying yours, biased toward the
-centre. It looks one move ahead — a solid club opponent, not a deep search.
+| Action | Keyboard or mouse | Phone or tablet |
+|---|---|---|
+| Play a stone | Click a point, or the arrow keys and **Enter** | Tap a point, then **Place stone** or the same point again |
+| Take back your last stone | **U** or Undo | Undo |
+| Hint | **H** or Hint | Hint |
+| Clear the board | **R** or Restart | Restart |
+| Menu | **M** or Menu (**Esc** closes it) | Menu |
 
-## Running
+On a phone the points are close together, so a tap only marks one, and you can slide
+your finger to the right point first. On a tablet, where there is more room, one tap
+plays.
 
-Open `index.html` directly in any browser — no build step or server needed.
+### The journey
+
+- Win a place to go on to the next. The places get harder along the way. Some use a
+  smaller board of 11 or 13 lines, and in some White plays first.
+- You have three tries. Losing uses one; a draw does not.
+- A win pays 100 points, 20 for each place number, and 3 for each stone you play fewer
+  than 40. Each hint, undo or restart takes off 30. A win is never worth less than 50.
+- The five best scores are kept in your browser with the name you sign. See them with
+  **High scores** on the menu.
+- Your journey is saved after every turn. Close the page and continue later, or choose
+  **End journey** on the menu to sign your score.
+- Once you have reached a place you can start from it, with a score of 0.
+
+### Tips
+
+- Three in a row with both ends open must be answered at once.
+- Four in a row with one gap in it is still a four.
+- Make two threats with one stone: only one can be blocked.
 
 ## Tests
 
-Playwright tests live in `tests/gomoku.spec.js`. From the repo root:
+From the repository root:
 
 ```powershell
+npm install
 npx playwright test Gomoku/tests/
 ```
 
-## Design
-
-See [DESIGN.md](DESIGN.md) for the concept, mechanics, controls, the state the
-game exposes for testing, and the assumptions made while scoping it.
+[DESIGN.md](DESIGN.md) explains how the code works.

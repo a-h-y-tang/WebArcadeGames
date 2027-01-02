@@ -2,38 +2,80 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Dots and Boxes</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Dots and Boxes</h1>
-        <div id="hud">
-            <span class="score score-blue" id="score-blue-wrap">
-                <span class="dot dot-blue"></span> You <strong id="score-blue">0</strong>
-            </span>
-            <span class="turn" id="turn">Your turn</span>
-            <span class="score score-red" id="score-red-wrap">
-                <strong id="score-red">0</strong> CPU <span class="dot dot-red"></span>
-            </span>
+    <main class="wrap" id="wrap">
+        <header class="hud">
+            <div class="stat blue" id="chip-blue"><span class="label" id="blue-label">You</span><strong id="blue-count">0</strong></div>
+            <div class="stat solo"><span class="label">Field</span><strong id="field">1/12</strong></div>
+            <div class="stat solo"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat solo"><span class="label">Tries</span><strong id="tries">3</strong></div>
+            <div class="stat red" id="chip-red"><span class="label">Red</span><strong id="red-count">0</strong></div>
+        </header>
+        <p id="field-name"></p>
+        <canvas id="canvas" role="img" aria-label="The field"></canvas>
+        <p id="tip"></p>
+        <div class="tools">
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-hint" type="button">Hint</button>
+            <button id="btn-restart" type="button">Restart</button>
+            <button id="btn-menu" type="button">Menu</button>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="450" height="450"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Dots and Boxes</p>
-                <p id="overlay-sub">You are Blue. Complete more boxes than the computer!</p>
-                <button id="btn-start">Start Game</button>
+        <footer class="help">
+            <span><kbd>↑↓←→</kbd> <kbd>Enter</kbd> draw</span>
+            <span><kbd>U</kbd> undo</span>
+            <span><kbd>H</kbd> hint</span>
+            <span><kbd>R</kbd> restart</span>
+            <span><kbd>M</kbd> menu</span>
+        </footer>
+    </main>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-text">
+        <div class="card">
+            <h1 id="overlay-title">Dots and Boxes</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-text"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Field</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous field">◀</button>
+                <strong id="pick-name" aria-live="polite"></strong>
+                <button id="btn-next" type="button" aria-label="Next field">▶</button>
+            </div>
+            <button id="btn-start" type="button" class="primary">Begin</button>
+            <div class="actions">
+                <button id="btn-pair" type="button">Two players</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-help" type="button">How to play</button>
+                <button id="btn-end" type="button" hidden>End journey</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
         </div>
-        <p id="controls-hint">Click near a line to draw it &nbsp;·&nbsp; complete a box to go again</p>
     </div>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <script src="rules.js"></script>
+    <script src="fields.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            say: [[/Click near a line/g, 'Tap near a line'], [/click/g, 'tap']],
-        });
+        // The game sizes its own field (see fitField) and has its own buttons.
+        TouchControls.init({ fit: false, hide: '.help' });
     </script>
 </body>
 </html>

@@ -3,6 +3,7 @@
 // whole game has to be reachable with a finger.
 const { test, expect } = require('@playwright/test');
 const T = require('../../shared/test-helpers/touch');
+const { setupHands, cardSpot } = require('./helpers');
 
 const DEAL = [
     ['2C', '3C', '4C', '5C', '2S', '3S', '4S', '2H', '3H', '4H', '2D', '3D', '4D'],
@@ -11,23 +12,10 @@ const DEAL = [
     ['QC', 'KC', 'AC', 'JS', 'QS', 'KS', 'AS', 'JH', 'QH', 'KH', 'AH', 'KD', 'AD'],
 ];
 
-// Deals an exact hand with the computer players stopped, as the desktop suite does.
-async function setupHands(page, hands, options = {}) {
-    await page.evaluate(
-        ([hands, options]) => {
-            startGame();
-            aiEnabled = false;
-            setupHands(hands, options);
-        },
-        [hands, options]
-    );
-}
-
 // Taps one of your own cards by its code, wherever the fan has put it.
 async function tapCard(page, code) {
-    const spot = await page.evaluate((code) => handCardCentre(code), code);
-    if (!spot) throw new Error(`card ${code} is not in your hand`);
-    await T.tapCanvas(page, page.locator('#canvas'), spot.x, spot.y);
+    const spot = await cardSpot(page, code);
+    await page.touchscreen.tap(spot.x, spot.y);
 }
 
 test.describe('Hearts on a phone', () => {
@@ -51,27 +39,23 @@ test.describe('Hearts on a phone', () => {
         expect(m.visual).toBeCloseTo(m.layout, 0);
     });
 
-    test('the canvas is sized in whole CSS pixels, so a tap lands where it looks', async ({ page }) => {
+    test('the table is drawn in real device pixels, so it is sharp', async ({ page }) => {
         const m = await page.evaluate(() => {
-            const c = document.getElementById('canvas');
-            const r = c.getBoundingClientRect();
-            return { pixels: c.width, css: r.width, height: c.height, cssHeight: r.height };
+            const r = canvas.getBoundingClientRect();
+            return { css: [r.width, r.height], view: [view.w, view.h], ratio: canvas.width / r.width, dpr: devicePixelRatio };
         });
-        expect(m.css).toBeCloseTo(m.pixels, 0);
-        expect(m.cssHeight).toBeCloseTo(m.height, 0);
+        expect(m.css[0]).toBeCloseTo(m.view[0], 0);
+        expect(m.css[1]).toBeCloseTo(m.view[1], 0);
+        expect(m.ratio).toBeCloseTo(m.dpr, 1);
     });
 
     test('every control is on the page, with no floating button bar', async ({ page }) => {
-        // Start, Pass and New are page buttons within reach of a thumb, so the
-        // shared bar would only cost the table height.
         await expect(page.locator('#btn-start')).toBeVisible();
-        await expect(page.locator('#btn-new')).toBeVisible();
         await expect(page.locator('#tc-bar')).toHaveCount(0);
-    });
-
-    test('the keyboard-only hint is replaced by a touch one', async ({ page }) => {
-        await expect(page.getByText(/R for a new game/)).toHaveCount(0);
-        expect(await page.evaluate(() => TouchControls.options.hint)).toMatch(/tap/i);
+        await setupHands(page, DEAL, { phase: 'passing', handNumber: 0 });
+        await expect(page.locator('#btn-pass')).toBeVisible();
+        await expect(page.locator('#btn-menu')).toBeVisible();
+        await expect(page.locator('.help')).toBeHidden();
     });
 
     test('tapping Start deals a hand', async ({ page }) => {
@@ -99,7 +83,7 @@ test.describe('Hearts on a phone', () => {
     test('a tap target is big enough for a finger', async ({ page }) => {
         await setupHands(page, DEAL);
         const slice = await page.evaluate(() => L.spacing);
-        expect(slice).toBeGreaterThanOrEqual(30);
+        expect(slice).toBeGreaterThanOrEqual(44);
     });
 
     test('nothing is drawn on top of your hand', async ({ page }) => {
@@ -111,9 +95,9 @@ test.describe('Hearts on a phone', () => {
                 const stack = sideStack(player);
                 if (stack.top + stack.height > handTop) bad.push(`stack ${player}`);
             }
-            if (trickBottom() + L.labelH > handTop) bad.push('your label');
+            if (L.youLabelY + L.labelH / 2 > handTop) bad.push('your label');
             for (const spot of Object.values(trickSpots())) {
-                if (spot.y + L.cardH > handTop) bad.push('a trick card');
+                if (spot.y + L.trickH > handTop) bad.push('a trick card');
             }
             return bad;
         });
@@ -150,19 +134,32 @@ test.describe('Hearts on a phone', () => {
         expect(await page.evaluate(() => selectedCards)).toEqual([]);
     });
 
-    test('New game starts over without a keyboard', async ({ page }) => {
+    test('a game can be given up and a new one begun without a keyboard', async ({ page }) => {
         await setupHands(page, DEAL);
-        await page.evaluate(() => { scores = [40, 10, 10, 10]; updateHud(); });
-        await page.locator('#btn-new').tap();
-        expect(await page.evaluate(() => scores)).toEqual([0, 0, 0, 0]);
+        await page.evaluate(() => { scores = [40, 10, 10, 10]; });
+        await page.locator('#btn-menu').tap();
+        await page.locator('#btn-end').tap();
+        await page.locator('#btn-start').tap(); // yes, give it up
+        await page.locator('#btn-next').tap();
+        await page.locator('#btn-start').tap();
+        expect(await page.evaluate(() => [table, scores])).toEqual([2, [0, 0, 0, 0]]);
     });
 
-    test('the level can be changed by touch and is remembered', async ({ page }) => {
-        await page.locator('#difficulty').selectOption('sharp');
-        expect(await page.evaluate(() => difficulty)).toBe('sharp');
-        await page.reload();
-        await page.waitForFunction(() => window.TouchControls && window.TouchControls.enabled);
-        expect(await page.evaluate(() => difficulty)).toBe('sharp');
+    test('a top five score is signed by touch', async ({ page }) => {
+        await page.evaluate(() => {
+            startGame(1);
+            aiEnabled = false;
+            scores = [10, 45, 20, 20];
+            finishHand([0, 26, 0, 0]);
+            settle();
+        });
+        await expect(page.locator('#name-form')).toBeVisible();
+        // The keyboard must not jump up over the result.
+        await expect(page.locator('#name-input')).not.toBeFocused();
+        await page.locator('#name-input').fill('Ruth');
+        await page.locator('#name-form button').tap();
+        await expect(page.locator('#scores tbody tr')).toContainText(['Ruth']);
+        await T.expectFitsScreen(page);
     });
 
     test('a whole trick can be played with a finger', async ({ page }) => {
@@ -179,10 +176,29 @@ test.describe('Hearts on a phone', () => {
         await T.expectPhoneReady(page);
     });
 
-    test('sideways, the table still fits across and says a turn is better', async ({ page }) => {
-        await page.setViewportSize({ width: 844, height: 390 });
-        await page.waitForTimeout(300);
+    for (const [width, height] of [[844, 390], [667, 375], [568, 320]]) {
+        test(`sideways at ${width}x${height} nothing scrolls and the cards are big enough`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await setupHands(page, DEAL, { phase: 'passing', handNumber: 0 });
+            await page.waitForFunction((h) => view.h <= h, height);
+            await T.expectFitsScreen(page);
+            const m = await page.evaluate(() => ({ slice: L.spacing, over: document.documentElement.scrollHeight - innerHeight }));
+            expect(m.slice).toBeGreaterThanOrEqual(28);
+            expect(m.over).toBeLessThanOrEqual(0);
+            await expect(page.locator('#btn-pass')).toBeInViewport({ ratio: 1 });
+            await expect(page.locator('#btn-menu')).toBeInViewport({ ratio: 1 });
+        });
+    }
+
+    test('on the smallest phones nothing scrolls and every menu can be reached', async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await page.waitForFunction(() => view.w <= 320);
+        for (const button of ['#btn-help', '#btn-home', '#btn-scores', '#btn-home', '#btn-start']) {
+            await page.locator(button).tap();
+        }
         await T.expectFitsScreen(page);
-        await expect(page.locator('#rotate-hint')).toBeVisible();
+        const m = await page.evaluate(() => ({ slice: L.spacing, over: document.documentElement.scrollHeight - innerHeight }));
+        expect(m.slice).toBeGreaterThanOrEqual(36);
+        expect(m.over).toBeLessThanOrEqual(0);
     });
 });

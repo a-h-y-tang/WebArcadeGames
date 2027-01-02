@@ -1,214 +1,165 @@
-// --- Constants ---
-const CANVAS_W = 400;
-const CANVAS_H = 600;
-const BLOCK_H = 40;        // pixel height of every block row
-const INITIAL_W = 120;     // starting (and maximum) block width
-const PERFECT_TOL = 6;     // px: within this, a drop counts as "perfect"
-const PERFECT_REGROW = 8;  // px width recovered on a perfect drop
+// Ark Builder: the rules. Nothing here touches the page or keeps time: ui.js
+// calls advance() with the milliseconds that have gone by.
 
-// Horizontal speed of the moving block (px/sec), scaling with score.
-const SPEED_BASE = 140;
-const SPEED_STEP = 10;
-const SPEED_MAX = 380;
+const YARD_W = 400;       // the width of the yard, in the units of everything below
+const PERFECT = 6;        // this near to the timber below is in line with it
+const REGROW = 8;         // width given back by a perfect drop
+const MIN_OVERLAP = 1;    // less than this left is a miss
+const SPEED_STEP = 10;    // units a second more with each timber laid
+const TOP_SPEED = 380;
+const GUST_TIME = 2400;   // milliseconds from one gust of wind to the next
+const STRAY_TIME = 200;   // a drop this soon that would miss is taken for an accident
 
-// Where the moving block sits on screen; the camera scrolls to keep it here.
-const ACTIVE_SCREEN_Y = 150;
+const TIMBER_POINTS = 1;
+const PERFECT_POINTS = 2;
+const STAGE_POINTS = 10;
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const game = {
+    phase: 'idle',        // idle → building → cleared → building … → over
+    stage: 0,
+    score: 0,
+    base: 0,              // the score this stage was come to with
+    gained: 0,            // points from the stage just cleared
+    won: false,
+    tower: [],            // { x, w }, the lowest first
+    timber: null,         // the one on the move: { x, w, fromRight, t }, with t the milliseconds it has been moving
+};
 
-// --- State ---
-let tower;      // array of placed { x, w } blocks; tower[0] is the base
-let current;    // the moving { x, w, dir } block
-let score;
-let best;
-let state;      // 'idle' | 'running' | 'over'
-let lastTime;
-let animId;
+const topOf = (tower) => tower[tower.length - 1];
+const laidCount = () => game.tower.length - 1; // the one the stage starts with does not count
+const speedOf = (stage, laid) => Math.min(TOP_SPEED, STAGES[stage].speed + laid * SPEED_STEP);
 
-function speed(s) {
-    return Math.min(SPEED_MAX, SPEED_BASE + s * SPEED_STEP);
+/** Swings the next timber in, as wide as the top of the stack. */
+function hangTimber() {
+    const fromRight = game.stage > 0 && laidCount() % 2 === 1;
+    const { w } = topOf(game.tower);
+    game.timber = { x: fromRight ? YARD_W - w : 0, w, fromRight, t: 0 };
 }
 
-function spawnBlock() {
-    // New block inherits the width of the block it will land on, and slides in
-    // from the left wall.
-    const top = tower[tower.length - 1];
-    current = { x: 0, w: top.w, dir: 1 };
+/** Where a timber is after t milliseconds: to and fro between the walls. */
+function timberX({ w, fromRight, t }) {
+    const { wind } = STAGES[game.stage];
+    const turn = (2 * Math.PI) / GUST_TIME;
+    // The distance gone at a speed of 1 + wind * sin(turn * t).
+    const gone = (t + (wind * (1 - Math.cos(turn * t))) / turn) * (speedOf(game.stage, laidCount()) / 1000);
+    const span = YARD_W - w;
+    const along = gone % (2 * span);
+    const x = along <= span ? along : 2 * span - along;
+    return fromRight ? span - x : x;
 }
 
-function startGame() {
-    tower = [{ x: (CANVAS_W - INITIAL_W) / 2, w: INITIAL_W }];
-    score = 0;
-    spawnBlock();
-    state = 'running';
-    lastTime = null;
-
-    scoreEl.textContent = score;
-    overlay.classList.remove('visible');
-
-    cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
+function advance(ms) {
+    if (game.phase !== 'building') return;
+    game.timber.t += ms;
+    game.timber.x = timberX(game.timber);
 }
 
-function endGame() {
-    state = 'over';
-    if (score > best) {
-        best = score;
-        bestEl.textContent = best;
-        localStorage.setItem('tower-stack-best', best);
-    }
-    overlayTitle.textContent = 'Game Over';
-    overlayScore.textContent = `${score} pts`;
-    overlaySub.textContent = 'Press space (or tap) to play again';
-    btnStart.textContent = 'Play Again';
-    overlay.classList.add('visible');
-}
-
-// Drop the moving block onto the tower top. Trims the overhang; a near-perfect
-// alignment keeps (and slightly regrows) the width and scores a bonus.
-function dropBlock() {
-    if (state !== 'running') return;
-
-    const top = tower[tower.length - 1];
-    const overlapLeft = Math.max(current.x, top.x);
-    const overlapRight = Math.min(current.x + current.w, top.x + top.w);
-    const overlap = overlapRight - overlapLeft;
-
-    if (overlap <= 0) {
-        endGame();
-        return;
+/**
+ * Drops the timber where it is. Returns what came of it, or null if nothing did:
+ * { kind: 'perfect' | 'cut' | 'miss', off }, with `off` the { x, w } that fell.
+ */
+function drop() {
+    if (game.phase !== 'building') return null;
+    const { x, w, t } = game.timber;
+    const top = topOf(game.tower);
+    const left = Math.max(x, top.x);
+    const right = Math.min(x + w, top.x + top.w);
+    if (right - left < MIN_OVERLAP) {
+        if (t < STRAY_TIME) return null;
+        game.phase = 'over';
+        saveGame();
+        return { kind: 'miss', off: { x, w } };
     }
 
-    let placed;
-    if (Math.abs(current.x - top.x) <= PERFECT_TOL) {
-        // Perfect: snap onto the block below, regrow a little (capped), bonus.
-        const w = Math.min(INITIAL_W, top.w + PERFECT_REGROW);
-        const x = top.x - (w - top.w) / 2; // stay centered over the block below
-        placed = { x, w };
-        score += 2;
+    let result;
+    if (Math.abs(x - top.x) <= PERFECT) {
+        const wide = Math.min(top.w + REGROW, STAGES[game.stage].width);
+        const at = top.x - (wide - top.w) / 2;
+        // Inside the yard, or no timber could get in line with it.
+        game.tower.push({ x: Math.min(Math.max(at, 0), YARD_W - wide), w: wide });
+        game.score += PERFECT_POINTS;
+        result = { kind: 'perfect', off: null };
     } else {
-        placed = { x: overlapLeft, w: overlap };
-        score += 1;
+        game.tower.push({ x: left, w: right - left });
+        game.score += TIMBER_POINTS;
+        result = { kind: 'cut', off: x < left ? { x, w: left - x } : { x: right, w: x + w - right } };
     }
 
-    tower.push(placed);
-    scoreEl.textContent = score;
-    spawnBlock();
+    if (laidCount() >= STAGES[game.stage].target) endStage();
+    else hangTimber();
+    saveGame();
+    return result;
 }
 
-// --- Game loop (timestamp-driven) ---
-function loop(timestamp) {
-    if (state !== 'running') return;
-
-    if (lastTime == null) lastTime = timestamp;
-    const dt = (timestamp - lastTime) / 1000;
-    lastTime = timestamp;
-
-    // Move + bounce the active block.
-    current.x += current.dir * speed(score) * dt;
-    if (current.x <= 0) {
-        current.x = 0;
-        current.dir = 1;
-    } else if (current.x + current.w >= CANVAS_W) {
-        current.x = CANVAS_W - current.w;
-        current.dir = -1;
-    }
-
-    draw();
-    animId = requestAnimationFrame(loop);
+function endStage() {
+    game.score += STAGE_POINTS;
+    game.gained = game.score - game.base;
+    saveReached(game.stage + 2);
+    game.won = game.stage === STAGES.length - 1;
+    game.phase = game.won ? 'over' : 'cleared';
 }
 
-// --- Rendering ---
-// Gopher-wood decks of the ark (Genesis 6:14), alternating warm wood tones.
-function blockColor(row) {
-    const light = 36 + (row % 3) * 6;
-    return `hsl(28, 48%, ${light}%)`;
+// ---------------------------------------------------------------------
+// From stage to stage
+// ---------------------------------------------------------------------
+
+function startStage(stage) {
+    const { width } = STAGES[stage];
+    Object.assign(game, {
+        phase: 'building', stage, base: game.score, gained: 0, won: false,
+        tower: [{ x: (YARD_W - width) / 2, w: width }],
+    });
+    hangTimber();
 }
 
-function cameraOffset() {
-    const activeRow = tower.length; // the moving block's row
-    return Math.max(0, (activeRow + 1) * BLOCK_H - (CANVAS_H - ACTIVE_SCREEN_Y));
+/** A new game, from any stage (from 0). */
+function newGame(stage = 0) {
+    game.score = 0;
+    startStage(stage);
+    saveGame();
 }
 
-function drawBlock(x, w, row, offset, color) {
-    const y = CANVAS_H - (row + 1) * BLOCK_H + offset;
-    if (y > CANVAS_H || y + BLOCK_H < 0) return; // off-screen, skip
-    ctx.fillStyle = color;
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(x, y + 1, w, BLOCK_H - 2, 4);
-    ctx.fill();
-    ctx.stroke();
-    // Plank seams and pitch-sealed edge (Genesis 6:14).
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-    ctx.beginPath();
-    ctx.roundRect(x, y + 1, w, (BLOCK_H - 2) / 2, 4);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(40, 24, 10, 0.45)';
-    ctx.beginPath();
-    ctx.moveTo(x + 2, y + BLOCK_H / 2);
-    ctx.lineTo(x + w - 2, y + BLOCK_H / 2);
-    ctx.stroke();
+/** From a cleared stage to the next one. */
+function goOn() {
+    if (game.phase !== 'cleared') return;
+    startStage(game.stage + 1);
+    saveGame();
 }
 
-function draw() {
-    ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-    // Background
-    const grad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-    grad.addColorStop(0, '#3b4f7a');
-    grad.addColorStop(1, '#9fb7cf');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    const offset = cameraOffset();
-    for (let i = 0; i < tower.length; i++) {
-        drawBlock(tower[i].x, tower[i].w, i, offset, blockColor(i));
-    }
-    if (state === 'running' && current) {
-        drawBlock(current.x, current.w, tower.length, offset, blockColor(tower.length));
-    }
+/** Puts a finished game away. */
+function closeGame() {
+    game.phase = 'idle';
+    saveGame();
 }
 
-// --- Input ---
-function handleAction() {
-    if (state === 'running') {
-        dropBlock();
-    } else {
-        startGame();
-    }
+// ---------------------------------------------------------------------
+// Keeping the game
+// ---------------------------------------------------------------------
+
+function saveGame() {
+    const { phase, stage, score, base, won, tower } = game;
+    store.set(SAVE_KEY, phase === 'idle' ? '' : JSON.stringify({ phase, stage, score, base, won, tower }));
 }
 
-document.addEventListener('keydown', e => {
-    if (e.code === 'Space' || e.key === ' ') {
-        e.preventDefault();
-        handleAction();
-    }
-});
+const isTimber = (b, width) => Boolean(b) && Number.isFinite(b.x) && Number.isFinite(b.w)
+    && b.w >= MIN_OVERLAP && b.w <= width && b.x >= 0 && b.x + b.w <= YARD_W;
 
-canvas.addEventListener('click', () => handleAction());
-canvas.addEventListener('touchstart', e => {
-    e.preventDefault();
-    handleAction();
-}, { passive: false });
+function restoreGame() {
+    const save = store.getJSON(SAVE_KEY);
+    if (!save || !isCount(save.stage) || save.stage >= STAGES.length
+        || !isCount(save.score) || !isCount(save.base) || save.base > save.score) return;
+    const { target, width } = STAGES[save.stage];
+    const { stage, score, base, tower } = save;
+    if (!Array.isArray(tower) || tower.length < 1 || tower.length > target + 1
+        || !tower.every((b) => isTimber(b, width))) return;
 
-btnStart.addEventListener('click', () => startGame());
-
-// --- Init ---
-best = parseInt(localStorage.getItem('tower-stack-best') || '0', 10);
-bestEl.textContent = best;
-state = 'idle';
-score = 0;
-
-// Seed a valid model so the first draw (and the initial-state tests) work.
-tower = [{ x: (CANVAS_W - INITIAL_W) / 2, w: INITIAL_W }];
-current = { x: 0, w: INITIAL_W, dir: 1 };
-draw();
+    const full = tower.length === target + 1;
+    const last = stage === STAGES.length - 1;
+    Object.assign(game, {
+        stage, score, base, gained: score - base, won: full && last,
+        tower: tower.map(({ x, w }) => ({ x, w })),
+        // A full stack is never still being built, whatever the save says.
+        phase: full ? (last ? 'over' : 'cleared') : save.phase === 'over' ? 'over' : 'building',
+    });
+    hangTimber();
+}
