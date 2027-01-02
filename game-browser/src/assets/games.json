@@ -1026,6 +1026,15 @@
     "thumbnail": "games/RoadRacer/screenshot.png"
   },
   {
+    "id": "scribes-crossword",
+    "name": "Scribe's Crossword",
+    "description": "A crossword where every answer comes out of the Bible, built fresh each time",
+    "category": "Puzzle",
+    "dir": "ScribesCrossword",
+    "path": "games/ScribesCrossword/index.html",
+    "thumbnail": "games/ScribesCrossword/screenshot.png"
+  },
+  {
     "id": "road-rush",
     "name": "Road Rush",
     "description": "Fast-paced racing action game",
