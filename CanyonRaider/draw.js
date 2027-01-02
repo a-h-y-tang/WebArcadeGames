@@ -90,15 +90,18 @@ const PLANTS = {
     },
 };
 
-/** Fills everything between the walls, moved outward by `out`. */
-function fillPath(out, colour) {
+/** Fills a strip running up the valley; from and to give its edges, out of the walls there. */
+function fillStrip(colour, from, to) {
+    const walls = (sy) => pathAt(distance + viewH - RUNNER_FOOT - sy);
     ctx.beginPath();
-    const edge = (side, sy) => pathAt(distance + viewH - RUNNER_FOOT - sy)[side];
-    for (let sy = -10; sy <= viewH + 10; sy += 10) ctx.lineTo(edge('left', sy) - out, sy);
-    for (let sy = viewH + 10; sy >= -10; sy -= 10) ctx.lineTo(edge('right', sy) + out, sy);
+    for (let sy = -10; sy <= viewH + 10; sy += 10) ctx.lineTo(from(walls(sy)), sy);
+    for (let sy = viewH + 10; sy >= -10; sy -= 10) ctx.lineTo(to(walls(sy)), sy);
     ctx.fillStyle = colour;
     ctx.fill();
 }
+
+/** Fills everything between the walls, moved outward by `out`. */
+const fillPath = (out, colour) => fillStrip(colour, (w) => w.left - out, (w) => w.right + out);
 
 function drawValley() {
     const { look } = valley();
@@ -127,13 +130,7 @@ function drawValley() {
     fillPath(0, look.path);
 
     // The left wall shades the path; feet before yours have worn its middle.
-    ctx.save();
-    ctx.beginPath();
-    for (let sy = -10; sy <= viewH + 10; sy += 10) ctx.lineTo(pathAt(distance + viewH - RUNNER_FOOT - sy).left, sy);
-    for (let sy = viewH + 10; sy >= -10; sy -= 10) ctx.lineTo(pathAt(distance + viewH - RUNNER_FOOT - sy).left + 16, sy);
-    ctx.fillStyle = 'rgba(60, 30, 10, 0.17)';
-    ctx.fill();
-    ctx.restore();
+    fillStrip('rgba(60, 30, 10, 0.17)', (w) => w.left, (w) => w.left + 16);
     for (let n = first; n <= last; n++) {
         const { left, right } = rows[n];
         const width = right - left;

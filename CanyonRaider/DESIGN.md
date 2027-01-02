@@ -88,7 +88,7 @@ the window pauses the game.
 - A bridge inside the stretch cleared after a crash was never built, and its section
   never ended. Gates are now always there.
 - The page failed to start where the browser blocks storage.
-- The 680-pixel page did not fit small windows.
+- The page was 786 pixels high whatever the window, so small ones had to scroll.
 - A key held while the window lost focus stayed held, and the game ran on behind other windows.
 - Holding Space when the last life went skipped the result and began a new game.
 - Ctrl+A and Ctrl+D steered.
