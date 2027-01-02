@@ -837,6 +837,15 @@
     "thumbnail": "games/Nonogram/screenshot.png"
   },
   {
+    "id": "faithful-scribe",
+    "name": "Faithful Scribe",
+    "description": "Type the word on each falling scroll before it reaches the scribe's desk",
+    "category": "Action",
+    "dir": "FaithfulScribe",
+    "path": "games/FaithfulScribe/index.html",
+    "thumbnail": "games/FaithfulScribe/screenshot.png"
+  },
+  {
     "id": "ophir-gold",
     "name": "Ophir Gold",
     "description": "Run, climb and dig for the gold of Solomon's temple with rock badgers after you - twelve Bible mines and a top five to sign",

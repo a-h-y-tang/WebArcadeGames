@@ -100,6 +100,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Jonathan's Arrows | [Darts/](Darts/) | Complete |
 | Light Up | [LightUp/](LightUp/) | Complete |
 | Jacob's Ladder | [JacobsLadder/](JacobsLadder/) | Complete |
+| Faithful Scribe | [FaithfulScribe/](FaithfulScribe/) | Complete |
 | Hnefatafl | [Hnefatafl/](Hnefatafl/) | Complete |
 | Klotski | [Klotski/](Klotski/) | Complete |
 | Farkle | [Farkle/](Farkle/) | Complete |
