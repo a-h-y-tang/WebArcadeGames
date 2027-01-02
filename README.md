@@ -108,7 +108,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | TriPeaks Solitaire | [TriPeaks/](TriPeaks/) | Complete |
 | Kakuro | [Kakuro/](Kakuro/) | Complete |
 | Manna Catch | [MannaCatch/](MannaCatch/) | Complete |
-| Ski Slalom | [SkiSlalom/](SkiSlalom/) | In Progress |
+| Ski Slalom | [SkiSlalom/](SkiSlalom/) | Complete |
 | River Raid | [RiverRaid/](RiverRaid/) | Complete |
 | Slitherlink | [Slitherlink/](Slitherlink/) | Complete |
 | Temple Vessels | [TempleVessels/](TempleVessels/) | Complete |
