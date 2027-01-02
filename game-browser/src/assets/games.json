@@ -866,7 +866,7 @@
   {
     "id": "peg-blast",
     "name": "Peg Blast",
-    "description": "Aim-and-drop physics game - clear every orange peg",
+    "description": "Send a ball from the ram's horn and ring every gold peg, at twelve trumpet calls of the Bible",
     "category": "Puzzle",
     "dir": "PegBlast",
     "path": "games/PegBlast/index.html",
