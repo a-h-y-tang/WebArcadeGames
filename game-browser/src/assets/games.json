@@ -191,7 +191,7 @@
   {
     "id": "calcudoku",
     "name": "Calcudoku",
-    "description": "Math logic puzzle with grid and operations",
+    "description": "Fill each row and column so that every outlined cage makes its number",
     "category": "Puzzle",
     "dir": "Calcudoku",
     "path": "games/Calcudoku/index.html",
