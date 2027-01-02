@@ -119,7 +119,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Quoridor | [Quoridor/](Quoridor/) | Complete |
 | Curling | [Curling/](Curling/) | Complete |
 | 8-Ball Pool | [Pool/](Pool/) | Complete |
-| Berzerk | [Berzerk/](Berzerk/) | Complete |
+| Doubting Castle | [Berzerk/](Berzerk/) | Complete |
 | Scribe's Crossword | [ScribesCrossword/](ScribesCrossword/) | Complete |
 | Defender | [Defender/](Defender/) | Complete |
 | Tower Defense | [TowerDefense/](TowerDefense/) | Complete |

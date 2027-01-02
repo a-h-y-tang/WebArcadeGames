@@ -1,139 +1,93 @@
-// ---------------------------------------------------------------------------
-// Berzerk — a maze shoot-'em-up on an HTML5 canvas.
-//
-// The player is dropped into a procedurally generated maze room patrolled by
-// robots. Shoot them, dodge their fire, and walk out of one of the four exits
-// to reach the next (larger, faster) room. Linger too long and Evil Otto — an
-// indestructible bouncing smiley that ignores walls — comes looking for you.
-//
-// Written as a single classic (non-module) script so the game state and logic
-// are reachable from the Playwright tests as plain globals, mirroring Kaboom,
-// Dino Run and Snake in this repo. All motion is expressed per-second and
-// advanced through `step(dt)`, so tests can simulate frames deterministically
-// without depending on requestAnimationFrame wall-clock timing. Every random
-// choice comes from a seeded PRNG keyed on the room number, so a given room
-// always generates the same maze and the same robot behaviour.
-// ---------------------------------------------------------------------------
+// Doubting Castle: the state of a game, and step(), which moves it on.
 
-// --- World geometry ---
-const CELL = 32;
-const COLS = 20;
-const ROWS = 15;
-const CANVAS_W = COLS * CELL;   // 640
-const CANVAS_H = ROWS * CELL;   // 480
-
-// Border gaps that act as doorways to the neighbouring rooms.
-const EXIT_ROWS = [6, 7, 8];    // left / right walls
-const EXIT_COLS = [9, 10];      // top / bottom walls
-
-// --- Entities ---
 const PLAYER_HALF = 9;
-const PLAYER_SPEED = 145;       // px/s
-const ROBOT_HALF = 10;
-const ROBOT_BASE_SPEED = 52;    // px/s in room 1
-const ROBOT_SPEED_STEP = 4;     // px/s added per room
-const ROBOT_MAX_SPEED = 110;
-const BULLET_SPEED = 340;
-const ROBOT_BULLET_SPEED = 210;
-const BULLET_HALF = 2;
+const PLAYER_SPEED = 145;       // pixels a second, like every speed here
+const DOUBT_HALF = 10;
+const DOUBT_TOP_SPEED = 125;
+const GIANT_HALF = 11;
+const SHOT_HALF = 2;
+const PROMISE_SPEED = 340;
+const DART_SPEED = 210;
+const MAX_DARTS = 4;
 
-// --- Rules ---
-const START_LIVES = 3;
-const ROBOT_POINTS = 50;
-const ROOM_BONUS = 100;         // awarded for leaving a room with no robots left
-const BASE_ROBOTS = 2;          // robots = BASE_ROBOTS + room, capped
-const MAX_ROBOTS = 8;
-const MAX_ROBOT_BULLETS = 4;
-const FIRE_MIN = 1.4, FIRE_MAX = 3.4;  // seconds between a robot's shots
-const OTTO_DELAY = 20;          // seconds in a room before Otto shows up
-const OTTO_CLEARED_DELAY = 5;   // ...or this soon once every robot is dead
-const OTTO_SPEED = 70;          // Otto drifts in gently...
-const OTTO_ACCEL = 22;          // ...and winds up the longer you make him chase
-const OTTO_MAX_SPEED = 175;
-const OTTO_HALF = 11;
+const LIVES = 3;
+const CLEAR_POINTS = 100;       // for leaving a chamber with no doubt left in it
+const HOPE_POINTS = 200;        // for each hope left at the end
+const GRACE = 1.5;              // seconds of safety on entering a chamber
 
-// --- DOM ---
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const scoreEl = document.getElementById('score');
-const roomEl = document.getElementById('room');
-const livesEl = document.getElementById('lives');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
+const GIANT_SOON = 5;           // seconds until he comes once a chamber is empty
+const GIANT_WARNING = 5;
+const GIANT_SPEED = 70;         // slower than Christian at first...
+const GIANT_GAIN = 22;          // ...but gaining this much each second...
+const GIANT_TOP_SPEED = 175;    // ...until he is faster
 
-// --- State ---
-// state: 'idle' | 'running' | 'paused' | 'over'
-let state, score, best, lives, room, roomTimer, entrySide, rng;
+const DOOR_ROWS = [6, 7, 8];    // in the left and right walls
+const DOOR_COLS = [9, 10];      // in the top and bottom walls
+
+// state: 'idle' | 'running' | 'paused' | 'over' | 'won'
+let state = 'idle';
+let score = 0;
+let lives = LIVES;
+let room = 0;                   // the chamber, from 0
+let entry = null;               // the side he left the last chamber by
+let roomTime = 0;
+let grace = 0;
+let giantAt = Infinity;         // the roomTime at which Giant Despair comes
+let emptied = false;            // the last doubt here has gone
+let warned = false;
+let speaking = false;           // the speak key is held
+let best = loadBest();
+let reached = loadReached();
+
+const player = { x: WIDTH / 2, y: HEIGHT / 2, dx: 0, dy: 0, fx: 1, fy: 0 };
 let walls = blankRoom();
-let otto = null;
-const player = { x: CANVAS_W / 2, y: CANVAS_H / 2, dx: 0, dy: 0, fx: 1, fy: 0 };
-const robots = [];
-const bullets = [];
-const debris = [];
+let giant = null;
+const doubts = [];
+const shots = [];               // owner: 'promise' or 'dart'
+const puffs = [];               // only for show
 
-// ---------------------------------------------------------------------------
-// Seeded RNG — every random choice is a pure function of the room number, which
-// keeps play reproducible (and the tests reliable).
-// ---------------------------------------------------------------------------
-
-function mulberry32(seed) {
+/** Random numbers from a seed, so a chamber is the same every time. */
+function randomFrom(seed) {
     let a = seed >>> 0;
-    return function () {
+    return () => {
         a = (a + 0x6d2b79f5) | 0;
         let t = Math.imul(a ^ (a >>> 15), 1 | a);
         t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
 }
+let random = randomFrom(1);
 
 // ---------------------------------------------------------------------------
-// Maze
+// Walls
 // ---------------------------------------------------------------------------
 
-function isExitCell(col, row) {
-    if ((col === 0 || col === COLS - 1) && EXIT_ROWS.includes(row)) return true;
-    if ((row === 0 || row === ROWS - 1) && EXIT_COLS.includes(col)) return true;
-    return false;
+function isDoor(col, row) {
+    return ((col === 0 || col === COLS - 1) && DOOR_ROWS.includes(row))
+        || ((row === 0 || row === ROWS - 1) && DOOR_COLS.includes(col));
 }
 
-// The ten border cells that lead to a neighbouring room.
 function exitCells() {
-    const cells = [];
-    for (const row of EXIT_ROWS) cells.push([0, row], [COLS - 1, row]);
-    for (const col of EXIT_COLS) cells.push([col, 0], [col, ROWS - 1]);
-    return cells;
+    return [
+        ...DOOR_ROWS.flatMap((row) => [[0, row], [COLS - 1, row]]),
+        ...DOOR_COLS.flatMap((col) => [[col, 0], [col, ROWS - 1]]),
+    ];
 }
 
-// An empty room: solid border, open interior, doorways punched in the border.
+/** walls[row][col] of a chamber with outer walls and doorways only. */
 function blankRoom() {
-    const grid = [];
-    for (let r = 0; r < ROWS; r++) {
-        const line = [];
-        for (let c = 0; c < COLS; c++) {
-            const border = r === 0 || c === 0 || r === ROWS - 1 || c === COLS - 1;
-            line.push(border && !isExitCell(c, r));
-        }
-        grid.push(line);
-    }
-    return grid;
+    return Array.from({ length: ROWS }, (_, r) => Array.from({ length: COLS }, (__, c) => (
+        (r === 0 || c === 0 || r === ROWS - 1 || c === COLS - 1) && !isDoor(c, r))));
 }
 
-// Walk the open cells from the room's centre and report which cells are
-// reachable — used both to validate a candidate maze and to place robots.
-function reachableFrom(grid, startCol, startRow) {
-    const seen = new Set([startCol + ',' + startRow]);
-    const queue = [[startCol, startRow]];
-    while (queue.length) {
-        const [c, r] = queue.shift();
-        for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            const nc = c + dc, nr = r + dr;
-            if (nc < 0 || nr < 0 || nc >= COLS || nr >= ROWS) continue;
-            const key = nc + ',' + nr;
-            if (seen.has(key) || grid[nr][nc]) continue;
+/** The open cells that can be walked to from one, as a set of 'col,row'. */
+function reachableFrom(grid, col, row) {
+    const seen = new Set([`${col},${row}`]);
+    const queue = [[col, row]];
+    for (const [c, r] of queue) { // grows as it goes
+        for (const [nc, nr] of [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]]) {
+            const key = `${nc},${nr}`;
+            if (nc < 0 || nr < 0 || nc >= COLS || nr >= ROWS || seen.has(key) || grid[nr][nc]) continue;
             seen.add(key);
             queue.push([nc, nr]);
         }
@@ -141,615 +95,364 @@ function reachableFrom(grid, startCol, startRow) {
     return seen;
 }
 
-// Interior walls are 3-cell segments anchored on a 3x3 lattice, so there is
-// always a clear corridor between neighbouring anchors. A candidate layout is
-// kept only when every doorway is still reachable from the centre; otherwise
-// the next seed is tried.
-function generateWalls(roomNumber) {
-    const centreCol = Math.floor(COLS / 2);
-    const centreRow = Math.floor(ROWS / 2);
+/**
+ * Inner walls are three cells long and start on every third cell. A layout that
+ * cuts off a doorway is thrown away and the next one tried.
+ */
+function buildWalls(number) {
+    const midCol = COLS / 2;
+    const midRow = Math.floor(ROWS / 2);
+    const density = Math.min(0.6, 0.34 + number * 0.02);
     for (let attempt = 0; attempt < 40; attempt++) {
-        const rand = mulberry32((Math.imul(roomNumber, 2654435761) + attempt * 7919) >>> 0);
+        const rand = randomFrom(Math.imul(number, 2654435761) + attempt * 7919);
         const grid = blankRoom();
-        const density = Math.min(0.6, 0.34 + roomNumber * 0.02);
         for (let c = 3; c <= COLS - 5; c += 3) {
             for (let r = 3; r <= ROWS - 4; r += 3) {
                 if (rand() >= density) continue;
-                const vertical = rand() < 0.5;
+                const upright = rand() < 0.5;
                 for (let i = 0; i < 3; i++) {
-                    const wc = vertical ? c : c + i;
-                    const wr = vertical ? r + i : r;
-                    if (wc === centreCol && wr === centreRow) continue; // keep the spawn clear
-                    grid[wr][wc] = true;
+                    const wc = upright ? c : c + i;
+                    const wr = upright ? r + i : r;
+                    if (wc !== midCol || wr !== midRow) grid[wr][wc] = true; // the first chamber starts there
                 }
             }
         }
-        const reachable = reachableFrom(grid, centreCol, centreRow);
-        if (exitCells().every(([c, r]) => reachable.has(c + ',' + r))) return grid;
+        const open = reachableFrom(grid, midCol, midRow);
+        if (exitCells().every((cell) => open.has(cell.join()))) return grid;
     }
     return blankRoom();
 }
 
-function isWall(col, row) {
-    if (col < 0 || row < 0 || col >= COLS || row >= ROWS) return false; // outside = doorway
-    return walls[row][col];
-}
-
 function solidAt(x, y) {
-    return isWall(Math.floor(x / CELL), Math.floor(y / CELL));
+    const row = walls[Math.floor(y / CELL)];
+    return Boolean(row && row[Math.floor(x / CELL)]); // beyond the edge is a doorway
 }
 
-// Entity boxes are always smaller than a cell, so the four corners are enough.
+/** Everyone is smaller than a cell, so their four corners are enough. */
 function boxHitsWall(x, y, half) {
-    return solidAt(x - half, y - half) || solidAt(x + half, y - half) ||
-        solidAt(x - half, y + half) || solidAt(x + half, y + half);
+    return solidAt(x - half, y - half) || solidAt(x + half, y - half)
+        || solidAt(x - half, y + half) || solidAt(x + half, y + half);
 }
 
-// Move one axis at a time and snap out of any wall we would have entered.
-// Returns true when the entity actually moved.
-function moveAxis(e, dx, dy, half) {
-    if (dx) {
-        const nx = e.x + dx;
-        if (!boxHitsWall(nx, e.y, half)) { e.x = nx; return true; }
-        const snapped = dx > 0
-            ? Math.floor((nx + half) / CELL) * CELL - half - 0.01
-            : (Math.floor((nx - half) / CELL) + 1) * CELL + half + 0.01;
-        if (!boxHitsWall(snapped, e.y, half)) e.x = snapped;
-        return false;
+/** Moves along one axis, 'x' or 'y', as far as the walls allow. False if stopped. */
+function moveAlong(who, axis, by, half) {
+    if (!by) return false;
+    const clear = (at) => (axis === 'x' ? !boxHitsWall(at, who.y, half) : !boxHitsWall(who.x, at, half));
+    const to = who[axis] + by;
+    if (clear(to)) {
+        who[axis] = to;
+        return true;
     }
-    if (dy) {
-        const ny = e.y + dy;
-        if (!boxHitsWall(e.x, ny, half)) { e.y = ny; return true; }
-        const snapped = dy > 0
-            ? Math.floor((ny + half) / CELL) * CELL - half - 0.01
-            : (Math.floor((ny - half) / CELL) + 1) * CELL + half + 0.01;
-        if (!boxHitsWall(e.x, snapped, half)) e.y = snapped;
-        return false;
-    }
+    const beside = by > 0
+        ? Math.floor((to + half) / CELL) * CELL - half - 0.01
+        : (Math.floor((to - half) / CELL) + 1) * CELL + half + 0.01;
+    if (clear(beside)) who[axis] = beside;
     return false;
 }
 
-function overlaps(a, aHalf, b, bHalf) {
+function touches(a, aHalf, b, bHalf) {
     return Math.abs(a.x - b.x) <= aHalf + bHalf && Math.abs(a.y - b.y) <= aHalf + bHalf;
 }
 
 // ---------------------------------------------------------------------------
-// Rooms
+// Chambers
 // ---------------------------------------------------------------------------
 
-function robotCountFor(roomNumber) {
-    return Math.min(MAX_ROBOTS, BASE_ROBOTS + roomNumber);
-}
+const speedFor = (index) => 52 + index * 4;
 
-function robotSpeedFor(roomNumber) {
-    return Math.min(ROBOT_MAX_SPEED, ROBOT_BASE_SPEED + (roomNumber - 1) * ROBOT_SPEED_STEP);
-}
-
-// `side` names the exit the player just walked through, so they re-enter the
-// new room from the opposite wall.
+/** He comes in by the doorway across from the one he left by. */
 function placePlayer(side) {
-    const midRow = EXIT_ROWS[Math.floor(EXIT_ROWS.length / 2)];
-    const midCol = EXIT_COLS[0] + 0.5;
-    if (side === 'right') { player.x = CELL * 1.5; player.y = (midRow + 0.5) * CELL; }
-    else if (side === 'left') { player.x = CANVAS_W - CELL * 1.5; player.y = (midRow + 0.5) * CELL; }
-    else if (side === 'bottom') { player.x = midCol * CELL; player.y = CELL * 1.5; }
-    else if (side === 'top') { player.x = midCol * CELL; player.y = CANVAS_H - CELL * 1.5; }
-    else { player.x = CANVAS_W / 2; player.y = CANVAS_H / 2; }
-    player.dx = 0;
-    player.dy = 0;
+    const across = { left: [WIDTH - CELL * 1.5, HEIGHT / 2], right: [CELL * 1.5, HEIGHT / 2],
+        top: [WIDTH / 2 - CELL / 2, HEIGHT - CELL * 1.5], bottom: [WIDTH / 2 - CELL / 2, CELL * 1.5] };
+    [player.x, player.y] = across[side] || [WIDTH / 2, HEIGHT / 2];
 }
 
-function spawnRobot(x, y) {
-    const r = {
-        x, y,
-        speed: robotSpeedFor(room) * (0.85 + rng() * 0.3),
-        fireTimer: FIRE_MIN + rng() * (FIRE_MAX - FIRE_MIN),
-        wobble: rng() * Math.PI * 2,
-    };
-    robots.push(r);
-    return r;
+function nextDart(kind) {
+    const { wait } = DOUBTS[kind];
+    return wait ? wait[0] + random() * (wait[1] - wait[0]) : Infinity;
 }
 
-function spawnRobots(count) {
-    const playerCol = Math.floor(player.x / CELL);
-    const playerRow = Math.floor(player.y / CELL);
-    const reachable = reachableFrom(walls, playerCol, playerRow);
-    const spots = [];
-    for (let r = 1; r < ROWS - 1; r++) {
-        for (let c = 1; c < COLS - 1; c++) {
-            if (walls[r][c] || !reachable.has(c + ',' + r)) continue;
-            if (Math.max(Math.abs(c - playerCol), Math.abs(r - playerRow)) < 5) continue;
-            spots.push([c, r]);
+function spawnDoubt(kind, x, y) {
+    const pace = speedFor(room) * DOUBTS[kind].speed * (0.85 + random() * 0.3);
+    const doubt = { kind, x, y, speed: Math.min(DOUBT_TOP_SPEED, pace), hits: DOUBTS[kind].hits, fireIn: nextDart(kind) };
+    doubts.push(doubt);
+    return doubt;
+}
+
+/** Puts the chamber's doubts in open cells at least five away from Christian. */
+function spawnDoubts() {
+    const col = Math.floor(player.x / CELL);
+    const row = Math.floor(player.y / CELL);
+    const spots = [...reachableFrom(walls, col, row)]
+        .map((key) => key.split(',').map(Number))
+        .filter(([c, r]) => c > 0 && r > 0 && c < COLS - 1 && r < ROWS - 1
+            && Math.max(Math.abs(c - col), Math.abs(r - row)) >= 5);
+    for (const [kind, count] of Object.entries(CHAMBERS[room].doubts)) {
+        for (let i = 0; i < count; i++) {
+            const [[c, r]] = spots.splice(Math.floor(random() * spots.length), 1);
+            spawnDoubt(kind, (c + 0.5) * CELL, (r + 0.5) * CELL);
         }
     }
-    // Seeded Fisher-Yates so the picks are reproducible for a given room.
-    for (let i = spots.length - 1; i > 0; i--) {
-        const j = Math.floor(rng() * (i + 1));
-        [spots[i], spots[j]] = [spots[j], spots[i]];
-    }
-    for (let i = 0; i < Math.min(count, spots.length); i++) {
-        spawnRobot((spots[i][0] + 0.5) * CELL, (spots[i][1] + 0.5) * CELL);
-    }
 }
 
-function enterRoom(n, side) {
-    room = n;
-    entrySide = side || null;
-    rng = mulberry32((Math.imul(n, 22695477) + 1013904223) >>> 0);
-    walls = generateWalls(n);
-    robots.length = 0;
-    bullets.length = 0;
-    otto = null;
-    // Debris deliberately survives the transition so the death explosion that
-    // triggered a respawn is still visible for a moment.
-    roomTimer = 0;
-    placePlayer(entrySide);
-    spawnRobots(robotCountFor(n));
+function enterRoom(index, side) {
+    room = index;
+    entry = side;
+    random = randomFrom(Math.imul(index + 1, 22695477) + 1013904223);
+    walls = buildWalls(index + 1);
+    doubts.length = 0;
+    shots.length = 0;
+    giant = null;
+    roomTime = 0;
+    giantAt = CHAMBERS[index].giant;
+    emptied = false;
+    warned = false;
+    grace = GRACE;
+    placePlayer(side);
+    spawnDoubts();
+    showChamber();
     updateHud();
 }
 
-// Leaving through a doorway: clearing every robot first pays a bonus.
 function exitRoom(side) {
-    if (robots.length === 0) score += ROOM_BONUS;
+    if (!doubts.length) score += CLEAR_POINTS;
+    if (room === CHAMBERS.length - 1) {
+        score += lives * HOPE_POINTS;
+        endGame('won');
+        return;
+    }
+    if (room + 2 > reached) {
+        reached = room + 2;
+        saveReached(reached);
+    }
     enterRoom(room + 1, side);
+    announce(`${CHAMBERS[room].name}. ${quote(CHAMBERS[room])}`);
 }
 
 // ---------------------------------------------------------------------------
-// Player
+// Christian
 // ---------------------------------------------------------------------------
 
 function setDir(dx, dy) {
     player.dx = dx;
     player.dy = dy;
-    if (dx || dy) {
-        const len = Math.hypot(dx, dy);
-        player.fx = dx / len;
-        player.fy = dy / len;
-    }
+    if (!dx && !dy) return; // he goes on facing the way he last walked
+    const length = Math.hypot(dx, dy);
+    player.fx = dx / length;
+    player.fy = dy / length;
 }
 
-// One player bullet may be in flight at a time, as in the arcade original.
-function fire() {
-    if (state !== 'running') return null;
-    if (bullets.some((b) => b.owner === 'player')) return null;
-    const b = {
+/** Sends a promise the way he faces, unless one is still on its way. */
+function speak() {
+    if (state !== 'running' || shots.some((s) => s.owner === 'promise')) return null;
+    const shot = {
         x: player.x + player.fx * (PLAYER_HALF + 3),
         y: player.y + player.fy * (PLAYER_HALF + 3),
-        vx: player.fx * BULLET_SPEED,
-        vy: player.fy * BULLET_SPEED,
-        owner: 'player',
+        vx: player.fx * PROMISE_SPEED,
+        vy: player.fy * PROMISE_SPEED,
+        owner: 'promise',
     };
-    bullets.push(b);
-    return b;
+    shots.push(shot);
+    return shot;
 }
 
-function killPlayer() {
+function loseHope() {
     if (state !== 'running') return;
-    spawnDebris(player.x, player.y, '#4ade80');
+    puff(player.x, player.y, '#f0d9a0');
     lives -= 1;
-    if (lives <= 0) {
-        lives = 0;
-        endGame();
+    if (!lives) {
+        endGame('over');
         return;
     }
-    enterRoom(room, entrySide); // same room, freshly stocked
+    enterRoom(room, entry); // the same chamber, with all its doubts back
+    announce(`Caught. Hope left: ${lives}.`);
 }
 
 // ---------------------------------------------------------------------------
-// Simulation
+// Moving on. Each part returns false if the chamber changed or the game ended
+// under it, so that nothing goes on with lists that are no longer true.
 // ---------------------------------------------------------------------------
 
 function movePlayer(h) {
     if (player.dx || player.dy) {
-        const len = Math.hypot(player.dx, player.dy);
-        const vx = (player.dx / len) * PLAYER_SPEED * h;
-        const vy = (player.dy / len) * PLAYER_SPEED * h;
-        moveAxis(player, vx, 0, PLAYER_HALF);
-        moveAxis(player, 0, vy, PLAYER_HALF);
+        const by = (PLAYER_SPEED * h) / Math.hypot(player.dx, player.dy);
+        moveAlong(player, 'x', player.dx * by, PLAYER_HALF);
+        moveAlong(player, 'y', player.dy * by, PLAYER_HALF);
     }
-    // Stepping past a border means walking through a doorway.
-    if (player.x + PLAYER_HALF >= CANVAS_W) { exitRoom('right'); return false; }
-    if (player.x - PLAYER_HALF <= 0) { exitRoom('left'); return false; }
-    if (player.y + PLAYER_HALF >= CANVAS_H) { exitRoom('bottom'); return false; }
-    if (player.y - PLAYER_HALF <= 0) { exitRoom('top'); return false; }
-    return true;
+    let side = null;
+    if (player.x + PLAYER_HALF >= WIDTH) side = 'right';
+    else if (player.x - PLAYER_HALF <= 0) side = 'left';
+    else if (player.y + PLAYER_HALF >= HEIGHT) side = 'bottom';
+    else if (player.y - PLAYER_HALF <= 0) side = 'top';
+    if (side) exitRoom(side);
+    return !side;
 }
 
-function robotFire(r) {
-    if (bullets.filter((b) => b.owner === 'robot').length >= MAX_ROBOT_BULLETS) return;
-    const dx = player.x - r.x;
-    const dy = player.y - r.y;
-    // Snap the aim to one of the eight arcade directions.
-    const ax = Math.abs(dx), ay = Math.abs(dy);
-    const sx = Math.sign(dx), sy = Math.sign(dy);
-    let ux, uy;
-    if (ax > ay * 2) { ux = sx; uy = 0; }
-    else if (ay > ax * 2) { ux = 0; uy = sy; }
-    else { ux = sx / Math.SQRT2; uy = sy / Math.SQRT2; }
+/** Throws at Christian, along the nearest of eight directions. */
+function throwDart(from) {
+    if (shots.filter((s) => s.owner === 'dart').length >= MAX_DARTS) return;
+    const dx = player.x - from.x;
+    const dy = player.y - from.y;
+    let ux = Math.abs(dy) > Math.abs(dx) * 2 ? 0 : Math.sign(dx);
+    const uy = Math.abs(dx) > Math.abs(dy) * 2 ? 0 : Math.sign(dy);
     if (!ux && !uy) ux = 1;
-    bullets.push({
-        x: r.x + ux * (ROBOT_HALF + 3),
-        y: r.y + uy * (ROBOT_HALF + 3),
-        vx: ux * ROBOT_BULLET_SPEED,
-        vy: uy * ROBOT_BULLET_SPEED,
-        owner: 'robot',
+    const clear = DOUBT_HALF + SHOT_HALF + 1; // or on a slant it would hit its own thrower
+    const speed = DART_SPEED / Math.hypot(ux, uy);
+    shots.push({
+        x: from.x + ux * clear,
+        y: from.y + uy * clear,
+        vx: ux * speed,
+        vy: uy * speed,
+        owner: 'dart',
     });
 }
 
-function moveRobots(h) {
-    for (const r of robots) {
-        const dx = player.x - r.x;
-        const dy = player.y - r.y;
-        const stepX = Math.sign(dx) * r.speed * h;
-        const stepY = Math.sign(dy) * r.speed * h;
-        // Chase along the dominant axis; fall back to the other when blocked.
-        if (Math.abs(dx) >= Math.abs(dy)) {
-            if (!moveAxis(r, stepX, 0, ROBOT_HALF)) moveAxis(r, 0, stepY, ROBOT_HALF);
-        } else {
-            if (!moveAxis(r, 0, stepY, ROBOT_HALF)) moveAxis(r, stepX, 0, ROBOT_HALF);
-        }
-        r.fireTimer -= h;
-        if (r.fireTimer <= 0) {
-            robotFire(r);
-            r.fireTimer = FIRE_MIN + rng() * (FIRE_MAX - FIRE_MIN);
+function moveDoubts(h) {
+    for (const d of doubts) {
+        const dx = player.x - d.x;
+        const dy = player.y - d.y;
+        const by = { x: Math.sign(dx) * d.speed * h, y: Math.sign(dy) * d.speed * h };
+        // Along the longer way first, and the other if a wall is there.
+        const [first, second] = Math.abs(dx) >= Math.abs(dy) ? ['x', 'y'] : ['y', 'x'];
+        if (!moveAlong(d, first, by[first], DOUBT_HALF)) moveAlong(d, second, by[second], DOUBT_HALF);
+        d.fireIn -= h;
+        if (d.fireIn <= 0) {
+            throwDart(d);
+            d.fireIn = nextDart(d.kind);
         }
     }
+    if (grace <= 0 && doubts.some((d) => touches(d, DOUBT_HALF, player, PLAYER_HALF))) {
+        loseHope();
+        return false;
+    }
+    return true;
 }
 
-// Returns false when the room changed (or the game ended) mid-update, so the
-// caller stops touching arrays that have just been rebuilt.
-function moveBullets(h) {
-    for (let i = bullets.length - 1; i >= 0; i--) {
-        const b = bullets[i];
-        b.x += b.vx * h;
-        b.y += b.vy * h;
-
-        if (b.x < 0 || b.y < 0 || b.x > CANVAS_W || b.y > CANVAS_H || solidAt(b.x, b.y)) {
-            bullets.splice(i, 1);
+function moveShots(h) {
+    for (let i = shots.length - 1; i >= 0; i--) {
+        const s = shots[i];
+        s.x += s.vx * h;
+        s.y += s.vy * h;
+        if (s.x < 0 || s.y < 0 || s.x > WIDTH || s.y > HEIGHT || solidAt(s.x, s.y)) {
+            shots.splice(i, 1);
             continue;
         }
-
-        let consumed = false;
-        for (let j = robots.length - 1; j >= 0; j--) {
-            if (!overlaps(b, BULLET_HALF, robots[j], ROBOT_HALF)) continue;
-            spawnDebris(robots[j].x, robots[j].y, '#f87171');
-            robots.splice(j, 1);
-            // Robots caught in their own crossfire are destroyed but score nothing.
-            if (b.owner === 'player') score += ROBOT_POINTS;
-            consumed = true;
-            break;
-        }
-        if (consumed) { bullets.splice(i, 1); continue; }
-
-        if (b.owner === 'robot' && overlaps(b, BULLET_HALF, player, PLAYER_HALF)) {
-            bullets.splice(i, 1);
-            killPlayer();
+        const met = doubts.findIndex((d) => touches(s, SHOT_HALF, d, DOUBT_HALF));
+        if (met >= 0) {
+            shots.splice(i, 1);
+            answer(met, s.owner === 'promise');
+        } else if (s.owner === 'dart' && grace <= 0 && touches(s, SHOT_HALF, player, PLAYER_HALF)) {
+            loseHope();
             return false;
         }
     }
     return true;
 }
 
-function spawnOtto() {
-    otto = { x: CELL * 1.5, y: CELL * 1.5, bob: 0, speed: OTTO_SPEED };
-    return otto;
+/** A shot has met a doubt. Only a promise earns points; a stray dart earns none. */
+function answer(index, byPromise) {
+    const d = doubts[index];
+    puff(d.x, d.y, '#b9aecb');
+    d.hits -= 1;
+    if (d.hits > 0) return;
+    doubts.splice(index, 1);
+    if (byPromise) score += DOUBTS[d.kind].points;
 }
 
-function moveOtto(h) {
-    roomTimer += h;
-    if (!otto) {
-        const delay = robots.length === 0 ? OTTO_CLEARED_DELAY : OTTO_DELAY;
-        if (roomTimer >= delay) spawnOtto();
+/** He comes in at the corner farthest from Christian. */
+function spawnGiant() {
+    const far = CELL * 1.5;
+    giant = {
+        x: player.x < WIDTH / 2 ? WIDTH - far : far,
+        y: player.y < HEIGHT / 2 ? HEIGHT - far : far,
+        speed: GIANT_SPEED,
+    };
+}
+
+function moveGiant(h) {
+    roomTime += h;
+    if (!giant) {
+        if (!emptied && !doubts.length) {
+            emptied = true;
+            giantAt = Math.min(giantAt, roomTime + GIANT_SOON);
+        }
+        if (!warned && roomTime >= giantAt - GIANT_WARNING) {
+            warned = true;
+            announce('Giant Despair is coming.');
+        }
+        if (roomTime >= giantAt) spawnGiant();
         return true;
     }
-    // Otto floats straight at the player, straight through the maze. He starts
-    // slower than the player — outrunnable — and winds up until he is not.
-    otto.speed = Math.min(OTTO_MAX_SPEED, otto.speed + OTTO_ACCEL * h);
-    const dx = player.x - otto.x;
-    const dy = player.y - otto.y;
-    const len = Math.hypot(dx, dy) || 1;
-    otto.x += (dx / len) * otto.speed * h;
-    otto.y += (dy / len) * otto.speed * h;
-    otto.bob += h * 6;
-    if (overlaps(otto, OTTO_HALF, player, PLAYER_HALF)) {
-        killPlayer();
-        return false;
-    }
-    return true;
+    giant.speed = Math.min(GIANT_TOP_SPEED, giant.speed + GIANT_GAIN * h);
+    const dx = player.x - giant.x;
+    const dy = player.y - giant.y;
+    const by = (giant.speed * h) / (Math.hypot(dx, dy) || 1);
+    giant.x += dx * by; // walls do not stop him
+    giant.y += dy * by;
+    if (grace > 0 || !touches(giant, GIANT_HALF, player, PLAYER_HALF)) return true;
+    loseHope();
+    return false;
 }
 
-function substep(h) {
-    if (!movePlayer(h)) return false;
-    moveRobots(h);
-    for (const r of robots) {
-        if (overlaps(r, ROBOT_HALF, player, PLAYER_HALF)) { killPlayer(); return false; }
-    }
-    if (!moveBullets(h)) return false;
-    if (!moveOtto(h)) return false;
-    return true;
-}
+const SLICE = 1 / 240; // short enough that no shot jumps over a wall or a doubt
 
-// Advance the simulation by `dt` seconds in small fixed sub-steps so fast
-// bullets never tunnel through walls or robots.
-function step(dt) {
-    if (state !== 'running') return;
-    const SUB = 1 / 240;
-    let remaining = dt;
-    while (remaining > 1e-6) {
-        const h = Math.min(SUB, remaining);
-        remaining -= h;
-        if (!substep(h)) break;
-        if (state !== 'running') break;
+/** Moves the game on by `seconds`. */
+function step(seconds) {
+    for (let left = seconds; left > 1e-6 && state === 'running'; left -= SLICE) {
+        const h = Math.min(SLICE, left);
+        grace = Math.max(0, grace - h);
+        if (speaking) speak();
+        if (!(movePlayer(h) && moveDoubts(h) && moveShots(h) && moveGiant(h))) break;
     }
+    movePuffs(seconds);
     updateHud();
 }
 
+function puff(x, y, color) {
+    for (let i = 0; i < 10; i++) {
+        const angle = (i / 10) * Math.PI * 2;
+        const speed = 40 + (i % 3) * 25;
+        puffs.push({ x, y, color, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, left: 0.5 });
+    }
+}
+
+function movePuffs(seconds) {
+    for (const p of puffs) {
+        p.x += p.vx * seconds;
+        p.y += p.vy * seconds;
+        p.left -= seconds;
+    }
+    for (let i = puffs.length - 1; i >= 0; i--) if (puffs[i].left <= 0) puffs.splice(i, 1);
+}
+
 // ---------------------------------------------------------------------------
-// Game flow
+// The course of a game
 // ---------------------------------------------------------------------------
 
-function startGame() {
+function startGame(index = 0) {
     state = 'running';
     score = 0;
-    lives = START_LIVES;
+    lives = LIVES;
+    puffs.length = 0;
     hideOverlay();
-    enterRoom(1, null);
+    enterRoom(index, null);
+    announce(`${CHAMBERS[room].name}. ${quote(CHAMBERS[room])}`);
 }
 
-function endGame() {
-    if (state === 'over') return;
-    state = 'over';
-    if (score > best) {
-        best = score;
-        try { localStorage.setItem('berzerk-best', String(best)); } catch (e) { /* ignore */ }
-    }
-    showOverlay('Game Over', 'Score ' + score + ' · Room ' + room, 'Press Space to play again', 'Play Again');
+function endGame(how = 'over') {
+    state = how;
     updateHud();
+    showScreen(how);
 }
 
-function togglePause() {
-    if (state === 'running') {
-        state = 'paused';
-        showOverlay('Paused', '', 'Press P to resume', 'Resume');
-    } else if (state === 'paused') {
-        state = 'running';
-        hideOverlay();
-    }
+function pauseGame() {
+    if (state !== 'running') return;
+    state = 'paused';
+    showScreen('paused');
 }
 
-// ---------------------------------------------------------------------------
-// HUD & overlay
-// ---------------------------------------------------------------------------
-
-function updateHud() {
-    scoreEl.textContent = String(score);
-    roomEl.textContent = String(room);
-    livesEl.textContent = String(lives);
-    bestEl.textContent = String(best);
+function resumeGame() {
+    if (state !== 'paused') return;
+    state = 'running';
+    hideOverlay();
 }
-
-function showOverlay(title, scoreText, sub, buttonText) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreText;
-    overlaySub.textContent = sub;
-    btnStart.textContent = buttonText;
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// ---------------------------------------------------------------------------
-// Debris (purely cosmetic)
-// ---------------------------------------------------------------------------
-
-function spawnDebris(x, y, color) {
-    for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2;
-        debris.push({
-            x, y, color,
-            vx: Math.cos(a) * (60 + (i % 3) * 40),
-            vy: Math.sin(a) * (60 + (i % 3) * 40),
-            life: 0.45,
-        });
-    }
-}
-
-function updateDebris(dt) {
-    for (let i = debris.length - 1; i >= 0; i--) {
-        const p = debris[i];
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.life -= dt;
-        if (p.life <= 0) debris.splice(i, 1);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
-
-function drawWalls() {
-    for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-            if (!walls[r][c]) continue;
-            const x = c * CELL, y = r * CELL;
-            ctx.fillStyle = '#1d4ed8';
-            ctx.fillRect(x + 2, y + 2, CELL - 4, CELL - 4);
-            ctx.fillStyle = '#3b82f6';
-            ctx.fillRect(x + 2, y + 2, CELL - 4, 4);
-        }
-    }
-    // Doorway markers.
-    ctx.fillStyle = 'rgba(34, 211, 238, 0.35)';
-    for (const [c, r] of exitCells()) {
-        const x = c * CELL, y = r * CELL;
-        if (c === 0) ctx.fillRect(x, y + 4, 3, CELL - 8);
-        else if (c === COLS - 1) ctx.fillRect(x + CELL - 3, y + 4, 3, CELL - 8);
-        else if (r === 0) ctx.fillRect(x + 4, y, CELL - 8, 3);
-        else ctx.fillRect(x + 4, y + CELL - 3, CELL - 8, 3);
-    }
-}
-
-function drawPlayer() {
-    const { x, y } = player;
-    ctx.fillStyle = '#4ade80';
-    ctx.fillRect(x - 3, y - 10, 6, 7);            // head
-    ctx.fillRect(x - 4, y - 3, 8, 8);             // torso
-    ctx.fillRect(x - 8, y - 2, 4, 3);             // arms
-    ctx.fillRect(x + 4, y - 2, 4, 3);
-    ctx.fillRect(x - 6, y + 5, 4, 5);             // legs
-    ctx.fillRect(x + 2, y + 5, 4, 5);
-    // A muzzle nub showing which way a shot will go.
-    ctx.fillStyle = '#bbf7d0';
-    ctx.fillRect(x + player.fx * 9 - 2, y + player.fy * 9 - 2, 4, 4);
-}
-
-function drawRobot(r) {
-    ctx.fillStyle = '#f87171';
-    ctx.fillRect(r.x - 7, r.y - 9, 14, 7);        // head
-    ctx.fillRect(r.x - 5, r.y - 1, 10, 8);        // body
-    ctx.fillRect(r.x - 9, r.y - 1, 4, 3);         // arms
-    ctx.fillRect(r.x + 5, r.y - 1, 4, 3);
-    ctx.fillRect(r.x - 5, r.y + 7, 3, 3);         // feet
-    ctx.fillRect(r.x + 2, r.y + 7, 3, 3);
-    ctx.fillStyle = '#fde68a';                    // eyes
-    ctx.fillRect(r.x - 4, r.y - 7, 3, 3);
-    ctx.fillRect(r.x + 1, r.y - 7, 3, 3);
-}
-
-function drawOtto() {
-    const bob = Math.sin(otto.bob) * 4;
-    const x = otto.x, y = otto.y + bob;
-    ctx.fillStyle = '#facc15';
-    ctx.beginPath();
-    ctx.arc(x, y, OTTO_HALF, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#111827';
-    ctx.fillRect(x - 5, y - 4, 3, 3);
-    ctx.fillRect(x + 2, y - 4, 3, 3);
-    ctx.strokeStyle = '#111827';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(x, y + 1, 6, 0.25 * Math.PI, 0.75 * Math.PI);
-    ctx.stroke();
-}
-
-function draw() {
-    ctx.fillStyle = '#05070f';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    drawWalls();
-
-    for (const b of bullets) {
-        ctx.fillStyle = b.owner === 'player' ? '#bbf7d0' : '#fca5a5';
-        ctx.fillRect(b.x - 2, b.y - 2, 5, 5);
-    }
-
-    for (const r of robots) drawRobot(r);
-    if (otto) drawOtto();
-    if (state !== 'idle') drawPlayer();
-
-    for (const p of debris) {
-        ctx.globalAlpha = Math.max(0, p.life * 2);
-        ctx.fillStyle = p.color;
-        ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
-    }
-    ctx.globalAlpha = 1;
-
-    // A gentle warning that Otto is on his way.
-    if (state === 'running' && !otto) {
-        const delay = robots.length === 0 ? OTTO_CLEARED_DELAY : OTTO_DELAY;
-        if (roomTimer > delay - 5) {
-            ctx.fillStyle = 'rgba(250, 204, 21, ' + (0.35 + 0.35 * Math.sin(roomTimer * 8)) + ')';
-            ctx.font = 'bold 16px monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText('INTRUDER ALERT', CANVAS_W / 2, 26);
-            ctx.textAlign = 'left';
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Main loop (real-time). Physics runs through the same `step()` the tests use.
-// ---------------------------------------------------------------------------
-
-let lastTime = null;
-function frame(t) {
-    if (lastTime === null) lastTime = t;
-    let dt = (t - lastTime) / 1000;
-    lastTime = t;
-    if (dt > 0.05) dt = 0.05; // clamp after tab switches / long frames
-    if (state === 'running') step(dt);
-    updateDebris(dt);
-    draw();
-    requestAnimationFrame(frame);
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-
-const MOVE_KEYS = {
-    ArrowLeft: [-1, 0], a: [-1, 0], A: [-1, 0],
-    ArrowRight: [1, 0], d: [1, 0], D: [1, 0],
-    ArrowUp: [0, -1], w: [0, -1], W: [0, -1],
-    ArrowDown: [0, 1], s: [0, 1], S: [0, 1],
-};
-const heldKeys = new Set();
-
-function refreshKeyDir() {
-    let dx = 0, dy = 0;
-    for (const key of heldKeys) {
-        const [kx, ky] = MOVE_KEYS[key];
-        dx += kx;
-        dy += ky;
-    }
-    setDir(Math.sign(dx), Math.sign(dy));
-}
-
-window.addEventListener('keydown', (e) => {
-    if (e.key === 'p' || e.key === 'P') {
-        if (state === 'running' || state === 'paused') { togglePause(); e.preventDefault(); }
-        return;
-    }
-    if (e.key === ' ' || e.key === 'Spacebar' || e.key === 'Enter') {
-        if (state === 'idle' || state === 'over') startGame();
-        else if (state === 'running') fire();
-        e.preventDefault();
-        return;
-    }
-    if (MOVE_KEYS[e.key]) {
-        heldKeys.add(e.key);
-        refreshKeyDir();
-        e.preventDefault();
-    }
-});
-
-window.addEventListener('keyup', (e) => {
-    if (heldKeys.has(e.key)) {
-        heldKeys.delete(e.key);
-        refreshKeyDir();
-    }
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') togglePause();
-    else startGame();
-});
-
-// ---------------------------------------------------------------------------
-// Init
-// ---------------------------------------------------------------------------
-
-best = parseInt(localStorage.getItem('berzerk-best') || '0', 10) || 0;
-state = 'idle';
-score = 0;
-lives = START_LIVES;
-room = 1;
-roomTimer = 0;
-entrySide = null;
-rng = mulberry32(1);
-updateHud();
-requestAnimationFrame(frame);
