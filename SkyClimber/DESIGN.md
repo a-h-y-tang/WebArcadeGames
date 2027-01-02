@@ -108,6 +108,7 @@ follows every possible move to show that no slip can leave a climber where there
 - `Ctrl`, `Alt` or `Cmd` with a game key was taken by the game.
 - `Space` held or pressed as the game ended started a new one before the score was read.
 - On a phone the page was shrunk to fit, which made its text tiny.
+- `Tab` could reach a button behind an open menu, and `Space` then did nothing.
 - A refused press gave no sign of why.
 - Two touch pads were both read aloud as "Up, Left, Right, Down".
 

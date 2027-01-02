@@ -227,3 +227,14 @@ for (const [width, height] of [[1920, 1080], [1280, 720], [1024, 600], [800, 100
         }
     });
 }
+
+test('Tab stays off the pause button while a menu covers it', async ({ page }) => {
+    await open(page);
+    await page.locator('#btn-pause').evaluate((b) => b.focus());
+    await expect(page.locator('#btn-pause')).not.toBeFocused();
+    await page.keyboard.press('Space');
+    expect(await state(page)).toBe('running');
+    await page.locator('#btn-pause').click();
+    await page.locator('#btn-pause').evaluate((b) => b.focus());
+    await expect(page.locator('#btn-pause')).not.toBeFocused();
+});

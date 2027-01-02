@@ -5,6 +5,7 @@ const root = document.documentElement;
 const game = byId('game');
 const boardWrap = byId('board-wrap');
 const overlay = byId('overlay');
+const hud = document.querySelector('.hud');
 const btnStart = byId('btn-start');
 const btnScores = byId('btn-scores');
 const btnHome = byId('btn-home');
@@ -99,6 +100,7 @@ function showScreen(name) {
     showScores(name === 'scores' || (ended && !signing));
 
     overlay.classList.add('visible');
+    hud.inert = true; // the pause button is behind the card
     overlay.scrollTop = 0;
     say([title, line, sub].filter(Boolean).join('. '));
     if (signing) {
@@ -110,6 +112,7 @@ function showScreen(name) {
 
 function hideOverlay() {
     overlay.classList.remove('visible');
+    hud.inert = false;
     if (document.activeElement) document.activeElement.blur(); // keys go to the game
 }
 
