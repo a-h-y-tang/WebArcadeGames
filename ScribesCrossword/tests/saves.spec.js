@@ -68,7 +68,7 @@ test.describe("Scribe's Crossword journey", () => {
         await solve(page);
         await expect(page.locator('#overlay-title')).toHaveText('Every scroll is finished');
         await page.locator('#name-input').fill('Priscilla');
-        await page.keyboard.press('Enter');
+        await page.locator('#name-form button').click(); // once the card has come up
         await expect(page.locator('#scores .mine')).toContainText('Priscilla');
         await page.locator('#btn-start').click();
         await expect(page.locator('#level')).toHaveText('1/12');
@@ -113,13 +113,13 @@ test.describe("Scribe's Crossword high scores", () => {
         await start(page, 2);
         await page.evaluate(() => { score = 750; endJourney(); });
         await expect(page.locator('#name-input')).toBeFocused();
-        await page.keyboard.type('  Ezra   the scribe of old');
+        await page.keyboard.type(' Ezra  the scribe of old');
         await page.keyboard.press('Enter');
         await expect(page.locator('#scores tbody tr')).toHaveCount(5);
-        await expect(page.locator('#scores .mine')).toHaveText('3Ezra the scr7502');
+        await expect(page.locator('#scores .mine')).toHaveText('3Ezra the s7502');
         await page.reload();
         await page.locator('#btn-scores').click();
-        await expect(page.locator('#scores tbody tr').nth(2)).toContainText('Ezra the scr');
+        await expect(page.locator('#scores tbody tr').nth(2)).toContainText('Ezra the s');
         expect(await names(page)).not.toContain('Scribe 5');
     });
 
@@ -192,7 +192,7 @@ test.describe("Scribe's Crossword saves", () => {
         await open(page);
         await start(page);
         await solve(page);
-        const score = await page.evaluate(() => window.score ?? earned.total);
+        const score = await page.evaluate(() => score);
         await page.reload();
         await page.locator('#btn-start').click();
         await expect(page.locator('#level')).toHaveText('2/12');

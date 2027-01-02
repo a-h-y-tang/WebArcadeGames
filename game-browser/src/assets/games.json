@@ -1037,7 +1037,7 @@
   {
     "id": "scribes-crossword",
     "name": "Scribe's Crossword",
-    "description": "A crossword where every answer comes out of the Bible, built fresh each time",
+    "description": "Twelve crosswords, each built fresh, where every answer comes out of the Bible",
     "category": "Puzzle",
     "dir": "ScribesCrossword",
     "path": "games/ScribesCrossword/index.html",

@@ -28,7 +28,7 @@ test.describe("Scribe's Crossword", () => {
         test('any scroll can be the first', async ({ page }) => {
             await expect(page.locator('#pick-name')).toHaveText('1. Two Tables of Stone');
             await expect(page.locator('#btn-prev')).toHaveAttribute('aria-disabled', 'true');
-            for (let i = 0; i < 12; i++) await page.locator('#btn-next').click();
+            for (let i = 0; i < 11; i++) await page.locator('#btn-next').click();
             await expect(page.locator('#pick-name')).toContainText('12. ');
             await page.locator('#btn-start').click();
             await expect(page.locator('#level')).toHaveText('12/12');
@@ -166,7 +166,6 @@ test.describe("Scribe's Crossword", () => {
             expect(keys.sort()).toEqual([...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'back']);
             for (const ch of e.answer.slice(0, 2)) await page.locator(`.key[data-key="${ch}"]`).click();
             expect(await read(page, e)).toBe(e.answer.slice(0, 2).padEnd(e.len, '-'));
-            await page.locator('.key[data-key="back"]').click();
             await page.locator('.key[data-key="back"]').click();
             expect(await read(page, e)).toBe(e.answer[0].padEnd(e.len, '-'));
         });
@@ -344,12 +343,48 @@ test.describe("Scribe's Crossword", () => {
                 expect(fit.cell, where).toBeGreaterThanOrEqual(28);
                 // Each word comes into view as it is chosen, and a click finds its first cell.
                 for (const e of await entryList(page)) {
-                    await page.evaluate(({ r, c, dir }) => select(r, c, dir), e);
+                    await page.evaluate(({ r, c, dir }) => go(() => select(r, c, dir)), e);
                     const [x, y] = await at(page, e.r, e.c);
                     const box = await page.locator('#canvas').boundingBox();
                     expect(x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height, `${e.answer} at ${where}`).toBe(true);
                 }
             }
+        });
+
+        test('the line round the scroll covers none of it', async ({ page }) => {
+            await start(page, 9);
+            await page.keyboard.press('Tab');
+            const [gap, line] = await page.evaluate(() => {
+                const [inner, outer] = [canvas, byId('stage')].map((el) => el.getBoundingClientRect());
+                const { outlineOffset, outlineWidth } = getComputedStyle(canvas);
+                return [Math.min(inner.top - outer.top, inner.left - outer.left), [parseFloat(outlineOffset), parseFloat(outlineWidth)]];
+            });
+            expect(line[0]).toBeGreaterThanOrEqual(0);
+            expect(gap).toBeGreaterThanOrEqual(line[0] + line[1]);
+        });
+
+        test('the list of clues closes if the window grows to have it always there', async ({ page }) => {
+            await page.setViewportSize({ width: 768, height: 1024 });
+            await start(page);
+            const [e] = await entryList(page);
+            await page.locator('#btn-clues').click();
+            await page.keyboard.type('Q');
+            expect(await read(page, e)).toBe('-'.repeat(e.len));
+            await page.setViewportSize({ width: 1024, height: 768 });
+            await expect(page.locator('#play')).not.toHaveClass(/listing/);
+            await page.keyboard.type('Q');
+            expect((await read(page, e))[0]).toBe('Q');
+        });
+
+        test('Escape closes the list of clues before it opens the menu', async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 664 });
+            await start(page);
+            await page.locator('#btn-clues').click();
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#clues')).toBeHidden();
+            await expect(page.locator('#canvas')).toBeFocused();
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#overlay')).toBeVisible();
         });
 
         test('the longest clue fits its line on the narrowest phones', async ({ page }) => {
@@ -368,7 +403,7 @@ test.describe("Scribe's Crossword", () => {
             await start(page, 12);
             await page.setViewportSize({ width: 320, height: 480 });
             await page.waitForTimeout(60);
-            await page.evaluate(() => hopEntry(-1));
+            await page.evaluate(() => go(() => hopEntry(-1)));
             const before = await chosen(page);
             const from = await page.evaluate(() => ({ ...view }));
             expect(from.rows).toBeLessThan(await page.evaluate(() => puzzle.bounds.height));
@@ -386,7 +421,7 @@ test.describe("Scribe's Crossword", () => {
             await start(page);
             const cdp = await page.context().newCDPSession(page);
             await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 2, mobile: false });
-            await page.evaluate(() => writeLetter('Q'));
+            await page.evaluate(() => go(() => writeLetter('Q')));
             await expect.poll(() => page.evaluate(() => canvas.width / canvas.clientWidth)).toBeCloseTo(2, 1);
         });
     });

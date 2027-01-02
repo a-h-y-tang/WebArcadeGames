@@ -1,162 +1,122 @@
-# Scribe's Crossword — design
-
-> "Ezra had set his heart to study the Law of the LORD, and to do it, and to
-> teach his statutes and judgments in Israel." — Ezra 7:10
+# Scribe's Crossword: design
 
 ## Concept
 
-A crossword puzzle whose every answer comes from the Bible — people, places,
-books and things, from the ark to the empty tomb. The player sits at a scribe's
-desk: the grid is a sheet of parchment, the clues are read down the side, and a
-finished grid is a finished scroll.
+A crossword whose every answer comes from the Bible, built as the page runs from a bank
+of words and clues. There is no losing and no clock: the score is for doing without help.
 
-Nothing in the collection yet is a crossword (Bible Words is a five-letter
-deduction game, Words of Life is a typing game), so this adds a genre rather
-than another variation.
+The name, the clues, the way a grid is built, its three sizes, and Check and Reveal are
+kept from the first version. The journey of twelve scrolls, 48 more words, scoring, high
+scores, the saved journey and the layouts for phones are new.
 
-The puzzles are **generated at run time** from a bank of 183
-answer-and-clue pairs, in the "criss-cross" style: words interlock at shared
-letters and the cells that are not part of a word stay blank parchment. A
-seeded PRNG builds the grid, so a seed always produces the same scroll, and
-*New Scroll* produces a different one.
+## Files
+
+| File | What it holds |
+|---|---|
+| `words.js` | the 231 answers and their clues |
+| `scrolls.js` | the twelve scrolls, and how a grid is built, checked and numbered |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the rules, the scoring and the journey |
+| `draw.js` | the picture, and which part of the grid is on show |
+| `ui.js` | figures, clues, menus, pointer and keyboard |
+
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `showScreen` and `hideOverlay` in `ui.js`. Every move the player makes
+goes through `go()` there, which shows it and reads it out.
+
+## Scrolls
+
+| Scrolls | Grid | Words | Longest answer |
+|---|---|---|---|
+| 1–4 | 9×9 | 8, 9, 10, 11 | 7 |
+| 5–8 | 11×11 | 12, 13, 14, 15 | 8 |
+| 9–12 | 13×13 | 16, 17, 18, 20 | 9 |
+
+`buildPuzzle(n, seed, avoid)` lays a long word across the middle and then one word after
+another where it shares the most letters. `crossingsAt` refuses a place if the word would
+run along another, touch one end to end, or put a new letter beside an old one. So every
+run of letters on the grid is a word with a clue, which the tests check by reading the
+grid. If too few words fit, it starts again with another shuffle, up to 200 times. Most
+scrolls take a few milliseconds.
+
+The seed is random, and the last 140 answers are in `avoid`, so words seldom come back.
+
+To add a word, add it to `words.js`. The tests say whether it is sound: letters only, a
+clue that does not hold the answer, and short enough for its line on a phone.
 
 ## Mechanics
 
-### Generating a scroll
+**Writing.** A letter goes in the chosen cell and the cell moves on along the word. At the
+end it stays, and no more go in until something is rubbed out or another cell is chosen.
+Revealed letters cannot be changed; writing over one only steps on.
 
-`buildPuzzle(level, seed)` lays words down one at a time:
+**Check** marks stay until the letter is changed. A mistake is paid for once, however
+often Check is pressed.
 
-1. Candidates are the bank entries that fit the grid (`answer.length <= cols`),
-   shuffled by the seeded PRNG and then sorted longest-first so the first word
-   is a long spine.
-2. The first word goes across the middle of the grid, centred.
-3. Every later word is tried in every position where one of its letters falls on
-   a letter already on the grid. A placement is legal when
-   - it stays inside the grid,
-   - every cell it covers is empty or already holds the same letter,
-   - the cells immediately before and after it on its own axis are empty,
-   - and for every cell it covers that is *not* a crossing, both perpendicular
-     neighbours are empty.
-   Those last two rules are what keep stray two-letter runs from appearing, so
-   **every maximal run of two or more letters on the finished grid is one of the
-   placed answers** — the invariant the test suite checks directly.
-4. Among the legal placements the generator prefers the one with the most
-   crossings (ties broken by the PRNG), which keeps the scroll compact.
-5. Generation stops at the level's target word count. The whole build is retried
-   with fresh shuffles (up to 60 attempts) until it reaches the target, and the
-   best attempt is kept, so a scroll always has at least the level's minimum.
+**Reveal** gives the chosen cell or, if that is right, the next one in the word that is
+not. If the word is right already it costs nothing.
 
-The finished block of words is then slid so that it sits centred on the grid —
-the generator grows wherever it can, and centring makes the result look
-deliberate. Entries are then numbered the way a newspaper numbers them: scan the grid in
-reading order, and every cell that begins an across run or a down run of two or
-more letters takes the next number. A cell that begins both shares one number.
+**Scoring.** See the README. A scroll done with reveals alone pays 0.
 
-### Levels
+**States.** `menu`, `playing`, `cleared` (the card between scrolls) and `over`, with `won`
+for the last scroll. `underway` says whether there is a journey to go on with.
 
-| Level | Grid | Longest answer | Target words | Minimum |
-|---|---|---|---|---|
-| Short scroll | 9 × 9 | 7 | 10 | 8 |
-| Long scroll | 11 × 11 | 8 | 14 | 11 |
-| Great scroll | 13 × 13 | 9 | 18 | 14 |
+## Screen
 
-### Playing
+The grid is cut to the cells in use and fitted to the room there is, in whole cells. A
+cell is never less than 30 pixels. If the grid is then too large, `view` is the part on
+show: it follows the chosen word, and can be dragged. It moves by whole cells, so a cell
+that can be tapped never moves under the finger.
 
-- The grid is drawn on a 460 × 460 canvas; cell size follows the level, so the
-  board always fills the same square.
-- One cell is **selected** and one **direction** is current. The selected cell is
-  outlined in gold and the rest of the current entry is washed in a lighter
-  parchment tone, so it is always clear which clue is being answered.
-- The current clue is printed in a banner above the grid, and highlighted in the
-  Across / Down lists below it.
-- Typing a letter writes it into the selected cell and steps one cell along the
-  current direction, stopping at the end of the entry. Backspace clears and steps
-  back. Lower case is written as capitals, and anything that is not a letter is
-  ignored.
-- Clicking a cell selects it. Clicking the selected cell again turns the
-  direction, as does **Space** — but only when the cell really has an entry in
-  the other direction.
-- An **on-screen keyboard** (A–Z and a rub-out key) writes the same letters, so
-  the scroll can be filled in on a tablet or phone with no keyboard attached.
-- **Tab** / **Shift+Tab** move to the next and previous entry in numbered order,
-  **arrow keys** move a cell at a time (skipping blank parchment), **Escape**
-  clears the selection.
-- **Check** marks every wrong letter in red for a few seconds and says how many
-  are wrong; it never fills anything in. **Reveal Letter** writes the correct
-  letter into the selected cell and counts a hint. **Reset** empties the grid,
-  **New Scroll** generates another one, and the level buttons switch scrolls.
-- Each time a word comes out right the status line says so and counts down how
-  many are left, so there is a little feedback without giving anything away.
-- The scroll is finished the moment every letter cell holds the right letter: an
-  overlay congratulates the scribe and offers the next scroll. After that,
-  typing does nothing.
+- **Wide windows**: the clues are always beside the grid.
+- **Upright phones and tablets**: grid, clue, letters, tools. The Clues button opens the lists.
+- **Phones held sideways**: the grid on the left and the rest on the right.
 
-### Controls
+Wrong letters are struck through and revealed ones underlined, so neither is told by
+colour alone. `#live` tells a screen reader what was done, the clue, and what is in the cell.
 
-| Input | Action |
+## Saves
+
+| Key | Value |
 |---|---|
-| Click a cell | Select it (click again to turn the direction) |
-| Click a clue | Jump to the first cell of that entry |
-| A–Z | Write a letter and step along |
-| Backspace / Delete | Clear and step back |
-| Arrow keys | Move one cell |
-| Space | Turn across ↔ down |
-| Tab / Shift+Tab | Next / previous entry |
-| Escape | Clear the selection |
-| On-screen keyboard | The same letters, and a rub-out key |
-| Buttons | Check, Reveal Letter, Reset, New Scroll, level |
+| `scribes-crossword-scores` | the top five: `[{ name, score, scroll }]` |
+| `scribes-crossword-name` | the last name used |
+| `scribes-crossword-points` | the most each scroll has paid |
+| `scribes-crossword-journey` | `{ scroll, score, seen, words, letters, fixed, wrong, mistakes }` |
 
-Letter keys all type into the grid, so — unlike the other puzzle games here —
-there are no single-letter shortcuts for hint or new puzzle; those are buttons.
+The words are saved with their places, not the seed, so a scroll in hand survives changes
+to the bank or the builder. `rebuildPuzzle` takes them only if they make a sound
+crossword; otherwise another is built. If the browser blocks storage, saves last as long
+as the page.
 
-## Code shape
+A top five score nobody signs, or a journey dropped for a new one, is kept under the last
+name used. A journey changed in another tab is taken up from there.
 
-One plain script, `game.js`, no build step and no dependencies, matching the
-rest of the collection. The pure parts (word bank, placement rules, numbering)
-and the live state are plain globals so the Playwright suite can read them:
+## Bugs fixed
 
-| Global | What it is |
-|---|---|
-| `puzzle` | `{ cols, rows, grid, entries, seed }`; `grid[r][c]` is the solution letter or `null` |
-| `entries` | each `{ num, dir, r, c, len, answer, clue, cells }` |
-| `letters` | the player's grid, `''` where empty |
-| `selection` | `{ r, c, dir }` or `null` |
-| `levelIndex`, `hintsUsed`, `solved` | HUD state |
-| `cellCentre(r, c)` | canvas coordinates of a cell's centre, for clicks |
-| `WORD_BANK`, `LEVELS` | the data behind a scroll |
-| `buildPuzzle(level, seed)` | builds a scroll without touching the page, for the tests |
-
-Rendering is a single `draw()` over the whole canvas, called after every input —
-there is no animation loop to keep running, which also keeps the tests quiet.
-
-## Content
-
-Every answer and clue is drawn from the Bible and checked against it; the bank
-holds people (Moses, Ruth, Lydia), places (Sinai, Jericho, Corinth), books
-(Genesis, Acts), and things (manna, mustard, armour). Nothing in the bank
-touches gambling, alcohol, the occult or anything crude, per the repository's
-content policy: clues about the Lord's supper and the wedding at Cana are
-deliberately left out of the bank rather than phrased around.
+- "Built fresh each time" was not so: the seed began at 1 on every visit, so everyone got
+  the same scrolls in the same order.
+- On a phone the grid, the clue and the letters did not fit one screen, and the touch
+  layer that every game needs was missing.
+- Reset set the count of revealed letters back to nothing. Reset and New Scroll dropped
+  the letters without asking.
+- Reveal was counted even when the letter was right already.
+- A letter key held down filled the whole word.
+- `Tab` was caught everywhere, so the buttons could not be reached by keyboard.
+- Check's marks went after three seconds and were told by colour alone.
+- The grid was blurred on sharp screens.
+- "Thy word is a lamp" was misquoted, and the widow was given one mite, not two.
 
 ## Assumptions
 
-Made without asking, as the brief directs:
-
-1. **Criss-cross rather than newspaper symmetry.** A generated grid cannot also
-   be guaranteed rotationally symmetric with a bank this size, so blank cells
-   are simply unused parchment and the grid has no black squares. This is the
-   simpler interpretation and it keeps every puzzle solvable from the clues.
-2. **Generated, not hand-authored.** Three hand-built grids would be the same
-   three puzzles forever; a seeded generator gives a fresh scroll each visit and
-   is far better served by tests, which can assert the interlocking rules rather
-   than spot-check a fixed grid.
-3. **No auto-advance between entries.** When an entry is filled the cursor stays
-   on its last cell instead of jumping to the next clue; jumping is explicit
-   (Tab, or clicking a clue). Predictable, and much easier to test.
-4. **Answers are letters only** — no spaces, hyphens or punctuation in the bank,
-   so a cell is always exactly one A–Z letter.
-5. **Clue difficulty is uniform.** Levels differ by grid size and word count
-   only, not by a separate easy/hard clue bank.
-6. **Check is advisory.** It highlights wrong letters but never corrects them, so
-   it cannot be used to solve the puzzle by repeated pressing; only *Reveal
-   Letter*, which is counted, gives anything away.
+1. **The name stays.** It is not a trademark.
+2. **Every scroll can be chosen from the start**, as all three sizes always could. Starting
+   later means fewer scrolls to score in, so it is no advantage.
+3. **The letters on the screen are now in typewriter order**, as on a phone's own
+   keyboard. They were in alphabetical order.
+4. **`Esc` opens the menu**, as in the other games. It used to choose no cell, which had
+   no use.
+5. **A right word is still announced**, as before, so a last letter can be found by trying
+   them all. That is left to the player.
+6. **No jump to the next word** when one is finished, as before.
+7. **Verses are from the King James Version**, some shortened.
