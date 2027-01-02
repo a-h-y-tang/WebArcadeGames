@@ -68,6 +68,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Bible Words | [BibleWords/](BibleWords/) | Complete |
 | Klondike Solitaire | [Solitaire/](Solitaire/) | Complete |
 | Rush Hour | [RushHour/](RushHour/) | Complete |
+| Gin Rummy | [GinRummy/](GinRummy/) | Complete |
 | Harvest Heaps | [SameGame/](SameGame/) | Complete |
 | Yahtzee | [Yahtzee/](Yahtzee/) | Complete |
 | Living Water | [LivingWater/](LivingWater/) | Complete |

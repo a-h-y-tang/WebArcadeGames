@@ -567,6 +567,15 @@
     "thumbnail": "games/JordanCrossing/screenshot.png"
   },
   {
+    "id": "gin-rummy",
+    "name": "Gin Rummy",
+    "description": "The classic two-handed card game against the computer - build sets and runs, shed your deadwood and knock first",
+    "category": "Cards & Dice",
+    "dir": "GinRummy",
+    "path": "games/GinRummy/index.html",
+    "thumbnail": "games/GinRummy/screenshot.png"
+  },
+  {
     "id": "burger-time",
     "name": "Joseph's Storehouse",
     "description": "Drop the harvest from loft to cart through seven years of plenty and seven of famine",
