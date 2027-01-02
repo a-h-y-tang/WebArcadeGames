@@ -181,6 +181,13 @@ test.describe('bumpers, slings and walls', () => {
         expect(bad).toEqual([]);
     });
 
+    test('a ball going down the drain stays in it', async ({ page }) => {
+        for (const way of [-1, 1]) {
+            const { ball } = await roll(page, { x: 179 + way * 60, y: 585, vx: way * 900 }, { steps: 8 });
+            expect(Math.abs(ball.x - 179)).toBeLessThan(89);
+        }
+    });
+
     test('left alone, every ball comes down in the end', async ({ page }) => {
         const slow = await page.evaluate(() => {
             const out = [];

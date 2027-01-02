@@ -187,6 +187,19 @@ test.describe('the course of a run', () => {
             .toEqual([2, 777, 2, true, 100, -60]);
     });
 
+    test('a run taken over in another tab is given up here, and scored once', async ({ page, context }) => {
+        await open(page);
+        await begin(page);
+        await page.evaluate(() => { run.score = 500; pause(); });
+        const other = await context.newPage();
+        await other.goto(GAME_URL);
+        await other.locator('#btn-start').click(); // a new game: the 500 goes on the list
+        await expect(title(page)).toHaveText('Pinball');
+        await expect(page.locator('#btn-continue')).toBeVisible();
+        expect((await stored(page, KEYS.scores)).map((s) => s.score)).toEqual([500]);
+        expect((await stored(page, KEYS.save)).score).toBe(0);
+    });
+
     test('a spoiled save is ignored', async ({ page }) => {
         const good = { table: 1, score: 5, balls: 2, saver: 0, saved: false, lit: [false, false, false, false, false, false], ball: { x: 365, y: 580, vx: 0, vy: 0, held: true, out: false } };
         await open(page);

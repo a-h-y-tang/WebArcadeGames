@@ -42,6 +42,8 @@ const WALLS = [
     [LANE.wall, 140, LANE.wall, 612],         // beside the plunger lane
     [EDGE.left, 470, PIVOT.left, FLIPPER.y],  // down to the flippers
     [LANE.wall, 470, PIVOT.right, FLIPPER.y],
+    [PIVOT.left, FLIPPER.y, PIVOT.left, H],   // and the sides of the drain
+    [PIVOT.right, FLIPPER.y, PIVOT.right, H],
 ];
 const GATE = [LANE.wall, 32, LANE.wall, 140]; // shuts behind the ball once it is out of the lane
 

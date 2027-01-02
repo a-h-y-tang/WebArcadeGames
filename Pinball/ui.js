@@ -402,6 +402,11 @@ document.addEventListener('keyup', (e) => release(e.code));
 
 window.addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+// There is one saved run. If another tab has moved it on or begun a new one, the
+// run here is out of date: give it up, or it would be scored twice.
+window.addEventListener('storage', (e) => {
+    if (e.key === SAVE_KEY && ['menu', 'playing', 'paused', 'cleared'].includes(screen)) goHome();
+});
 window.addEventListener('pagehide', () => { if (screen === 'playing') saveRun(run); });
 
 // ---------------------------------------------------------------------------

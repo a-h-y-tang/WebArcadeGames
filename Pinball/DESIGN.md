@@ -70,6 +70,9 @@ A score goes on the list the moment the run ends, under the last name used, and
 signing it changes only the name. Closing the page early loses nothing. If the
 browser refuses storage, all this is kept in memory until the page closes.
 
+There is one saved run. When another tab changes it, this one goes back to the
+menu, so the same run is never played on or scored twice.
+
 ## Bugs fixed
 
 1. **The ball never reached the table.** The launch speed of 1000 was just too
