@@ -177,10 +177,11 @@ test.describe('the flight of a ball', () => {
             const r = scene({ x: 300, y: 260, vy: 200 }, [[300, 300], ...farGold]);
             until(r, (e) => e && e.hits.length);
             const lit = [r.score, r.pegs.length, r.pegs[0].lit, r.ball.vy < 0];
-            until(r, () => r.ball.vy > 0 && Math.hypot(r.ball.x - 300, r.ball.y - 300) < 19);
-            return [...lit, r.score];
+            Object.assign(r.ball, { x: 300, y: 281, vx: 0, vy: 200 }); // and again
+            until(r, () => r.ball.vy < 0, 20);
+            return [...lit, r.score, r.ball.vy < 0];
         });
-        expect(got).toEqual([10, 13, true, true, 10]);
+        expect(got).toEqual([10, 13, true, true, 10, true]);
     });
 
     test('lit pegs go when the ball is lost; the rest stay', async ({ page }) => {
@@ -210,6 +211,17 @@ test.describe('the flight of a ball', () => {
             return last;
         });
         expect(age).toBeLessThan(8);
+    });
+
+    test('a shot straight down does not bounce on one spot', async ({ page }) => {
+        const seconds = await page.evaluate(() => CALLS.map((_, n) => {
+            const r = newRun(n);
+            fire(r);
+            let steps = 0;
+            until(r, () => { steps++; return !r.ball; });
+            return steps * DT;
+        }));
+        expect(Math.max(...seconds)).toBeLessThan(8);
     });
 
     test('a shot that never comes down is ended after twenty seconds', async ({ page }) => {

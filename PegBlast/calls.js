@@ -151,7 +151,7 @@ const CALLS = [
         name: 'The Last Trumpet', // the sound going out to every side
         verse: 'For the trumpet shall sound, and the dead shall be raised incorruptible, and we shall be changed.',
         ref: '1 Corinthians 15:52',
-        sky: ['#241a5c', '#e0b066'], seed: 32,
+        sky: ['#241a5c', '#e0b066'], seed: 54,
         points: [
             [320, 600],
             ...[100, 160, 220, 280, 340, 400].flatMap((r, i) => Array.from({ length: 5 + i }, (_, k) => {

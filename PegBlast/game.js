@@ -13,6 +13,7 @@ const GRAVITY = 760;
 const MAX_SPEED = 1150;
 const PEG_BOUNCE = 0.72;      // how much of its speed into a peg the ball has coming out
 const WALL_BOUNCE = 0.85;
+const GLANCE = 0.1;           // the least a bounce leans to one side, or a ball could hop on a peg's very top
 const AIM_LIMIT = (75 * Math.PI) / 180; // to either side of straight down
 const SHOT_LIMIT = 20;        // seconds before a shot is ended whatever happens
 const REST = { reach: 24, seconds: 1.2 }; // a ball this long within this reach is stuck
@@ -137,8 +138,12 @@ function hitPegs(run) {
         const dy = ball.y - p.y;
         if (dx * dx + dy * dy >= reach * reach) continue;
         const dist = Math.hypot(dx, dy);
-        const nx = dist > 0 ? dx / dist : 0;
-        const ny = dist > 0 ? dy / dist : -1;
+        let nx = dist > 0 ? dx / dist : 0;
+        let ny = dist > 0 ? dy / dist : -1;
+        if (Math.abs(nx) < GLANCE) { // struck dead centre
+            nx = GLANCE * (Math.sign(nx) || (p.id % 2 ? 1 : -1));
+            ny = Math.sign(ny) * Math.sqrt(1 - nx * nx);
+        }
         ball.x = p.x + nx * reach;
         ball.y = p.y + ny * reach;
         const along = ball.vx * nx + ball.vy * ny;

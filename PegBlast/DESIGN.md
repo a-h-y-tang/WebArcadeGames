@@ -30,7 +30,8 @@ it. The rules never call the interface, so the tests can play whole games withou
 - **Clock.** Fixed steps of 1/240 s, so a shot depends on its aim and never on the frame
   rate. Nothing is left to chance.
 - **Forces.** Launch 340 units/s, gravity 760 units/s², at most 1150 units/s. The ball keeps
-  72% of its speed into a peg and 85% off a wall. The floor is open.
+  72% of its speed into a peg and 85% off a wall. The floor is open. A peg struck dead centre
+  sends the ball a little to one side (`GLANCE`).
 - **Aim.** Up to 75° either side of straight down. `aimAt` finds, by halving, the angle whose
   curve passes through the point aimed at. The dotted guide is the beginning of that curve.
 - **Bucket.** 96 wide, 150 units/s and 10 more at each call. It catches through its mouth only.
@@ -45,7 +46,7 @@ it. The rules never call the interface, so the tests can play whole games withou
 
 **Difficulty** was measured, not guessed. A simulated player who picks the best of four
 random aims answers the first four calls about 70% of the time and the later ones mostly 55
-to 65%; the tenth is easier, a rest before the end. The seeds were chosen for that. The suite
+to 70%; the tenth is easier, a rest before the end. The seeds were chosen for that. The suite
 checks that a careful player can answer every call, and that firing at random seldom does.
 
 ## Controls
@@ -96,10 +97,12 @@ waves stay still.
 5. Holding Space fired ball after ball and skipped past the cards.
 6. The bucket caught balls that came in through its side.
 7. A ball could sit on lit pegs for up to 20 seconds.
-8. A key held while the window lost focus went on turning the horn, and looking away did not
+8. A shot straight down, which is how the horn starts, could hop on one peg for over ten
+   seconds.
+9. A key held while the window lost focus went on turning the horn, and looking away did not
    pause.
-9. Ctrl or Cmd with A, D or P played the game and blocked the browser's shortcut.
-10. The canvas was a fixed 640 × 720: cut off in low windows, and blurred on phones.
+10. Ctrl or Cmd with A, D or P played the game and blocked the browser's shortcut.
+11. The canvas was a fixed 640 × 720: cut off in low windows, and blurred on phones.
 
 ## Tests
 
