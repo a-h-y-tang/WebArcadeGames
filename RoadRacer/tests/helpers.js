@@ -13,19 +13,22 @@ const KEYS = {
 };
 
 /**
- * Opens the game with these things already saved (first load only). The clock stands still:
- * a test moves the game itself with step(), and the page's own time with page.clock.runFor().
+ * Opens the game with these things already saved. The clock stands still: a test moves the
+ * game itself with step(), and the page's own time with page.clock.runFor().
  */
 async function open(page, saved = {}) {
     page.gameErrors = [];
     page.on('pageerror', (e) => page.gameErrors.push(e.message));
-    await page.addInitScript((items) => {
-        if (sessionStorage.getItem('seeded')) return;
-        sessionStorage.setItem('seeded', '1');
-        for (const [k, v] of Object.entries(items)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
-    }, saved);
     await page.clock.install({ time: 0 });
     await page.goto(GAME_URL);
+    if (Object.keys(saved).length) {
+        // Not with addInitScript: it runs again at a reload, and would undo what the test saved.
+        await page.evaluate((items) => {
+            localStorage.clear();
+            for (const [k, v] of Object.entries(items)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
+        }, saved);
+        await page.reload();
+    }
     await page.clock.pauseAt(60_000);
 }
 

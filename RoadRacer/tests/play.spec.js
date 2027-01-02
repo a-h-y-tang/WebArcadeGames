@@ -138,6 +138,7 @@ test.describe('a knock', () => {
         await meet(page, { x: 200 + 23 - 11 });
         await advance(page, 10);
         expect(await page.evaluate(() => state)).toBe('running');
+        await page.evaluate(() => { carts = []; });
         await meet(page, { x: 200 + 23 - 14 });
         await advance(page, 10);
         expect(await page.evaluate(() => state)).toBe('over');

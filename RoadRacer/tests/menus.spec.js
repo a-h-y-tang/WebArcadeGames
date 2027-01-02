@@ -151,7 +151,7 @@ test.describe('the top five', () => {
         await start(page);
         await page.keyboard.down('d');
         await meet(page);
-        await page.evaluate(() => { score = 500; step(1); });
+        await page.evaluate(() => { distance = 6000; step(1); });
         await page.keyboard.down('d');
         await page.clock.runFor(SETTLE);
         await page.keyboard.down('d'); // a repeat

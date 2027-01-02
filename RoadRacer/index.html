@@ -2,37 +2,62 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Road Racer</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Abundance of Rain</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Road Racer</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
-        </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="400" height="600"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Road Racer</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or a steering key to start</p>
-                <button id="btn-start">Start Game</button>
+    <main id="game" inert>
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Place</span><strong id="place">1/12</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+            <button id="btn-pause" type="button" aria-label="Pause">❚❚</button>
+        </header>
+        <canvas id="canvas" role="img" aria-label="A road of three lanes seen from above. Elijah runs near the bottom and comes up behind slower travellers"></canvas>
+        <p id="controls-hint"><kbd>←</kbd> <kbd>→</kbd> or hold the mouse to steer &nbsp; <kbd>P</kbd> pause</p>
+    </main>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-score overlay-sub">
+        <div class="card">
+            <h1 id="overlay-title">Abundance of Rain</h1>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <p id="overlay-goal"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Place</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous place">◀</button>
+                <strong id="pick-name" aria-live="polite"></strong>
+                <button id="btn-next" type="button" aria-label="Next place">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-start" type="button" class="primary">Start game</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
         </div>
-        <p id="controls-hint">← → / A D to steer &nbsp;·&nbsp; dodge the traffic &nbsp;·&nbsp; P to pause</p>
     </div>
+
+    <script src="places.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            pad: 'leftright',
-            buttons: [{ label: '❚❚', key: 'p', aria: 'Pause', small: true }],
-            hint: '◀ ▶ steer · ❚❚ pause',
-            say: [['Press Space or a steering key to start', 'Tap Start or a steering arrow'], [/Press Space/g, 'Tap Start'], [/Press P/g, 'Tap ❚❚']],
-        });
+        // The page sizes itself and leaves room for the buttons: see style.css.
+        TouchControls.init({ fit: false, pad: 'leftright', hide: '#controls-hint' });
     </script>
 </body>
 </html>

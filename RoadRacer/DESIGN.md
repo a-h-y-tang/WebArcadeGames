@@ -1,82 +1,100 @@
-# Road Racer — Design
+# Abundance of Rain: design
 
 ## Concept
 
-Road Racer is a top-down, single-screen arcade **driving / dodging** game. You
-control a car speeding up a three-lane highway. Traffic streams toward you from
-the top of the screen; steer left and right to weave between the other cars.
-The longer you survive, the faster the road scrolls and the higher your score.
-One collision ends the run.
-
-It fills a genre gap in the collection — none of the existing games are driving
-games — while reusing the repo's established shape: a fixed-timestep `step(dt)`
-simulation, an `idle → running → paused → over` state machine, a start/pause/
-game-over overlay, an on-canvas HUD, and a best score persisted to
-`localStorage`.
+A road seen from above, in three lanes. Everyone on it goes the same way as the player, but slower,
+and the road never stops getting faster. The theme is Elijah's run from Carmel to Jezreel ahead of
+the storm (1 Kings 18:41–46): the cloud's shadow and the rain come up the board from behind.
 
 ## Mechanics
 
-- **The road.** The canvas is 400×600. A grey road occupies the middle
-  (`ROAD_LEFT`…`ROAD_RIGHT`) with green grass shoulders on either side. Dashed
-  lane markers scroll downward to convey speed. The road is split into
-  `LANE_COUNT` (3) equal lanes.
-- **The player car** sits near the bottom of the screen at a fixed `y`. Holding
-  a steering key gives it a horizontal velocity; its `x` is clamped so the car
-  can never leave the road surface.
-- **Traffic.** Enemy cars spawn just above the top edge, each assigned to a
-  lane, and scroll downward. Their downward speed is a fraction of the world
-  scroll speed, so the player overtakes them (they appear to drift down the
-  screen). Spawn cadence is distance-based; lanes are chosen so that a wall of
-  cars never fully blocks the road (at least one lane is always passable).
-- **Scrolling & difficulty.** `distance` accumulates at the current scroll
-  speed every step. Scroll speed rises with the score up to a cap, so the game
-  gets progressively harder. `score = floor(distance / SCORE_UNIT)`.
-- **Collision.** Player vs. enemy car overlap (axis-aligned bounding boxes,
-  slightly inset for fairness) ends the game immediately.
-- **Passing.** When an enemy scrolls off the bottom it is removed and counts as
-  a car passed (`passedCount`), purely for flavour/stats.
-- **Best score** is stored under the `localStorage` key `roadracer-best`.
+The board is 400 units by 600, and all numbers are in units and milliseconds.
 
-### State machine
-
-`idle` → (start) → `running` ↔ (P) `paused`, and `running` → (crash) → `over`
-→ (start) → `running`. The overlay is visible in every state except `running`.
+- **The runner** moves sideways at 0.34, anywhere between the edges of the road.
+- **Speed** rises evenly with the distance from Carmel, from 0.22 there to 0.55 at Jezreel.
+- **Travellers** come one at a time, 140 to 230 units of road apart. Each goes down the board at 0.45
+  to 0.8 of the speed of the road, up to 24 units off the middle of its lane. What it is, a cart, a
+  camel, a donkey or a flock, is only for show.
+- **Single file:** each stays at least 100 units behind the one in front, whatever the lanes. So no two
+  are level, and there is always a way through.
+- **A knock** is an overlap of more than 12 units both across and along. It ends the run.
+- **Score:** a point for every 12 units of road since the start of the run.
+- **Levels:** the twelve places in `places.js`. The first is 300 points long and each is 35 longer than
+  the last. They follow each other without a stop. The twelfth has no end.
 
 ## Controls
 
-| Input | Action |
+See the table in [README.md](README.md). On the menu, `←` and `→` choose the place to start from.
+
+## Code
+
+Plain scripts, loaded in this order.
+
+| File | Holds |
 |---|---|
-| `←` / `A` | Steer left |
-| `→` / `D` | Steer right |
-| `Space` / any steer key / **Start** button | Start or restart |
-| `P` | Pause / resume |
+| `places.js` | `PLACES`: names, verses, lengths, colours |
+| `scores.js` | Storage: scores, places reached, name. Checks all it reads |
+| `game.js` | The rules. Only `step(ms)` moves the run on |
+| `draw.js` | The picture. Only reads the state of the game |
+| `ui.js`, `style.css` | Figures, cards, input, the frame loop and layout |
 
-Arrow keys and Space have their default page-scrolling behaviour suppressed.
+`state` goes `idle` → `running` ↔ `paused`, and `running` → `over`. The frame loop calls `step()` in
+fixed parts of 1/120 s, so a run plays the same on any screen.
 
-## Testing approach (TDD)
+`--board` in `style.css` is the largest board, always 2:3, that leaves room for the rest. With touch, the
+steering buttons are below the board, or on either side of it when the phone is held sideways.
 
-The simulation is deterministic and decoupled from wall-clock time: the render
-loop measures a frame delta and calls `step(dtMs)`, but tests drive `step()`
-directly with fixed deltas and manipulate the exposed globals (`player`,
-`enemies`, `score`, `state`, `distance`) — mirroring the pattern used by the
-other games (e.g. Doodle Jump). Collisions are resolved on every `step()` call
-regardless of delta size. Spawning uses `Math.random` for lane variety, but no
-test depends on it: tests that need specific traffic clear `enemies` and push
-their own, so the suite is fully deterministic.
+### Storage
+
+| Key | Holds |
+|---|---|
+| `abundanceofrain-scores` | Top five: `{ id, name, score, place }` |
+| `abundanceofrain-reached`, `-name` | Furthest place reached, last name used |
+| `roadracer-best` | The best score of Road Racer. Read, never written |
+
+A run is written down when it is paused, when it ends and when it is named, each time in place of what
+is there under its `id`. So a closed page loses nothing, and no run is in the list twice. If storage is
+blocked, scores last until the page is closed.
+
+### Tests
+
+`play.spec.js` tests the rules, `places.spec.js` the places, `menus.spec.js` cards, scores, saves and
+window sizes, and `abundance-of-rain.touch.spec.js` the phone. Except on the phone, the clock stands
+still and the tests move it.
+
+Each place has to pass two checks. One follows every spot the runner could be in, moment by moment,
+for 30 seconds on four roads, and there must always be one left. In the other, a scripted runner that sees the
+road 0.2 seconds late must last 16 seconds on at least five of six roads.
+
+## Bugs fixed
+
+- **Standing on the line between two lanes was safe for ever,** because all traffic kept to the exact
+  middle of its lane.
+- Traffic could shut the road: a quick car drove through a slower one, and three could come level.
+- The steering key in use at the crash started the next run at once, before the score could be read.
+- Switching window left the game running with its keys stuck down.
+- With `A` and `←` both held, letting go of one stopped the steering.
+- `Ctrl P`, `Ctrl D` and the like were taken by the game.
+- A score was lost if the page was closed before the crash.
+- The board had a fixed size, did not fit low windows and was blurred on fine screens.
 
 ## Assumptions
 
-- **Simpler steering model.** The car moves freely (pixel-smooth) within the
-  road bounds rather than snapping to discrete lanes — it feels better and the
-  clamp logic is trivial to test. Enemies still spawn on lane centres.
-- **Auto-throttle.** The player does not control speed; the world accelerates
-  automatically with score. This keeps the control scheme to two keys and the
-  difficulty curve self-evident, matching the "one simple mechanic" feel of the
-  other arcade titles here. (A brake/accelerate model was the more complex
-  interpretation; per the task guidance the simpler one was chosen.)
-- **Score is distance-based** (arcade "how far did you get"), not time-based, so
-  it scales with the difficulty curve.
-- **Single canvas, no build step**, consistent with every other game: open
-  `index.html` directly.
-- **No audio.** None of the sibling games ship sound; omitting it keeps the
-  game dependency-free and the tests hermetic.
+1. **The name and theme.** *Road Racer* is a plain description that other driving games also use, and
+   `CLAUDE.md` asks for original names and a Christian theme when a game is reworked. The folder and the
+   game browser id stay, so links still work.
+2. **The rules stay:** three lanes, one knock, points for distance, and the same speeds at the start
+   and at the top. The top speed used to come after about 550 points. It now comes at Jezreel, after
+   5,225, to make room for twelve places.
+3. **New rules** are only the two that fix the traffic: single file, and off the middle of the lane.
+4. **The last place has no end,** because Road Racer had none, and so that good runs do not tie.
+5. **A run may start at any place reached.** It starts with no points, so this gives no head start.
+6. **Steering keys no longer start a game.** On the menu they choose the place.
+7. **A run left from the pause card** is not asked for a name. If it is in the top five, it is kept
+   under the last name used, or "Friend".
+8. **The route is a guess.** The Bible gives only its two ends. The places between are all in the
+   Bible, in or near the valley of Jezreel, but not on one straight road.
+9. **The verses** are from the King James Version, most of them parts of a longer verse. They were
+   checked by script against a digital copy.
+10. **Nobody is hurt:** at a knock the run simply ends. Ahab is not in the picture.
+11. **No sound,** as before. With reduced motion asked for, no rain is drawn.
