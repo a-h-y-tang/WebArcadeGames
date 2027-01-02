@@ -37,12 +37,12 @@ test.describe('the twelve valleys', () => {
         await start(page);
         await page.evaluate(() => { distance = lastGateY(); runner.safe = 9; strength = 50; });
         await advance(page, 90);
-        expect(await page.evaluate(() => [state, reached, restBonus, score])).toEqual(['cleared', 2, 220, 1220]);
+        expect(await page.evaluate(() => [state, reached, restBonus, score])).toEqual(['cleared', 2, 230, 1230]);
         await expect(page.locator('#overlay-sub')).toContainText('Hosea 14:6');
-        await expect(page.locator('#overlay-goal')).toContainText('220');
+        await expect(page.locator('#overlay-goal')).toContainText('230');
         await page.waitForTimeout(SETTLE);
         await page.keyboard.press('Space');
-        expect(await page.evaluate(() => [state, level, score, strength, gatesPassed])).toEqual(['playing', 2, 1220, 100, 0]);
+        expect(await page.evaluate(() => [state, level, score, strength, gatesPassed])).toEqual(['playing', 2, 1230, 100, 0]);
         await expect(page.locator('#level')).toHaveText('2/12');
     });
 
