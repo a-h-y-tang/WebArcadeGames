@@ -1334,7 +1334,7 @@
   {
     "id": "wilderness-wanderings",
     "name": "Wilderness Wanderings",
-    "description": "Follow the pillar of fire through the desert canyons to the green edge of the Promised Land",
+    "description": "Lead the company through twelve desert mazes, from Succoth to the Jordan, with the pillar to show the way",
     "category": "Puzzle",
     "dir": "WildernessWanderings",
     "path": "games/WildernessWanderings/index.html",
