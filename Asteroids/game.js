@@ -1,452 +1,364 @@
-// ===========================================================================
-// Asteroids — a wrap-around vector shooter.
-//
-// All mutable game state and the physics entry point `step(dtMs)` are declared
-// at top level so they are reachable from Playwright's page.evaluate(), exactly
-// as the Snake and Breakout games do. `step(dtMs)` advances every bit of
-// physics by an explicit number of milliseconds, so behaviour is deterministic
-// and does not depend on requestAnimationFrame timing.
-// ===========================================================================
+// Ice Like Morsels: the rules. All state, and step(ms), which moves it on. It
+// draws nothing, and touches the page only through showScreen, hideOverlay and
+// updateHud in ui.js.
 
-// --- Field / entity constants ---------------------------------------------
 const WIDTH = 500;
 const HEIGHT = 500;
+const TICK = 10; // the longest single step: a handful moves 8 at most, less than any floe is wide
 
-const SHIP_R = 12;            // ship collision radius (px)
-const SHIP_THRUST = 0.0005;   // acceleration while thrusting (px / ms^2)
-const SHIP_ROT = 0.005;       // rotation speed (radians / ms)
-const DRAG = 0.0006;          // velocity damping per ms
-const MAX_SPEED = 0.35;       // ship speed cap (px / ms)
+// Distances are in units, times in ms and angles in radians, 0 pointing up.
+const BOAT_R = 12;
+const TURN_SPEED = 0.005;
+const ROW_FORCE = 0.0005;
+const DRAG = 0.0006;
+const MAX_SPEED = 0.35;
+const WIND_FORCE = 0.00002;  // a twenty-fifth of a rower, so rowing always wins
+const WIND_TURN = 0.0006;    // how fast a turning wind goes round
 
-const BULLET_SPEED = 0.45;    // px / ms
-const BULLET_LIFE = 900;      // ms before a bullet expires
-const BULLET_R = 2.5;
-const MAX_BULLETS = 5;        // max bullets alive at once
-const FIRE_COOLDOWN = 180;    // ms between shots
+const SALT_SPEED = 0.45;
+const SALT_LIFE = 900;
+const MAX_THROWS = 5;        // on the water at once
+const THROW_GAP = 180;
+const SPREAD_MS = 8000;      // three handfuls a throw, after the cruse
+const SPREAD_ANGLE = 0.22;
 
-// Asteroid radius and score by size (3 = large, 2 = medium, 1 = small).
-const ASTEROID_R = { 1: 14, 2: 26, 3: 46 };
-const ASTEROID_SCORE = { 1: 100, 2: 50, 3: 20 };
-const ASTEROID_SPEED = 0.045; // base drift speed (px / ms)
-const START_ASTEROIDS = 4;    // large asteroids in wave 1
-const MIN_SPAWN_DIST = 120;   // keep fresh rocks clear of the ship
+// By size: 3 is large, 1 is small.
+const FLOE_R = { 1: 14, 2: 26, 3: 46 };
+const FLOE_SCORE = { 1: 100, 2: 50, 3: 20 };
+const FLOE_SPEED = 0.045;
+const BREAK_SPEED = 1.4;     // a piece against a large floe
+const KINDS = {
+    white: { hits: 1, pays: 1, curve: 0 },
+    blue: { hits: 2, pays: 2, curve: 0 },
+    green: { hits: 1, pays: 1, curve: 0.0005 },
+};
+const CLEAR_OF_BOAT = 140;   // from the middle, where no floe starts
 
-const LIVES_START = 3;
-const RESPAWN_INVULN = 2000;  // ms of invulnerability after (re)spawning
+const CRUSE_R = 12;
+const CRUSE_AFTER = 7000;
+const CRUSE_LIFE = 14000;
+const CRUSE_SPEED = 0.03;
+const CRUSE_POINTS = 50;
 
-// --- Mutable state ----------------------------------------------------------
-let state = 'idle';           // 'idle' | 'running' | 'paused' | 'over'
-let score = 0;
-let best = parseInt(localStorage.getItem('asteroids-best')) || 0;
-let lives = LIVES_START;
+const START_LIVES = 3;
+const MAX_LIVES = 5;
+const EXTRA_LIFE_EVERY = 4;
+const SAFE_MS = 2000;        // at the start of a water, and after losing a life
+const WATER_POINTS = 100;    // times the water's number
+const LIFE_POINTS = 500;     // a life left after the last water
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** The short way from a to b on a water whose edges meet. */
+const across = (a, b) => ((((b - a + WIDTH / 2) % WIDTH) + WIDTH) % WIDTH) - WIDTH / 2;
+const apart = (a, b) => Math.hypot(across(a.x, b.x), across(a.y, b.y));
+
+let state = 'idle'; // idle, running, paused, cleared, over
+let won = false;
 let level = 1;
-let fireCooldown = 0;
+let score = 0;
+let lives = START_LIVES;
+let best = loadBest();
+let reached = loadReached();
 
-const ship = { x: WIDTH / 2, y: HEIGHT / 2, vx: 0, vy: 0, angle: 0, invuln: 0 };
-const bullets = [];
-const asteroids = [];
-const keys = { left: false, right: false, thrust: false };
+let boat, salt, floes, cruse, splashes;
+let safe, fireTimer, asked, cruseTimer, spread, windAngle, random;
 
-// --- DOM handles ------------------------------------------------------------
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-const scoreEl = document.getElementById('score');
-const bestEl = document.getElementById('best');
-const livesEl = document.getElementById('lives');
-const levelEl = document.getElementById('level');
+const keys = { left: false, right: false, row: false, fire: false };
+let aim = null; // where a finger or the mouse is on the water, or null
 
-// ===========================================================================
-// Helpers
-// ===========================================================================
-function updateHud() {
-    scoreEl.textContent = score;
-    bestEl.textContent = best;
-    livesEl.textContent = Math.max(0, lives);
-    levelEl.textContent = level;
-}
+const water = () => WATERS[level - 1];
 
-function showOverlay(title, scoreText, subText, btnText) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreText || '';
-    overlaySub.textContent = subText;
-    btnStart.textContent = btnText;
-    overlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    overlay.classList.remove('visible');
-}
-
-// Wrap any entity with {x, y} around the four edges of the field.
-function wrap(e) {
-    if (e.x < 0) e.x += WIDTH;
-    else if (e.x >= WIDTH) e.x -= WIDTH;
-    if (e.y < 0) e.y += HEIGHT;
-    else if (e.y >= HEIGHT) e.y -= HEIGHT;
-}
-
-// ===========================================================================
-// Spawning
-// ===========================================================================
-function spawnAsteroid(x, y, size, vx, vy) {
-    const a = {
-        x, y, size, vx, vy,
-        r: ASTEROID_R[size],
-        spin: 0,
-        // A fixed jaggedness offset per vertex so each rock looks like a rock.
-        shape: Array.from({ length: 10 }, () => 0.75 + Math.random() * 0.5),
+/** A small seeded generator, so the same water always starts the same way. */
+function seeded(seed) {
+    let a = seed * 7919;
+    return () => {
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
-    asteroids.push(a);
-    return a;
 }
 
-function spawnAsteroidAwayFromCenter(size) {
-    let x, y;
-    do {
-        x = Math.random() * WIDTH;
-        y = Math.random() * HEIGHT;
-    } while (Math.hypot(x - WIDTH / 2, y - HEIGHT / 2) < MIN_SPAWN_DIST);
-    const ang = Math.random() * Math.PI * 2;
-    const speed = ASTEROID_SPEED * (1 + 0.12 * (level - 1));
-    return spawnAsteroid(x, y, size, Math.cos(ang) * speed, Math.sin(ang) * speed);
+// ---------------------------------------------------------------------------
+// Setting out
+// ---------------------------------------------------------------------------
+
+function makeFloe(x, y, size, kind = 'white', vx = 0, vy = 0) {
+    return {
+        x, y, vx, vy, size, kind,
+        r: FLOE_R[size],
+        hits: KINDS[kind].hits,
+        curve: KINDS[kind].curve * (random() < 0.5 ? -1 : 1),
+        turn: 0,
+        spin: (random() - 0.5) * 0.0012,
+        shape: Array.from({ length: 11 }, () => 0.86 + random() * 0.22),
+    };
 }
 
-// A hit rock breaks into two smaller ones flying apart.
-function splitAsteroid(a) {
-    const base = Math.random() * Math.PI * 2;
-    const speed = ASTEROID_SPEED * (1 + 0.12 * (level - 1)) * 1.4;
-    for (const off of [-0.6, 0.6]) {
-        const ang = base + off;
-        spawnAsteroid(a.x, a.y, a.size - 1, Math.cos(ang) * speed, Math.sin(ang) * speed);
+function setFloes() {
+    const speed = FLOE_SPEED * water().pace;
+    const list = [];
+    for (const [kind, count] of Object.entries(water().floes)) {
+        for (let i = 0; i < count; i++) {
+            const at = {};
+            do {
+                at.x = random() * WIDTH;
+                at.y = random() * HEIGHT;
+            } while (apart(at, boat) < CLEAR_OF_BOAT);
+            const way = random() * Math.PI * 2;
+            list.push(makeFloe(at.x, at.y, 3, kind, Math.cos(way) * speed, Math.sin(way) * speed));
+        }
+    }
+    return list;
+}
+
+function putBoat() {
+    boat = { x: WIDTH / 2, y: HEIGHT / 2, vx: 0, vy: 0, angle: 0 };
+    safe = SAFE_MS;
+}
+
+function loadWater(n) {
+    level = n;
+    random = seeded(n);
+    putBoat();
+    floes = setFloes();
+    salt = [];
+    splashes = [];
+    cruse = null;
+    cruseTimer = CRUSE_AFTER;
+    spread = fireTimer = 0;
+    asked = false;
+    const { wind } = water();
+    windAngle = Array.isArray(wind) ? Math.atan2(wind[1], wind[0]) : 0;
+}
+
+// ---------------------------------------------------------------------------
+// Play
+// ---------------------------------------------------------------------------
+
+function throwSalt() {
+    const wide = spread > 0;
+    // Throws are counted by their middle handful, however wide they were.
+    if (fireTimer > 0 || salt.filter((s) => !s.side).length >= MAX_THROWS) return;
+    for (const off of wide ? [0, -SPREAD_ANGLE, SPREAD_ANGLE] : [0]) {
+        const dx = Math.sin(boat.angle + off);
+        const dy = -Math.cos(boat.angle + off);
+        salt.push({
+            x: boat.x + dx * BOAT_R,
+            y: boat.y + dy * BOAT_R,
+            vx: dx * SALT_SPEED + boat.vx,
+            vy: dy * SALT_SPEED + boat.vy,
+            life: SALT_LIFE,
+            side: off !== 0,
+        });
+    }
+    fireTimer = THROW_GAP;
+    asked = false;
+}
+
+/** Throws if it is time to. A tap that came too soon waits in `asked`. */
+function throwIfReady() {
+    if (state === 'running' && (keys.fire || asked)) throwSalt();
+}
+
+function holdFire(on) {
+    if (on && !keys.fire) asked = true;
+    keys.fire = on;
+    throwIfReady();
+}
+
+function drift(thing, dt) {
+    thing.x = (thing.x + thing.vx * dt + WIDTH) % WIDTH;
+    thing.y = (thing.y + thing.vy * dt + HEIGHT) % HEIGHT;
+}
+
+function driftFloes(dt) {
+    for (const f of floes) {
+        if (f.curve) {
+            const cos = Math.cos(f.curve * dt);
+            const sin = Math.sin(f.curve * dt);
+            [f.vx, f.vy] = [f.vx * cos - f.vy * sin, f.vx * sin + f.vy * cos];
+        }
+        f.turn += f.spin * dt;
+        drift(f, dt);
     }
 }
 
-function spawnWave() {
-    asteroids.length = 0;
-    const count = START_ASTEROIDS + (level - 1);
-    for (let i = 0; i < count; i++) spawnAsteroidAwayFromCenter(3);
+function moveBoat(dt) {
+    let turn = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (turn) {
+        turn *= TURN_SPEED * dt;
+    } else if (aim && Math.hypot(aim.x - boat.x, aim.y - boat.y) > BOAT_R) {
+        // Straight at it as the player sees it, never the way round an edge.
+        const want = Math.atan2(aim.x - boat.x, boat.y - aim.y);
+        const by = Math.atan2(Math.sin(want - boat.angle), Math.cos(want - boat.angle));
+        turn = clamp(by, -TURN_SPEED * dt, TURN_SPEED * dt);
+    }
+    boat.angle += turn;
+
+    if (keys.row) {
+        boat.vx += Math.sin(boat.angle) * ROW_FORCE * dt;
+        boat.vy -= Math.cos(boat.angle) * ROW_FORCE * dt;
+    }
+    if (water().wind) {
+        if (water().wind === 'turning') windAngle += WIND_TURN * dt;
+        boat.vx += Math.cos(windAngle) * WIND_FORCE * dt;
+        boat.vy += Math.sin(windAngle) * WIND_FORCE * dt;
+    }
+    const speed = Math.hypot(boat.vx, boat.vy);
+    const keep = (1 - DRAG * dt) * (speed > MAX_SPEED ? MAX_SPEED / speed : 1);
+    boat.vx *= keep;
+    boat.vy *= keep;
+    drift(boat, dt);
 }
 
-function nextWave() {
-    level++;
-    spawnWave();
-    updateHud();
+function hitFloe(f) {
+    splashes.push({ x: f.x, y: f.y, r: f.r, age: 0 });
+    f.hits--;
+    if (f.hits > 0) return; // cracked
+    floes.splice(floes.indexOf(f), 1);
+    score += FLOE_SCORE[f.size] * KINDS[f.kind].pays;
+    if (f.size === 1) return;
+    const speed = FLOE_SPEED * water().pace * BREAK_SPEED;
+    const way = random() * Math.PI * 2;
+    for (const off of [-0.6, 0.6]) {
+        floes.push(makeFloe(f.x, f.y, f.size - 1, f.kind, Math.cos(way + off) * speed, Math.sin(way + off) * speed));
+    }
 }
 
-// ===========================================================================
-// Ship actions
-// ===========================================================================
-function fireBullet() {
-    if (bullets.length >= MAX_BULLETS || fireCooldown > 0) return;
-    const dx = Math.sin(ship.angle);
-    const dy = -Math.cos(ship.angle);
-    bullets.push({
-        x: ship.x + dx * SHIP_R,
-        y: ship.y + dy * SHIP_R,
-        vx: dx * BULLET_SPEED + ship.vx,
-        vy: dy * BULLET_SPEED + ship.vy,
-        life: BULLET_LIFE,
+function moveSalt(dt) {
+    salt = salt.filter((s) => {
+        s.life -= dt;
+        drift(s, dt);
+        const f = s.life > 0 && floes.find((floe) => apart(s, floe) < floe.r);
+        if (f) hitFloe(f);
+        return s.life > 0 && !f;
     });
-    fireCooldown = FIRE_COOLDOWN;
 }
 
-function respawnShip() {
-    ship.x = WIDTH / 2;
-    ship.y = HEIGHT / 2;
-    ship.vx = 0;
-    ship.vy = 0;
-    ship.angle = 0;
-    ship.invuln = RESPAWN_INVULN;
+function moveCruse(dt) {
+    if (!cruse) {
+        if (cruseTimer <= 0) return; // it comes once
+        cruseTimer -= dt;
+        if (cruseTimer > 0) return;
+        const way = random() * Math.PI * 2;
+        cruse = {
+            x: random() * WIDTH, y: random() * HEIGHT,
+            vx: Math.cos(way) * CRUSE_SPEED, vy: Math.sin(way) * CRUSE_SPEED,
+            life: CRUSE_LIFE,
+        };
+        return;
+    }
+    cruse.life -= dt;
+    drift(cruse, dt);
+    if (apart(cruse, boat) < BOAT_R + CRUSE_R) {
+        spread = SPREAD_MS;
+        score += CRUSE_POINTS;
+        cruse = null;
+    } else if (cruse.life <= 0) {
+        cruse = null;
+    }
 }
 
 function loseLife() {
     lives--;
-    updateHud();
-    if (lives <= 0) {
-        endGame();
+    splashes.push({ x: boat.x, y: boat.y, r: 30, age: 0 });
+    if (lives <= 0) endGame();
+    else putBoat();
+}
+
+function tick(dt) {
+    safe = Math.max(0, safe - dt);
+    fireTimer = Math.max(0, fireTimer - dt);
+    spread = Math.max(0, spread - dt);
+    moveBoat(dt);
+    throwIfReady();
+    driftFloes(dt);
+    moveSalt(dt);
+    moveCruse(dt);
+    for (const s of splashes) s.age += dt;
+    splashes = splashes.filter((s) => s.age < 500);
+    if (!floes.length) clearWater();
+    else if (!safe && floes.some((f) => apart(f, boat) < f.r + BOAT_R)) loseLife();
+}
+
+/** Moves the game on by `ms`, in ticks short enough for nothing to jump past anything. */
+function step(ms) {
+    if (state === 'idle') { // behind the menu
+        driftFloes(ms);
         return;
     }
-    respawnShip();
+    for (let left = ms; left > 0 && state === 'running'; left -= TICK) tick(Math.min(TICK, left));
+    updateHud();
 }
 
-// ===========================================================================
-// Physics — advance everything by dt milliseconds.
-// ===========================================================================
-function step(dt) {
-    if (state !== 'running') return;
+// ---------------------------------------------------------------------------
+// From water to water
+// ---------------------------------------------------------------------------
 
-    fireCooldown = Math.max(0, fireCooldown - dt);
-
-    // Rotation from held keys.
-    if (keys.left) ship.angle -= SHIP_ROT * dt;
-    if (keys.right) ship.angle += SHIP_ROT * dt;
-
-    // Thrust along the heading (angle 0 points up = -y).
-    if (keys.thrust) {
-        ship.vx += SHIP_THRUST * Math.sin(ship.angle) * dt;
-        ship.vy += SHIP_THRUST * -Math.cos(ship.angle) * dt;
-    }
-
-    // Drag, then clamp to the speed cap.
-    const damp = Math.max(0, 1 - DRAG * dt);
-    ship.vx *= damp;
-    ship.vy *= damp;
-    const sp = Math.hypot(ship.vx, ship.vy);
-    if (sp > MAX_SPEED) {
-        ship.vx = (ship.vx / sp) * MAX_SPEED;
-        ship.vy = (ship.vy / sp) * MAX_SPEED;
-    }
-
-    // Move the ship and count down its invulnerability.
-    ship.x += ship.vx * dt;
-    ship.y += ship.vy * dt;
-    wrap(ship);
-    if (ship.invuln > 0) ship.invuln = Math.max(0, ship.invuln - dt);
-
-    // Move bullets, ageing them out.
-    for (const b of bullets) {
-        b.life -= dt;
-        b.x += b.vx * dt;
-        b.y += b.vy * dt;
-        wrap(b);
-    }
-
-    // Move asteroids.
-    for (const a of asteroids) {
-        a.x += a.vx * dt;
-        a.y += a.vy * dt;
-        a.spin += 0.001 * dt;
-        wrap(a);
-    }
-
-    // Bullet vs asteroid.
-    handleBulletHits();
-
-    // Remove expired bullets.
-    for (let i = bullets.length - 1; i >= 0; i--) {
-        if (bullets[i].life <= 0) bullets.splice(i, 1);
-    }
-
-    // Ship vs asteroid (unless invulnerable).
-    if (ship.invuln <= 0) {
-        for (const a of asteroids) {
-            if (Math.hypot(ship.x - a.x, ship.y - a.y) < SHIP_R + a.r) {
-                loseLife();
-                break;
-            }
-        }
-    }
-
-    // Wave cleared? Bring in the next (harder) wave.
-    if (state === 'running' && asteroids.length === 0) nextWave();
-}
-
-function handleBulletHits() {
-    for (let i = asteroids.length - 1; i >= 0; i--) {
-        const a = asteroids[i];
-        for (let j = bullets.length - 1; j >= 0; j--) {
-            const b = bullets[j];
-            if (Math.hypot(a.x - b.x, a.y - b.y) < a.r) {
-                bullets.splice(j, 1);
-                asteroids.splice(i, 1);
-                score += ASTEROID_SCORE[a.size];
-                if (a.size > 1) splitAsteroid(a);
-                updateHud();
-                break; // this asteroid is gone; move to the next one
-            }
-        }
-    }
-}
-
-// ===========================================================================
-// Game flow
-// ===========================================================================
-function startGame() {
+function run() {
     state = 'running';
-    score = 0;
-    lives = LIVES_START;
-    level = 1;
-    fireCooldown = 0;
-    bullets.length = 0;
-    keys.left = keys.right = keys.thrust = false;
-    respawnShip();
-    spawnWave();
     hideOverlay();
     updateHud();
 }
 
+function startGame(n = 1) {
+    score = 0;
+    lives = START_LIVES;
+    won = false;
+    loadWater(n);
+    run();
+}
+
+function nextWater() {
+    if (state !== 'cleared') return;
+    loadWater(level + 1);
+    run();
+}
+
+function pauseGame() {
+    if (state !== 'running') return;
+    state = 'paused';
+    showScreen('paused');
+}
+
+function resumeGame() {
+    if (state === 'paused') run();
+}
+
+function keepBest() {
+    best = Math.max(best, loadBest()); // another tab may have done better
+    if (score <= best) return;
+    best = score;
+    store.set(BEST_KEY, best);
+}
+
+function clearWater() {
+    score += WATER_POINTS * level;
+    if (level === WATERS.length) {
+        won = true;
+        score += LIFE_POINTS * lives;
+        endGame();
+        return;
+    }
+    if (level % EXTRA_LIFE_EVERY === 0) lives = Math.min(MAX_LIVES, lives + 1);
+    reached = Math.max(reached, loadReached());
+    if (level + 1 > reached) {
+        reached = level + 1;
+        store.set(REACHED_KEY, reached);
+    }
+    state = 'cleared';
+    keepBest();
+    updateHud();
+    showScreen('cleared');
+}
+
 function endGame() {
     state = 'over';
-    if (score > best) {
-        best = score;
-        localStorage.setItem('asteroids-best', String(best));
-    }
+    keepBest();
     updateHud();
-    showOverlay('Game Over', `${score} pts`, 'Press Space to play again', 'Play Again');
+    showScreen(won ? 'won' : 'over');
 }
 
-function togglePause() {
-    if (state === 'running') {
-        state = 'paused';
-        showOverlay('Paused', '', 'Press P to resume', 'Resume');
-    } else if (state === 'paused') {
-        state = 'running';
-        hideOverlay();
-    }
-}
-
-// ===========================================================================
-// Rendering
-// ===========================================================================
-function drawShip() {
-    if (ship.invuln > 0 && Math.floor(ship.invuln / 120) % 2 === 0) return; // blink
-    ctx.save();
-    ctx.translate(ship.x, ship.y);
-    ctx.rotate(ship.angle);
-    ctx.strokeStyle = '#7dd3fc';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, -SHIP_R);          // nose
-    ctx.lineTo(SHIP_R * 0.7, SHIP_R); // right tail
-    ctx.lineTo(0, SHIP_R * 0.5);      // notch
-    ctx.lineTo(-SHIP_R * 0.7, SHIP_R); // left tail
-    ctx.closePath();
-    ctx.stroke();
-    // Thrust flame.
-    if (keys.thrust) {
-        ctx.strokeStyle = '#fb923c';
-        ctx.beginPath();
-        ctx.moveTo(SHIP_R * 0.35, SHIP_R * 0.7);
-        ctx.lineTo(0, SHIP_R * 1.6);
-        ctx.lineTo(-SHIP_R * 0.35, SHIP_R * 0.7);
-        ctx.stroke();
-    }
-    ctx.restore();
-}
-
-function drawAsteroid(a) {
-    ctx.save();
-    ctx.translate(a.x, a.y);
-    ctx.rotate(a.spin);
-    ctx.strokeStyle = '#c9d1d9';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    const n = a.shape.length;
-    for (let i = 0; i < n; i++) {
-        const ang = (i / n) * Math.PI * 2;
-        const rr = a.r * a.shape[i];
-        const px = Math.cos(ang) * rr;
-        const py = Math.sin(ang) * rr;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.stroke();
-    ctx.restore();
-}
-
-function render() {
-    ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    ctx.fillStyle = '#fde68a';
-    for (const b of bullets) {
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, BULLET_R, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    for (const a of asteroids) drawAsteroid(a);
-    if (state === 'running' || state === 'paused') drawShip();
-}
-
-// ===========================================================================
-// Input
-// ===========================================================================
-const START_KEYS = new Set([
-    ' ', 'Spacebar', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-    'w', 'a', 's', 'd', 'W', 'A', 'S', 'D',
-]);
-
-function isThrustKey(k) { return k === 'ArrowUp' || k === 'w' || k === 'W'; }
-function isLeftKey(k) { return k === 'ArrowLeft' || k === 'a' || k === 'A'; }
-function isRightKey(k) { return k === 'ArrowRight' || k === 'd' || k === 'D'; }
-
-window.addEventListener('keydown', (e) => {
-    const k = e.key;
-
-    // Movement flags are tracked whatever the state, so a key that also starts
-    // the game primes the ship immediately.
-    if (isLeftKey(k)) keys.left = true;
-    if (isRightKey(k)) keys.right = true;
-    if (isThrustKey(k)) keys.thrust = true;
-
-    if (state === 'idle' || state === 'over') {
-        if (START_KEYS.has(k)) {
-            e.preventDefault();
-            startGame();
-        }
-        return;
-    }
-
-    if (k === 'p' || k === 'P') {
-        e.preventDefault();
-        togglePause();
-        return;
-    }
-
-    if (state === 'running' && k === ' ') {
-        e.preventDefault();
-        fireBullet();
-    }
-
-    if (k === ' ' || k.startsWith('Arrow')) e.preventDefault();
-});
-
-window.addEventListener('keyup', (e) => {
-    const k = e.key;
-    if (isLeftKey(k)) keys.left = false;
-    if (isRightKey(k)) keys.right = false;
-    if (isThrustKey(k)) keys.thrust = false;
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') togglePause();
-    else startGame();
-});
-
-// Cosmetic drift for the title screen: nudge the rocks so the idle wave behind
-// the overlay is alive, without running ship physics, firing or collisions.
-function driftAsteroids(dt) {
-    for (const a of asteroids) {
-        a.x += a.vx * dt;
-        a.y += a.vy * dt;
-        a.spin += 0.001 * dt;
-        wrap(a);
-    }
-}
-
-// ===========================================================================
-// Main loop
-// ===========================================================================
-let lastTime = null;
-function loop(now) {
-    if (lastTime === null) lastTime = now;
-    let dt = now - lastTime;
-    lastTime = now;
-    if (dt > 50) dt = 50; // clamp big gaps (e.g. tab switch) for stability
-    if (state === 'running') step(dt);
-    else if (state === 'idle' || state === 'over') driftAsteroids(dt);
-    render();
-    requestAnimationFrame(loop);
-}
-
-// ===========================================================================
-// Boot — show a drifting wave behind the title screen.
-// ===========================================================================
-updateHud();
-spawnWave();
-render();
-requestAnimationFrame(loop);
+loadWater(reached); // the ice behind the menu

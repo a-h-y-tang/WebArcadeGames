@@ -35,7 +35,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Pong | [Pong/](Pong/) | Complete |
 | Minesweeper | [Minesweeper/](Minesweeper/) | Complete |
 | Jordan Crossing | [JordanCrossing/](JordanCrossing/) | Complete |
-| Asteroids | [Asteroids/](Asteroids/) | Complete |
+| Ice Like Morsels | [Asteroids/](Asteroids/) | Complete |
 | Air Hockey | [AirHockey/](AirHockey/) | Complete |
 | A Draught of Fishes | [Battleship/](Battleship/) | Complete |
 | Sliding Puzzle | [SlidingPuzzle/](SlidingPuzzle/) | Complete |
