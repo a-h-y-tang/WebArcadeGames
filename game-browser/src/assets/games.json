@@ -1063,8 +1063,8 @@
   },
   {
     "id": "rush-hour",
-    "name": "Rush Hour",
-    "description": "Sliding block puzzle - get the red car out",
+    "name": "Little Ships",
+    "description": "Slide the ships about and bring one out by the gate, in twelve crowded harbours of Galilee",
     "category": "Puzzle",
     "dir": "RushHour",
     "path": "games/RushHour/index.html",

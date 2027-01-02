@@ -1,48 +1,57 @@
-# Rush Hour
+# Little Ships
 
-The classic sliding-block traffic-jam puzzle. A 6×6 grid is packed with cars
-and trucks that can only slide **along their own orientation**. Clear a path and
-slide the **red car** off the right edge of the board through the exit — in as
-few moves as possible.
+A sliding puzzle set in twelve crowded harbours around the sea of Galilee. The
+disciples' ship, the one with the white sail, has to come out, and other little
+ships are in the way.
 
-## Playing
+> And there were also with him other little ships. (Mark 4:36, KJV)
 
-Open `index.html` in any browser — no build step or server required.
+## How to play
 
-### Controls
+- Each ship slides **along its own length only**: left and right, or up and down.
+- Ships cannot pass over one another or turn.
+- Bring the white sail to **the gate** in the right-hand wall to clear a harbour.
 
-| Input | Action |
+**Aim** is the fewest moves a harbour can be cleared in, from 3 in the first to 33
+in the last. One ship going any distance is one move, even in several slides, so
+the keyboard and the mouse count the same.
+
+## Two ways to play
+
+- **The journey**: all twelve harbours in a row, for points. It is saved as you
+  go, so you can close the page and carry on later. The five best journeys are
+  kept with names, under **High scores** on the menu.
+- **Harbours**: practise any harbour you have reached. No points, but your fewest
+  moves in each one are kept.
+
+## Points
+
+| | |
 |---|---|
-| **Click / tap** a vehicle | Select it (it highlights) |
-| **Click** an empty cell in line with the selected vehicle | Slide it as far as it can go toward that cell |
-| **↑ / ↓ / ← / →** | Nudge the selected vehicle one cell along its axis |
-| **R** | Restart the current level |
-| **N** | Skip to the next level |
-| Any key / **Start** button | Begin from the title or solved screen |
+| Each move of the aim | 20 |
+| Each move over the aim | −5 |
+| Each hint | −15 |
 
-Horizontal vehicles move only left/right; vertical vehicles move only up/down.
-No two vehicles may overlap. You win a level when the red car reaches the exit
-on the right wall.
+A cleared harbour always earns at least half its points. Taking back is free, and
+a move taken back is not counted. Between equal scores the quicker journey leads.
 
-## Scoring
+## Controls
 
-- **MOVES** — moves made on the current level (one vehicle slide = one move).
-- **LEVEL** — which puzzle you're on.
-- **BEST** — the fewest moves you've ever solved a level in, saved in your
-  browser.
+| | Mouse or touch | Keyboard |
+|---|---|---|
+| Choose a ship | Pick it | Tab, or Shift and Tab |
+| Sail it | Drag it, or pick a marked square | Arrows |
+| Take back a move, or a start over | **Take back** | U |
+| Start over | **Start over** | R |
+| See the next move of the shortest way | **Hint** | H |
+| Pause | Pause button | P or Escape |
 
-## How it works
+## Running and testing
 
-Levels are hand-authored as readable 6×6 text grids and parsed into vehicle
-objects; all the rules are pure functions over that list. Every bundled level
-is **guaranteed solvable** — a breadth-first solver in the test suite proves
-each one is solvable and not already solved. See [DESIGN.md](DESIGN.md) for the
-board model, move rules, and assumptions.
-
-## Tests
-
-Playwright tests live in `tests/`. From the repository root:
+Open `index.html` in a browser. There is nothing to build. From the repo root:
 
 ```powershell
 npx playwright test RushHour/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how the code works.

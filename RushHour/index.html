@@ -3,45 +3,109 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Rush Hour</title>
+    <title>Little Ships</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div class="wrap">
-        <header class="hud">
-            <div class="stat"><span class="label">MOVES</span><span id="moves">0</span></div>
-            <div class="stat"><span class="label">LEVEL</span><span id="level">1</span></div>
-            <div class="stat"><span class="label">BEST</span><span id="best">—</span></div>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <defs>
+            <radialGradient id="glow"><stop offset="0" stop-color="#ffe9a3"/><stop offset=".4" stop-color="#ffc861" stop-opacity=".6"/><stop offset="1" stop-color="#ffc861" stop-opacity="0"/></radialGradient>
+            <symbol id="ship2" viewBox="0 0 120 60">
+                <path d="M4 30C12 14 26 8 42 8H78C94 8 108 14 116 30C108 46 94 52 78 52H42C26 52 12 46 4 30z" fill="#5b3719"/>
+                <path d="M13 30C20 19 30 14 44 14H76C90 14 100 19 107 30C100 41 90 46 76 46H44C30 46 20 41 13 30z" fill="#a87443"/>
+                <path d="M20 22H100M20 30H100M20 38H100" stroke="#7d5129" stroke-width="1.2"/>
+                <rect x="28" y="13" width="6" height="34" rx="2" fill="#8a5a30"/><rect x="86" y="13" width="6" height="34" rx="2" fill="#8a5a30"/>
+                <path d="M64 2V58" stroke="#3a2210" stroke-width="4" stroke-linecap="round"/>
+                <path d="M64 3Q110 30 64 57Q71 30 64 3z" fill="currentColor" stroke="#2a1a10" stroke-opacity=".35"/><path d="M70 17Q91 30 70 43" fill="none" stroke="#fff" stroke-width="3" stroke-opacity="0.55"/>
+            </symbol>
+            <symbol id="ship3" viewBox="0 0 180 60">
+                <path d="M4 30C12 14 26 8 42 8H138C154 8 168 14 176 30C168 46 154 52 138 52H42C26 52 12 46 4 30z" fill="#5b3719"/>
+                <path d="M13 30C20 19 30 14 44 14H136C150 14 160 19 167 30C160 41 150 46 136 46H44C30 46 20 41 13 30z" fill="#a87443"/>
+                <path d="M20 22H160M20 30H160M20 38H160" stroke="#7d5129" stroke-width="1.2"/>
+                <rect x="32" y="13" width="6" height="34" rx="2" fill="#8a5a30"/><rect x="64" y="13" width="6" height="34" rx="2" fill="#8a5a30"/><rect x="144" y="13" width="6" height="34" rx="2" fill="#8a5a30"/><ellipse cx="50" cy="30" rx="10" ry="12" fill="#d8c79a"/><path d="M42 24l16 12M42 36l16-12M50 18v24M40 30h20" stroke="#8d7a4c" stroke-width="1.5"/>
+                <path d="M94 2V58" stroke="#3a2210" stroke-width="4" stroke-linecap="round"/>
+                <path d="M94 3Q140 30 94 57Q101 30 94 3z" fill="currentColor" stroke="#2a1a10" stroke-opacity=".35"/><path d="M100 17Q121 30 100 43" fill="none" stroke="#fff" stroke-width="3" stroke-opacity="0.55"/>
+            </symbol>
+            <symbol id="lead" viewBox="0 0 120 60">
+                <path d="M4 30C12 14 26 8 42 8H78C94 8 108 14 116 30C108 46 94 52 78 52H42C26 52 12 46 4 30z" fill="#c98a2b"/>
+                <path d="M13 30C20 19 30 14 44 14H76C90 14 100 19 107 30C100 41 90 46 76 46H44C30 46 20 41 13 30z" fill="#a87443"/>
+                <path d="M20 22H100M20 30H100M20 38H100" stroke="#7d5129" stroke-width="1.2"/>
+                <rect x="28" y="13" width="6" height="34" rx="2" fill="#8a5a30"/><rect x="86" y="13" width="6" height="34" rx="2" fill="#8a5a30"/>
+                <path d="M64 2V58" stroke="#3a2210" stroke-width="4" stroke-linecap="round"/>
+                <path d="M64 3Q110 30 64 57Q71 30 64 3z" fill="#fffaf0" stroke="#2a1a10" stroke-opacity=".35"/><path d="M70 17Q91 30 70 43" fill="none" stroke="#e0a52c" stroke-width="3" stroke-opacity="1"/><circle cx="105" cy="30" r="13" fill="url(#glow)"/><circle cx="105" cy="30" r="3.5" fill="#fff3bf"/>
+            </symbol>
+        </defs>
+    </svg>
+
+    <main id="play">
+        <header>
+            <div class="stats">
+                <div class="stat"><span class="label">Harbour</span><span id="level"></span></div>
+                <div class="stat"><span class="label">Moves</span><span id="moves"></span></div>
+                <div class="stat"><span class="label">Aim</span><span id="aim"></span></div>
+                <div class="stat"><span class="label">Hints</span><span id="hints"></span></div>
+                <div class="stat"><span class="label">Time</span><span id="time"></span></div>
+            </div>
+            <button id="btn-pause" type="button" aria-label="Pause">
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z" fill="currentColor"/></svg>
+            </button>
         </header>
-
-        <div class="stage">
-            <canvas id="canvas" width="480" height="480"></canvas>
-
-            <div id="overlay" class="overlay visible">
-                <h1 id="overlay-title">RUSH HOUR</h1>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Clear a path and slide the red car out through the exit on the right</p>
-                <button id="btn-start">Start</button>
+        <div class="subhead">
+            <h2 id="board-name"></h2>
+            <span id="run"></span>
+        </div>
+        <div id="stage">
+            <div id="board">
+                <div id="gate" aria-hidden="true"></div>
+                <div id="water" role="group" aria-label="Harbour. The gate is on the right of row 3."></div>
             </div>
         </div>
+        <p id="status" aria-live="polite"></p>
+        <div class="tools">
+            <button id="btn-undo" type="button">Take back</button>
+            <button id="btn-over" type="button">Start over</button>
+            <button id="btn-hint" type="button">Hint</button>
+        </div>
+        <p class="help"><kbd>Tab</kbd> next ship, <kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd> sail it, <kbd>U</kbd> take back, <kbd>R</kbd> start over, <kbd>H</kbd> hint, <kbd>P</kbd> pause</p>
+    </main>
 
-        <footer class="help">
-            <span><kbd>Click</kbd> select</span>
-            <span><kbd>↑↓←→</kbd> slide</span>
-            <span><kbd>R</kbd> restart</span>
-            <span><kbd>N</kbd> next</span>
-        </footer>
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" hidden>
+        <div class="panel" tabindex="-1">
+            <h1 id="overlay-title"></h1>
+            <p id="overlay-sub"></p>
+            <p id="overlay-points"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">Your name</label>
+                <input id="name-input" type="text" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                <button type="submit" class="primary">Save</button>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col"></th><th scope="col">Name</th><th scope="col">Points</th><th scope="col">Time</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <nav id="level-select" aria-label="Harbours" hidden></nav>
+            <blockquote id="overlay-verse"></blockquote>
+            <div class="buttons">
+                <button id="btn-resume" type="button" class="primary" hidden></button>
+                <button id="btn-next" type="button" class="primary" hidden></button>
+                <button id="btn-journey" type="button" class="primary" hidden></button>
+                <button id="btn-again" type="button" hidden></button>
+                <button id="btn-end" type="button" hidden></button>
+                <button id="btn-finish" type="button" hidden></button>
+                <button id="btn-harbours" type="button" hidden></button>
+                <button id="btn-scores" type="button" hidden></button>
+                <button id="btn-home" type="button" hidden></button>
+            </div>
+        </div>
     </div>
 
+    <script src="rules.js"></script>
+    <script src="solver.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            buttons: [{ label: 'Restart', key: 'r', small: true }, { label: 'Next', key: 'n', small: true }],
-            help: 'footer.help',
-            hint: 'Tap a vehicle, then tap an empty square in its row or column to slide it',
-            say: [[/Press any key or the button/g, 'Tap the button'], [/^Click$/, 'Tap'], [/Click/g, 'Tap'], [/click/g, 'tap']],
-        });
+        TouchControls.init({ hide: '.help' });
     </script>
 </body>
 </html>
