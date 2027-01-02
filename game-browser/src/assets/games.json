@@ -432,6 +432,15 @@
     "thumbnail": "games/FruitOfTheSpirit/screenshot.png"
   },
   {
+    "id": "seven-letters",
+    "name": "Seven Letters",
+    "description": "Carry John's seven letters down the post road of Asia - throw a scroll as each church doorway draws level",
+    "category": "Action",
+    "dir": "SevenLetters",
+    "path": "games/SevenLetters/index.html",
+    "thumbnail": "games/SevenLetters/screenshot.png"
+  },
+  {
     "id": "fruit-slice",
     "name": "Fruit Slice",
     "description": "Swipe your pruninghook through the fruit flying up from twelve Bible orchards - mind the stones, and sign the top five",

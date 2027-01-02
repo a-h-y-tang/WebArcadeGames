@@ -53,6 +53,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Pyramid Solitaire | [PyramidSolitaire/](PyramidSolitaire/) | Complete |
 | Bowling | [Bowling/](Bowling/) | Complete |
 | Flow | [Flow/](Flow/) | Complete |
+| Seven Letters | [SevenLetters/](SevenLetters/) | Complete |
 | Words of Life | [WordsOfLife/](WordsOfLife/) | Complete |
 | Untangle | [Untangle/](Untangle/) | Complete |
 | Tempest | [Tempest/](Tempest/) | Complete |
