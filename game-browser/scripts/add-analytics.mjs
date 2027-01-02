@@ -1,6 +1,6 @@
 // Adds Google Tag Manager (or a plain Google Analytics tag) to every page of the
 // production build: the game browser (index.html) and each game's index.html.
-// The ID is SITE_TAG_ID below. It is not a secret: it is visible in every page's
+// The ID is SITE_TAG_ID below: the site's GA4 measurement ID. It is not a secret: it is visible in every page's
 // source. A GOOGLE_TAG_ID environment variable overrides it (the tests use a fake
 // one), and GOOGLE_TAG_ID=off builds the site with no analytics.
 //   GTM-XXXXXXX   Google Tag Manager container (what wholesomefun.org uses)
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const site = join(here, '../dist/game-browser/browser');
-const SITE_TAG_ID = 'GTM-TQ65CMPS';
+const SITE_TAG_ID = 'G-ZBLFZHT2ZM';
 const id = (process.env.GOOGLE_TAG_ID || SITE_TAG_ID).trim();
 
 if (id === 'off') {
