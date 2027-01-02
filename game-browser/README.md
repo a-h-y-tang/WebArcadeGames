@@ -87,6 +87,14 @@ npx wrangler deploy
 
 **Configuration file**: `wrangler.toml` (Workers static assets, SPA fallback, workers.dev disabled)
 
+#### Google Analytics
+
+`npm run build` adds the Google tag to the game browser and every game page
+(`scripts/add-analytics.mjs`). The site's GA4 measurement ID, `G-ZBLFZHT2ZM`,
+is set in that script (it is public anyway: it shows in every page's source). A
+`GOOGLE_TAG_ID` environment variable overrides it with another `GTM-` or `G-` ID,
+and `GOOGLE_TAG_ID=off` builds without analytics.
+
 ### Vercel
 
 1. Connect your GitHub repository to Vercel
