@@ -162,7 +162,7 @@ test.describe('the course of a run', () => {
     test('open tables can be picked from the menu', async ({ page }) => {
         await open(page, { [KEYS.reached]: '3' });
         await expect(page.locator('#pick-name')).toHaveText('3. The Moon');
-        await page.locator('#btn-forward').click();
+        await page.locator('#btn-forward').dispatchEvent('click'); // dimmed: it does nothing
         await expect(page.locator('#pick-name')).toHaveText('3. The Moon');
         await page.locator('#btn-back').click();
         await expect(page.locator('#pick-name')).toHaveText('2. The Sun');
@@ -293,7 +293,8 @@ test.describe('high scores', () => {
     });
 });
 
-test('the game browser lists it', () => {
+test('the game browser lists it', async ({ page }) => {
+    await open(page);
     const entry = require('../../game-browser/src/assets/games.json').find((g) => g.dir === 'Pinball');
     expect(entry.name).toBe('Pinball');
     expect(entry.description).toContain('Psalm 148');

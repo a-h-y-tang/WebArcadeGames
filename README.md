@@ -91,7 +91,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Gideon's Few | [PegSolitaire/](PegSolitaire/) | Complete |
 | Cedars to Joppa | [Frostbite/](Frostbite/) | Complete |
 | Calcudoku | [Calcudoku/](Calcudoku/) | Complete |
-| Pinball | [Pinball/](Pinball/) | In Progress |
+| Pinball | [Pinball/](Pinball/) | Complete |
 | The Little Foxes | [FoxAndHounds/](FoxAndHounds/) | Complete |
 | Hitori | [Hitori/](Hitori/) | Complete |
 | Golf Solitaire | [GolfSolitaire/](GolfSolitaire/) | Complete |

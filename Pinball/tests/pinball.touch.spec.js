@@ -38,7 +38,7 @@ test.describe('Pinball on a phone', () => {
         expect(await held(page)).toEqual([true, false]);
         await touch('touchStart', l, r);
         expect(await held(page)).toEqual([true, true]);
-        await touch('touchEnd', r);
+        await touch('touchEnd', l); // the one lifted
         expect(await held(page)).toEqual([false, true]);
         await touch('touchEnd');
         expect(await held(page)).toEqual([false, false]);

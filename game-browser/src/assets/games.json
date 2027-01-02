@@ -911,7 +911,7 @@
   {
     "id": "pinball",
     "name": "Pinball",
-    "description": "Classic pinball machine with physics",
+    "description": "Light every lamp on twelve pinball tables from Psalm 148, with flippers, bumpers and bells",
     "category": "Action",
     "dir": "Pinball",
     "path": "games/Pinball/index.html",
