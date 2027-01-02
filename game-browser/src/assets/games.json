@@ -1009,8 +1009,8 @@
   },
   {
     "id": "road-racer",
-    "name": "Road Racer",
-    "description": "Arcade racing game - avoid obstacles on the road",
+    "name": "Abundance of Rain",
+    "description": "Run with Elijah ahead of the storm, past the carts and camels of twelve places from Carmel to Jezreel",
     "category": "Action",
     "dir": "RoadRacer",
     "path": "games/RoadRacer/index.html",
