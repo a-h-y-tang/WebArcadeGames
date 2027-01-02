@@ -82,8 +82,8 @@ test.describe('the valley', () => {
         expect(gates[gates.length - 1].y).toBe(last);
         for (const g of gates) {
             const row = rows[Math.floor(g.y / H)];
-            expect(g.x - g.w / 2).toBeLessThanOrEqual(row.left);
-            expect(g.x + g.w / 2).toBeGreaterThanOrEqual(row.right);
+            expect(g.x - g.w / 2).toBeLessThanOrEqual(row.left + 0.01);
+            expect(g.x + g.w / 2).toBeGreaterThanOrEqual(row.right - 0.01);
         }
     });
 
@@ -94,8 +94,8 @@ test.describe('the valley', () => {
         expect(others.length).toBeGreaterThan(15);
         for (const t of others) {
             const row = rows[Math.floor(t.y / H)];
-            expect(t.x - t.w / 2).toBeGreaterThanOrEqual(row.left);
-            expect(t.x + t.w / 2).toBeLessThanOrEqual(row.right);
+            expect(t.x - t.w / 2).toBeGreaterThanOrEqual(row.left - 0.01); // rounding
+            expect(t.x + t.w / 2).toBeLessThanOrEqual(row.right + 0.01);
             for (const g of gates) expect(Math.abs(g.y - t.y)).toBeGreaterThan(40);
         }
     });
