@@ -1,59 +1,57 @@
 # Scribe's Crossword
 
-*"Ezra had set his heart to study the Law of the LORD, and to do it, and to
-teach his statutes and judgments in Israel."* — Ezra 7:10
+> This Ezra went up from Babylon; and he was a ready scribe in the law of Moses.
+> — Ezra 7:6
 
-A crossword where every answer comes out of the Bible — people like *Ruth* and
-*Timothy*, places like *Sinai* and *Corinth*, books like *Genesis*, and things
-like *manna*, *mustard* and the *armour* of God. Sit at the scribe's desk, read
-the clues down the side, and fill the parchment.
+Twelve crosswords in which every answer comes from the Bible: people, places, books and
+things. They grow from eight words to twenty, and are built afresh each time.
 
-Every scroll is built fresh when you open the page, so the puzzle is never the
-same twice.
+Open `index.html` in any browser. There is no build step and no server.
 
 ![Scribe's Crossword](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any browser — no build step and no server.
+- Read a clue and write its answer in the numbered cells. The number in brackets is how
+  many letters it has.
+- Where two words cross they share a letter, so each word helps with the next.
+- The scroll is finished as soon as every letter is right.
+- **Check** strikes out every wrong letter, and mends none.
+- **Reveal** writes one right letter, for good.
+- **Clear** rubs out all you wrote. **New** changes the scroll for another of the same size.
+- On a small phone the larger scrolls are shown in part. They follow the word you are on,
+  and you can drag them. A golden edge means there is more that way.
 
-1. Pick a scroll: **Short** (9×9), **Long** (11×11) or **Great** (13×13).
-2. Read the clue in the banner above the grid, or click any clue in the Across
-   and Down lists to jump to it.
-3. Write the answer into the numbered cells. Letters shared between a word going
-   across and a word going down are free help — fill one and the other gets a
-   head start.
-4. The scroll is finished the moment every cell holds the right letter.
+| Mouse or touch | Key | Action |
+|---|---|---|
+| Click or tap a cell | Arrows | choose a cell |
+| The same cell again | `Space` | turn from across to down, or back |
+| A clue, or ◀ ▶ beside it | `Tab`, `Shift`+`Tab` | go to another word; after the last, `Tab` goes to the buttons |
+| Letters on the screen | `A` to `Z` | write |
+| ⌫ | `Backspace` or `Delete` | rub out |
+| Check | `Enter` | mark the wrong letters |
+| Reveal | `?` | write one right letter |
+| Menu | `Esc` | leave the scroll; the journey is kept |
 
-### Controls
+## Scoring
 
-| Input | Action |
+| | Points |
 |---|---|
-| Click a cell | Write there (click it again to turn across ↔ down) |
-| Click a clue | Jump to the first cell of that entry |
-| A–Z | Write a letter and step along the entry |
-| Backspace / Delete | Rub out and step back |
-| Arrow keys | Move one cell |
-| Space | Turn across ↔ down |
-| Tab / Shift+Tab | Next / previous clue |
-| Esc | Put the pen down |
-| On-screen keyboard | The same letters, for a tablet or phone |
+| Each letter you write | 10 |
+| Care, for each such letter | 10 |
+| Each mistake that Check finds | −10, from care only |
+| A revealed letter | 0 |
 
-Because every letter key writes into the grid, there are no single-letter
-shortcuts: **Check**, **Reveal Letter**, **Reset** and **New Scroll** are
-buttons.
+The journey is saved as you play. Any scroll can be the start of one. **End and keep
+score** on the menu finishes it early.
 
-- **Check** marks every wrong letter in red for a few seconds and says how many
-  there are. It never fills anything in, so you can lean on it freely.
-- **Reveal Letter** writes the right letter into the selected cell and counts a
-  hint — the finish screen remembers how many you used.
+The best five scores are kept in the browser with the names you give them. Open them with
+**High scores** on the menu.
 
-## How it is built
-
-Plain HTML5 canvas and JavaScript, no dependencies. The grid, the clue lists and
-the interlocking rules are described in [DESIGN.md](DESIGN.md). Tests live in
-`tests/` and run with the repository's Playwright suite:
+## Tests
 
 ```powershell
 npx playwright test ScribesCrossword/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how it works.

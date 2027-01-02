@@ -1,668 +1,471 @@
+// Playing a scroll: choosing, writing, checking, revealing, the keys and the screen.
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
-
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
-
-// ---------------------------------------------------------------------------
-// Helpers. The canvas renders 1:1 at the default viewport, so a cell's centre
-// in board coordinates doubles as a click position.
-// ---------------------------------------------------------------------------
-async function clickCell(page, r, c) {
-    const pos = await page.evaluate(([r, c]) => cellCentre(r, c), [r, c]);
-    await page.locator('#canvas').click({ position: pos });
-}
-
-function clue(page, dir, num) {
-    return page.locator(`#${dir}-list .clue[data-num="${num}"]`);
-}
-
-async function state(page) {
-    return page.evaluate(() => ({
-        cols: puzzle.cols,
-        rows: puzzle.rows,
-        seed: puzzle.seed,
-        count: puzzle.entries.length,
-        selection: selection && { ...selection },
-        hints: hintsUsed,
-        solved,
-        level: levelIndex,
-        letters: letters.map((row) => row.join('|')),
-    }));
-}
-
-async function entryList(page) {
-    return page.evaluate(() =>
-        puzzle.entries.map((e) => ({ num: e.num, dir: e.dir, r: e.r, c: e.c, len: e.len, answer: e.answer }))
-    );
-}
-
-// Fill in the whole scroll through the UI: click each clue, type its answer.
-async function solveScroll(page) {
-    const entries = await entryList(page);
-    for (const e of entries) {
-        await clue(page, e.dir, e.num).click();
-        await page.keyboard.type(e.answer);
-    }
-}
+const { open, start, solve, at, entryList, clue, read, chosen, notThe } = require('./helpers');
 
 test.describe("Scribe's Crossword", () => {
-    const errors = [];
+    let errors;
     test.beforeEach(async ({ page }) => {
-        errors.length = 0;
+        errors = [];
         page.on('pageerror', (e) => errors.push(String(e)));
         page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-        await page.goto(GAME_URL);
+        await open(page);
     });
+    test.afterEach(() => expect(errors).toEqual([]));
 
-    // -------------------------------------------------------------------
-    // Initial state
-    // -------------------------------------------------------------------
-    test.describe('initial state', () => {
-        test("page title is Scribe's Crossword", async ({ page }) => {
+    test.describe('the start', () => {
+        test('the menu says what the game is, and starts it', async ({ page }) => {
             await expect(page).toHaveTitle("Scribe's Crossword");
+            await expect(page.locator('#overlay-title')).toHaveText('Scribe’s Crossword');
+            await expect(page.locator('#overlay-sub')).toContainText('Ezra 7:6');
+            await page.locator('#btn-start').click();
+            await expect(page.locator('#overlay')).toBeHidden();
+            await expect(page.locator('#level')).toHaveText('1/12');
+            await expect(page.locator('#words')).toHaveText('0/8');
+            await expect(page.locator('#revealed')).toHaveText('0');
+            await expect(page.locator('#canvas')).toBeFocused();
         });
 
-        test('canvas is 460x460', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '460');
-            await expect(canvas).toHaveAttribute('height', '460');
+        test('any scroll can be the first', async ({ page }) => {
+            await expect(page.locator('#pick-name')).toHaveText('1. Two Tables of Stone');
+            await expect(page.locator('#btn-prev')).toHaveAttribute('aria-disabled', 'true');
+            for (let i = 0; i < 11; i++) await page.locator('#btn-next').click();
+            await expect(page.locator('#pick-name')).toContainText('12. ');
+            await page.locator('#btn-start').click();
+            await expect(page.locator('#level')).toHaveText('12/12');
+            expect(await page.evaluate(() => puzzle.cols)).toBe(13);
         });
 
-        test('loads with no page or console errors', async ({ page }) => {
-            await page.waitForTimeout(250);
-            expect(errors).toEqual([]);
-        });
-
-        test('shows a Bible reference and the first level name', async ({ page }) => {
-            await expect(page.locator('#verse')).toContainText('Ezra 7:10');
-            await expect(page.locator('#level-label')).toHaveText('Short scroll');
-        });
-
-        test('starts on a 9x9 scroll with at least the level minimum of words', async ({ page }) => {
-            const s = await state(page);
-            expect(s.cols).toBe(9);
-            expect(s.rows).toBe(9);
-            const min = await page.evaluate(() => LEVELS[0].minWords);
-            expect(s.count).toBeGreaterThanOrEqual(min);
-        });
-
-        test('the grid starts empty and the HUD agrees', async ({ page }) => {
-            const s = await state(page);
-            expect(s.letters.join('')).toMatch(/^[|]*$/);
-            const count = s.count;
-            await expect(page.locator('#words')).toHaveText(`0 / ${count}`);
-            await expect(page.locator('#hints')).toHaveText('0');
-            const total = await page.evaluate(() =>
-                puzzle.grid.flat().filter((ch) => ch !== null).length
-            );
-            await expect(page.locator('#filled')).toHaveText(`0 / ${total}`);
-        });
-
-        test('every entry gets a clue button in the Across or Down list', async ({ page }) => {
-            const entries = await entryList(page);
-            const across = entries.filter((e) => e.dir === 'across');
-            const down = entries.filter((e) => e.dir === 'down');
-            await expect(page.locator('#across-list .clue')).toHaveCount(across.length);
-            await expect(page.locator('#down-list .clue')).toHaveCount(down.length);
-            for (const e of entries) {
-                await expect(clue(page, e.dir, e.num)).toContainText(String(e.num));
+        test('a visit does not bring the scroll of the last one back', async ({ page }) => {
+            const seen = new Set();
+            for (let i = 0; i < 4; i++) {
+                await page.evaluate(() => localStorage.clear());
+                await page.reload();
+                await start(page);
+                seen.add(JSON.stringify(await entryList(page)));
+                await page.evaluate(() => { underway = false; });
             }
+            expect(seen.size).toBe(4);
         });
 
-        test('clue buttons are listed in numbered order', async ({ page }) => {
+        test('each word has a clue in its list, in order, and the first is chosen', async ({ page }) => {
+            await start(page);
+            const entries = await entryList(page);
             for (const dir of ['across', 'down']) {
-                const nums = await page
-                    .locator(`#${dir}-list .clue`)
-                    .evaluateAll((els) => els.map((el) => Number(el.dataset.num)));
-                expect(nums).toEqual([...nums].sort((a, b) => a - b));
+                const mine = entries.filter((e) => e.dir === dir);
+                await expect(page.locator(`#${dir}-list .clue`)).toHaveText(mine.map((e) => `${e.num}${e.clue} (${e.len})`));
             }
-        });
-
-        test('the first entry is selected and its clue is shown', async ({ page }) => {
-            const entries = await entryList(page);
-            const first = entries.reduce((a, b) => (a.num <= b.num ? a : b));
-            const s = await state(page);
-            expect(s.selection).toMatchObject({ r: first.r, c: first.c });
-            await expect(page.locator('#current-clue')).toContainText(first.clue ?? '');
-            await expect(page.locator('#current-clue')).toContainText(String(first.num));
+            const [first] = entries;
+            await expect(page.locator('#clue-text')).toHaveText(`${first.num} ${first.dir}: ${first.clue} (${first.len})`);
+            await expect(clue(page, first)).toHaveClass(/active/);
         });
     });
 
-    // -------------------------------------------------------------------
-    // The generator: the rules that make a grid a crossword
-    // -------------------------------------------------------------------
-    test.describe('generated scrolls', () => {
-        // Builds many scrolls per level inside the page and checks every
-        // interlocking rule on each one.
-        test('every generated scroll obeys the crossword rules', async ({ page }) => {
-            const report = await page.evaluate(() => {
-                const problems = [];
-                const bank = new Map(WORD_BANK.map(([answer, clueText]) => [answer, clueText]));
+    test.describe('choosing', () => {
+        test.beforeEach(({ page }) => start(page));
 
-                for (let level = 0; level < LEVELS.length; level++) {
-                    for (let seed = 1; seed <= 12; seed++) {
-                        const p = buildPuzzle(level, seed);
-                        const tag = `level ${level} seed ${seed}`;
-                        const { cols, rows, grid, entries } = p;
+        /** A cell where two words cross. */
+        const crossing = (page) => page.evaluate(() => letterCells().find(({ r, c }) => entryAt(r, c, 'across') && entryAt(r, c, 'down')));
 
-                        if (cols !== LEVELS[level].cols || rows !== LEVELS[level].rows) {
-                            problems.push(`${tag}: wrong grid size`);
-                        }
-                        if (entries.length < LEVELS[level].minWords) {
-                            problems.push(`${tag}: only ${entries.length} words`);
-                        }
-
-                        // Letters are single capitals, and the solution grid and
-                        // the entries agree with each other.
-                        for (let r = 0; r < rows; r++) {
-                            for (let c = 0; c < cols; c++) {
-                                const ch = grid[r][c];
-                                if (ch !== null && !/^[A-Z]$/.test(ch)) {
-                                    problems.push(`${tag}: bad letter at ${r},${c}`);
-                                }
-                            }
-                        }
-
-                        const answers = new Set();
-                        for (const e of entries) {
-                            if (answers.has(e.answer)) problems.push(`${tag}: ${e.answer} twice`);
-                            answers.add(e.answer);
-                            if (bank.get(e.answer) !== e.clue) {
-                                problems.push(`${tag}: ${e.answer} has the wrong clue`);
-                            }
-                            if (e.len !== e.answer.length) problems.push(`${tag}: ${e.answer} bad len`);
-                            if (e.answer.length > LEVELS[level].maxLen) {
-                                problems.push(`${tag}: ${e.answer} too long for the grid`);
-                            }
-                            let read = '';
-                            for (let i = 0; i < e.len; i++) {
-                                const r = e.r + (e.dir === 'down' ? i : 0);
-                                const c = e.c + (e.dir === 'across' ? i : 0);
-                                if (r >= rows || c >= cols) { read = '?'; break; }
-                                read += grid[r][c] ?? '?';
-                            }
-                            if (read !== e.answer) problems.push(`${tag}: ${e.answer} reads ${read}`);
-                        }
-
-                        // Every maximal run of 2+ letters must be an entry, and
-                        // every entry must be such a run.
-                        const runs = [];
-                        for (let r = 0; r < rows; r++) {
-                            let c = 0;
-                            while (c < cols) {
-                                if (grid[r][c] === null) { c++; continue; }
-                                let end = c;
-                                while (end + 1 < cols && grid[r][end + 1] !== null) end++;
-                                if (end > c) runs.push({ dir: 'across', r, c, len: end - c + 1 });
-                                c = end + 1;
-                            }
-                        }
-                        for (let c = 0; c < cols; c++) {
-                            let r = 0;
-                            while (r < rows) {
-                                if (grid[r][c] === null) { r++; continue; }
-                                let end = r;
-                                while (end + 1 < rows && grid[end + 1][c] !== null) end++;
-                                if (end > r) runs.push({ dir: 'down', r, c, len: end - r + 1 });
-                                r = end + 1;
-                            }
-                        }
-                        const key = (x) => `${x.dir}:${x.r}:${x.c}:${x.len}`;
-                        const runKeys = new Set(runs.map(key));
-                        const entryKeys = new Set(entries.map(key));
-                        for (const k of runKeys) {
-                            if (!entryKeys.has(k)) problems.push(`${tag}: run ${k} is not a clued word`);
-                        }
-                        for (const k of entryKeys) {
-                            if (!runKeys.has(k)) problems.push(`${tag}: entry ${k} is not a full run`);
-                        }
-
-                        // No letter stands on its own, and the whole grid is one
-                        // connected block of letters.
-                        const used = new Set();
-                        for (const e of entries) {
-                            for (let i = 0; i < e.len; i++) {
-                                const r = e.r + (e.dir === 'down' ? i : 0);
-                                const c = e.c + (e.dir === 'across' ? i : 0);
-                                used.add(`${r},${c}`);
-                            }
-                        }
-                        const cells = [];
-                        for (let r = 0; r < rows; r++) {
-                            for (let c = 0; c < cols; c++) {
-                                if (grid[r][c] !== null) cells.push(`${r},${c}`);
-                            }
-                        }
-                        for (const cell of cells) {
-                            if (!used.has(cell)) problems.push(`${tag}: letter at ${cell} is in no word`);
-                        }
-                        const seen = new Set([cells[0]]);
-                        const queue = [cells[0]];
-                        while (queue.length) {
-                            const [r, c] = queue.pop().split(',').map(Number);
-                            for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-                                const nr = r + dr;
-                                const nc = c + dc;
-                                const k = `${nr},${nc}`;
-                                if (nr < 0 || nc < 0 || nr >= rows || nc >= cols) continue;
-                                if (grid[nr][nc] === null || seen.has(k)) continue;
-                                seen.add(k);
-                                queue.push(k);
-                            }
-                        }
-                        if (seen.size !== cells.length) problems.push(`${tag}: grid is in pieces`);
-
-                        // Numbering: reading order, 1..n, shared where an across
-                        // and a down entry start on the same cell.
-                        const starts = [...new Set(entries.map((e) => `${e.r},${e.c}`))].sort((a, b) => {
-                            const [ar, ac] = a.split(',').map(Number);
-                            const [br, bc] = b.split(',').map(Number);
-                            return ar - br || ac - bc;
-                        });
-                        starts.forEach((cell, i) => {
-                            const [r, c] = cell.split(',').map(Number);
-                            const here = entries.filter((e) => e.r === r && e.c === c);
-                            for (const e of here) {
-                                if (e.num !== i + 1) problems.push(`${tag}: ${e.answer} numbered ${e.num}, want ${i + 1}`);
-                            }
-                        });
-                    }
-                }
-                return problems;
-            });
-            expect(report).toEqual([]);
-        });
-
-        test('the words sit centred on the parchment', async ({ page }) => {
-            const off = await page.evaluate(() => {
-                const bad = [];
-                for (let level = 0; level < LEVELS.length; level++) {
-                    for (let seed = 1; seed <= 8; seed++) {
-                        const p = buildPuzzle(level, seed);
-                        let top = p.rows, bottom = -1, left = p.cols, right = -1;
-                        for (let r = 0; r < p.rows; r++) {
-                            for (let c = 0; c < p.cols; c++) {
-                                if (p.grid[r][c] === null) continue;
-                                top = Math.min(top, r); bottom = Math.max(bottom, r);
-                                left = Math.min(left, c); right = Math.max(right, c);
-                            }
-                        }
-                        const vert = Math.abs(top - (p.rows - 1 - bottom));
-                        const horz = Math.abs(left - (p.cols - 1 - right));
-                        if (vert > 1 || horz > 1) bad.push(`level ${level} seed ${seed}: ${vert},${horz}`);
-                    }
-                }
-                return bad;
-            });
-            expect(off).toEqual([]);
-        });
-
-        test('the same seed always builds the same scroll', async ({ page }) => {
-            const same = await page.evaluate(() => {
-                const a = buildPuzzle(1, 4242);
-                const b = buildPuzzle(1, 4242);
-                return JSON.stringify(a.entries) === JSON.stringify(b.entries);
-            });
-            expect(same).toBe(true);
-        });
-
-        test('the word bank is all Bible answers with clues, letters only', async ({ page }) => {
-            const bad = await page.evaluate(() =>
-                WORD_BANK.filter(
-                    ([answer, clueText]) =>
-                        !/^[A-Z]{3,9}$/.test(answer) || typeof clueText !== 'string' || clueText.length < 8
-                ).map(([a]) => a)
-            );
-            expect(bad).toEqual([]);
-            const dupes = await page.evaluate(() => {
-                const seen = new Set();
-                const out = [];
-                for (const [a] of WORD_BANK) {
-                    if (seen.has(a)) out.push(a);
-                    seen.add(a);
-                }
-                return out;
-            });
-            expect(dupes).toEqual([]);
-            const size = await page.evaluate(() => WORD_BANK.length);
-            expect(size).toBeGreaterThanOrEqual(60);
-        });
-    });
-
-    // -------------------------------------------------------------------
-    // Selecting cells and entries
-    // -------------------------------------------------------------------
-    test.describe('selection', () => {
-        test('clicking a letter cell selects it', async ({ page }) => {
-            const entries = await entryList(page);
-            const down = entries.find((e) => e.dir === 'down');
-            await clickCell(page, down.r + 1, down.c);
-            const s = await state(page);
-            expect(s.selection).toMatchObject({ r: down.r + 1, c: down.c });
-        });
-
-        test('clicking the selected cell again turns the direction', async ({ page }) => {
-            const entries = await entryList(page);
-            // A crossing cell: belongs to an across entry and a down entry.
-            const across = entries.filter((e) => e.dir === 'across');
-            const downs = entries.filter((e) => e.dir === 'down');
-            let crossing = null;
-            for (const a of across) {
-                for (let i = 0; i < a.len && !crossing; i++) {
-                    const c = a.c + i;
-                    const d = downs.find((d) => d.c === c && d.r <= a.r && d.r + d.len > a.r);
-                    if (d) crossing = { r: a.r, c };
-                }
-                if (crossing) break;
-            }
-            expect(crossing).not.toBeNull();
-            await clickCell(page, crossing.r, crossing.c);
-            const first = (await state(page)).selection.dir;
-            await clickCell(page, crossing.r, crossing.c);
-            const second = (await state(page)).selection.dir;
-            expect(second).not.toBe(first);
+        test('a click chooses a cell, and a second turns the direction, as Space does', async ({ page }) => {
+            const { r, c } = await crossing(page);
+            await page.evaluate(() => hopEntry(1));
+            await page.mouse.click(...await at(page, r, c));
+            const first = await chosen(page);
+            expect([first.r, first.c]).toEqual([r, c]);
+            await page.mouse.click(...await at(page, r, c));
+            expect((await chosen(page)).dir).not.toBe(first.dir);
             await page.keyboard.press('Space');
-            expect((await state(page)).selection.dir).toBe(first);
+            expect((await chosen(page)).dir).toBe(first.dir);
         });
 
-        test('clicking a clue jumps to the start of that entry', async ({ page }) => {
-            const entries = await entryList(page);
-            const target = entries[entries.length - 1];
-            await clue(page, target.dir, target.num).click();
-            expect((await state(page)).selection).toMatchObject({
-                r: target.r,
-                c: target.c,
-                dir: target.dir,
-            });
-            await expect(page.locator('#current-clue')).toContainText(String(target.num));
-            await expect(clue(page, target.dir, target.num)).toHaveClass(/active/);
-        });
-
-        test('arrow keys move the selection over letter cells', async ({ page }) => {
-            const entries = await entryList(page);
-            const across = entries.find((e) => e.dir === 'across' && e.len >= 3);
-            await clue(page, 'across', across.num).click();
-            await page.keyboard.press('ArrowRight');
-            expect((await state(page)).selection).toMatchObject({ r: across.r, c: across.c + 1 });
-            await page.keyboard.press('ArrowLeft');
-            expect((await state(page)).selection).toMatchObject({ r: across.r, c: across.c });
-        });
-
-        test('Tab moves to the next entry and Shift+Tab back', async ({ page }) => {
-            const entries = await entryList(page);
-            const order = [...entries].sort((a, b) => a.num - b.num || (a.dir === 'across' ? -1 : 1));
-            await clue(page, order[0].dir, order[0].num).click();
-            await page.keyboard.press('Tab');
-            expect((await state(page)).selection).toMatchObject({
-                r: order[1].r,
-                c: order[1].c,
-                dir: order[1].dir,
-            });
-            await page.keyboard.press('Shift+Tab');
-            expect((await state(page)).selection).toMatchObject({
-                r: order[0].r,
-                c: order[0].c,
-                dir: order[0].dir,
-            });
-        });
-
-        test('Escape clears the selection', async ({ page }) => {
-            await page.keyboard.press('Escape');
-            expect((await state(page)).selection).toBeNull();
-            await expect(page.locator('#current-clue')).toContainText('clue');
-        });
-
-        test('clicking blank parchment does not select anything', async ({ page }) => {
+        test('a click on bare desk does nothing', async ({ page }) => {
             const blank = await page.evaluate(() => {
-                for (let r = 0; r < puzzle.rows; r++) {
-                    for (let c = 0; c < puzzle.cols; c++) {
-                        if (puzzle.grid[r][c] === null) return { r, c };
-                    }
-                }
+                const { top, left, height, width } = puzzle.bounds;
+                for (let r = top; r < top + height; r++) for (let c = left; c < left + width; c++) if (!puzzle.grid[r][c]) return [r, c];
                 return null;
             });
-            expect(blank).not.toBeNull();
-            const before = (await state(page)).selection;
-            await clickCell(page, blank.r, blank.c);
-            expect((await state(page)).selection).toEqual(before);
+            const before = await chosen(page);
+            await page.mouse.click(...await at(page, ...blank));
+            expect(await chosen(page)).toEqual(before);
+        });
+
+        test('a clue goes to the start of its word', async ({ page }) => {
+            const e = (await entryList(page)).at(-1);
+            await clue(page, e).click();
+            expect(await chosen(page)).toEqual({ r: e.r, c: e.c, dir: e.dir });
+            await expect(clue(page, e)).toHaveClass(/active/);
+            await expect(page.locator('.clue.active')).toHaveCount(1);
+            await expect(page.locator('#canvas')).toBeFocused();
+        });
+
+        test('Tab and Shift+Tab, and the arrows beside the clue, go from word to word', async ({ page }) => {
+            const entries = await entryList(page);
+            const here = async () => { const s = await chosen(page); return entries.findIndex((e) => e.r === s.r && e.c === s.c && e.dir === s.dir); };
+            await page.keyboard.press('Tab');
+            expect(await here()).toBe(1);
+            await page.keyboard.press('Shift+Tab');
+            expect(await here()).toBe(0);
+            await page.locator('#btn-clue-prev').click();
+            expect(await here()).toBe(entries.length - 1);
+            await page.locator('#btn-clue-next').click();
+            expect(await here()).toBe(0);
+            await page.locator('#btn-clue-prev').click();
+            expect(await here()).toBe(entries.length - 1);
+        });
+
+        test('arrows go from cell to cell, over bare desk, and stop at the edge', async ({ page }) => {
+            const e = (await entryList(page)).find((x) => x.dir === 'across');
+            await clue(page, e).click();
+            await page.keyboard.press('ArrowRight');
+            expect(await chosen(page)).toMatchObject({ r: e.r, c: e.c + 1 });
+            await page.keyboard.press('ArrowLeft');
+            expect(await chosen(page)).toMatchObject({ r: e.r, c: e.c });
+            for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowLeft');
+            const leftmost = await page.evaluate((r) => puzzle.grid[r].findIndex(Boolean), e.r);
+            expect(await chosen(page)).toMatchObject({ r: e.r, c: leftmost });
         });
     });
 
-    // -------------------------------------------------------------------
-    // Writing letters
-    // -------------------------------------------------------------------
-    test.describe('writing letters', () => {
-        test('typing fills the entry and stops at its end', async ({ page }) => {
-            const entries = await entryList(page);
-            const e = entries.find((x) => x.dir === 'across');
-            await clue(page, 'across', e.num).click();
-            await page.keyboard.type(e.answer + 'ZZZ');
-            const read = await page.evaluate(
-                ([r, c, len]) => Array.from({ length: len }, (_, i) => letters[r][c + i]).join(''),
-                [e.r, e.c, e.len]
-            );
-            expect(read).toBe(e.answer);
-            expect((await state(page)).selection).toMatchObject({ r: e.r, c: e.c + e.len - 1 });
+    test.describe('writing', () => {
+        test.beforeEach(({ page }) => start(page));
+
+        test('letters go along the word and stop at its end', async ({ page }) => {
+            const e = (await entryList(page))[0];
+            await page.keyboard.type(`${e.answer.toLowerCase()}zz`);
+            expect(await read(page, e)).toBe(e.answer);
+            await expect(page.locator('#words')).toHaveText('1/8');
+            await expect(page.locator('#status')).toContainText('7 to go');
+            await expect(clue(page, e)).toHaveClass(/done/);
         });
 
-        test('lower case is written as capitals and non-letters are ignored', async ({ page }) => {
-            const entries = await entryList(page);
-            const e = entries.find((x) => x.dir === 'across' && x.len >= 3);
-            await clue(page, 'across', e.num).click();
-            await page.keyboard.type('a4-b');
-            const read = await page.evaluate(
-                ([r, c]) => [letters[r][c], letters[r][c + 1]].join(''),
-                [e.r, e.c]
-            );
-            expect(read).toBe('AB');
+        test('only letters are written, and never with Ctrl', async ({ page }) => {
+            const [e] = await entryList(page);
+            await page.keyboard.type('4-é');
+            await page.keyboard.press('Control+a');
+            expect(await read(page, e)).toBe('-'.repeat(e.len));
         });
 
-        test('Backspace clears a letter and steps back', async ({ page }) => {
-            const entries = await entryList(page);
-            const e = entries.find((x) => x.dir === 'across' && x.len >= 3);
-            await clue(page, 'across', e.num).click();
-            await page.keyboard.type('XY');
-            await page.keyboard.press('Backspace');   // clears the cell under the cursor
-            await page.keyboard.press('Backspace');   // steps back and clears
-            const read = await page.evaluate(
-                ([r, c]) => [letters[r][c], letters[r][c + 1], letters[r][c + 2]].join('-'),
-                [e.r, e.c]
-            );
-            expect(read).toBe('--');
-            expect((await state(page)).selection).toMatchObject({ r: e.r, c: e.c });
+        test('a key held down writes one letter', async ({ page }) => {
+            const [e] = await entryList(page);
+            for (let i = 0; i < 4; i++) await page.keyboard.down('q');
+            expect(await read(page, e)).toBe(`Q${'-'.repeat(e.len - 1)}`);
         });
 
-        test('a letter written in a crossing shows in both entries and the HUD counts it', async ({ page }) => {
-            const entries = await entryList(page);
-            const across = entries.find((e) => e.dir === 'across');
-            await clue(page, 'across', across.num).click();
-            await page.keyboard.type(across.answer);
-            await expect(page.locator('#words')).toHaveText(new RegExp(`^1 / ${entries.length}$`));
-            const filled = await page.evaluate(() => letters.flat().filter(Boolean).length);
-            expect(filled).toBe(across.len);
-            await expect(page.locator('#filled')).toContainText(`${across.len} / `);
-            // A down entry crossing it now shows the shared letter.
-            const down = entries.find(
-                (d) => d.dir === 'down' && d.c >= across.c && d.c < across.c + across.len
-                    && d.r <= across.r && d.r + d.len > across.r
-            );
-            if (down) {
-                const shared = await page.evaluate(([r, c]) => letters[r][c], [across.r, down.c]);
-                expect(shared).toBe(across.answer[down.c - across.c]);
-            }
+        test('Backspace rubs out the letter it is on, and then the one before', async ({ page }) => {
+            const [e] = await entryList(page);
+            await page.keyboard.type('QX');
+            await page.keyboard.press('Backspace');
+            expect(await read(page, e)).toBe(`Q${'-'.repeat(e.len - 1)}`);
+            await page.keyboard.press('Backspace');
+            expect(await read(page, e)).toBe('-'.repeat(e.len));
+            expect(await chosen(page)).toEqual({ r: e.r, c: e.c, dir: e.dir });
         });
 
-        test('the on-screen keyboard writes letters too', async ({ page }) => {
-            const entries = await entryList(page);
-            const e = entries.find((x) => x.dir === 'across' && x.len >= 3);
-            await clue(page, 'across', e.num).click();
-            for (const ch of e.answer.slice(0, 3)) {
-                await page.locator(`#keyboard .key[data-key="${ch}"]`).click();
-            }
-            const read = await page.evaluate(
-                ([r, c]) => [letters[r][c], letters[r][c + 1], letters[r][c + 2]].join(''),
-                [e.r, e.c]
-            );
-            expect(read).toBe(e.answer.slice(0, 3));
+        test('the keys on the screen write and rub out', async ({ page }) => {
+            const [e] = await entryList(page);
+            const keys = await page.locator('#keyboard .key').evaluateAll((els) => els.map((el) => el.dataset.key));
+            expect(keys.sort()).toEqual([...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'back']);
+            for (const ch of e.answer.slice(0, 2)) await page.locator(`.key[data-key="${ch}"]`).click();
+            expect(await read(page, e)).toBe(e.answer.slice(0, 2).padEnd(e.len, '-'));
+            await page.locator('.key[data-key="back"]').click();
+            expect(await read(page, e)).toBe(e.answer[0].padEnd(e.len, '-'));
         });
 
-        test('the on-screen rub-out key clears a letter', async ({ page }) => {
-            const entries = await entryList(page);
-            const e = entries.find((x) => x.dir === 'across' && x.len >= 3);
-            await clue(page, 'across', e.num).click();
-            await page.keyboard.type('AB');
-            await page.locator('#keyboard .key[data-key="back"]').click();
-            const read = await page.evaluate(
-                ([r, c]) => [letters[r][c], letters[r][c + 1]].join('-'),
-                [e.r, e.c]
-            );
-            expect(read).toBe('A-');
-        });
-
-        test('the on-screen keyboard offers every letter of the alphabet', async ({ page }) => {
-            const keys = await page
-                .locator('#keyboard .key')
-                .evaluateAll((els) => els.map((el) => el.dataset.key));
-            const alphabet = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
-            expect(keys.filter((k) => k !== 'back').sort()).toEqual(alphabet);
-            expect(keys).toContain('back');
-        });
-
-        test('finishing a word is called out in the status line', async ({ page }) => {
-            const entries = await entryList(page);
-            const e = entries.find((x) => x.dir === 'across');
-            await clue(page, 'across', e.num).click();
-            await page.keyboard.type(e.answer.slice(0, -1));
-            await expect(page.locator('#status')).not.toHaveClass(/good/);
-            await page.keyboard.type(e.answer.slice(-1));
-            await expect(page.locator('#status')).toHaveClass(/good/);
-            await expect(page.locator('#status')).toContainText('word');
-        });
-
-        test('a finished entry is marked done in the clue list', async ({ page }) => {
-            const entries = await entryList(page);
-            const e = entries.find((x) => x.dir === 'across');
-            await clue(page, 'across', e.num).click();
-            await page.keyboard.type(e.answer);
-            await expect(clue(page, 'across', e.num)).toHaveClass(/done/);
+        test('a full scroll with a mistake on it says so', async ({ page }) => {
+            await solve(page, 1);
+            const ch = await page.evaluate(() => puzzle.grid[selection.r][selection.c]);
+            await page.keyboard.press(notThe(ch));
+            await expect(page.locator('#status')).toContainText('something is not right');
+            expect(await page.evaluate(() => state)).toBe('playing');
         });
     });
 
-    // -------------------------------------------------------------------
-    // Check and Reveal Letter
-    // -------------------------------------------------------------------
-    test.describe('check and hints', () => {
-        test('Check counts the wrong letters without fixing them', async ({ page }) => {
-            const entries = await entryList(page);
-            const e = entries.find((x) => x.dir === 'across' && x.len >= 3);
-            await clue(page, 'across', e.num).click();
-            const wrong = e.answer[0] === 'Q' ? 'Z' : 'Q';
-            await page.keyboard.type(wrong);
+    test.describe('check, reveal, clear and new', () => {
+        test.beforeEach(({ page }) => start(page));
+
+        test('Check marks wrong letters until they are changed, and mends nothing', async ({ page }) => {
+            const [e] = await entryList(page);
+            const wrong = notThe(e.answer[0]);
+            await page.keyboard.press('Enter');
+            await expect(page.locator('#status')).toContainText('Nothing is written');
+            await page.keyboard.type(wrong + e.answer[1]);
             await page.locator('#btn-check').click();
-            await expect(page.locator('#status')).toContainText('1');
-            await expect(page.locator('#status')).toHaveClass(/bad/);
-            expect(await page.evaluate(([r, c]) => letters[r][c], [e.r, e.c])).toBe(wrong);
+            await expect(page.locator('#status')).toContainText('1 letter is not right');
+            expect(await page.evaluate(() => [...wrong].length)).toBe(1);
+            expect((await read(page, e)).slice(0, 2)).toBe(wrong + e.answer[1]);
+            await clue(page, e).click();
+            await page.keyboard.type(e.answer[0]);
+            expect(await page.evaluate(() => [...wrong].length)).toBe(0);
+            await page.keyboard.press('Enter');
+            await expect(page.locator('#status')).toContainText('right so far');
         });
 
-        test('Check is encouraging when everything written so far is right', async ({ page }) => {
-            const entries = await entryList(page);
-            const e = entries.find((x) => x.dir === 'across');
-            await clue(page, 'across', e.num).click();
-            await page.keyboard.type(e.answer);
-            await page.locator('#btn-check').click();
-            await expect(page.locator('#status')).toHaveClass(/good/);
+        test('Check costs care for each mistake it finds, but not twice for the same one', async ({ page }) => {
+            const [e] = await entryList(page);
+            await page.keyboard.type(notThe(e.answer[0]));
+            for (let i = 0; i < 3; i++) await page.keyboard.press('Enter');
+            expect(await page.evaluate(() => mistakes)).toBe(1);
         });
 
-        test('Reveal Letter writes the right letter and counts a hint', async ({ page }) => {
-            const entries = await entryList(page);
-            const e = entries.find((x) => x.dir === 'across');
-            await clue(page, 'across', e.num).click();
-            await page.locator('#btn-hint').click();
-            expect(await page.evaluate(([r, c]) => letters[r][c], [e.r, e.c])).toBe(e.answer[0]);
-            await expect(page.locator('#hints')).toHaveText('1');
+        test('Reveal writes the right letter for good', async ({ page }) => {
+            const [e] = await entryList(page);
+            await page.locator('#btn-reveal').click();
+            expect((await read(page, e))[0]).toBe(e.answer[0]);
+            await expect(page.locator('#revealed')).toHaveText('1');
+            await clue(page, e).click();
+            await page.keyboard.press('Backspace');
+            await page.keyboard.type(notThe(e.answer[0]) + e.answer[1]);
+            expect((await read(page, e)).slice(0, 2)).toBe(e.answer.slice(0, 2));
         });
 
-        test('Reveal Letter needs a selected cell', async ({ page }) => {
+        test('Reveal goes on to the next letter needed, and is free when there is none', async ({ page }) => {
+            const [e] = await entryList(page);
+            for (let i = 0; i < e.len + 2; i++) await page.keyboard.press('?');
+            expect(await read(page, e)).toBe(e.answer);
+            await expect(page.locator('#revealed')).toHaveText(String(e.len));
+            await expect(page.locator('#status')).toContainText('right already');
+        });
+
+        test('Clear asks first, and keeps the revealed letters', async ({ page }) => {
+            const [e] = await entryList(page);
+            await page.keyboard.press('?');
+            await page.keyboard.type(`${e.answer[1]}`);
+            await page.locator('#btn-clear').click();
+            expect((await read(page, e)).slice(0, 2)).toBe(e.answer.slice(0, 2));
+            await expect(page.locator('#status')).toContainText('again');
+            await page.locator('#btn-clear').click();
+            expect(await read(page, e)).toBe(e.answer[0].padEnd(e.len, '-'));
+            await expect(page.locator('#revealed')).toHaveText('1');
+        });
+
+        test('a double click is not an answer to the question', async ({ page }) => {
+            const [e] = await entryList(page);
+            await page.keyboard.type('Q');
+            for (const id of ['#btn-clear', '#btn-new-scroll']) await page.locator(id).dblclick();
+            expect(await read(page, e)).toBe('Q'.padEnd(e.len, '-'));
+        });
+
+        test('New asks first if letters have been revealed', async ({ page }) => {
+            const before = await entryList(page);
+            await page.keyboard.press('?');
+            await page.locator('#btn-new-scroll').click();
+            expect(await entryList(page)).toEqual(before);
+        });
+
+        test('anything else done after Clear asks takes the question back', async ({ page }) => {
+            const [e] = await entryList(page);
+            await page.keyboard.type('Q');
+            await page.locator('#btn-clear').click();
+            await page.keyboard.type('X');
+            await page.locator('#btn-clear').click();
+            expect((await read(page, e)).slice(0, 2)).toBe('QX');
+        });
+
+        test('New gives another scroll of the same kind, asking first if this one is begun', async ({ page }) => {
+            const before = await entryList(page);
+            await page.locator('#btn-new-scroll').click();
+            const second = await entryList(page);
+            expect(second).not.toEqual(before);
+            expect(second).toHaveLength(8);
+            await page.keyboard.type('Q');
+            await page.locator('#btn-new-scroll').click();
+            expect(await entryList(page)).toEqual(second);
+            await page.locator('#btn-new-scroll').click();
+            expect(await entryList(page)).not.toEqual(second);
+            expect(await page.evaluate(() => letters.flat().join(''))).toBe('');
+        });
+    });
+
+    test.describe('keys and the screen reader', () => {
+        test.beforeEach(({ page }) => start(page));
+
+        test('the cell, its clue and what was done are read out', async ({ page }) => {
+            const [e] = await entryList(page);
+            const live = page.locator('#live');
+            await expect(live).toHaveText(`${e.num} ${e.dir}: ${e.clue} (${e.len}). Letter 1 of ${e.len}, empty.`);
+            await page.keyboard.press('?');
+            await expect(live).toContainText('A letter from the scribe');
+            await clue(page, e).click();
+            await expect(live).toContainText(`Letter 1 of ${e.len}, ${e.answer[0]}, revealed.`);
+        });
+
+        test('Escape opens the menu and the journey goes on from there', async ({ page }) => {
+            const [e] = await entryList(page);
+            await page.keyboard.type('Q');
             await page.keyboard.press('Escape');
-            await page.locator('#btn-hint').click();
-            await expect(page.locator('#hints')).toHaveText('0');
-            await expect(page.locator('#status')).toHaveClass(/bad/);
+            await expect(page.locator('#btn-start')).toHaveText('Continue');
+            await page.keyboard.type('x');
+            await page.keyboard.press('Enter');
+            expect(await read(page, e)).toBe('Q'.padEnd(e.len, '-'));
+            await expect(page.locator('#canvas')).toBeFocused();
+        });
+
+        test('Tab leaves the grid after the last word, so that every button can be reached', async ({ page }) => {
+            const reached = new Set();
+            for (let i = 0; i < 70; i++) {
+                await page.keyboard.press('Tab');
+                reached.add(await page.evaluate(() => document.activeElement.id));
+            }
+            for (const id of ['btn-check', 'btn-reveal', 'btn-clear', 'btn-new-scroll', 'btn-menu']) expect([...reached]).toContain(id);
+        });
+
+        test('Tab goes on through the buttons once one has the focus', async ({ page }) => {
+            await page.locator('#btn-check').focus();
+            const before = await chosen(page);
+            await page.keyboard.press('Tab');
+            await expect(page.locator('#btn-reveal')).toBeFocused();
+            await page.keyboard.press('Space');
+            await expect(page.locator('#revealed')).toHaveText('1');
+            expect((await chosen(page)).dir).toBe(before.dir);
+        });
+
+        test('a key pressed early does nothing to the card that opens', async ({ page }) => {
+            await solve(page, 1);
+            const ch = await page.evaluate(() => puzzle.grid[selection.r][selection.c]);
+            await page.keyboard.press(ch);
+            await page.keyboard.press('Enter');
+            expect(await page.evaluate(() => state)).toBe('cleared');
+            await expect(page.locator('#overlay-title')).toBeVisible();
         });
     });
 
-    // -------------------------------------------------------------------
-    // Reset, new scroll, levels
-    // -------------------------------------------------------------------
-    test.describe('reset, new scroll and levels', () => {
-        test('Reset empties the grid but keeps the same scroll', async ({ page }) => {
-            const before = await state(page);
-            const entries = await entryList(page);
-            const e = entries[0];
-            await clue(page, e.dir, e.num).click();
-            await page.keyboard.type(e.answer);
-            await page.locator('#btn-reset').click();
-            const after = await state(page);
-            expect(after.seed).toBe(before.seed);
-            expect(after.letters.join('')).toMatch(/^[|]*$/);
-            await expect(page.locator('#words')).toHaveText(`0 / ${before.count}`);
+    test.describe('the screen', () => {
+        test('wrong, revealed and chosen are told by shape as well as colour', async ({ page }) => {
+            await start(page);
+            const strokes = () => page.evaluate(() => {
+                let n = 0;
+                const real = ctx.lineTo;
+                ctx.lineTo = (...a) => { n++; return real.apply(ctx, a); };
+                draw();
+                ctx.lineTo = real;
+                return n;
+            });
+            const plain = await strokes();
+            await page.evaluate(() => { writeLetter(puzzle.grid[selection.r][selection.c] === 'Q' ? 'X' : 'Q'); check(); });
+            expect(await strokes()).toBeGreaterThan(plain);
         });
 
-        test('New Scroll builds a different scroll on an empty grid', async ({ page }) => {
-            const before = await state(page);
-            const beforeEntries = await entryList(page);
-            await page.locator('#btn-new').click();
-            const after = await state(page);
-            const afterEntries = await entryList(page);
-            expect(after.seed).not.toBe(before.seed);
-            expect(JSON.stringify(afterEntries)).not.toBe(JSON.stringify(beforeEntries));
-            expect(after.letters.join('')).toMatch(/^[|]*$/);
-            expect(after.hints).toBe(0);
+        test('everything fits any window without scrolling, and every cell can be reached', async ({ page }) => {
+            await start(page, 12);
+            for (const [width, height] of [[1920, 1080], [1280, 720], [1024, 768], [800, 600], [768, 1024], [390, 664], [360, 640], [320, 480], [640, 360], [568, 320], [280, 653], [412, 400]]) {
+                await page.setViewportSize({ width, height });
+                await page.waitForTimeout(60);
+                const where = `${width}×${height}`;
+                const fit = await page.evaluate(() => {
+                    const doc = document.documentElement;
+                    const out = [canvas, ...document.querySelectorAll('#play button, .hud strong, #clue-text')]
+                        .filter((el) => el.offsetWidth && !el.closest('#clues'))
+                        .filter((el) => { const b = el.getBoundingClientRect(); return b.top < -0.5 || b.left < -0.5 || b.bottom > innerHeight + 0.5 || b.right > innerWidth + 0.5; });
+                    return {
+                        scrolls: doc.scrollHeight > doc.clientHeight || doc.scrollWidth > doc.clientWidth,
+                        out: out.map((el) => el.id || el.textContent),
+                        cell: cellCentre(1, 1).x - cellCentre(1, 0).x,
+                        clipped: byId('clue-text').scrollHeight > byId('clue-text').clientHeight + 1,
+                    };
+                });
+                expect(fit, where).toMatchObject({ scrolls: false, out: [], clipped: false });
+                expect(fit.cell, where).toBeGreaterThanOrEqual(28);
+                // Each word comes into view as it is chosen, and a click finds its first cell.
+                for (const e of await entryList(page)) {
+                    await page.evaluate(({ r, c, dir }) => go(() => select(r, c, dir)), e);
+                    const [x, y] = await at(page, e.r, e.c);
+                    const box = await page.locator('#canvas').boundingBox();
+                    expect(x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height, `${e.answer} at ${where}`).toBe(true);
+                }
+            }
         });
 
-        test('the level buttons switch scroll size', async ({ page }) => {
-            await page.locator('.level-btn[data-level="2"]').click();
-            const s = await state(page);
-            expect(s.cols).toBe(13);
-            expect(s.rows).toBe(13);
-            await expect(page.locator('#level-label')).toHaveText('Great scroll');
-            await expect(page.locator('.level-btn[data-level="2"]')).toHaveClass(/active/);
-            await expect(page.locator('.level-btn[data-level="0"]')).not.toHaveClass(/active/);
-            const min = await page.evaluate(() => LEVELS[2].minWords);
-            expect(s.count).toBeGreaterThanOrEqual(min);
-        });
-    });
-
-    // -------------------------------------------------------------------
-    // Finishing the scroll
-    // -------------------------------------------------------------------
-    test.describe('finishing', () => {
-        test('filling every entry finishes the scroll', async ({ page }) => {
-            await solveScroll(page);
-            const s = await state(page);
-            expect(s.solved).toBe(true);
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText('scroll');
-            await expect(page.locator('#words')).toHaveText(`${s.count} / ${s.count}`);
-            expect(errors).toEqual([]);
+        test('the line round the scroll covers none of it', async ({ page }) => {
+            await start(page, 9);
+            await page.keyboard.press('Tab');
+            const [gap, line] = await page.evaluate(() => {
+                const [inner, outer] = [canvas, byId('stage')].map((el) => el.getBoundingClientRect());
+                const { outlineOffset, outlineWidth } = getComputedStyle(canvas);
+                return [Math.min(inner.top - outer.top, inner.left - outer.left), [parseFloat(outlineOffset), parseFloat(outlineWidth)]];
+            });
+            expect(line[0]).toBeGreaterThanOrEqual(0);
+            expect(gap).toBeGreaterThanOrEqual(line[0] + line[1]);
         });
 
-        test('a finished scroll ignores further typing', async ({ page }) => {
-            await solveScroll(page);
-            const before = (await state(page)).letters;
-            await page.keyboard.type('QQQQ');
-            expect((await state(page)).letters).toEqual(before);
+        test('the list of clues closes if the window grows to have it always there', async ({ page }) => {
+            await page.setViewportSize({ width: 768, height: 1024 });
+            await start(page);
+            const [e] = await entryList(page);
+            await page.locator('#btn-clues').click();
+            await page.keyboard.type('Q');
+            expect(await read(page, e)).toBe('-'.repeat(e.len));
+            for (let i = 0; i < 30; i++) {
+                await page.keyboard.press('Tab');
+                expect(await page.evaluate(() => Boolean(document.activeElement.closest('.foot, .hud, #stage')))).toBe(false);
+            }
+            await page.setViewportSize({ width: 1024, height: 768 });
+            await expect(page.locator('#play')).not.toHaveClass(/listing/);
+            await page.keyboard.type('Q');
+            expect((await read(page, e))[0]).toBe('Q');
         });
 
-        test('the overlay button moves on to the next scroll', async ({ page }) => {
-            await solveScroll(page);
-            await page.locator('#btn-next').click();
-            const s = await state(page);
-            expect(s.level).toBe(1);
-            expect(s.cols).toBe(11);
-            expect(s.solved).toBe(false);
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-            await expect(page.locator('#level-label')).toHaveText('Long scroll');
+        test('Escape closes the list of clues before it opens the menu', async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 664 });
+            await start(page);
+            await page.locator('#btn-clues').click();
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#clues')).toBeHidden();
+            await expect(page.locator('#canvas')).toBeFocused();
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#overlay')).toBeVisible();
+        });
+
+        test('the longest clue fits its line on the narrowest phones', async ({ page }) => {
+            await start(page);
+            for (const [width, height] of [[320, 480], [360, 640], [375, 667], [390, 664], [568, 320], [280, 653]]) {
+                await page.setViewportSize({ width, height });
+                const clipped = await page.evaluate(() => WORD_BANK.filter(([answer, text]) => {
+                    byId('clue-text').textContent = `20 across: ${text} (${answer.length})`;
+                    return byId('clue-text').scrollHeight > byId('clue-text').clientHeight + 1;
+                }).map(([answer]) => answer));
+                expect(clipped, `${width}×${height}`).toEqual([]);
+            }
+        });
+
+        test('no cell moves from under the finger that taps it', async ({ page }) => {
+            await page.setViewportSize({ width: 320, height: 568 });
+            await start(page, 12);
+            await page.waitForTimeout(60);
+            const cells = await page.evaluate(() => letterCells().filter(({ r, c }) => entryAt(r, c, 'across') && entryAt(r, c, 'down')));
+            for (const { r, c } of cells) {
+                await page.evaluate(([row, col]) => { panTo(row - view.rows + 1, col - view.cols + 1); draw(); }, [r, c]);
+                const [x, y] = await at(page, r, c);
+                await page.mouse.click(x, y);
+                const { dir } = await chosen(page);
+                await page.mouse.click(x, y);
+                expect(await chosen(page)).toEqual({ r, c, dir: dir === 'across' ? 'down' : 'across' });
+            }
+        });
+
+        test('a drag moves a grid that is larger than its window, and chooses nothing', async ({ page }) => {
+            await start(page, 12);
+            await page.setViewportSize({ width: 320, height: 480 });
+            await page.waitForTimeout(60);
+            await page.evaluate(() => go(() => hopEntry(-1)));
+            const before = await chosen(page);
+            const from = await page.evaluate(() => ({ ...view }));
+            expect(from.rows).toBeLessThan(await page.evaluate(() => puzzle.bounds.height));
+            const box = await page.locator('#canvas').boundingBox();
+            await page.mouse.move(box.x + 100, box.y + 20);
+            await page.mouse.down();
+            await page.mouse.move(box.x + 100, box.y + 140, { steps: 6 });
+            await page.mouse.up();
+            const to = await page.evaluate(() => ({ ...view }));
+            expect(to.top).toBeLessThan(from.top);
+            expect(await chosen(page)).toEqual(before);
+        });
+
+        test('the picture is as sharp as the screen', async ({ page }) => {
+            await start(page);
+            const cdp = await page.context().newCDPSession(page);
+            await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 2, mobile: false });
+            await page.evaluate(() => go(() => writeLetter('Q')));
+            await expect.poll(() => page.evaluate(() => canvas.width / canvas.clientWidth)).toBeCloseTo(2, 1);
         });
     });
 });
