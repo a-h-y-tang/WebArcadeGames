@@ -216,7 +216,7 @@ function showResult(sudden) {
         title: won ? 'The ark is finished!' : 'The timber missed',
         verse: won ? '“I do set my bow in the cloud, and it shall be for a token of a covenant between me and the earth.” Genesis 9:13' : '',
         score: `${score} ${score === 1 ? 'point' : 'points'}`,
-        sub: won ? '' : `You came to ${stageTitle(stage)}, with ${laidCount()} of ${STAGES[stage].target} timbers laid.`,
+        sub: won ? '' : `You came to stage ${stage + 1}, with ${laidCount()} of ${STAGES[stage].target} timbers laid.`,
         form: top,
         table: !top && loadScores().length > 0,
         sudden,

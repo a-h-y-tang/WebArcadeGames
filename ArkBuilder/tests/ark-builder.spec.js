@@ -228,6 +228,7 @@ test.describe('the end of a game', () => {
         await page.clock.runFor(2000);
         await expect(page.locator('#overlay-title')).toContainText(/missed/i);
         await expect(page.locator('#overlay-score')).toHaveText('4 points');
+        await expect(page.locator('#overlay-sub')).toHaveText('You came to stage 1, with 2 of 8 timbers laid.');
     });
 
     test('a top five score is saved with a name, which is remembered', async ({ page }) => {
