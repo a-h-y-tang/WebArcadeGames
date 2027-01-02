@@ -1,106 +1,129 @@
-# Sliding Puzzle — Design Document
+# Pitch the Camp: design
 
-## Game Concept
+## Concept
 
-The 15-puzzle: a 4×4 grid holds fifteen numbered tiles and one empty space.
-Tiles adjacent to the gap can slide into it. By sliding tiles one at a time the
-player rearranges a scrambled board back into numerical order (1–15 reading
-left-to-right, top-to-bottom) with the empty space in the bottom-right corner.
-The goal is to solve it in as few moves as possible.
+A sliding-tile puzzle on camps of different shapes. The tiles are the tents of the
+tribes, and the tabernacle and some rocks stand still among them.
 
-## Board Model
+The game was Sliding Puzzle: one 4×4 board, numbers only, and one saved record. The
+rules and the controls are the same. The theme, the twelve camps, Hobab, the saved
+journey and the high scores are new. The folder and the `sliding-puzzle-` storage
+keys keep the old name so that links still work. The plain numbered square board is
+still in the collection, as the classic boards of [Story Mosaic](../FifteenPuzzle/).
 
-The board is a flat array `tiles` of length `SIZE² ` (SIZE = 4, so 16 cells).
-Each entry is the number printed on that cell; the value **0** represents the
-empty space. A cell's grid position maps to the array index as
-`index = row * SIZE + col`, so:
+## Files
 
-```
-index:  0  1  2  3
-        4  5  6  7
-        8  9 10 11
-       12 13 14 15
-```
+| File | What it holds |
+|---|---|
+| `camps.js` | the tents, and each camp's name, verse and plan |
+| `board.js` | the rules of sliding and the solver; keeps no state |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the journey: all state, moves and points |
+| `draw.js` | the picture; reads state, never changes it |
+| `ui.js` | figures, menus, input, fitting the screen, the frame loop |
 
-The **solved / goal** state is `[1, 2, …, 15, 0]` — the numbers in order with
-the blank last. `isSolved()` is a straight array comparison against this goal.
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `showScreen`, `hideOverlay` and `updateHud` in `ui.js`, and
+`showSlide` and `redraw` in `draw.js`.
 
-## Moving Tiles
+## Mechanics
 
-A single public function, `moveTile(index)`, drives all movement. It only does
-something when the clicked/targeted tile shares a **row or column** with the
-blank:
+**Board.** A flat array of cells: a tent's number, `GAP` or `WALL`. `makeCamp()`
+works out the finished board, each cell's neighbours, and how far every cell is from
+each tent's place.
 
-- **Same row or column** → every tile between the target and the blank slides
-  one step toward the blank, and the blank ends up where the target was. This
-  is the classic behaviour where clicking a tile three cells away from the gap
-  slides all three tiles at once.
-- **Otherwise** → no move.
+**Mixing.** A camp starts finished and is mixed with random slides, so it can always
+be put right. One that Hobab can finish in under four moves is mixed again.
 
-Each successful `moveTile` call counts as **one move**, regardless of how many
-tiles physically slid, so a move maps one-to-one to a player action.
+**Moves.** One push of a line is one move. The arrow keys push one tent at a time,
+so filling the gap the last push left, in the same direction, does not count again.
+Otherwise the keys would cost more than the mouse.
 
-Keyboard input is expressed in the same terms. An arrow key slides the single
-tile neighbouring the blank in that direction into the gap:
+**Several gaps.** A click sends a tent to the nearest gap in line. The arrow keys
+fill the active gap; an arrow towards another gap, or `G`, makes that one active.
 
-| Key | Tile that slides |
-|-----|------------------|
-| ↑ / W | the tile **below** the blank moves up |
-| ↓ / S | the tile **above** the blank moves down |
-| ← / A | the tile to the **right** of the blank moves left |
-| → / D | the tile to the **left** of the blank moves right |
+**Points.** Camp *n* is worth 100 × *n*, times aim ÷ moves, between a quarter and
+the whole. The most a journey can pay is 7800.
 
-(The arrow points in the direction the tile travels.) Internally each arrow
-resolves to the neighbouring tile's index and calls `moveTile`, so keyboard and
-click movement share exactly one code path.
+**States.** `idle`, `playing`, `paused`, `cleared` (between camps) and `over`, with
+`won` for the twelfth camp.
 
-## Shuffling (always solvable)
+## Hobab
 
-Only half of all tile permutations are reachable from the solved state, so a
-naive random shuffle would sometimes produce an **unsolvable** board. To
-guarantee solvability, `newGame()` starts from the solved board and applies a
-few hundred random *legal slides*. Because every move is reversible, the result
-is always solvable, and the loop keeps going until the board differs from the
-goal so the player never starts on an already-solved puzzle.
+In Numbers 10:31 Moses asks Hobab to stay, "forasmuch as thou knowest how we are to
+encamp in the wilderness, and thou mayest be to us instead of eyes."
 
-## State Machine
+`solve()` is a beam search. It goes forward one push at a time and keeps the 300
+boards whose tents have the fewest steps left. If that fails it tries again with
+1500 and then 6000. The answer is short, but not always the shortest, so a player
+can beat the aim.
 
-`state` is either `playing` or `won`. Reaching the goal flips `state` to `won`,
-shows the win overlay, and — if the solve used fewer moves than the stored
-record — updates the best score.
+The way found when a camp is mixed sets the aim, and Hobab gives that same way out
+as hints until the player leaves it. A hint costs three moves, so following him all
+the way pays the least.
 
-## Rendering
+With one gap, half of all arrangements can never be finished. `canFinish()` tells by
+parity, so a damaged save is not searched for a way that does not exist.
 
-A fixed **480×480** canvas divided into `SIZE×SIZE` cells (120 px each). Each
-frame clears the canvas and draws every non-blank tile as a rounded rectangle
-with its number centred. Tiles already sitting in their goal position are
-tinted differently so progress is visible at a glance.
+The plans were drawn with the solver in mind. Lanes one tent wide right round the
+tabernacle made boards too hard for people and for the search, so most lanes are
+two wide, and the narrower camps have three or four gaps.
 
-## Persistence
+## Screen
 
-`localStorage` stores the best (fewest-move) solve under `sliding-puzzle-best`.
-It is read on load and written only when a solve beats the stored value.
+`fitBoard()` picks the largest cell the window has room for, up to 180 pixels. In a
+short, wide window the figures and buttons go beside the board. It measures the root
+element, not `innerWidth`, which grows when a phone zooms out. The canvas uses real
+device pixels, up to three per CSS pixel, and is drawn only when something changes.
 
-## Architecture
+## Saves
 
-Three dependency-free files — `index.html`, `style.css`, `game.js` — matching
-the other games in this repo. All logic lives in `game.js` as top-level state
-and functions so Playwright can exercise the pure logic through `page.evaluate`
-as well as via real clicks and key presses.
+| Key | Value |
+|---|---|
+| `sliding-puzzle-journey` | the journey in hand: `{ camp, score, board, moves, aim }`, or `{ camp, score, ended }` until its score is entered |
+| `sliding-puzzle-scores` | the top five: `[{ name, score, camp }]` |
+| `sliding-puzzle-reached` | how many camps are open |
+| `sliding-puzzle-name` | the last name used |
+
+The old `sliding-puzzle-best` was a number of moves, not points. It is left alone and
+not shown. If the browser blocks storage, everything lasts as long as the page.
+
+## Tests
+
+`camps.spec.js` checks the plans and that every camp can be finished,
+`pitch-the-camp.spec.js` the play, `journey.spec.js` the saves, menus, scores and
+window sizes, and `pitch-the-camp.touch.spec.js` the phone.
+
+## Bugs fixed
+
+- The board was a fixed 480 pixels, too tall for a sideways phone or a small window.
+- A slide by keys cost up to three moves where a click cost one.
+- A swipe always moved the tent beside the gap, not the one under the finger.
+- Tents jumped to their new place, so a push of three was hard to follow.
+- Closing the page lost the puzzle.
+
+Found in review of the new version, and fixed: a double tap on **Menu** could start a
+new journey over the saved one; a score could be lost if the page closed as a journey
+ended; a save with text for numbers hung the page; and a second tab could enter a
+journey twice or close camps already reached. For the first of these, every card
+ignores presses for its first 0.4 seconds.
 
 ## Assumptions
 
-- **Fixed 4×4 size.** A size selector (3×3 / 5×5) is a natural extension but the
-  first version ships the canonical 15-puzzle only, keeping the UI and tests
-  focused.
-- **Moves count actions, not tiles.** A multi-tile row slide counts as one move,
-  matching one click / one key press. This is the simpler, more intuitive
-  interpretation for the player.
-- **Numbers, not a picture.** Tiles show numbers rather than fragments of an
-  image. Numbers make the goal state unambiguous and keep the game
-  self-contained with no external assets.
-- **Timer is out of scope.** Only move count and best-move record are tracked;
-  a stopwatch would be a reasonable follow-up.
-- **Shuffle uses `Math.random`.** Puzzles are not seeded/reproducible between
-  sessions; tests that need a specific board set `tiles` directly rather than
-  relying on the shuffle.
+1. **The camps are twelve of those listed in Numbers 33,** in order, not all of them.
+   Only the last plan follows the Bible's layout; the others are made up as puzzles.
+2. **North is at the top** in the last camp, so Judah's side, the east, is on the
+   right. The order of the three tribes along each side is not given in the text.
+3. **Tent 13 stands for Moses, Aaron and his sons,** who camped to the east (Numbers
+   3:38). "Aaron" fits on a tent.
+4. **The Bible does not say whether Hobab agreed to go.** The game supposes he did.
+5. **Verses are from the King James Version.** Some are shortened to one clause.
+6. **There is no losing.** A journey ends at the twelfth camp or when the player ends
+   it, so a puzzle never punishes slow thinking.
+7. **Starting from a later camp may reach the high scores.** It gives up the points
+   of the earlier ones, so it is no advantage.
+8. **Mixing again is free.** It gives up the moves made, and scores compare to the aim
+   of the new mix.
+9. **A journey replaced by a new one is entered in the scores** under the last name
+   used, as is a score nobody signed,
+   even if the page closes first.

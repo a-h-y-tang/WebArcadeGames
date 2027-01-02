@@ -2,33 +2,74 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sliding Puzzle</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Pitch the Camp</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Sliding Puzzle</h1>
-        <div id="hud">
-            <span>Moves: <strong id="moves">0</strong></span>
-            <span>Best: <strong id="best">—</strong></span>
+    <main id="game">
+        <header class="hud">
+            <div class="stat"><span class="label">Camp</span><strong id="level">1/12</strong></div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Moves</span><strong id="moves">0</strong></div>
+            <div class="stat"><span class="label">Aim</span><strong id="aim">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+        </header>
+        <canvas id="canvas" role="img" aria-label="A camp seen from above: numbered tents about the tabernacle, and the places they belong in"></canvas>
+        <div id="tools" class="tools">
+            <button id="btn-hint" type="button">Ask Hobab <small>+3 moves</small></button>
+            <button id="btn-mix" type="button">Mix again</button>
+            <button id="btn-pause" type="button">Pause</button>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="480" height="480"></canvas>
-            <div id="overlay">
-                <p id="overlay-title">Solved!</p>
+        <p id="controls-hint">Click a tent, drag it, or use <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> &nbsp; <kbd>G</kbd> next gap &nbsp; <kbd>H</kbd> ask Hobab &nbsp; <kbd>N</kbd> mix again &nbsp; <kbd>P</kbd> pause</p>
+        <p id="live" class="sr-only" role="status"></p>
+
+        <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+            <div class="card">
+                <h1 id="overlay-title">Pitch the Camp</h1>
+                <p id="overlay-score"></p>
                 <p id="overlay-sub"></p>
-                <button id="btn-new">New Game</button>
+                <p id="overlay-note"></p>
+                <form id="name-form" hidden>
+                    <label for="name-input">A top five score! Your name</label>
+                    <div>
+                        <input id="name-input" type="text" maxlength="24" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                        <button type="submit">Save</button>
+                    </div>
+                </form>
+                <table id="scores" hidden>
+                    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Camp</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div id="picker" hidden>
+                    <button id="btn-prev" type="button" aria-label="Previous camp">◀</button>
+                    <strong id="pick-name" aria-live="polite"></strong>
+                    <button id="btn-next" type="button" aria-label="Next camp">▶</button>
+                </div>
+                <div class="actions">
+                    <button id="btn-start" type="button" class="primary">Start</button>
+                    <button id="btn-new" type="button" hidden>New journey</button>
+                    <button id="btn-end" type="button" hidden>End journey</button>
+                    <button id="btn-scores" type="button">High scores</button>
+                    <button id="btn-home" type="button" hidden>Menu</button>
+                </div>
+                <p id="overlay-help"></p>
             </div>
         </div>
-        <p id="controls-hint">Click a tile or use Arrow keys / WASD &nbsp;·&nbsp; N for a new puzzle</p>
-    </div>
+    </main>
+
+    <script src="camps.js"></script>
+    <script src="board.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            swipe: '#canvas',
-            hint: 'Tap a tile next to the gap, or swipe, to slide it',
+            fit: false, // the game sizes its own board: see fitBoard()
+            hide: '#controls-hint',
+            say: [['Press Space to start', 'Tap a tent to slide it, or swipe']],
         });
     </script>
 </body>
