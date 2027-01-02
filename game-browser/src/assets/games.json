@@ -1108,8 +1108,8 @@
   },
   {
     "id": "sky-climber",
-    "name": "Sky Climber",
-    "description": "Scale a skyscraper one hand at a time, dodging shutters and falling pots",
+    "name": "Clefts of the Rock",
+    "description": "Climb twelve mountains of the Bible one hand at a time, past falling stones and clefts that come loose",
     "category": "Action",
     "dir": "SkyClimber",
     "path": "games/SkyClimber/index.html",

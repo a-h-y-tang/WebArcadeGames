@@ -1,744 +1,346 @@
-// ---------------------------------------------------------------------------
-// Sky Climber — a two-handed skyscraper climb on an HTML5 canvas.
+// Clefts of the Rock: the rules. All state is here, and only `step(dt)` and
+// `moveHand()` move the game on.
 //
-// The building face is a grid of windows. The climber's left and right hands
-// are controlled independently (WASD and the arrow keys) and each hand moves
-// one window per key press. The hands may never be more than one row apart, so
-// the only way up is to alternate them. Shutters slam closed under your grip
-// and flower pots drop from the roof; either one knocks you down the wall.
-//
-// Written as a single classic (non-module) script so the state and helpers are
-// reachable from the Playwright tests as plain globals, mirroring Snake, Tetris
-// and BurgerTime in this repo. All motion is expressed per-second and advanced
-// through `step(dt)`, so the tests can simulate frames deterministically
-// without depending on requestAnimationFrame wall-clock timing.
-// ---------------------------------------------------------------------------
+// The rock is a grid of clefts. Each hand holds one, and each press moves one hand
+// one cleft. The hands are never more than a row apart, so the only way up is to
+// take turns. Calls showScreen, hideOverlay, updateHud and say in ui.js.
 
-// --- Wall geometry -------------------------------------------------------
+// --- The rock ---------------------------------------------------------------
 const COLS = 7;
-const CELL_W = 80;
-const CELL_H = 60;
-const CANVAS_W = COLS * CELL_W;   // 560
-const CANVAS_H = 480;
-const GROUND_H = 40;              // street strip along the bottom
-const CAM_LAG = 2;                // rows kept below the climber
-const CAM_SPEED = 6;              // how fast the camera catches up
+const ROWS_FIRST = 20;            // rows up to the first summit
+const ROWS_MORE = 5;              // and how many more each mountain has
 
-// Row 0 is street level and rows count upward; `roofRow` is the roof ledge.
-const ROOF_BASE = 20;
-const ROOF_STEP = 5;
+// --- The view, in rows ------------------------------------------------------
+const VIEW_ROWS = 22 / 3;         // rows of rock above the ground strip
+const CAM_LAG = 2;                // rows kept in view below the climber
+const CAM_SPEED = 6;              // how fast the view catches up
+const SKY_ROWS = 1;               // room above the summit
 
-// --- Shutters ------------------------------------------------------------
-const SHUTTER_TELEGRAPH = 0.7;    // seconds of warning before a window shuts
-const SHUTTER_CLOSED = 3.0;       // seconds a shut window stays shut
-const SHUTTER_INTERVAL = 1.6;     // seconds between shutter events on level 1
-const SHUTTER_INTERVAL_MIN = 0.7;
-const SHUTTER_INTERVAL_STEP = 0.1;
-const VISIBLE_ROWS = 8;           // band the shutter scheduler picks from
+// --- Clefts that come loose -------------------------------------------------
+const LOOSE_WARNING = 0.7;        // seconds from the first pebble until it is filled
+const LOOSE_SHUT = 3;             // seconds before the stones have rolled out again
+const LOOSE_INTERVAL = { first: 1.6, less: 0.06 }; // seconds, and how many less on each mountain
 
-// --- Flower pots ---------------------------------------------------------
-const POT_INTERVAL = 2.2;         // seconds between pots on level 1
-const POT_INTERVAL_MIN = 0.9;
-const POT_INTERVAL_STEP = 0.15;
-const FIRST_POT = 2.5;
-const POT_SPEED = 4;              // rows per second on level 1
-const POT_SPEED_STEP = 0.3;
-const POT_SPAWN_ABOVE = 2;        // rows above the roof a pot appears
-const POT_HIT_RANGE = 0.7;        // rows
+// --- Falling stones ---------------------------------------------------------
+const STONE_INTERVAL = { first: 2.2, less: 0.09 };
+const FIRST_STONE = 2.5;
+const STONE_SPEED = 4;            // rows a second on the first mountain
+const STONE_SPEED_MORE = 0.25;
+const STONE_FROM = 7;             // rows above the summit
+const STONE_HIT = 0.7;            // rows
+const MARK_ROWS = 6;              // how far above the view a stone is already marked
 
-// --- Climber -------------------------------------------------------------
+// --- The climber ------------------------------------------------------------
 const START_LIVES = 3;
-const FALL_ROWS = 3;              // how far a knock drops you
-const INVULN = 1.5;               // seconds of grace after a knock
+const SLIP_ROWS = 3;
+const SAFE_TIME = 1.5;            // seconds after a slip when nothing can hurt
+const REFUSAL_TIME = 1;           // seconds a refused press is explained
 
-// --- Scoring -------------------------------------------------------------
+// --- Points -----------------------------------------------------------------
 const ROW_POINTS = 10;
-const ROOF_BONUS = 500;
-const BEST_KEY = 'skyclimber-best';
+const SUMMIT_POINTS = 500;        // times the number of the mountain
+const PAR_PER_ROW = 2;            // seconds; what is left of them at the summit pays
+const SECOND_POINTS = 10;
 
 // ---------------------------------------------------------------------------
 // State
 // ---------------------------------------------------------------------------
 
-let state = 'idle';               // idle | running | paused | over
+let state = 'idle';               // idle | running | paused | cleared | over
+let won = false;
+let level = 1;                    // the mountain, from 1
+let reached = loadReached();
 let score = 0;
-let best = 0;
+let best = loadBest();
 let lives = START_LIVES;
-let level = 1;
-let roofRow = ROOF_BASE;
-let maxHeight = 0;
 
-let wall = [];                    // wall[row][col] = { state, timer }
-let pots = [];
+let roofRow = ROWS_FIRST;         // the row of the summit; row 0 is the foot
+let wall = [];                    // wall[row][col] = { state: open | closing | closed | bare, timer }
+let stones = [];                  // { col, row, spin }
 let leftHand = { col: 3, row: 0 };
 let rightHand = { col: 4, row: 0 };
+let maxHeight = 0;
+let climbTime = 0;
+let timeBonus = 0;                // what the last summit paid for time in hand
 
-let camRow = 0;
+let camRow = 0;                   // the lowest row in view
 let invuln = 0;
-let shutterTimer = SHUTTER_INTERVAL;
-let potTimer = FIRST_POT;
-let banner = '';
-let bannerTimer = 0;
-let inputCount = 0;               // bumped by every keydown, for the tests
+let looseTimer = 0;
+let stoneTimer = 0;
+let refusal = null;               // { which, why, timer }: the last press that could not be
+let notice = null;                // { text, timer }: words over the rock
 
-// Hazard sources the specs switch off to keep long simulations deterministic.
-let potSpawnEnabled = true;
-let shutterEnabled = true;
+// The tests turn these off to have the rock to themselves.
+let stonesFall = true;
+let cleftsLoosen = true;
 
-// --- Seeded RNG ----------------------------------------------------------
-let seed = 20240816;
-
-function setSeed(n) {
-    seed = n >>> 0;
-}
-
+// --- Chance, which the tests can repeat -------------------------------------
+let seed = 0;
+function setSeed(n) { seed = n >>> 0; }
 function rng() {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
 }
-
-function randInt(n) {
-    return Math.floor(rng() * n);
-}
-
-// ---------------------------------------------------------------------------
-// DOM
-// ---------------------------------------------------------------------------
-
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayScore = document.getElementById('overlay-score');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-const elScore = document.getElementById('score');
-const elLevel = document.getElementById('level');
-const elLives = document.getElementById('lives');
-const elHeight = document.getElementById('height');
-const elBest = document.getElementById('best');
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const randInt = (n) => Math.floor(rng() * n);
+setSeed(Math.random() * 4294967296);
 
 // ---------------------------------------------------------------------------
-// Wall helpers
+// The rock
 // ---------------------------------------------------------------------------
+
+const mountain = () => MOUNTAINS[level - 1];
+const rowsOf = (n) => ROWS_FIRST + (n - 1) * ROWS_MORE;
 
 function buildWall() {
-    wall = [];
-    for (let row = 0; row <= roofRow; row++) {
-        const cells = [];
-        for (let col = 0; col < COLS; col++) cells.push({ state: 'open', timer: 0 });
-        wall.push(cells);
-    }
+    const { face } = mountain();
+    wall = Array.from({ length: roofRow + 1 }, (_, row) => {
+        // `face` is written top row first and repeats upwards from the third row.
+        const line = row < 2 || row === roofRow ? '' : face[face.length - 1 - ((row - 2) % face.length)];
+        return Array.from({ length: COLS }, (_c, col) => ({ state: line[col] === '#' ? 'bare' : 'open', timer: 0 }));
+    });
 }
 
-function inBounds(row, col) {
-    return row >= 0 && row <= roofRow && col >= 0 && col < COLS;
+const onRock = (row, col) => row >= 0 && row <= roofRow && col >= 0 && col < COLS;
+
+function openCleft({ row, col }) {
+    Object.assign(wall[row][col], { state: 'open', timer: 0 });
 }
 
-function cellState(row, col) {
-    return inBounds(row, col) ? wall[row][col].state : 'closed';
-}
-
-function openCell(row, col) {
-    if (!inBounds(row, col)) return;
-    wall[row][col].state = 'open';
-    wall[row][col].timer = 0;
-}
-
-// Start a window closing. The roof ledge is always safe, so the last grab of a
-// building can never be stolen.
-function triggerShutter(row, col) {
-    if (!inBounds(row, col) || row === roofRow) return false;
-    const cell = wall[row][col];
-    if (cell.state !== 'open') return false;
-    cell.state = 'closing';
-    cell.timer = SHUTTER_TELEGRAPH;
+/** Starts a cleft coming loose. The summit never does, so the last hold is sure. */
+function loosen(row, col) {
+    if (!onRock(row, col) || row === roofRow || wall[row][col].state !== 'open') return false;
+    Object.assign(wall[row][col], { state: 'closing', timer: LOOSE_WARNING });
     return true;
 }
 
 // ---------------------------------------------------------------------------
-// Climber
+// The climber
 // ---------------------------------------------------------------------------
 
-function resetClimber() {
-    leftHand = { col: 3, row: 0 };
-    rightHand = { col: 4, row: 0 };
-    openCell(0, leftHand.col);
-    openCell(0, rightHand.col);
-    maxHeight = 0;
-    invuln = 0;
-    camRow = 0;
+const handRow = () => Math.min(leftHand.row, rightHand.row);
+
+/** Why the hands could not be at `left` and `right` after `moved`, one of them, has moved; '' if they could. */
+function blockOf(left, right, moved) {
+    if (!onRock(moved.row, moved.col)) return 'edge';
+    if (left.col === right.col && left.row === right.row) return 'taken';
+    if (left.col > right.col) return 'cross';
+    if (right.col - left.col > 1 || Math.abs(left.row - right.row) > 1) return 'reach';
+    return wall[moved.row][moved.col].state === 'open' ? '' : 'shut';
 }
 
-function handRow() {
-    return Math.min(leftHand.row, rightHand.row);
-}
-
-function bodyRow() {
-    return (leftHand.row + rightHand.row) / 2;
-}
-
-// The single gate for all movement. A move is legal when the target window is
-// on the wall and open, the hands do not share a cell, the left hand stays left
-// of (or level with) the right hand within one column, and the hands stay
-// within one row of each other.
+/** Moves one hand one cleft, if it can. Every move in the game comes through here. */
 function moveHand(which, dx, dy) {
     if (state !== 'running') return false;
     const hand = which === 'left' ? leftHand : rightHand;
-    const other = which === 'left' ? rightHand : leftHand;
-    const col = hand.col + dx;
-    const row = hand.row + dy;
-
-    if (!inBounds(row, col)) return false;
-    if (col === other.col && row === other.row) return false;
-    if (Math.abs(row - other.row) > 1) return false;
-
-    const spread = which === 'left' ? other.col - col : col - other.col;
-    if (spread < 0 || spread > 1) return false;
-    if (cellState(row, col) !== 'open') return false;
-
-    hand.col = col;
-    hand.row = row;
+    const to = { col: hand.col + dx, row: hand.row + dy };
+    const why = which === 'left' ? blockOf(to, rightHand, to) : blockOf(leftHand, to, to);
+    if (why) {
+        refusal = { which, why, timer: REFUSAL_TIME };
+        return false;
+    }
+    refusal = null;
+    Object.assign(hand, to);
+    countHeight();
+    checkSummit();
     return true;
 }
 
-// A shutter under a hand or a pot to the head: lose a life and slide down the
-// wall. Both landing windows are forced open so there is always something to
-// grab, and a moment of grace prevents an instant second hit.
-function knock() {
-    if (state !== 'running' || invuln > 0) return;
-
-    lives--;
-    const row = Math.max(0, handRow() - FALL_ROWS);
-    leftHand.row = row;
-    rightHand.row = row;
-    if (leftHand.col === rightHand.col) {
-        if (leftHand.col > 0) leftHand.col--;
-        else rightHand.col++;
-    }
-    openCell(row, leftHand.col);
-    openCell(row, rightHand.col);
-    invuln = INVULN;
+/** Ground climbed before pays nothing, and a row counts once both hands are up. */
+function countHeight() {
+    const height = handRow();
+    if (height <= maxHeight) return;
+    score += (height - maxHeight) * ROW_POINTS;
+    maxHeight = height;
     updateHud();
-
-    if (lives <= 0) gameOver();
 }
 
-// ---------------------------------------------------------------------------
-// Difficulty curve
-// ---------------------------------------------------------------------------
-
-function shutterInterval() {
-    return Math.max(SHUTTER_INTERVAL_MIN, SHUTTER_INTERVAL - (level - 1) * SHUTTER_INTERVAL_STEP);
-}
-
-function potInterval() {
-    return Math.max(POT_INTERVAL_MIN, POT_INTERVAL - (level - 1) * POT_INTERVAL_STEP);
-}
-
-function potSpeed() {
-    return POT_SPEED + (level - 1) * POT_SPEED_STEP;
-}
-
-// ---------------------------------------------------------------------------
-// Pots
-// ---------------------------------------------------------------------------
-
-function spawnPot(col) {
-    pots.push({ col, row: roofRow + POT_SPAWN_ABOVE, spin: rng() * Math.PI });
-    return pots[pots.length - 1];
-}
-
-function potHitsClimber(pot) {
-    if (pot.col === leftHand.col && Math.abs(pot.row - leftHand.row) < POT_HIT_RANGE) return true;
-    if (pot.col === rightHand.col && Math.abs(pot.row - rightHand.row) < POT_HIT_RANGE) return true;
-    return false;
-}
-
-function updatePots(dt) {
-    const speed = potSpeed();
-    for (let i = pots.length - 1; i >= 0; i--) {
-        const pot = pots[i];
-        pot.row -= speed * dt;
-        if (pot.row < -POT_SPAWN_ABOVE) {
-            pots.splice(i, 1);
-            continue;
+/** The nearest two clefts side by side, at least `SLIP_ROWS` down if the foot allows. */
+function landing() {
+    for (let row = Math.max(0, handRow() - SLIP_ROWS); ; row--) {
+        let found = -1;
+        for (let col = 0; col < COLS - 1; col++) {
+            if (wall[row][col].state === 'bare' || wall[row][col + 1].state === 'bare') continue;
+            if (found < 0 || Math.abs(col - leftHand.col) < Math.abs(found - leftHand.col)) found = col;
         }
-        if (invuln <= 0 && potHitsClimber(pot)) {
-            pots.splice(i, 1);
-            knock();
-        }
-    }
-
-    if (!potSpawnEnabled) return;
-    potTimer -= dt;
-    if (potTimer <= 0) {
-        potTimer = potInterval();
-        spawnPot(randInt(COLS));
+        if (found >= 0) return { row, col: found }; // the foot is all clefts, so there always is one
     }
 }
 
-// ---------------------------------------------------------------------------
-// Shutters
-// ---------------------------------------------------------------------------
-
-function updateShutters(dt) {
-    for (let row = 0; row < wall.length; row++) {
-        const cells = wall[row];
-        for (let col = 0; col < COLS; col++) {
-            const cell = cells[col];
-            if (cell.state === 'open') continue;
-            cell.timer -= dt;
-            if (cell.timer > 0) continue;
-
-            if (cell.state === 'closing') {
-                cell.state = 'closed';
-                cell.timer = SHUTTER_CLOSED;
-                const caught =
-                    (leftHand.row === row && leftHand.col === col) ||
-                    (rightHand.row === row && rightHand.col === col);
-                if (caught) knock();
-            } else {
-                cell.state = 'open';
-                cell.timer = 0;
-            }
-        }
-    }
-
-    if (!shutterEnabled) return;
-    shutterTimer -= dt;
-    if (shutterTimer <= 0) {
-        shutterTimer = shutterInterval();
-        const bottom = Math.max(0, Math.floor(camRow));
-        const top = Math.min(roofRow - 1, bottom + VISIBLE_ROWS);
-        if (top >= bottom) {
-            triggerShutter(bottom + randInt(top - bottom + 1), randInt(COLS));
-        }
-    }
+/** A slip: a life, and some rows. `cause` is 'stone' or 'loose'. */
+function knock(cause) {
+    if (state !== 'running' || invuln > 0) return;
+    lives--;
+    const { row, col } = landing();
+    leftHand = { row, col };
+    rightHand = { row, col: col + 1 };
+    openCleft(leftHand);
+    openCleft(rightHand);
+    invuln = SAFE_TIME;
+    refusal = null;
+    updateHud();
+    const what = cause === 'stone' ? 'Struck by a stone!' : 'The hold came loose!';
+    notice = { text: what, timer: 1.6 };
+    say(`${what} ${lives === 1 ? '1 life' : `${lives} lives`} left.`);
+    if (lives <= 0) endGame();
 }
 
 // ---------------------------------------------------------------------------
-// Simulation
+// Danger
 // ---------------------------------------------------------------------------
+
+const intervalNow = ({ first, less }) => first - (level - 1) * less;
+const looseInterval = () => intervalNow(LOOSE_INTERVAL);
+const stoneInterval = () => intervalNow(STONE_INTERVAL);
+const stoneSpeed = () => STONE_SPEED + (level - 1) * STONE_SPEED_MORE;
+
+const cameraTarget = () => Math.max(0, Math.min((leftHand.row + rightHand.row) / 2 - CAM_LAG, roofRow + SKY_ROWS - VIEW_ROWS + 1));
+/** The highest row that is wholly in view. */
+const topOfView = () => camRow + VIEW_ROWS - 1;
+
+function dropStone(col) {
+    const stone = { col, row: roofRow + STONE_FROM, spin: rng() * Math.PI };
+    stones.push(stone);
+    return stone;
+}
+
+const strikes = (stone, hand) => stone.col === hand.col && Math.abs(stone.row - hand.row) < STONE_HIT;
+
+function updateStones(dt) {
+    for (const stone of stones) stone.row -= stoneSpeed() * dt;
+    const hit = invuln > 0 ? null : stones.find((s) => strikes(s, leftHand) || strikes(s, rightHand));
+    stones = stones.filter((s) => s !== hit && s.row > -2);
+    if (hit) knock('stone');
+
+    if (!stonesFall) return;
+    stoneTimer -= dt;
+    if (stoneTimer <= 0) {
+        stoneTimer = stoneInterval();
+        dropStone(randInt(COLS));
+    }
+}
+
+const isHeld = (row, col) => [leftHand, rightHand].some((h) => h.row === row && h.col === col);
+
+function updateClefts(dt) {
+    let slipped = false;
+    wall.forEach((cells, row) => cells.forEach((cleft, col) => {
+        if (cleft.state !== 'closing' && cleft.state !== 'closed') return;
+        cleft.timer -= dt;
+        if (cleft.timer > 0) return;
+        if (cleft.state === 'closed') openCleft({ row, col });
+        else if (!isHeld(row, col)) Object.assign(cleft, { state: 'closed', timer: LOOSE_SHUT });
+        else if (invuln > 0) openCleft({ row, col }); // never hang from a cleft full of stones
+        else {
+            Object.assign(cleft, { state: 'closed', timer: LOOSE_SHUT });
+            slipped = true;
+        }
+    }));
+    if (slipped) knock('loose');
+
+    if (!cleftsLoosen || state !== 'running') return;
+    looseTimer -= dt;
+    if (looseTimer <= 0) {
+        looseTimer = looseInterval();
+        const bottom = Math.floor(camRow);
+        const top = Math.min(roofRow - 1, bottom + Math.ceil(VIEW_ROWS));
+        loosen(bottom + randInt(top - bottom + 1), randInt(COLS));
+    }
+}
+
+const fade = (note, dt) => (note && note.timer > dt ? { ...note, timer: note.timer - dt } : null);
 
 function step(dt) {
-    if (state !== 'running' || dt <= 0) return;
-
-    if (invuln > 0) invuln = Math.max(0, invuln - dt);
-    if (bannerTimer > 0) {
-        bannerTimer = Math.max(0, bannerTimer - dt);
-        if (bannerTimer === 0) banner = '';
-    }
-
-    updateShutters(dt);
     if (state !== 'running') return;
-    updatePots(dt);
+    climbTime += dt;
+    invuln = Math.max(0, invuln - dt);
+    refusal = fade(refusal, dt);
+    notice = fade(notice, dt);
+    updateClefts(dt);
     if (state !== 'running') return;
-
-    const height = handRow();
-    if (height > maxHeight) {
-        score += (height - maxHeight) * ROW_POINTS;
-        maxHeight = height;
-        updateHud();
-    }
-
-    const target = Math.max(0, Math.min(bodyRow() - CAM_LAG, roofRow - VISIBLE_ROWS + 2));
-    camRow += (target - camRow) * Math.min(1, dt * CAM_SPEED);
-
-    if (height >= roofRow) completeLevel();
+    updateStones(dt);
+    camRow += (cameraTarget() - camRow) * Math.min(1, dt * CAM_SPEED);
 }
 
-function completeLevel() {
-    score += ROOF_BONUS * level;
-    level++;
-    roofRow = ROOF_BASE + (level - 1) * ROOF_STEP;
+// ---------------------------------------------------------------------------
+// The course of a game
+// ---------------------------------------------------------------------------
+
+/** Puts the climber at the foot of a mountain. */
+function loadMountain(n) {
+    level = n;
+    roofRow = rowsOf(n);
     buildWall();
-    resetClimber();
-    pots = [];
-    shutterTimer = shutterInterval();
-    potTimer = FIRST_POT;
-    banner = 'BUILDING ' + level;
-    bannerTimer = 2;
-    updateHud();
+    stones = [];
+    leftHand = { col: 3, row: 0 };
+    rightHand = { col: 4, row: 0 };
+    maxHeight = 0;
+    climbTime = 0;
+    camRow = 0;
+    invuln = 0;
+    refusal = null;
+    notice = null;
+    looseTimer = looseInterval();
+    stoneTimer = FIRST_STONE;
 }
 
-// ---------------------------------------------------------------------------
-// Game lifecycle
-// ---------------------------------------------------------------------------
-
-function startGame() {
+function begin(n) {
+    loadMountain(n);
     state = 'running';
-    score = 0;
-    lives = START_LIVES;
-    level = 1;
-    roofRow = ROOF_BASE;
-    pots = [];
-    potSpawnEnabled = true;
-    shutterEnabled = true;
-    shutterTimer = SHUTTER_INTERVAL;
-    potTimer = FIRST_POT;
-    banner = '';
-    bannerTimer = 0;
-    buildWall();
-    resetClimber();
     updateHud();
     hideOverlay();
+    say(`${n}. ${mountain().name}. ${roofRow} rows to the summit.`);
 }
 
-function gameOver() {
-    state = 'over';
-    if (score > best) {
-        best = score;
-        try {
-            localStorage.setItem(BEST_KEY, String(best));
-        } catch (err) {
-            /* storage unavailable — the in-memory best still works */
-        }
+function startGame(n) {
+    score = 0;
+    lives = START_LIVES;
+    won = false;
+    stonesFall = true;
+    cleftsLoosen = true;
+    begin(n);
+}
+
+function checkSummit() {
+    if (handRow() < roofRow) return;
+    timeBonus = Math.max(0, Math.floor(roofRow * PAR_PER_ROW - climbTime)) * SECOND_POINTS;
+    score += SUMMIT_POINTS * level + timeBonus;
+    keepBest();
+    if (level === MOUNTAINS.length) {
+        won = true;
+        endGame();
+        return;
     }
+    if (lives < START_LIVES) lives++;
+    reached = Math.max(reached, loadReached(), level + 1);
+    store.set(REACHED_KEY, String(reached));
+    state = 'cleared';
     updateHud();
-    showOverlay('GAME OVER', 'Score ' + score + ' · Building ' + level, 'Press Space to climb again');
+    showScreen('cleared');
 }
 
-function togglePause() {
-    if (state === 'running') {
-        state = 'paused';
-        showOverlay('PAUSED', 'Score ' + score, 'Press P to resume');
-    } else if (state === 'paused') {
-        state = 'running';
-        hideOverlay();
-    }
+const nextMountain = () => begin(level + 1);
+
+function endGame() {
+    state = 'over';
+    keepBest();
+    updateHud();
+    showScreen(won ? 'won' : 'over');
 }
 
-// ---------------------------------------------------------------------------
-// HUD / overlay
-// ---------------------------------------------------------------------------
-
-function updateHud() {
-    elScore.textContent = String(score);
-    elLevel.textContent = String(level);
-    elLives.textContent = String(Math.max(0, lives));
-    elHeight.textContent = String(maxHeight);
-    elBest.textContent = String(best);
+function keepBest() {
+    best = Math.max(best, score, loadBest());
+    store.set(BEST_KEY, String(best));
 }
 
-function showOverlay(title, scoreText, sub) {
-    overlayTitle.textContent = title;
-    overlayScore.textContent = scoreText;
-    overlaySub.textContent = sub;
-    overlay.classList.add('visible');
-    btnStart.textContent = state === 'paused' ? 'Resume' : 'Start Game';
+function pauseGame() {
+    if (state !== 'running') return;
+    state = 'paused';
+    showScreen('paused');
 }
 
-function hideOverlay() {
-    overlay.classList.remove('visible');
+function resumeGame() {
+    if (state !== 'paused') return;
+    state = 'running';
+    hideOverlay();
 }
-
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
-
-// Screen position of a window cell's top-left corner.
-function cellX(col) {
-    return col * CELL_W;
-}
-
-function cellY(row) {
-    return CANVAS_H - GROUND_H - (row - camRow + 1) * CELL_H;
-}
-
-function drawSky() {
-    const sky = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-    sky.addColorStop(0, '#050912');
-    sky.addColorStop(1, '#16243d');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    // Parallax stars, stable per position so they do not shimmer.
-    ctx.fillStyle = 'rgba(200, 220, 255, 0.55)';
-    for (let i = 0; i < 60; i++) {
-        const x = (i * 97) % CANVAS_W;
-        const y = (i * 53 + camRow * 6) % CANVAS_H;
-        const size = i % 7 === 0 ? 2 : 1;
-        ctx.fillRect(x, CANVAS_H - y, size, size);
-    }
-}
-
-function drawWindow(row, col) {
-    const x = cellX(col);
-    const y = cellY(row);
-    if (y > CANVAS_H || y + CELL_H < 0) return;
-
-    const pad = 9;
-    const w = CELL_W - pad * 2;
-    const h = CELL_H - pad * 2;
-    const cell = wall[row][col];
-
-    // Frame
-    ctx.fillStyle = '#2a3448';
-    ctx.fillRect(x + pad - 3, y + pad - 3, w + 6, h + 6);
-
-    if (cell.state === 'open') {
-        const lit = (row * 7 + col * 3) % 5 === 0;
-        ctx.fillStyle = lit ? '#5d5535' : '#0e1a2c';
-        ctx.fillRect(x + pad, y + pad, w, h);
-        if (lit) {
-            const glow = ctx.createLinearGradient(0, y + pad, 0, y + pad + h);
-            glow.addColorStop(0, 'rgba(246, 217, 138, 0.85)');
-            glow.addColorStop(1, 'rgba(246, 217, 138, 0.25)');
-            ctx.fillStyle = glow;
-            ctx.fillRect(x + pad, y + pad, w, h);
-        }
-        ctx.strokeStyle = lit ? 'rgba(90, 70, 30, 0.6)' : 'rgba(120, 160, 210, 0.35)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(x + pad + w / 2, y + pad);
-        ctx.lineTo(x + pad + w / 2, y + pad + h);
-        ctx.stroke();
-        // Sill: the grip the climber hangs from, so open windows read as holds.
-        ctx.fillStyle = '#9fb3d4';
-        ctx.fillRect(x + pad - 5, y + pad + h - 2, w + 10, 5);
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-        ctx.fillRect(x + pad - 5, y + pad + h + 3, w + 10, 2);
-        return;
-    }
-
-    // Shutter: fully down when closed, part-way and amber while closing.
-    const closing = cell.state === 'closing';
-    const drop = closing ? 1 - cell.timer / SHUTTER_TELEGRAPH : 1;
-    ctx.fillStyle = '#0e1a2c';
-    ctx.fillRect(x + pad, y + pad, w, h);
-    ctx.fillStyle = closing ? '#c9821f' : '#5c6577';
-    ctx.fillRect(x + pad, y + pad, w, Math.max(2, h * Math.min(1, drop)));
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
-    ctx.lineWidth = 1;
-    for (let i = 1; i < 5; i++) {
-        const ly = y + pad + (h * Math.min(1, drop) * i) / 5;
-        ctx.beginPath();
-        ctx.moveTo(x + pad, ly);
-        ctx.lineTo(x + pad + w, ly);
-        ctx.stroke();
-    }
-}
-
-function drawWall() {
-    const bottom = Math.max(0, Math.floor(camRow) - 1);
-    const top = Math.min(roofRow, Math.ceil(camRow) + VISIBLE_ROWS + 1);
-
-    // Concrete face behind the windows.
-    const faceTop = cellY(top);
-    const faceBottom = cellY(bottom) + CELL_H;
-    ctx.fillStyle = '#1a2436';
-    ctx.fillRect(0, faceTop, CANVAS_W, faceBottom - faceTop);
-
-    for (let row = bottom; row <= top; row++) {
-        for (let col = 0; col < COLS; col++) drawWindow(row, col);
-    }
-
-    // Roof parapet.
-    const roofY = cellY(roofRow);
-    if (roofY < CANVAS_H && roofY > -CELL_H) {
-        ctx.fillStyle = '#33425c';
-        ctx.fillRect(0, roofY - 14, CANVAS_W, 14);
-        ctx.fillStyle = '#56d1ff';
-        ctx.font = 'bold 12px "Segoe UI", system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('ROOF', CANVAS_W / 2, roofY - 3);
-        ctx.textAlign = 'left';
-    }
-
-    // Street.
-    ctx.fillStyle = '#0b1120';
-    ctx.fillRect(0, CANVAS_H - GROUND_H, CANVAS_W, GROUND_H);
-    ctx.fillStyle = '#243146';
-    ctx.fillRect(0, CANVAS_H - GROUND_H, CANVAS_W, 3);
-}
-
-function handPoint(hand) {
-    return {
-        x: cellX(hand.col) + CELL_W / 2,
-        y: cellY(hand.row) + CELL_H - 10,
-    };
-}
-
-// Ring the two windows the climber is holding, so the grips are obvious at a
-// glance even when the wall is busy. The colours match the two control groups
-// listed under the canvas: cyan is the WASD hand, amber is the arrow-key hand.
-const LEFT_TINT = '#56d1ff';
-const RIGHT_TINT = '#ffc14d';
-
-function drawGrips() {
-    ctx.lineWidth = 2;
-    [[leftHand, LEFT_TINT], [rightHand, RIGHT_TINT]].forEach(([hand, tint]) => {
-        ctx.strokeStyle = tint;
-        ctx.strokeRect(cellX(hand.col) + 6, cellY(hand.row) + 6, CELL_W - 12, CELL_H - 12);
-    });
-}
-
-function drawClimber() {
-    const l = handPoint(leftHand);
-    const r = handPoint(rightHand);
-    const cx = (l.x + r.x) / 2;
-    const cy = (l.y + r.y) / 2 + 26;
-
-    const flashing = invuln > 0 && Math.floor(invuln * 12) % 2 === 0;
-    const skin = flashing ? '#ffd7cf' : '#ffb59a';
-    const suit = flashing ? '#ff9d8f' : '#e8524a';
-
-    ctx.strokeStyle = suit;
-    ctx.lineWidth = 5;
-    ctx.lineCap = 'round';
-
-    // Arms
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - 6);
-    ctx.lineTo(l.x, l.y);
-    ctx.moveTo(cx, cy - 6);
-    ctx.lineTo(r.x, r.y);
-    ctx.stroke();
-
-    // Legs
-    ctx.beginPath();
-    ctx.moveTo(cx, cy + 12);
-    ctx.lineTo(cx - 12, cy + 30);
-    ctx.moveTo(cx, cy + 12);
-    ctx.lineTo(cx + 12, cy + 30);
-    ctx.stroke();
-
-    // Body
-    ctx.fillStyle = suit;
-    ctx.fillRect(cx - 8, cy - 10, 16, 24);
-
-    // Head
-    ctx.fillStyle = skin;
-    ctx.beginPath();
-    ctx.arc(cx, cy - 18, 8, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Hands, tinted to match their control group.
-    [[l, LEFT_TINT], [r, RIGHT_TINT]].forEach(([p, tint]) => {
-        ctx.fillStyle = skin;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = tint;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-    });
-}
-
-function drawPots() {
-    pots.forEach((pot) => {
-        const x = cellX(pot.col) + CELL_W / 2;
-        const y = cellY(pot.row) + CELL_H / 2;
-        if (y < -30 || y > CANVAS_H + 30) return;
-
-        ctx.fillStyle = '#3f8f4a';
-        ctx.beginPath();
-        ctx.arc(x, y - 9, 7, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = '#b4552f';
-        ctx.beginPath();
-        ctx.moveTo(x - 9, y - 4);
-        ctx.lineTo(x + 9, y - 4);
-        ctx.lineTo(x + 6, y + 10);
-        ctx.lineTo(x - 6, y + 10);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#8e3f22';
-        ctx.fillRect(x - 10, y - 6, 20, 4);
-    });
-}
-
-function drawBanner() {
-    if (!banner) return;
-    ctx.fillStyle = 'rgba(86, 209, 255, ' + Math.min(1, bannerTimer) + ')';
-    ctx.font = 'bold 26px "Segoe UI", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(banner, CANVAS_W / 2, 60);
-    ctx.textAlign = 'left';
-}
-
-function draw() {
-    drawSky();
-    drawWall();
-    drawGrips();
-    drawPots();
-    drawClimber();
-    drawBanner();
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-
-const HAND_KEYS = {
-    w: ['left', 0, 1],
-    a: ['left', -1, 0],
-    s: ['left', 0, -1],
-    d: ['left', 1, 0],
-    ArrowUp: ['right', 0, 1],
-    ArrowLeft: ['right', -1, 0],
-    ArrowDown: ['right', 0, -1],
-    ArrowRight: ['right', 1, 0],
-};
-
-window.addEventListener('keydown', (e) => {
-    inputCount++;
-
-    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-
-    if (key === 'p') {
-        togglePause();
-        e.preventDefault();
-        return;
-    }
-
-    if (key === ' ' || e.code === 'Space' || key === 'Enter') {
-        if (state === 'idle' || state === 'over') startGame();
-        else if (state === 'paused') togglePause();
-        e.preventDefault();
-        return;
-    }
-
-    const move = HAND_KEYS[key];
-    if (move) {
-        moveHand(move[0], move[1], move[2]);
-        e.preventDefault();
-    }
-});
-
-btnStart.addEventListener('click', () => {
-    if (state === 'paused') togglePause();
-    else startGame();
-});
-
-// ---------------------------------------------------------------------------
-// Main loop
-// ---------------------------------------------------------------------------
-
-let lastTime = 0;
-
-function frame(now) {
-    const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0;
-    lastTime = now;
-    step(dt);
-    draw();
-    requestAnimationFrame(frame);
-}
-
-// ---------------------------------------------------------------------------
-// Init
-// ---------------------------------------------------------------------------
-
-try {
-    best = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
-} catch (err) {
-    best = 0;
-}
-
-buildWall();
-resetClimber();
-updateHud();
-showOverlay('SKY CLIMBER', '', 'Press Space or click Start to play');
-requestAnimationFrame(frame);
