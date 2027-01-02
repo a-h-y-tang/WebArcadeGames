@@ -1,8 +1,7 @@
+// The original rules. mines.spec.js and menus.spec.js hold everything since.
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
+const { SETTLE, open, collectAllGold } = require('./helpers');
 
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 
 // Advance the simulation deterministically: `frames` calls to step(dt).
 const advance = (page, frames, dt = 1 / 60) =>
@@ -31,7 +30,8 @@ const hold = async (page, key, flag) => {
 
 test.describe('Ophir Gold', () => {
     test.beforeEach(async ({ page }) => {
-        await page.goto(GAME_URL);
+        await open(page);
+        await page.evaluate(`window.collectAllGold = ${collectAllGold}`);
     });
 
     // -----------------------------------------------------------------------
@@ -47,14 +47,13 @@ test.describe('Ophir Gold', () => {
         });
 
         test('overlay prompts the player to start', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText(/space|start/i);
+            await expect(page.locator('#overlay-sub')).toContainText(/gold/i);
         });
 
-        test('canvas matches the grid size', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '720');
-            await expect(canvas).toHaveAttribute('height', '420');
-            expect(await page.evaluate(() => [COLS, ROWS, TILE])).toEqual([24, 14, 30]);
+        test('the board keeps the shape of the grid, whatever size it is shown at', async ({ page }) => {
+            expect(await page.evaluate(() => [COLS * TILE, ROWS * TILE])).toEqual([720, 420]);
+            const box = await page.locator('#canvas').boundingBox();
+            expect(box.width / box.height).toBeCloseTo(720 / 420, 1);
         });
 
         test('state is idle before starting', async ({ page }) => {
@@ -63,7 +62,7 @@ test.describe('Ophir Gold', () => {
 
         test('HUD shows the starting score, level and lives', async ({ page }) => {
             await expect(page.locator('#score')).toHaveText('0');
-            await expect(page.locator('#level')).toHaveText('1');
+            await expect(page.locator('#level')).toHaveText('1/12');
             await expect(page.locator('#lives')).toHaveText('3');
         });
 
@@ -84,78 +83,6 @@ test.describe('Ophir Gold', () => {
             const before = await page.evaluate(() => player.x);
             await advance(page, 60);
             expect(await page.evaluate(() => player.x)).toBe(before);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Level data — the hand-authored layouts have to stay playable
-    // -----------------------------------------------------------------------
-    test.describe('level data', () => {
-        test('there are three levels', async ({ page }) => {
-            expect(await page.evaluate(() => LEVELS.length)).toBe(3);
-        });
-
-        test('every level is a full 24x14 grid of known tiles', async ({ page }) => {
-            const bad = await page.evaluate(() =>
-                LEVELS.flatMap((lvl, i) => {
-                    const errs = [];
-                    if (lvl.length !== ROWS) errs.push(`level ${i + 1} has ${lvl.length} rows`);
-                    lvl.forEach((row, r) => {
-                        if (row.length !== COLS) errs.push(`level ${i + 1} row ${r} is ${row.length} wide`);
-                        [...row].forEach((ch, c) => {
-                            if (!'.#@H-S$PG'.includes(ch)) errs.push(`level ${i + 1} ${c},${r} is '${ch}'`);
-                        });
-                    });
-                    return errs;
-                })
-            );
-            expect(bad).toEqual([]);
-        });
-
-        test('every level has one start, guards, gold and an escape ladder', async ({ page }) => {
-            const counts = await page.evaluate(() =>
-                LEVELS.map((lvl) => {
-                    const flat = lvl.join('');
-                    const n = (ch) => [...flat].filter((c) => c === ch).length;
-                    return { player: n('P'), guards: n('G'), gold: n('$'), escape: n('S') };
-                })
-            );
-            for (const c of counts) {
-                expect(c.player).toBe(1);
-                expect(c.guards).toBeGreaterThanOrEqual(2);
-                expect(c.gold).toBeGreaterThanOrEqual(6);
-                expect(c.escape).toBeGreaterThanOrEqual(4);
-            }
-        });
-
-        test('every gold bar is reachable from the start of its level', async ({ page }) => {
-            const unreachable = await page.evaluate(() => {
-                const bad = [];
-                for (let i = 1; i <= LEVELS.length; i++) {
-                    loadLevel(i);
-                    const seen = reachableCells(false);
-                    for (let r = 0; r < ROWS; r++)
-                        for (let c = 0; c < COLS; c++)
-                            if (grid[r][c] === '$' && !seen.has(`${c},${r}`))
-                                bad.push(`level ${i} gold ${c},${r}`);
-                }
-                return bad;
-            });
-            expect(unreachable).toEqual([]);
-        });
-
-        test('the escape row is reachable once the escape ladders switch on', async ({ page }) => {
-            const bad = await page.evaluate(() => {
-                const out = [];
-                for (let i = 1; i <= LEVELS.length; i++) {
-                    loadLevel(i);
-                    const seen = reachableCells(true);
-                    const top = [...Array(COLS).keys()].some((c) => seen.has(`${c},0`));
-                    if (!top) out.push(`level ${i}`);
-                }
-                return out;
-            });
-            expect(bad).toEqual([]);
         });
     });
 
@@ -188,7 +115,7 @@ test.describe('Ophir Gold', () => {
             const where = await page.evaluate(() => {
                 startGame();
                 let mark = null;
-                LEVELS[0].forEach((row, r) => {
+                MINES[0].rows.forEach((row, r) => {
                     const c = row.indexOf('P');
                     if (c >= 0) mark = { c, r };
                 });
@@ -200,7 +127,7 @@ test.describe('Ophir Gold', () => {
         test('a guard is spawned for every G marker', async ({ page }) => {
             const counts = await page.evaluate(() => {
                 startGame();
-                const marks = LEVELS[0].join('').split('G').length - 1;
+                const marks = MINES[0].rows.join('').split('G').length - 1;
                 return { marks, guards: guards.length };
             });
             expect(counts.guards).toBe(counts.marks);
@@ -210,7 +137,7 @@ test.describe('Ophir Gold', () => {
         test('gold left matches the level layout', async ({ page }) => {
             const counts = await page.evaluate(() => {
                 startGame();
-                return { marks: LEVELS[0].join('').split('$').length - 1, left: goldLeft };
+                return { marks: MINES[0].rows.join('').split('$').length - 1, left: goldLeft };
             });
             expect(counts.left).toBe(counts.marks);
         });
@@ -490,7 +417,7 @@ test.describe('Ophir Gold', () => {
         });
 
         test('collecting the last gold arms the escape ladders', async ({ page }) => {
-            await page.evaluate(() => collectAllGoldForTest());
+            await page.evaluate(() => collectAllGold());
             expect(await page.evaluate(() => goldLeft)).toBe(0);
             expect(await page.evaluate(() => escapeActive())).toBe(true);
             const col = await page.evaluate(() => grid[2].indexOf('S'));
@@ -499,7 +426,7 @@ test.describe('Ophir Gold', () => {
 
         test('the armed escape ladder can be climbed', async ({ page }) => {
             const out = await page.evaluate(() => {
-                collectAllGoldForTest();
+                collectAllGold();
                 const col = grid[3].indexOf('S');
                 placePlayer(col, 3);
                 keys.up = true;
@@ -508,7 +435,7 @@ test.describe('Ophir Gold', () => {
             });
             // Reaching the top row is the escape, so the level ends there.
             expect(Math.round(out.y)).toBe(0);
-            expect(out.state).toBe('levelclear');
+            expect(out.state).toBe('cleared');
         });
     });
 
@@ -840,46 +767,38 @@ test.describe('Ophir Gold', () => {
 
         test('escaping with all the gold clears the level', async ({ page }) => {
             const out = await page.evaluate(() => {
-                collectAllGoldForTest();
+                collectAllGold();
                 const col = grid[0].indexOf('S');
                 placePlayer(col, 0);
                 step(1 / 60);
                 return { state, score };
             });
-            expect(out.state).toBe('levelclear');
+            expect(out.state).toBe('cleared');
             expect(out.score).toBeGreaterThanOrEqual(1500);
         });
 
-        test('the next level loads after the clear pause', async ({ page }) => {
+        test('Space on the card goes on to the next level', async ({ page }) => {
             await page.evaluate(() => {
-                collectAllGoldForTest();
+                collectAllGold();
                 placePlayer(grid[0].indexOf('S'), 0);
                 step(1 / 60);
             });
-            await advance(page, 60 * 3);
-            expect(await page.evaluate(() => state)).toBe('running');
-            expect(await page.evaluate(() => level)).toBe(2);
+            await page.waitForTimeout(SETTLE);
+            await page.keyboard.press('Space');
+            expect(await page.evaluate(() => [state, level])).toEqual(['running', 2]);
             expect(await page.evaluate(() => goldLeft)).toBeGreaterThan(0);
-            await expect(page.locator('#level')).toHaveText('2');
+            await expect(page.locator('#level')).toHaveText('2/12');
         });
 
         test('score carries into the next level', async ({ page }) => {
             await page.evaluate(() => {
                 score = 4000;
-                collectAllGoldForTest();
+                collectAllGold();
                 placePlayer(grid[0].indexOf('S'), 0);
                 step(1 / 60);
             });
-            await advance(page, 60 * 3);
+            await page.evaluate(() => nextMine());
             expect(await page.evaluate(() => score)).toBeGreaterThanOrEqual(5500);
-        });
-
-        test('the levels cycle back round with the run intact', async ({ page }) => {
-            const out = await page.evaluate(() => {
-                loadLevel(LEVELS.length + 1);
-                return { gold: goldLeft, first: LEVELS[0].join('').split('$').length - 1 };
-            });
-            expect(out.gold).toBe(out.first);
         });
 
         test('dying restores the level and its gold', async ({ page }) => {
@@ -923,116 +842,10 @@ test.describe('Ophir Gold', () => {
                 step(1 / 60);
             });
             await advance(page, 60 * 4);
-            await page.keyboard.press('Enter');
-            await page.waitForFunction(() => state === 'running');
-            expect(await page.evaluate(() => [score, level, lives])).toEqual([0, 1, 3]);
+            await page.waitForTimeout(SETTLE);
+            await page.locator('#btn-start').click();
+            expect(await page.evaluate(() => [score, level, lives])).toEqual([0, 3, 3]); // the same mine again
         });
-    });
-
-    // -----------------------------------------------------------------------
-    // Playability — every shipped level is beaten with the real physics, not
-    // just with the abstract reachability graph.
-    // -----------------------------------------------------------------------
-    test.describe('playability', () => {
-        for (const n of [1, 2, 3]) {
-            test(`level ${n} can be cleared`, async ({ page }) => {
-                const out = await page.evaluate((lvl) => {
-                    startGame();
-                    autoStep = false;
-                    level = lvl;
-                    loadLevel(lvl);
-                    guards.length = 0;
-                    state = 'running';
-
-                    // Steer the player one cell at a time along the same route
-                    // the guards' pathfinder would take. `done` lets a run stop
-                    // early when a bar is swept up on the way past it.
-                    const driveTo = (tc, tr, limit, done) => {
-                        let frames = 0;
-                        while (frames < limit) {
-                            if (state !== 'running') return true; // escaped or died
-                            if (done && done()) return true;
-                            // Let a move (or a fall) finish before re-planning.
-                            if (player.move || player.falling) {
-                                step(1 / 60);
-                                frames++;
-                                continue;
-                            }
-                            const c = Math.round(player.x);
-                            const r = Math.round(player.y);
-                            if (c === tc && r === tr) return true;
-                            const next = bfsStep(c, r, tc, tr);
-                            if (!next) return false;
-                            keys.left = keys.right = keys.up = keys.down = false;
-                            if (next[0] < c) keys.left = true;
-                            else if (next[0] > c) keys.right = true;
-                            else if (next[1] < r) keys.up = true;
-                            else if (next[1] > r) keys.down = true;
-                            step(1 / 60);
-                            frames++;
-                            keys.left = keys.right = keys.up = keys.down = false;
-                        }
-                        return false;
-                    };
-
-                    // Distance to every cell the player can currently get to.
-                    const distances = () => {
-                        const d = new Map();
-                        const start = `${Math.round(player.x)},${Math.round(player.y)}`;
-                        d.set(start, 0);
-                        const queue = [[Math.round(player.x), Math.round(player.y)]];
-                        while (queue.length) {
-                            const [c, r] = queue.shift();
-                            const base = d.get(`${c},${r}`);
-                            for (const [nc, nr] of neighbors(c, r)) {
-                                const k = `${nc},${nr}`;
-                                if (d.has(k)) continue;
-                                d.set(k, base + 1);
-                                queue.push([nc, nr]);
-                            }
-                        }
-                        return d;
-                    };
-
-                    const nextGold = () => {
-                        const d = distances();
-                        let best = null;
-                        for (let r = 0; r < ROWS; r++)
-                            for (let c = 0; c < COLS; c++) {
-                                if (grid[r][c] !== '$') continue;
-                                const dist = d.get(`${c},${r}`);
-                                if (dist === undefined) continue;
-                                if (!best || dist < best.d) best = { c, r, d: dist };
-                            }
-                        return best;
-                    };
-
-                    const missed = [];
-                    let bars = 0;
-                    while (goldLeft > 0 && bars < 40) {
-                        const target = nextGold();
-                        if (!target) break;
-                        const ok = driveTo(target.c, target.r, 4000, () => grid[target.r][target.c] !== '$');
-                        if (!ok) {
-                            missed.push(`${target.c},${target.r}`);
-                            break;
-                        }
-                        bars++;
-                    }
-                    if (goldLeft === 0) {
-                        let col = -1;
-                        for (let c = 0; c < COLS; c++) if (grid[0][c] === 'S') col = c;
-                        driveTo(col, 0, 4000);
-                    }
-                    return { goldLeft, state, score, missed };
-                }, n);
-
-                expect(out.missed).toEqual([]); // names any bar it could not reach
-                expect(out.goldLeft).toBe(0);
-                expect(out.state).toBe('levelclear');
-                expect(out.score).toBeGreaterThan(1500);
-            });
-        }
     });
 
     // -----------------------------------------------------------------------
@@ -1137,7 +950,7 @@ test.describe('Ophir Gold', () => {
                 togglePause();
                 draw(); // paused
                 togglePause();
-                collectAllGoldForTest();
+                collectAllGold();
                 draw(); // escape ladders armed
                 placePlayer(grid[0].indexOf('S'), 0);
                 step(1 / 60);

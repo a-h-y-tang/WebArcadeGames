@@ -1,169 +1,199 @@
-# Ophir Gold — Design
+# Ophir Gold: design
 
-Ophir Gold is a Bible-themed dig-and-climb platformer (1 Kings 9:26-28). The
-code keeps the genre's internal names: `guards` are rock badgers, the "vault" is
-the mine, and a guard that is "crushed" simply scrambles back to the top.
+A dig-and-climb platform puzzle. A miner gathers gold for Solomon's temple from
+twelve mines (1 Kings 9:28), with the rock badgers of Proverbs 30:26 after him.
 
 ## Concept
 
-Ophir Gold is a single-screen, ladder-and-rope dig-and-climb platform puzzler.
-You are a miner gathering gold for Solomon's temple in the mines of Ophir, with
-the rock badgers that live there scampering after you. Collect every nugget of
-gold on the screen, then climb the ladders that appear at the top of the mine to
-reach the surface and move on to the next level.
+It used to be three mines that came round for ever, a little faster each time. It is
+now twelve, each laid out differently and named from a verse about gold or mining,
+and it can be finished. Running, climbing, digging and the badgers are the same.
 
-You cannot jump and you cannot fight. Your only tool is a laser drill that bores
-a hole through the brick floor diagonally in front of you. A hole is a trap: a
-guard that walks into one is stuck for a few seconds, and if the brick knits
-itself back together while the guard is still inside, the guard is crushed. The
-same is true of you — dig carelessly, stand in your own hole, and the level ends
-with a life lost.
+The name stays: it comes from the Bible and is nobody's trademark. The code and its
+save key still used an earlier working name that was too close to an old computer
+game. Only the key is left, so that best scores are not lost.
 
-Every level is one screen, so the whole puzzle is visible at once. The tension
-comes from route planning under pressure: which brick to open, in which order to
-sweep the gold, and where to be standing when the guards converge.
+There is no jumping and no fighting. The only tool is a pick that opens the brick
+diagonally below. A hole is a way down, and a trap for a badger.
 
-## Board
+## Mechanics
 
-The vault is a 24 × 14 grid of 30 px tiles (720 × 420 canvas).
+### The mine
 
-| Char | Tile | Behaviour |
+The grid is 24 × 14 tiles of 30 px. `MINES` (`mines.js`) holds the layouts as text.
+
+| Char | Tile | |
 |---|---|---|
-| `.` | empty | passable; nothing supports you |
-| `#` | brick | solid, **diggable** |
-| `@` | stone | solid, cannot be dug (used for the vault floor) |
-| `H` | ladder | climb up/down, and stand on |
-| `-` | rope | hang from and traverse sideways; drop by pressing down |
-| `S` | escape ladder | invisible and inert until all gold is taken, then a ladder |
-| `$` | gold | collect by moving through it |
-| `P` | player start | becomes empty floor once parsed |
-| `G` | guard start | becomes empty floor once parsed |
+| `.` | empty | |
+| `#` | brick | can be dug |
+| `@` | stone | cannot |
+| `H` | ladder | climb it, or stand on top |
+| `-` | rope | hang from it and move sideways; down lets go |
+| `S` | way out | nothing at all until the gold is taken, then a ladder |
+| `$` | gold | |
+| `P` `G` | the miner, a badger | empty once the game starts |
 
-Three hand-authored levels ship with the game and repeat with faster guards once
-level 3 is cleared. Bricks sit on rows 4, 7 and 10 with a stone floor on row 13,
-so each level is four "storeys" joined by staggered ladders and ropes.
+| # | Mine | New |
+|---|---|---|
+| 1 | Ophir | The original first layout |
+| 2 | Havilah | The original second |
+| 3 | Parvaim | One long way down |
+| 4 | Uphaz | A drop through the middle |
+| 5 | Tarshish | A sealed room: dig in, dig out |
+| 6 | Sheba | Islands joined by ropes |
+| 7 | Ezion-geber | Gold set in the floor itself |
+| 8 | Dust of Gold | Twice the gold, four badgers |
+| 9 | The Vein | Three sealed rooms |
+| 10 | Rivers among the Rocks | The original third, with more badgers than the rest |
+| 11 | An End to Darkness | The start is at the bottom, under stone floors |
+| 12 | The House Overlaid | All of it together |
 
-## Movement model
+### Moving
 
-Both the player and the guards use the same cell-to-cell movement model: an
-entity is either resting exactly on a grid cell or *in transit* along one axis
-to an adjacent cell. Movement is smooth (position is a float in tile units), but
-every rule — support, blocking, digging, gold pickup — is only ever evaluated at
-whole-cell boundaries. That keeps the physics decidable and the tests
-deterministic.
+Everybody is either at rest on a cell or on the way to the next one, and every rule
+is decided on whole cells.
 
-An entity resting on cell `(c, r)` is **supported** when any of these holds:
+Somebody at `(c, r)` is **held up** by a ladder or rope there, or by brick, stone, a
+ladder top or a trapped badger in the cell below. Otherwise they fall, and cannot steer
+until something holds them. Ropes catch.
 
-- the cell it stands on is a ladder (or an active escape ladder), or
-- the cell it stands on is a rope (it hangs), or
-- the cell below is solid, or is a ladder you can stand on top of, or
-- it is on the bottom row.
+- **Left, right**: if held up, into any cell that is not brick or stone.
+- **Up**: into a cell that has a ladder. A ladder must therefore reach the row people
+  stand on.
+- **Down**: into any cell that is not brick, stone or a trapped badger.
 
-Unsupported entities fall: gravity queues a one-cell downward move each frame
-until something supports them. A falling entity ignores steering, which is why
-walking off a ledge commits you to the drop. Falling entities are caught by ropes
-they pass through.
+Speeds in tiles a second: run 6.2, rope 5.6, climb 5.2, fall 9.5.
 
-Legal moves from a resting cell:
+### Digging
 
-- **left / right** — needs support and a non-solid destination.
-- **up** — needs the current cell to be a ladder and a non-solid cell above.
-- **down** — needs a non-solid cell below. If that cell is a ladder it is a
-  climb; otherwise it is a deliberate drop (and from a rope, letting go).
+`canDig` needs brick diagonally below, an open cell beside the miner, and firm footing:
+not a ladder, a rope or mid-air. There are 0.3 s between digs. After 5 s the brick
+closes:
 
-Speeds are expressed in tiles per second (`RUN_SPEED`, `CLIMB_SPEED`,
-`FALL_SPEED`, `GUARD_SPEED`) and every update runs through `step(dt)`, so the
-Playwright specs can advance the simulation frame by frame without depending on
-`requestAnimationFrame` wall-clock timing.
+- a badger in it scrambles away, and comes back at its start after 1.5 s, or as soon
+  as the miner is at least four cells off;
+- the miner in it loses a life;
+- somebody less than halfway into it is set back where they came from.
 
-## Digging
+### Badgers
 
-`dig(-1)` / `dig(+1)` bores the brick diagonally below the player. It succeeds
-only when all of these hold:
+They run `3.6 + 0.12 × (mine − 1)` tiles a second, always slower than the miner, along
+the shortest path (breadth-first search). If there is none, as when he is in a sealed
+room, they shuffle towards him. One that falls in a hole sits there for 3.2 s and
+climbs out. It is harmless until it is out, and can be walked over.
 
-- the player is resting on a cell (not mid-move, not falling),
-- the player is not on a ladder or a rope (you need footing to drill),
-- the target cell is a `#` brick — stone `@` is immune,
-- the cell beside the player, directly above the target, is not solid, and
-- the dig cooldown has expired.
+### Points
 
-The brick becomes empty and a hole is recorded. After `HOLE_TIME` seconds it
-knits back:
+| | |
+|---|---|
+| Gold | 250 |
+| Badger sent scrambling | 75, once for each badger in a mine |
+| Mine cleared | 1500 |
+| Quick work | 10 for each whole second under two minutes |
 
-- a **guard** still inside is crushed — worth points — and respawns at its start,
-- the **player** still inside is crushed and loses a life.
+Being caught or closed in costs one of three lives. The mine starts again and the
+score goes back to what it was at its start, since the gold is back too. The clock
+goes on. What the last life gathered still counts.
 
-A guard that falls into a hole is stuck for `GUARD_TRAP_TIME`, then climbs out to
-the cell above. Trapped and climbing guards cannot hurt the player, so the hole
-is both a weapon and a bridge you can run over.
+### High scores
 
-## Guards
+The top five are kept with a name in `localStorage` and shown from the menu. A score
+nobody signs is kept under the last name used, also when a game is left halfway or the
+page is closed.
 
-Guards path toward the player with a breadth-first search over the same movement
-graph the player uses, re-planned each time a guard settles on a cell. BFS is
-cheap here (24 × 14 = 336 cells) and produces guards that use ladders and ropes
-intelligently rather than sliding along one axis. Guards obey gravity, so a hole
-in their path reliably swallows them.
+| Key | Holds |
+|---|---|
+| `goldrunner-best` | Best score, from before the list; it still counts |
+| `ophir-gold-scores` | `[{ name, score, mine }]`, best first |
+| `ophir-gold-reached` | How many mines are open, from 1 |
+| `ophir-gold-name` | Last name used |
+| `ophir-gold-hidden` | `{ score, mine }` of an unfinished game while its page is hidden |
 
-Guard speed rises with the level but is capped strictly below the player's run
-speed, so a level is always survivable by running.
+A phone may drop a hidden page without telling it. So hiding the page notes the score,
+coming back forgets the note, and a note still there at the next visit goes in the list.
+
+Everything read back is checked. If the browser refuses storage, the page keeps it in
+memory until it is closed.
 
 ## Controls
 
-| Input | Action |
+| | Keyboard | Phone |
+|---|---|---|
+| Run, or move along a rope | ← → or A D | ◀ ▶ |
+| Climb; down lets go of a rope | ↑ ↓ or W S | ▲ ▼ |
+| Dig down-left, down-right | Z X, or , . | Dig ◀, Dig ▶ |
+| Pause | P | ❚❚ |
+
+Space or Enter presses the main button of whatever card is up.
+
+## Code
+
+Classic scripts, so the page opens straight from disk and the tests can reach the
+state. They load in this order:
+
+| File | What it does |
 |---|---|
-| `←` `→` or `A` `D` | run / traverse a rope |
-| `↑` `↓` or `W` `S` | climb a ladder, drop from a rope |
-| `Z` or `,` | dig down-left |
-| `X` or `.` | dig down-right |
-| `Space` / `Enter` | start, or restart after game over |
-| `P` | pause |
+| `mines.js` | The twelve mines |
+| `scores.js` | Everything the browser remembers |
+| `game.js` | Rules and state |
+| `draw.js` | Draws the state, and decides nothing |
+| `ui.js` | Figures, cards, input, fitting the screen, main loop |
 
-## Scoring
+`advance(dt)` cuts a frame into steps of at most 1/60 s for `step(dt)`. Within a step
+the order is: miner, badgers, holes, being caught, the way out.
 
-| Event | Points |
+`keys` mirrors the keys that are held and nothing in the rules sets it, so a key held
+through a lost life goes on working.
+
+`fitBoard()` gives the board all the room there is. Upright, the touch buttons get a
+strip along the bottom; sideways they sit on either side.
+
+## Bugs fixed
+
+- The README said a trapped badger could be run over. The miner fell through it.
+- After a lost life a direction still held was forgotten. On a phone he stopped until
+  the finger was lifted.
+- Gold taken before a lost life paid again afterwards, so dying raised the score.
+- One badger could be trapped again and again for points without end.
+- A badger could come back on top of the miner.
+- Brick could close round somebody who had just begun to step into the hole.
+- Keys stayed down after switching windows, and the game went on without the player.
+- `A` pressed, then Shift, then let go, left him running.
+- Browser shortcuts such as Ctrl+P also paused the game.
+- A best score was lost if the page was closed before the game ended.
+- With storage blocked the game did not start.
+- On a phone the board was drawn at its small size and scaled up, so it was blurred.
+
+## Testing
+
+```
+npx playwright test OphirGold/
+```
+
+| File | |
 |---|---|
-| Gold bar | 250 |
-| Guard crushed in a hole | 75 |
-| Level cleared | 1500 |
+| `ophir-gold.spec.js` | The original rules |
+| `mines.spec.js` | The mines, and the rules mended since |
+| `menus.spec.js` | Keys, cards, high scores, saves, window sizes |
+| `ophir-gold.touch.spec.js` | The phone |
 
-Best score is kept in `localStorage` under `goldrunner-best`.
-
-## Files
-
-| File | Contents |
-|---|---|
-| `index.html` | HUD, canvas, overlay, control legend |
-| `style.css` | Vault-themed dark palette shared by HUD and overlay |
-| `game.js` | Whole game as one classic (non-module) script; all state and helpers are plain globals so the Playwright specs can reach them |
-| `tests/goldrunner.spec.js` | Playwright suite (written first, TDD) |
+`walkthroughs.json` holds one recorded game for each mine, as held keys and how many
+steps of 1/60 s. The tests play them back against the badgers, and each must clear its
+mine without losing a life. A change to a layout or a speed needs a new recording:
+`node OphirGold/tests/record-walkthroughs.js [mine ...]` searches for one.
 
 ## Assumptions
 
-These are the calls made where the brief or the source material was ambiguous.
-The rule used throughout was "pick the simpler interpretation".
-
-1. **Branch name.** The task asks for a branch named after the game
-   (`gold-runner`), but the session's standing instruction is to develop and push
-   only on `claude/loving-euler-v2qert`. The standing instruction wins; the game
-   name lives in the folder, the commits and the PR title instead.
-2. **Guards ignore gold.** In the original, guards pick gold up and drop it when
-   they climb out of a hole. Here gold is only ever collected by the player, so
-   `goldLeft` is unambiguous and the level can never be made unwinnable.
-3. **Digging is instantaneous** (with a short cooldown) rather than an animated
-   dig that can be interrupted.
-4. **Dying restarts the whole level**, gold included, as in the original —
-   rather than resuming from partial progress.
-5. **The player is never trapped in a hole.** Falling into your own hole is
-   allowed and you can walk out sideways if there is room; the danger is the
-   brick knitting back over you.
-6. **Guards do not collide with each other** and may overlap. Modelling guard
-   queues added complexity without changing how the game plays.
-7. **Falling entities are caught by ropes** they fall through, which makes ropes
-   useful as safety nets and keeps the fall rules to a single support test.
-8. **Three hand-authored levels** repeat indefinitely with faster guards instead
-   of generating new layouts, so every level is guaranteed solvable. A spec
-   asserts, by flood-filling the movement graph, that every gold bar and the
-   escape row are reachable from the player's start.
-9. **The escape ladders are drawn only once all gold is taken.** They are inert
-   (plain empty space) before that, so they cannot be used as a shortcut.
+- **The name is kept**, for the reason above, and the Bible setting was there already.
+- **Gentler steps in speed.** Badgers gained 0.18 a level. The layouts now add
+  difficulty of their own, so the step is 0.12.
+- **A card between mines**, so there is time to read the verse and look at the next
+  mine. Before, the next one began by itself.
+- **Quick work is new.** Without it, everybody who finished the game would have about
+  the same score, and a top five would mean little.
+- **Play Again** starts at the mine where the game ended, with the score at zero.
+- **Quotations are from the King James Version**, shortened and in the public domain.
+- **Two tabs at once.** Mines and the best score only ever go up. Opening a second tab
+  during a game lists that game as it stands, and it is listed again when it ends.
+- **As before:** badgers leave gold alone and may overlap, digging takes no time, and
+  the way out is not shown until it is open.
