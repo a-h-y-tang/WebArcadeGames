@@ -47,6 +47,9 @@ const isFull = () => letterCells().every(({ r, c }) => letters[r][c]);
 /** Whether there is anything on the scroll that the player wrote. */
 const isBegun = () => letterCells().some(({ r, c }) => letters[r][c] && !fixed.has(keyOf(r, c)));
 
+/** Whether there is anything on it at all. */
+const isWritten = () => isBegun() || fixed.size > 0;
+
 // ---------------------------------------------------------------------------
 // Choosing a cell
 // ---------------------------------------------------------------------------

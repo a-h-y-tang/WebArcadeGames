@@ -88,6 +88,7 @@ const isListing = () => play.classList.contains('listing');
 function showClues(open) {
     const closing = isListing() && !open;
     play.classList.toggle('listing', open);
+    for (const part of play.querySelectorAll('.hud, #stage, .foot')) part.inert = open; // they are behind it
     byId('btn-clues').setAttribute('aria-expanded', open);
     if (open) {
         const active = document.querySelector('.clue.active');
@@ -111,8 +112,8 @@ function redraw() {
     });
 }
 
-/** Shows the state as it now is. */
-function refresh() {
+/** Shows the state as it now is. The grid keeps still if the chosen cell was tapped. */
+function refresh(still = false) {
     byId('score').textContent = score;
     byId('level').textContent = `${scroll}/${SCROLLS.length}`;
     byId('words').textContent = `${wordsDone()}/${puzzle.entries.length}`;
@@ -126,7 +127,7 @@ function refresh() {
         measure();
     }
     markClues();
-    follow();
+    if (!still) follow();
     redraw();
 }
 
@@ -178,7 +179,7 @@ function screenText(name) {
     switch (name) {
     case 'cleared': return [`${here.name} is finished`, points, quote(here), paidText(), `On to ${SCROLLS[scroll].name}`];
     case 'over': return won
-        ? ['Every scroll is finished', points, quote(here), paidText(), 'New Journey']
+        ? ['The last scroll is finished', points, quote(here), paidText(), 'New Journey']
         : ['Journey’s end', points, `You came as far as ${here.name}, scroll ${scroll} of ${SCROLLS.length}.`, '', 'New Journey'];
     case 'scores': return ['High Scores', '', loadScores().length ? '' : 'No scores yet. Yours could be the first!', '', ''];
     default: return ['Scribe’s Crossword', underway ? `${here.name}, ${points} so far` : '', quote(MENU_VERSE), GOAL, underway ? 'Continue' : 'Start Journey'];
@@ -305,12 +306,13 @@ function ask(button) {
     asked = button;
     btnNew.textContent = 'New journey here';
     btnEnd.textContent = 'End and keep score';
-    if (button === btnNew || button === btnEnd) button.textContent = 'Press again to drop this scroll';
+    if (button === btnNew) button.textContent = 'Press again to drop this journey';
+    if (button === btnEnd) button.textContent = 'Press again to drop this scroll';
 }
 
-/** Runs what would lose the letters on the scroll only at the second press, if there are any. */
-function giveUp(button, run, e = {}) {
-    if (asked === button ? e.detail > 1 : isBegun()) {
+/** Runs what would lose something only at the second press, which a double click is not. */
+function giveUp(button, atStake, run, e) {
+    if (asked === button ? e.detail > 1 : atStake) {
         ask(button);
         return false;
     }
@@ -339,8 +341,8 @@ function proceed() {
 }
 
 btnStart.addEventListener('click', proceed);
-btnNew.addEventListener('click', (e) => giveUp(btnNew, newJourney, e));
-btnEnd.addEventListener('click', (e) => giveUp(btnEnd, endJourney, e));
+btnNew.addEventListener('click', (e) => giveUp(btnNew, underway && (score > 0 || isWritten()), newJourney, e));
+btnEnd.addEventListener('click', (e) => giveUp(btnEnd, isBegun(), endJourney, e));
 btnHome.addEventListener('click', goHome);
 btnScores.addEventListener('click', () => showScreen('scores'));
 btnPrev.addEventListener('click', () => { pick--; showPick(); });
@@ -377,7 +379,7 @@ function describe(said = note) {
 }
 
 /** Makes a move, and shows and tells what came of it. */
-function go(run) {
+function go(run, still = false) {
     ask(null);
     say('');
     const before = wordsDone();
@@ -386,7 +388,7 @@ function go(run) {
     const done = wordsDone();
     if (!note && done > before) say(`That word is right, ${puzzle.entries.length - done} to go.`, 'good');
     else if (!note && isFull()) say('Every cell is full, but something is not right.', 'bad');
-    refresh();
+    refresh(still);
     describe();
 }
 
@@ -407,12 +409,11 @@ function reveal() {
 }
 
 /** Clear and New lose what is written, so they ask first. */
-function dropLetters(id, run, what) {
-    const button = byId(id);
+function dropLetters(e, button, atStake, run, what) {
     const again = asked === button;
     go(() => {
         asked = again ? button : null;
-        if (!giveUp(button, run)) say(`Press ${button.textContent} again to ${what}.`, 'bad');
+        if (!giveUp(button, atStake, run, e)) say(`Press ${button.textContent} again to ${what}.`, 'bad');
     });
 }
 
@@ -423,8 +424,8 @@ const TOOLS = {
     'btn-clues-close': () => showClues(false),
     'btn-check': () => go(checkScroll),
     'btn-reveal': () => go(reveal),
-    'btn-clear': () => dropLetters('btn-clear', clearScroll, 'rub out all you wrote'),
-    'btn-new-scroll': () => dropLetters('btn-new-scroll', newScroll, 'change this scroll for another'),
+    'btn-clear': (e) => dropLetters(e, byId('btn-clear'), isBegun(), clearScroll, 'rub out all you wrote'),
+    'btn-new-scroll': (e) => dropLetters(e, byId('btn-new-scroll'), isWritten(), newScroll, 'change this scroll for another'),
     'btn-menu': goHome,
 };
 for (const [id, run] of Object.entries(TOOLS)) byId(id).addEventListener('click', run);
@@ -469,8 +470,8 @@ canvas.addEventListener('pointerup', (e) => {
     const box = canvas.getBoundingClientRect();
     const { r, c } = cellFromPoint(e.clientX - box.left, e.clientY - box.top);
     if (!letterAt(puzzle.grid, r, c)) return;
-    if (r === selection.r && c === selection.c) go(turnDirection);
-    else go(() => select(r, c));
+    if (r === selection.r && c === selection.c) go(turnDirection, true);
+    else go(() => select(r, c), true);
 });
 
 canvas.addEventListener('pointercancel', () => { press = null; });
@@ -487,7 +488,10 @@ function actionFor(e) {
     if (key === '?') return TOOLS['btn-reveal'];
     // On a button these work the button, or go on to the next one.
     if (document.activeElement !== canvas && document.activeElement !== document.body) return null;
-    if (key === 'Tab') return TOOLS[e.shiftKey ? 'btn-clue-prev' : 'btn-clue-next'];
+    if (key === 'Tab') { // from word to word, and then on to the buttons
+        const last = e.shiftKey ? puzzle.entries[0] : puzzle.entries.at(-1);
+        return currentEntry() === last ? null : TOOLS[e.shiftKey ? 'btn-clue-prev' : 'btn-clue-next'];
+    }
     if (key === ' ') return () => go(turnDirection);
     if (key === 'Enter') return TOOLS['btn-check'];
     return null;

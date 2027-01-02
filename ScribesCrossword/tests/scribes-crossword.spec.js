@@ -104,7 +104,8 @@ test.describe("Scribe's Crossword", () => {
             await page.keyboard.press('Tab');
             expect(await here()).toBe(1);
             await page.keyboard.press('Shift+Tab');
-            await page.keyboard.press('Shift+Tab');
+            expect(await here()).toBe(0);
+            await page.locator('#btn-clue-prev').click();
             expect(await here()).toBe(entries.length - 1);
             await page.locator('#btn-clue-next').click();
             expect(await here()).toBe(0);
@@ -237,6 +238,20 @@ test.describe("Scribe's Crossword", () => {
             await expect(page.locator('#revealed')).toHaveText('1');
         });
 
+        test('a double click is not an answer to the question', async ({ page }) => {
+            const [e] = await entryList(page);
+            await page.keyboard.type('Q');
+            for (const id of ['#btn-clear', '#btn-new-scroll']) await page.locator(id).dblclick();
+            expect(await read(page, e)).toBe('Q'.padEnd(e.len, '-'));
+        });
+
+        test('New asks first if letters have been revealed', async ({ page }) => {
+            const before = await entryList(page);
+            await page.keyboard.press('?');
+            await page.locator('#btn-new-scroll').click();
+            expect(await entryList(page)).toEqual(before);
+        });
+
         test('anything else done after Clear asks takes the question back', async ({ page }) => {
             const [e] = await entryList(page);
             await page.keyboard.type('Q');
@@ -283,6 +298,15 @@ test.describe("Scribe's Crossword", () => {
             await page.keyboard.press('Enter');
             expect(await read(page, e)).toBe('Q'.padEnd(e.len, '-'));
             await expect(page.locator('#canvas')).toBeFocused();
+        });
+
+        test('Tab leaves the grid after the last word, so that every button can be reached', async ({ page }) => {
+            const reached = new Set();
+            for (let i = 0; i < 70; i++) {
+                await page.keyboard.press('Tab');
+                reached.add(await page.evaluate(() => document.activeElement.id));
+            }
+            for (const id of ['btn-check', 'btn-reveal', 'btn-clear', 'btn-new-scroll', 'btn-menu']) expect([...reached]).toContain(id);
         });
 
         test('Tab goes on through the buttons once one has the focus', async ({ page }) => {
@@ -370,6 +394,10 @@ test.describe("Scribe's Crossword", () => {
             await page.locator('#btn-clues').click();
             await page.keyboard.type('Q');
             expect(await read(page, e)).toBe('-'.repeat(e.len));
+            for (let i = 0; i < 30; i++) {
+                await page.keyboard.press('Tab');
+                expect(await page.evaluate(() => Boolean(document.activeElement.closest('.foot, .hud, #stage')))).toBe(false);
+            }
             await page.setViewportSize({ width: 1024, height: 768 });
             await expect(page.locator('#play')).not.toHaveClass(/listing/);
             await page.keyboard.type('Q');
@@ -389,13 +417,28 @@ test.describe("Scribe's Crossword", () => {
 
         test('the longest clue fits its line on the narrowest phones', async ({ page }) => {
             await start(page);
-            for (const [width, height] of [[320, 480], [390, 664], [568, 320], [280, 653]]) {
+            for (const [width, height] of [[320, 480], [360, 640], [375, 667], [390, 664], [568, 320], [280, 653]]) {
                 await page.setViewportSize({ width, height });
                 const clipped = await page.evaluate(() => WORD_BANK.filter(([answer, text]) => {
-                    byId('clue-text').textContent = `18 across: ${text} (${answer.length})`;
+                    byId('clue-text').textContent = `20 across: ${text} (${answer.length})`;
                     return byId('clue-text').scrollHeight > byId('clue-text').clientHeight + 1;
                 }).map(([answer]) => answer));
                 expect(clipped, `${width}×${height}`).toEqual([]);
+            }
+        });
+
+        test('no cell moves from under the finger that taps it', async ({ page }) => {
+            await page.setViewportSize({ width: 320, height: 568 });
+            await start(page, 12);
+            await page.waitForTimeout(60);
+            const cells = await page.evaluate(() => letterCells().filter(({ r, c }) => entryAt(r, c, 'across') && entryAt(r, c, 'down')));
+            for (const { r, c } of cells) {
+                await page.evaluate(([row, col]) => { panTo(row - view.rows + 1, col - view.cols + 1); draw(); }, [r, c]);
+                const [x, y] = await at(page, r, c);
+                await page.mouse.click(x, y);
+                const { dir } = await chosen(page);
+                await page.mouse.click(x, y);
+                expect(await chosen(page)).toEqual({ r, c, dir: dir === 'across' ? 'down' : 'across' });
             }
         });
 

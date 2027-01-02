@@ -65,8 +65,8 @@ for the last scroll. `underway` says whether there is a journey to go on with.
 
 The grid is cut to the cells in use and fitted to the room there is, in whole cells. A
 cell is never less than 30 pixels. If the grid is then too large, `view` is the part on
-show: it follows the chosen word, and can be dragged. It moves by whole cells, so a cell
-that can be tapped never moves under the finger.
+show: it follows the chosen word, and can be dragged. It keeps still when a cell is tapped, so that a
+second tap finds the same one.
 
 - **Wide windows**: the clues are always beside the grid.
 - **Upright phones and tablets**: grid, clue, letters, tools. The Clues button opens the lists.
@@ -102,10 +102,12 @@ name used. A journey changed in another tab is taken up from there.
   the letters without asking.
 - Reveal was counted even when the letter was right already.
 - A letter key held down filled the whole word.
-- `Tab` was caught everywhere, so the buttons could not be reached by keyboard.
+- `Tab` was caught everywhere, so the buttons could not be reached by keyboard. It now
+  goes on to them after the last word, and `Shift`+`Tab` before the first.
 - Check's marks went after three seconds and were told by colour alone.
 - The grid was blurred on sharp screens.
-- "Thy word is a lamp" was misquoted, and the widow was given one mite, not two.
+- Several verses in the clues were misquoted, and a few clues were wrong: the widow was
+  given one mite, not two.
 
 ## Assumptions
 

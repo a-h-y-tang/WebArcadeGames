@@ -66,7 +66,7 @@ test.describe("Scribe's Crossword journey", () => {
     test('the last scroll ends the journey', async ({ page }) => {
         await start(page, 12);
         await solve(page);
-        await expect(page.locator('#overlay-title')).toHaveText('Every scroll is finished');
+        await expect(page.locator('#overlay-title')).toHaveText('The last scroll is finished');
         await page.locator('#name-input').fill('Priscilla');
         await page.locator('#name-form button').click(); // once the card has come up
         await expect(page.locator('#scores .mine')).toContainText('Priscilla');
@@ -159,6 +159,8 @@ test.describe("Scribe's Crossword high scores", () => {
         await open(page);
         await start(page);
         await page.evaluate(() => { score = 440; goHome(); });
+        await page.locator('#btn-new').click();
+        await expect(page.locator('#btn-new')).toHaveText('Press again to drop this journey');
         await page.locator('#btn-new').click();
         await expect(page.locator('#score')).toHaveText('0');
         expect(await page.evaluate(() => loadScores())).toEqual([{ name: 'Friend', score: 440, scroll: 1 }]);

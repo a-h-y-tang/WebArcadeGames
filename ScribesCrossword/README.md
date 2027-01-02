@@ -26,7 +26,7 @@ Open `index.html` in any browser. There is no build step and no server.
 |---|---|---|
 | Click or tap a cell | Arrows | choose a cell |
 | The same cell again | `Space` | turn from across to down, or back |
-| A clue, or ◀ ▶ beside it | `Tab`, `Shift`+`Tab` | go to another word |
+| A clue, or ◀ ▶ beside it | `Tab`, `Shift`+`Tab` | go to another word; after the last, `Tab` goes to the buttons |
 | Letters on the screen | `A` to `Z` | write |
 | ⌫ | `Backspace` or `Delete` | rub out |
 | Check | `Enter` | mark the wrong letters |
