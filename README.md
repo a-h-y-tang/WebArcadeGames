@@ -134,7 +134,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Rally Chase | [RallyChase/](RallyChase/) | Complete |
 | Peg Blast | [PegBlast/](PegBlast/) | Complete |
 | Rally-X | [RallyX/](RallyX/) | Complete |
-| Sky Climber | [SkyClimber/](SkyClimber/) | Complete |
+| Clefts of the Rock | [SkyClimber/](SkyClimber/) | In Progress |
 | Robot Arena | [RobotArena/](RobotArena/) | Complete |
 | Scramble | [Scramble/](Scramble/) | Complete |
 | Planet Defender | [PlanetDefender/](PlanetDefender/) | Complete |
