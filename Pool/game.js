@@ -28,6 +28,7 @@ const game = {
     aim: 0,
     power: START_POWER,
     charging: false,
+    setTo: START_POWER, // the power before the charge began, in case it is dropped
     turning: 0,        // -1 or 1 while a turn key is held
     turnedFor: 0,      // and for how long
     plan: null,        // the computer's shot: { angle, power, from, waited }
@@ -69,12 +70,12 @@ function turnCue(way) {
 
 function beginCharge() {
     if (!yourTurn() || game.charging) return;
-    Object.assign(game, { charging: true, power: 0, note: null });
+    Object.assign(game, { charging: true, setTo: game.power, power: 0, note: null });
 }
 
 function dropCharge() {
     if (!game.charging) return;
-    Object.assign(game, { charging: false, power: START_POWER });
+    Object.assign(game, { charging: false, power: game.setTo });
     render();
 }
 

@@ -41,6 +41,13 @@ test.describe('Pool on a phone', () => {
         expect(await page.evaluate(() => game.aim)).toBe(to);
     });
 
+    test('the longest message does not move the table', async ({ page }) => {
+        const top = () => page.evaluate(() => canvas.getBoundingClientRect().top);
+        const before = await top();
+        await page.evaluate(() => setText(byId('message'), 'Foul: the wrong ball was hit first. Your turn to play for the 8 ball.'));
+        expect(await top()).toBe(before);
+    });
+
     test('controls are big enough for a finger', async ({ page }) => {
         const sizes = await page.evaluate(() => [...document.querySelectorAll('.controls button, .controls input, #btn-menu')]
             .map((b) => b.getBoundingClientRect().height));
@@ -53,6 +60,7 @@ test.describe('Pool on a phone', () => {
         await page.locator('#btn-start').tap();
         await page.evaluate(() => { journey.score = 250; });
         await page.locator('#btn-menu').tap();
+        await page.locator('#btn-end').tap();
         await page.locator('#btn-end').tap();
         await expect(page.locator('#name-input')).not.toBeFocused();
         await page.locator('#name-input').fill('Ruth');

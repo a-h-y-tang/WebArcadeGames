@@ -123,5 +123,6 @@ This pass ran unattended, so each ambiguity was settled the simpler way.
 - **The top five is for journeys.** A game between two people has no score.
 - **Simplified rules stay**: no called shots, no rail needed after a hit, groups may be
   decided by the break, and after a foul the cue ball moves only if it went down.
+- **The 8 with your last ball in one shot wins**, in either order, as it always has here.
 - **Quotations are from the King James Version**, some shortened.
 - **The branch is `eight-ball-pool`**, for the game's name.

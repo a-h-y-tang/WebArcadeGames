@@ -6,21 +6,23 @@ const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 const KEYS = { scores: 'pool.scores', name: 'pool.name', reached: 'pool.reached', journey: 'pool.journey', duo: 'pool.duo' };
 
 /**
- * Opens the game with `stored` put in localStorage before its scripts run (first load only).
+ * Opens the game with `stored` already in localStorage. It is put there on a first visit,
+ * because a script that touches the storage of a file before the page loads can find it empty.
  * The clock stands still, so a test moves time itself: see play() and settle().
  */
 async function open(page, stored = {}) {
     page.gameErrors = [];
     page.on('pageerror', (e) => page.gameErrors.push(e.message));
-    await page.addInitScript((entries) => {
-        if (sessionStorage.getItem('seeded')) return;
-        sessionStorage.setItem('seeded', '1');
-        for (const [key, value] of Object.entries(entries)) {
-            localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
-        }
-    }, stored);
     await page.clock.install({ time: 0 });
     await page.goto(GAME_URL);
+    if (Object.keys(stored).length) {
+        await page.evaluate((entries) => {
+            for (const [key, value] of Object.entries(entries)) {
+                localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+            }
+        }, stored);
+        await page.reload();
+    }
     await page.clock.pauseAt(60_000);
 }
 
@@ -68,4 +70,4 @@ const spot = (page, x, y) => page.evaluate(([a, b]) => {
 
 const five = [900, 700, 500, 300, 100].map((score, i) => ({ name: `Player ${i + 1}`, score, room: 5 - i }));
 
-module.exports = { KEYS, open, play, settle, lay, potShot, startDuo, begin, spot, five };
+module.exports = { GAME_URL, KEYS, open, play, settle, lay, potShot, startDuo, begin, spot, five };

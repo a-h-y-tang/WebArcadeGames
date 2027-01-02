@@ -1,6 +1,6 @@
 // The game on a computer: menus, controls, the journey, scores and saves.
 const { test, expect } = require('@playwright/test');
-const { KEYS, open, play, settle, lay, potShot, startDuo, begin, spot, five } = require('./helpers');
+const { GAME_URL, KEYS, open, play, settle, lay, potShot, startDuo, begin, spot, five } = require('./helpers');
 
 test.afterEach(({ page }) => expect(page.gameErrors || []).toEqual([]));
 
@@ -94,6 +94,32 @@ test.describe('controls', () => {
         await expect(page.locator('#overlay')).toBeHidden();
     });
 
+    test('a charge ends with its own button, whatever the other one does', async ({ page }) => {
+        const p = await spot(page, 500, 220);
+        await page.mouse.move(p.x, p.y);
+        await page.mouse.down();
+        await play(page, 0.5);
+        await page.mouse.down({ button: 'right' }); // changes your mind
+        expect(await get(page, () => [game.state, game.charging])).toEqual(['aiming', false]);
+        await page.mouse.up();
+        await page.mouse.up({ button: 'right' });
+        await play(page, 0.5);
+        expect(await get(page, () => [game.state, game.charging, game.power])).toEqual(['aiming', false, 0.5]);
+    });
+
+    test('a dropped charge leaves the power as it was set', async ({ page }) => {
+        for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowUp');
+        const p = await spot(page, 500, 220);
+        await page.mouse.click(p.x, p.y);
+        expect(await get(page, () => game.power)).toBe(0.8);
+    });
+
+    test('a finger on a laptop screen brings out the touch buttons', async ({ page }) => {
+        await expect(page.locator('#btn-shoot')).toBeHidden();
+        await page.locator('#canvas').dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 7, button: 1, bubbles: true });
+        await expect(page.locator('#btn-shoot')).toBeVisible();
+    });
+
     test('a charge is dropped if the window loses the keyboard', async ({ page }) => {
         await page.keyboard.down('Space');
         await play(page, 0.5);
@@ -182,6 +208,14 @@ test.describe('two players', () => {
         expect(await get(page, () => localStorage.getItem('pool.scores'))).toBeNull();
     });
 
+    test('leaves no trace on the menu once it is over', async ({ page }) => {
+        await potShot(page, 8, { others: { 9: [60, 60] } });
+        await play(page, 3);
+        await page.locator('#btn-home').click();
+        await expect(page.locator('#p2-name')).toHaveText('Toby');
+        await expect(page.locator('#message')).toBeEmpty();
+    });
+
     test('R racks up again, but only when pressed twice', async ({ page }) => {
         await lay(page, { 0: [200, 220], 1: [60, 60] });
         await page.keyboard.press('r');
@@ -211,7 +245,7 @@ test.describe('the journey', () => {
         await begin(page);
         await expect(page.locator('#room')).toHaveText('2/12');
         expect(await get(page, () => game.match.turn)).toBe(1);
-        await play(page, 3);
+        await play(page, 1.6); // looks, turns the cue, shoots
         expect(await get(page, () => game.state)).toBe('rolling');
     });
 
@@ -227,7 +261,7 @@ test.describe('the journey', () => {
         expect(await get(page, () => [game.state, game.charging, game.aim])).toEqual(['aiming', false, aim]);
         await page.keyboard.up('Space');
         await play(page, 3);
-        expect(await get(page, () => game.world.shot.first)).not.toBeNull();
+        expect(await get(page, () => [game.world.balls[0].x, game.world.balls[0].y])).not.toEqual([500, 300]); // struck, if not well
     });
 
     test('a win pays for the room, your balls and those left to your rival', async ({ page }) => {
@@ -279,12 +313,22 @@ test.describe('the journey', () => {
         await expect(page.locator('#name-form')).toBeVisible();
     });
 
+    test('ending it takes two presses', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await page.locator('#btn-menu').click();
+        await page.locator('#btn-end').click();
+        await expect(page.locator('#btn-end')).toHaveText('Press again to end');
+        await page.keyboard.press('Escape');
+        expect(await get(page, () => game.state)).toBe('aiming');
+    });
+
     test('can be ended by choice, which signs the score', async ({ page }) => {
         await open(page);
         await begin(page);
         await win(page);
         await page.locator('#btn-home').click();
-        await page.locator('#btn-end').click();
+        await page.locator('#btn-end').dblclick();
         await expect(page.locator('#name-input')).toBeFocused();
         await page.keyboard.type('Ana');
         await page.keyboard.press('Enter');
@@ -295,7 +339,7 @@ test.describe('the journey', () => {
 test.describe('the top five', () => {
     const ended = (score) => ({ [KEYS.scores]: five, [KEYS.reached]: '3', [KEYS.journey]: { room: 3, score, tries: 1, fouls: 0, table: null } });
     const end = async (page) => {
-        await page.locator('#btn-end').click();
+        await page.locator('#btn-end').dblclick();
     };
 
     test('a better score pushes the lowest out', async ({ page }) => {
@@ -337,11 +381,11 @@ test.describe('the top five', () => {
             for (const m of ['getItem', 'setItem', 'removeItem']) Storage.prototype[m] = () => { throw new Error('blocked'); };
         });
         page.gameErrors = [];
-        await page.goto(require('url').pathToFileURL(require('path').resolve(__dirname, '../index.html')).href);
+        await page.goto(GAME_URL);
         await begin(page);
         await win(page);
         await page.locator('#btn-home').click();
-        await page.locator('#btn-end').click();
+        await page.locator('#btn-end').dblclick();
         await page.locator('#name-input').fill('Ruth');
         await page.keyboard.press('Enter');
         await expect(page.locator('#scores .mine')).toContainText('Ruth');

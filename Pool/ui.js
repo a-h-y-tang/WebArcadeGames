@@ -112,6 +112,7 @@ function say(text) {
 
 let screen = 'menu';   // 'menu' | 'result' | 'scores' | 'help', or '' over a game
 let pick = 1;          // the room chosen on the menu
+let ending = false;    // End journey has been pressed once
 let signing = false;   // a top five score is waiting for a name
 
 const quote = ({ verse, ref }) => `“${verse}” ${ref}`;
@@ -162,6 +163,8 @@ function showScreen(name) {
     byId('btn-duo').hidden = !menu;
     byId('btn-duo').textContent = loadDuo() ? 'Two players: continue' : 'Two players';
     byId('btn-end').hidden = !menu || !journey;
+    byId('btn-end').textContent = 'End journey';
+    ending = false;
     btnHome.hidden = menu;
     byId('picker').hidden = !menu || Boolean(journey) || loadReached() < 2;
     if (!byId('picker').hidden) showPick();
@@ -192,6 +195,7 @@ function choosePick(n) {
     pick = clamp(n, 1, loadReached());
     showPick();
     render();
+    draw();
 }
 
 function showPick() {
@@ -230,6 +234,7 @@ function showMenu() {
     if (screen === 'result') {
         if (result.room) pick = Math.min(result.room, loadReached());
         result = null;
+        duo = false;
         game.state = 'idle';
     }
     showScreen('menu');
@@ -260,7 +265,15 @@ byId('btn-menu').addEventListener('click', showMenu);
 byId('btn-duo').addEventListener('click', () => { if (canResume() && duo) resume(); else startDuo(); });
 byId('btn-scores').addEventListener('click', () => showScreen('scores'));
 byId('btn-help').addEventListener('click', () => showScreen('help'));
-byId('btn-end').addEventListener('click', endJourney);
+// Asked twice, as it cannot be undone.
+byId('btn-end').addEventListener('click', () => {
+    if (ending) {
+        endJourney();
+    } else {
+        ending = true;
+        byId('btn-end').textContent = 'Press again to end';
+    }
+});
 byId('btn-prev').addEventListener('click', () => choosePick(pick - 1));
 byId('btn-next').addEventListener('click', () => choosePick(pick + 1));
 
@@ -288,19 +301,35 @@ function aimAt(e) {
     if (Math.hypot(at.x - cue.x, at.y - cue.y) > R) setAim(Math.atan2(at.y - cue.y, at.x - cue.x));
 }
 
+let mouseCharging = false; // and not the Space key
+
+function endMouseCharge() {
+    mouseCharging = false;
+    releaseCharge();
+}
+
 // The mouse aims as it moves and charges while its button is down. A finger
 // covers what it points at, so it only aims: Shoot plays the shot.
 canvas.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary || e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId); // so that letting go off the table is noticed
     aimAt(e);
-    if (e.pointerType === 'mouse') beginCharge();
+    if (e.pointerType !== 'mouse') return;
+    beginCharge();
+    mouseCharging = game.charging;
 });
 canvas.addEventListener('pointermove', (e) => {
+    // While one button is down, others come and go as moves.
+    if (mouseCharging && e.button === 2) dropCharge();
+    else if (mouseCharging && !(e.buttons & 1)) endMouseCharge();
     if (e.isPrimary && (e.pointerType === 'mouse' || e.buttons)) aimAt(e);
 });
-canvas.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse' && e.button === 0) releaseCharge(); });
+canvas.addEventListener('pointerup', () => { if (mouseCharging) endMouseCharge(); });
 canvas.addEventListener('pointercancel', dropCharge);
+// A laptop with a touch screen gets the touch buttons once a finger or pen is used.
+document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse') document.documentElement.classList.add('tc-touch');
+});
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 powerBar.addEventListener('input', () => setPower(powerBar.value / 100));

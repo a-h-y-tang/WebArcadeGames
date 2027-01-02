@@ -16,7 +16,7 @@ keyboard or a touch screen.
 - The first ball down decides who has the **solids** (1 to 7) and who the **stripes**
   (9 to 15). Pot one of yours and you play again.
 - Pot all seven, then the **8 ball**, to win. Potting the 8 too early, or with a foul,
-  loses. On the break it is only put back.
+  loses. On the break it is only put back, and with your last ball it still wins.
 - It is a **foul**, and ends your turn, if the cue ball goes down, hits nothing, or hits
   the wrong ball first. Balls you may hit have a faint ring.
 
@@ -27,7 +27,7 @@ keyboard or a touch screen.
 | Aim | Move over the table | **←** **→**, faster when held | Touch the table, then ◀ ▶ |
 | Power | Hold the button | **↑** **↓**, or hold **Space** | Power slider |
 | Shoot | Let go | **Enter**, or let go of **Space** | Shoot |
-| Change your mind | | **Esc** while holding | |
+| Change your mind | Right button while holding | **Esc** while holding | |
 | Menu | Menu | **M** (**Esc** closes it) | Menu |
 | Rack up again (two players) | | **R** twice | |
 
