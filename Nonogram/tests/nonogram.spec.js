@@ -278,10 +278,10 @@ test.describe('Nonogram', () => {
         test('arrows or WASD move; F, Space and Enter fill; X crosses', async ({ page }) => {
             await page.keyboard.press('Enter');
             await page.keyboard.press('ArrowRight'); // the first key only shows where it is
-            await expect(page.locator('#live')).toHaveText('Row 1, column 1: empty. Row 1. Column 1 1.');
+            await expect(page.locator('#live')).toHaveText('Row 1, column 1: empty. Row clue 1, column clue 1.');
             for (const key of ['ArrowRight', 'd', 'f', 's', 'Space', 'ArrowLeft', 'x', 'a', 'w', 'Enter']) await page.keyboard.press(key);
             expect(await board(page)).toBe(`#.#...x#${'.'.repeat(17)}`);
-            await expect(page.locator('#live')).toHaveText('Row 1, column 1: filled. Row 1. Column 1 1.');
+            await expect(page.locator('#live')).toHaveText('Row 1, column 1: filled. Row clue 1, column clue 1.');
         });
 
         test('Space on a tool works that tool, not the board', async ({ page }) => {

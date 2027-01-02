@@ -830,7 +830,7 @@
   {
     "id": "nonogram",
     "name": "Nonogram",
-    "description": "Reveal twelve hidden pictures from Scripture using the row and column clues",
+    "description": "Work out eighteen hidden pictures from Scripture from the row and column clues",
     "category": "Puzzle",
     "dir": "Nonogram",
     "path": "games/Nonogram/index.html",

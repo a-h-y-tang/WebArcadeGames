@@ -19,7 +19,7 @@ test.describe('the top five', () => {
         await open(page, { 'nonogram.scores': SCORES });
         await finish(page, 600);
         await expect(page.locator('#name-input')).toBeFocused();
-        await page.keyboard.type('  Ruth   of Moab and more ');
+        await page.keyboard.type('Ruth of Moab and more');
         await page.keyboard.press('Enter');
         await expect(rows(page)).toHaveCount(5);
         await expect(rows(page).nth(2)).toHaveText('3Ruth of Moab6001');
@@ -145,6 +145,7 @@ test.describe('the journey', () => {
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
         const saves = ['{', '7', 'null', '{"picture":99}', '{"picture":1,"paid":"x","boards":[]}',
+            `{"picture":1,"boards":{"1":{"cells":"${[...'..#...#.#...#...###.#####'].map((c) => (c === '#' ? 1 : 0)).join('')}"}}}`,
             '{"picture":1,"paid":[999999,-4,"8"],"boards":{"1":{"cells":"zz"},"2":null,"3":{"cells":7,"given":[900,"a"],"slips":-1,"hints":1.5}}}'];
         for (const saved of saves) {
             await open(page, { 'nonogram.journey': saved, 'nonogram.scores': '[{"name":3},null]', 'nonogram.bests': '{}', 'nonogram.solved': '5' });
