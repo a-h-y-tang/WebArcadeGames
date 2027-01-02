@@ -1,369 +1,314 @@
+// The page: cards, keys, high scores and what is remembered.
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
+const { GAME_URL, KEYS, five, open, begin, dropBall, lose, clearTable, settle, stored } = require('./helpers');
 
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
+const title = (page) => page.locator('#overlay-title');
+const rows = (page) => page.locator('#scores tbody tr');
 
-test.describe('Pinball', () => {
-    test.beforeEach(async ({ page }) => {
+test.afterEach(({ page }) => { expect(page.gameErrors).toEqual([]); });
+
+test.describe('menu and play', () => {
+    test('opens on a menu that says how to play', async ({ page }) => {
+        await open(page);
+        await expect(page).toHaveTitle('Pinball');
+        await expect(title(page)).toHaveText('Pinball');
+        await expect(page.locator('#overlay-verse')).toContainText('Psalm 148');
+        await expect(page.locator('#overlay-sub')).toContainText('lamp');
+        await expect(page.locator('#btn-start')).toBeFocused();
+        await expect(page.locator('#btn-continue')).toBeHidden();
+        await expect(page.locator('#picker')).toBeHidden();
+    });
+
+    test('Space starts, Space launches, and the ball really reaches the table', async ({ page }) => {
+        await open(page);
+        await page.keyboard.press('Space');
+        await expect(page.locator('#overlay')).toBeHidden();
+        expect(await page.evaluate(() => run.ball.held)).toBe(true);
+        await page.keyboard.press('Space');
+        await expect.poll(() => page.evaluate(() => run.ball.out || run.saved || run.balls < 3)).toBe(true);
+    });
+
+    test('Space still held from the menu does not launch', async ({ page }) => {
+        await open(page);
+        await page.keyboard.down('Space'); // a button answers Space when it is let go
+        await page.keyboard.up('Space');
+        await page.keyboard.down('Enter');
+        await page.keyboard.down('Enter');
+        await page.waitForTimeout(100);
+        expect(await page.evaluate(() => [screen, run.balls])).toEqual(['playing', 3]);
+    });
+
+    for (const [side, keys] of [['left', ['ArrowLeft', 'z', 'a', 'A']], ['right', ['ArrowRight', '/', 'l', 'd']]]) {
+        test(`the ${side} flipper answers ${keys.join(' ')}`, async ({ page }) => {
+            await open(page);
+            await begin(page);
+            for (const key of keys) {
+                await page.keyboard.down(key);
+                expect(await page.evaluate((s) => run.held[s], side), key).toBe(true);
+                await page.keyboard.up(key);
+                expect(await page.evaluate((s) => run.held[s], side), key).toBe(false);
+            }
+        });
+    }
+
+    test('letting go of one of two keys for a flipper keeps it up', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await page.keyboard.down('ArrowLeft');
+        await page.keyboard.down('z');
+        await page.keyboard.up('z');
+        expect(await page.evaluate(() => run.held.left)).toBe(true);
+    });
+
+    test('the mouse launches, then works the flipper on its side', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        const box = await page.locator('#canvas').boundingBox();
+        const at = (fx) => page.mouse.move(box.x + box.width * fx, box.y + box.height / 2);
+        await at(0.2);
+        await page.mouse.down();
+        expect(await page.evaluate(() => [run.ball.held, run.held.left])).toEqual([false, false]);
+        await page.mouse.up();
+        await page.mouse.down();
+        expect(await page.evaluate(() => run.held)).toEqual({ left: true, right: false });
+        await page.mouse.up();
+        await at(0.8);
+        await page.mouse.down();
+        expect(await page.evaluate(() => run.held)).toEqual({ left: false, right: true });
+        await page.mouse.up();
+        expect(await page.evaluate(() => run.held)).toEqual({ left: false, right: false });
+    });
+
+    test('pausing stops the ball, and resuming gives a moment to get ready', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await page.evaluate(() => { autoRun = true; Object.assign(run.ball, { x: 179, y: 100, vx: 0, vy: 0, held: false, out: true }); });
+        await page.keyboard.press('p');
+        await expect(title(page)).toHaveText('Paused');
+        const y = await page.evaluate(() => run.ball.y);
+        await page.waitForTimeout(150);
+        expect(await page.evaluate(() => run.ball.y)).toBe(y);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#overlay')).toBeHidden();
+        expect(await page.evaluate(() => [run.ball.y, ready > 0])).toEqual([y, true]);
+        await expect.poll(() => page.evaluate(() => run.ball.y)).not.toBe(y);
+    });
+
+    test('losing the window pauses and lets the flippers go', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await page.keyboard.down('ArrowLeft');
+        await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+        await expect(title(page)).toHaveText('Paused');
+        await page.keyboard.up('ArrowLeft');
+        expect(await page.evaluate(() => run.held.left)).toBe(false);
+    });
+
+    test('a lost ball is counted, and one saved is not', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await dropBall(page);
+        await expect(page.locator('#balls')).toHaveText('2');
+        await page.evaluate(() => {
+            launch(run);
+            Object.assign(run.ball, { x: 179, y: 612, vy: 500, out: true });
+            tick();
+        });
+        await expect(page.locator('#balls')).toHaveText('2');
+        await expect(page.locator('#live')).toContainText('saved');
+    });
+
+    test('the sound button turns the bells off and is remembered', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'true');
+        await page.locator('#btn-sound').click();
+        await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'false');
+        expect(await page.evaluate(() => run.ball.held)).toBe(true); // and did not launch
+        await page.reload();
+        await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'false');
+    });
+});
+
+test.describe('the course of a run', () => {
+    test('clearing a table opens the next, with a ball more', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await clearTable(page);
+        await expect(title(page)).toHaveText('Table 1 is alight!');
+        await settle(page);
+        await page.locator('#btn-start').click();
+        expect(await page.evaluate(() => [run.table, run.balls, run.score, run.ball.held])).toEqual([1, 4, 1250, true]);
+        expect(await stored(page, KEYS.reached)).toBe(2);
+    });
+
+    test('presses left over from play do not skip the card', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await clearTable(page);
+        await page.keyboard.press('Space');
+        await expect(title(page)).toHaveText('Table 1 is alight!');
+    });
+
+    test('the last table ends in a win', async ({ page }) => {
+        await open(page);
+        await begin(page, 11);
+        await clearTable(page);
+        await expect(title(page)).toHaveText('Every lamp is lit!');
+        await settle(page);
+        await expect(rows(page)).toHaveCount(1);
+    });
+
+    test('open tables can be picked from the menu', async ({ page }) => {
+        await open(page, { [KEYS.reached]: '3' });
+        await expect(page.locator('#pick-name')).toHaveText('3. The Moon');
+        await page.locator('#btn-forward').dispatchEvent('click'); // dimmed: it does nothing
+        await expect(page.locator('#pick-name')).toHaveText('3. The Moon');
+        await page.locator('#btn-back').click();
+        await expect(page.locator('#pick-name')).toHaveText('2. The Sun');
+        await page.locator('#btn-start').click();
+        expect(await page.evaluate(() => run.table)).toBe(1);
+    });
+
+    test('a closed page is carried on from where it was', async ({ page }) => {
+        await open(page);
+        await begin(page, 2);
+        await page.evaluate(() => {
+            run.score = 777;
+            run.lit[1] = true;
+            run.balls = 2;
+            Object.assign(run.ball, { x: 100, y: 400, vx: 50, vy: -60, held: false, out: true });
+        });
+        await page.reload(); // leaving saves it
+        await expect(page.locator('#btn-continue')).toBeFocused();
+        await page.evaluate(() => { autoRun = false; });
+        await page.locator('#btn-continue').click();
+        expect(await page.evaluate(() => [run.table, run.score, run.balls, run.lit[1], run.ball.x, run.ball.vy]))
+            .toEqual([2, 777, 2, true, 100, -60]);
+    });
+
+    test('a run taken over in another tab is given up here, and scored once', async ({ page, context }) => {
+        await open(page);
+        await begin(page);
+        await page.evaluate(() => { run.score = 500; pause(); });
+        const other = await context.newPage();
+        await other.goto(GAME_URL);
+        await other.locator('#btn-start').click(); // a new game: the 500 goes on the list
+        await expect(title(page)).toHaveText('Pinball');
+        await expect(page.locator('#btn-continue')).toBeVisible();
+        expect((await stored(page, KEYS.scores)).map((s) => s.score)).toEqual([500]);
+        expect((await stored(page, KEYS.save)).score).toBe(0);
+    });
+
+    test('a spoiled save is ignored', async ({ page }) => {
+        const good = { table: 1, score: 5, balls: 2, saver: 0, saved: false, lit: [false, false, false, false, false, false], ball: { x: 365, y: 580, vx: 0, vy: 0, held: true, out: false } };
+        await open(page);
+        const ok = (save) => page.evaluate(([k, s]) => { localStorage.setItem(k, JSON.stringify(s)); return !!loadRun(); }, [KEYS.save, save]);
+        expect(await ok(good)).toBe(true);
+        for (const bad of [
+            null, 7, 'x', {}, { ...good, table: 12 }, { ...good, table: -1 }, { ...good, score: -5 }, { ...good, balls: 0 }, { ...good, balls: 99 },
+            { ...good, lit: [true] }, { ...good, lit: good.lit.map(() => true) }, { ...good, lit: good.lit.map(() => 'x') }, { ...good, saver: 1e9 },
+            { ...good, ball: null }, { ...good, ball: { ...good.ball, x: 9999 } }, { ...good, ball: { ...good.ball, held: false, vx: null } },
+        ]) expect(await ok(bad), JSON.stringify(bad)).toBe(false);
+    });
+});
+
+test.describe('high scores', () => {
+    test('a first score is signed, kept, and found from the menu', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await lose(page, 1500);
+        await expect(title(page)).toHaveText('The last ball is down');
+        await expect(page.locator('#name-input')).toBeFocused();
+        await settle(page);
+        await page.locator('#name-input').fill('Miriam');
+        await page.keyboard.press('Enter');
+        await expect(rows(page)).toHaveText(['1Miriam15001']);
+        await page.reload();
+        await page.locator('#btn-scores').click();
+        await expect(title(page)).toHaveText('High scores');
+        await expect(rows(page)).toHaveText(['1Miriam15001']);
+        await expect(page.locator('#best')).toHaveText('1500');
+    });
+
+    test('only the best five are kept', async ({ page }) => {
+        await open(page, { [KEYS.scores]: five });
+        await begin(page);
+        await lose(page, 7500);
+        await settle(page);
+        await page.locator('#name-input').fill('Asaph');
+        await page.locator('#name-form button').click();
+        expect((await stored(page, KEYS.scores)).map((s) => s.name)).toEqual(['Player 1', 'Player 2', 'Asaph', 'Player 3', 'Player 4']);
+        await expect(page.locator('#scores .mine')).toContainText('Asaph');
+    });
+
+    test('a score below the five asks for no name, nor does nothing at all', async ({ page }) => {
+        await open(page, { [KEYS.scores]: five });
+        await begin(page);
+        await lose(page, 5000);
+        await expect(page.locator('#name-form')).toBeHidden();
+        await settle(page);
+        await page.evaluate(() => localStorage.clear());
+        await begin(page);
+        await lose(page, 0);
+        await expect(page.locator('#name-form')).toBeHidden();
+    });
+
+    test('the score is kept even if the page is closed before it is signed', async ({ page }) => {
+        await open(page, { [KEYS.name]: 'Ruth' });
+        await begin(page);
+        await lose(page, 300);
+        await page.reload();
+        expect(await stored(page, KEYS.scores)).toEqual([{ name: 'Ruth', score: 300, table: 1 }]);
+    });
+
+    test('flipper keys still going from play are not typed into the name', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await lose(page, 300);
+        await page.keyboard.press('z');
+        await expect(page.locator('#name-input')).toHaveValue('');
+        await settle(page);
+        await page.keyboard.press('z');
+        await expect(page.locator('#name-input')).toHaveValue('z');
+    });
+
+    test('names are shown as text, whatever they hold', async ({ page }) => {
+        await open(page, { [KEYS.scores]: [{ name: '<b>x</b>', score: 10, table: 1 }] });
+        await page.locator('#btn-scores').click();
+        await expect(rows(page)).toHaveText(['1<b>x</b>101']);
+    });
+
+    test('a spoiled list is mended', async ({ page }) => {
+        await open(page, { [KEYS.scores]: [null, 4, { name: 3, score: 3, table: 1 }, { name: 'Dan', score: 50, table: 99 }, { name: '  ', score: 20, table: 2 }, { name: 'Gad', score: 90, table: 1 }] });
+        await page.locator('#btn-scores').click();
+        await expect(rows(page)).toHaveText(['1Gad901', '2Player202']);
+    });
+
+    test('works without storage', async ({ page }) => {
+        await page.addInitScript(() => {
+            Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });
+        });
+        page.gameErrors = [];
+        page.on('pageerror', (e) => page.gameErrors.push(e.message));
         await page.goto(GAME_URL);
+        await begin(page);
+        await lose(page, 400);
+        await expect(rows(page)).toHaveCount(1);
     });
 
-    // -----------------------------------------------------------------------
-    // Initial state
-    // -----------------------------------------------------------------------
-    test.describe('initial state', () => {
-        test('page title is Pinball', async ({ page }) => {
-            await expect(page).toHaveTitle('Pinball');
-        });
-
-        test('start overlay is visible', async ({ page }) => {
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-        });
-
-        test('overlay prompts the player', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText(/launch|space/i);
-        });
-
-        test('canvas is 400×620', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', '400');
-            await expect(canvas).toHaveAttribute('height', '620');
-        });
-
-        test('state starts as ready', async ({ page }) => {
-            expect(await page.evaluate(() => state)).toBe('ready');
-        });
-
-        test('score starts at 0', async ({ page }) => {
-            await expect(page.locator('#score')).toHaveText('0');
-        });
-
-        test('balls-left starts at 3', async ({ page }) => {
-            expect(await page.evaluate(() => ballsLeft)).toBe(3);
-            await expect(page.locator('#balls')).toHaveText('3');
-        });
-
-        test('best starts at 0 when localStorage is empty', async ({ page }) => {
-            await expect(page.locator('#best')).toHaveText('0');
-        });
-
-        test('there are three bumpers', async ({ page }) => {
-            expect(await page.evaluate(() => bumpers.length)).toBe(3);
-        });
-
-        test('every bumper has a positive point value', async ({ page }) => {
-            const ok = await page.evaluate(() => bumpers.every(b => b.value > 0));
-            expect(ok).toBe(true);
-        });
-
-        test('there are two flippers', async ({ page }) => {
-            const has = await page.evaluate(
-                () => typeof leftFlipper === 'object' && typeof rightFlipper === 'object'
-            );
-            expect(has).toBe(true);
-        });
-
-        test('the ball starts held in the plunger lane near the bottom', async ({ page }) => {
-            const b = await page.evaluate(() => ({ held: ball.held, y: ball.y, vy: ball.vy }));
-            expect(b.held).toBe(true);
-            expect(b.vy).toBe(0);
-            expect(b.y).toBeGreaterThan(400); // low on the table
-        });
+    test('a run left for a new one still counts', async ({ page }) => {
+        await open(page);
+        await begin(page);
+        await page.evaluate(() => { run.score = 640; pause(); goHome(); });
+        await page.locator('#btn-start').click();
+        expect((await stored(page, KEYS.scores))[0].score).toBe(640);
     });
+});
 
-    // -----------------------------------------------------------------------
-    // Starting & launching
-    // -----------------------------------------------------------------------
-    test.describe('starting the game', () => {
-        test('Start button dismisses the overlay', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-        });
-
-        test('game state is playing after start', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            expect(await page.evaluate(() => state)).toBe('playing');
-        });
-
-        test('the ball is still held (in the plunger) right after starting', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            expect(await page.evaluate(() => ball.held)).toBe(true);
-        });
-
-        test('launching sends the ball upward and releases the hold', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            const b = await page.evaluate(() => { launchBall(); return { held: ball.held, vy: ball.vy }; });
-            expect(b.held).toBe(false);
-            expect(b.vy).toBeLessThan(0); // moving up
-        });
-
-        test('you cannot launch a ball that is not held', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            const vy = await page.evaluate(() => {
-                launchBall();            // releases and launches
-                const first = ball.vy;
-                ball.vy = 200;           // pretend it is now falling in play
-                launchBall();            // should be a no-op now
-                return { first, second: ball.vy };
-            });
-            expect(vy.first).toBeLessThan(0);
-            expect(vy.second).toBe(200);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Physics
-    // -----------------------------------------------------------------------
-    test.describe('physics', () => {
-        test('gravity pulls a free ball downward', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame();
-                ball.held = false;
-                ball.x = 200; ball.y = 200; ball.vx = 0; ball.vy = 0;
-                step(0.1);
-                return { vy: ball.vy, y: ball.y };
-            });
-            expect(res.vy).toBeGreaterThan(0);
-            expect(res.y).toBeGreaterThan(200);
-        });
-
-        test('a held ball does not fall under gravity', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame();
-                const y0 = ball.y;
-                step(0.1);
-                return { held: ball.held, vy: ball.vy, moved: ball.y - y0 };
-            });
-            expect(res.held).toBe(true);
-            expect(res.vy).toBe(0);
-            expect(res.moved).toBe(0);
-        });
-
-        test('the ball bounces off the top wall', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame();
-                ball.held = false;
-                ball.x = 200; ball.y = 20; ball.vx = 0; ball.vy = -400;
-                step(0.05);
-                return { vy: ball.vy, y: ball.y };
-            });
-            expect(res.vy).toBeGreaterThan(0); // now heading down
-            expect(res.y).toBeGreaterThanOrEqual(14);
-        });
-
-        test('the ball bounces off the left wall', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame();
-                ball.held = false;
-                ball.x = 18; ball.y = 250; ball.vx = -400; ball.vy = 0;
-                step(0.05);
-                return { vx: ball.vx, x: ball.x };
-            });
-            expect(res.vx).toBeGreaterThan(0); // now heading right
-            expect(res.x).toBeGreaterThanOrEqual(14);
-        });
-
-        test('speed is capped at MAX_SPEED', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame();
-                ball.held = false;
-                ball.x = 200; ball.y = 300; ball.vx = 99999; ball.vy = 99999;
-                step(0.001);
-                return { speed: Math.hypot(ball.vx, ball.vy), cap: MAX_SPEED };
-            });
-            expect(res.speed).toBeLessThanOrEqual(res.cap + 0.001);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Bumpers
-    // -----------------------------------------------------------------------
-    test.describe('bumpers', () => {
-        test('hitting a bumper adds its value to the score', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame();
-                const b = bumpers[0];
-                score = 0;
-                // place the ball overlapping the bumper, moving into it
-                ball.held = false;
-                ball.x = b.x - (b.r + ball.r - 2); ball.y = b.y;
-                ball.vx = 300; ball.vy = 0;
-                const before = score;
-                collideBumper(b);
-                return { gained: score - before, value: b.value };
-            });
-            expect(res.gained).toBe(res.value);
-        });
-
-        test('a bumper hit reflects the ball away', async ({ page }) => {
-            const vx = await page.evaluate(() => {
-                startGame();
-                const b = bumpers[0];
-                ball.held = false;
-                ball.x = b.x - (b.r + ball.r - 2); ball.y = b.y;
-                ball.vx = 300; ball.vy = 0;
-                collideBumper(b);
-                return ball.vx;
-            });
-            expect(vx).toBeLessThan(0); // was moving right (+), now bounced left
-        });
-
-        test('a ball that is not touching a bumper does not score', async ({ page }) => {
-            const gained = await page.evaluate(() => {
-                startGame();
-                const b = bumpers[0];
-                score = 0;
-                ball.held = false;
-                ball.x = b.x + 200; ball.y = b.y + 200; ball.vx = 0; ball.vy = 0;
-                const before = score;
-                collideBumper(b);
-                return score - before;
-            });
-            expect(gained).toBe(0);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Flippers
-    // -----------------------------------------------------------------------
-    test.describe('flippers', () => {
-        test('pressing raises the left flipper and releasing lowers it', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame();
-                const rest = leftFlipper.angle;
-                pressLeft();
-                const raised = leftFlipper.angle;
-                releaseLeft();
-                const back = leftFlipper.angle;
-                return { rest, raised, back, pressed: leftFlipper.pressed };
-            });
-            // raising the left flipper lifts the tip -> angle decreases
-            expect(res.raised).toBeLessThan(res.rest);
-            expect(res.back).toBe(res.rest);
-            expect(res.pressed).toBe(false);
-        });
-
-        test('pressing raises the right flipper', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame();
-                const rest = rightFlipper.angle;
-                pressRight();
-                const raised = rightFlipper.angle;
-                releaseRight();
-                return { rest, raised };
-            });
-            // right flipper raises upward -> angle increases (mirrored)
-            expect(res.raised).toBeGreaterThan(res.rest);
-        });
-
-        test('a raised flipper knocks a resting ball upward', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame();
-                pressLeft();
-                const seg = flipperSegment(leftFlipper);
-                // midpoint of the flipper, ball sitting just above it, drifting down
-                const mx = (seg.x1 + seg.x2) / 2;
-                const my = (seg.y1 + seg.y2) / 2;
-                ball.held = false;
-                ball.x = mx; ball.y = my - (ball.r - 2);
-                ball.vx = 0; ball.vy = 120;
-                collideSegment(seg, leftFlipper.restitution, leftFlipper.pressed ? leftFlipper.kick : 0);
-                return ball.vy;
-            });
-            expect(res).toBeLessThan(0); // bounced upward
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Draining & lives
-    // -----------------------------------------------------------------------
-    test.describe('draining and lives', () => {
-        test('draining costs a ball and resets the ball to the plunger', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame();
-                const before = ballsLeft;
-                drainBall();
-                return { before, after: ballsLeft, held: ball.held, state };
-            });
-            expect(res.after).toBe(res.before - 1);
-            expect(res.held).toBe(true);
-            expect(res.state).toBe('playing');
-        });
-
-        test('a ball falling past the drain line is drained during step', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame();
-                const before = ballsLeft;
-                ball.held = false;
-                ball.x = 200; ball.y = 650; ball.vx = 0; ball.vy = 300;
-                step(0.02);
-                return { before, after: ballsLeft };
-            });
-            expect(res.after).toBe(res.before - 1);
-        });
-
-        test('losing the last ball ends the game', async ({ page }) => {
-            const res = await page.evaluate(() => {
-                startGame();
-                ballsLeft = 1;
-                drainBall();
-                return { ballsLeft, state };
-            });
-            expect(res.ballsLeft).toBe(0);
-            expect(res.state).toBe('over');
-        });
-
-        test('game over shows the overlay and a Game Over title', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await page.evaluate(() => { ballsLeft = 1; drainBall(); });
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText(/over/i);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // HUD, best, restart
-    // -----------------------------------------------------------------------
-    test.describe('HUD, best and restart', () => {
-        test('the score HUD reflects the score', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await page.evaluate(() => { score = 250; updateHud(); });
-            await expect(page.locator('#score')).toHaveText('250');
-        });
-
-        test('the balls HUD reflects balls left', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await page.evaluate(() => { ballsLeft = 2; updateHud(); });
-            await expect(page.locator('#balls')).toHaveText('2');
-        });
-
-        test('best tracks the highest score and persists', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await page.evaluate(() => { score = 500; endGame(); });
-            await expect(page.locator('#best')).toHaveText('500');
-            const stored = await page.evaluate(() => localStorage.getItem('pinball-best'));
-            expect(parseInt(stored)).toBe(500);
-        });
-
-        test('Play Again button appears after game over', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await page.evaluate(() => endGame());
-            await expect(page.locator('#btn-start')).toHaveText(/again/i);
-        });
-
-        test('restarting resets score to 0 and balls to 3', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await page.evaluate(() => { score = 500; ballsLeft = 1; endGame(); });
-            await page.locator('#btn-start').click();
-            expect(await page.evaluate(() => ({ s: score, b: ballsLeft }))).toEqual({ s: 0, b: 3 });
-            await expect(page.locator('#score')).toHaveText('0');
-            await expect(page.locator('#balls')).toHaveText('3');
-        });
-
-        test('a key press starts the game from the overlay', async ({ page }) => {
-            await page.keyboard.press('Enter');
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-        });
-    });
+test('the game browser lists it', async ({ page }) => {
+    await open(page);
+    const entry = require('../../game-browser/src/assets/games.json').find((g) => g.dir === 'Pinball');
+    expect(entry.name).toBe('Pinball');
+    expect(entry.description).toContain('Psalm 148');
 });

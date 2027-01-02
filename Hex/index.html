@@ -2,45 +2,84 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Hex</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div class="wrap">
+    <main class="wrap" id="wrap">
         <header class="hud">
-            <div class="stat">
-                <span class="label">TURN</span>
-                <span id="turn" class="turn-red">Red</span>
-            </div>
-            <div class="stat">
-                <span class="label">MOVES</span>
-                <span id="moves">0</span>
-            </div>
+            <div class="stat"><span class="label">Turn</span><strong id="turn">You</strong></div>
+            <div class="stat"><span class="label">Stones</span><strong id="moves">0</strong></div>
+            <div class="stat solo"><span class="label">Place</span><strong id="place">1/12</strong></div>
+            <div class="stat solo"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat solo"><span class="label">Tries</span><strong id="tries">3</strong></div>
         </header>
+        <p id="place-name"></p>
+        <canvas id="canvas" role="img" aria-label="The Hex board"></canvas>
+        <p id="tip"></p>
+        <div class="tools">
+            <button id="btn-place" type="button" class="primary" hidden>Place stone</button>
+            <button id="btn-swap" type="button">Swap</button>
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-hint" type="button">Hint</button>
+            <button id="btn-restart" type="button">Restart</button>
+            <button id="btn-menu" type="button">Menu</button>
+        </div>
+        <footer class="help">
+            <span><kbd>↑↓←→</kbd> <kbd>Enter</kbd> play</span>
+            <span><kbd>S</kbd> swap</span>
+            <span><kbd>U</kbd> undo</span>
+            <span><kbd>H</kbd> hint</span>
+            <span><kbd>R</kbd> restart</span>
+            <span><kbd>M</kbd> menu</span>
+        </footer>
+    </main>
 
-        <div class="stage">
-            <canvas id="canvas"></canvas>
-
-            <div id="overlay" class="overlay visible">
-                <h1 id="overlay-title">HEX</h1>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Two players. <b>Red</b> connects top &amp; bottom, <b>Blue</b> connects left &amp; right. First to link their two sides wins.</p>
-                <button id="btn-start">Start</button>
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-text">
+        <div class="card">
+            <h1 id="overlay-title">Hex</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-text"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Place</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous place">◀</button>
+                <strong id="pick-name" aria-live="polite"></strong>
+                <button id="btn-next" type="button" aria-label="Next place">▶</button>
+            </div>
+            <button id="btn-start" type="button" class="primary">Begin</button>
+            <div class="actions">
+                <button id="btn-duo" type="button">Two players</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-help" type="button">How to play</button>
+                <button id="btn-end" type="button" hidden>End journey</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
         </div>
-
-        <footer class="help">
-            <span><kbd>Click</kbd> place stone</span>
-            <button id="btn-swap" class="swap hidden">Swap</button>
-            <span><kbd>R</kbd> new game</span>
-        </footer>
     </div>
+    <p id="live" class="sr-only" role="status"></p>
 
+    <script src="rules.js"></script>
+    <script src="think.js"></script>
+    <script src="places.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({ say: [[/Click/g, 'Tap'], [/click/g, 'tap']] });
+        // The game sizes its own board (see fitBoard) and has its own buttons.
+        TouchControls.init({ fit: false, hide: '.help' });
     </script>
 </body>
 </html>

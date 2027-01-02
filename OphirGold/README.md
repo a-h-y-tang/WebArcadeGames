@@ -1,77 +1,62 @@
 # Ophir Gold
 
-*"They sailed to Ophir and brought back 420 talents of gold, which they delivered
-to King Solomon."* — 1 Kings 9:28
+Gather the gold for Solomon's temple from twelve mines of the Bible, and climb out at
+the top, while the rock badgers that live in the crags (Proverbs 30:26) scamper after
+you.
 
-A single-screen dig-and-climb platformer. Gather every nugget of gold from the
-mines of Ophir for the building of Solomon's temple, then climb the ladders that
-appear at the top of the mine — while the rock badgers that live in the crags
-(Proverbs 30:26) scamper after you.
+*"And they came to Ophir, and fetched from thence gold, and brought it to king
+Solomon."* (1 Kings 9:28)
 
-Open `index.html` in any browser — no build step, no server.
-
-![Ophir Gold](screenshot.png)
+![Ophir Gold screenshot](screenshot.png)
 
 ## How to play
 
-You cannot jump and you cannot fight. You run, you climb ladders, you swing
-along ropes — and you drill. `Z` and `X` bore a hole through the brick
-diagonally below you, opening a route down to the next floor and, more
-importantly, a trap.
+Open `index.html` in any modern browser, on a computer or a phone.
 
-A rock badger that walks into a hole is stuck for a few seconds. If the brick
-knits itself back together while the badger is still inside, it scrambles away
-and reappears at the top of the mine. Trapped badgers are harmless, so a hole
-with a badger in it is also a safe patch of floor to run over.
+| Key | On a phone | Action |
+|---|---|---|
+| ← → or A D | ◀ ▶ | Run, or move along a rope |
+| ↑ ↓ or W S | ▲ ▼ | Climb a ladder; down also lets go of a rope |
+| Z or , | Dig ◀ | Dig down-left |
+| X or . | Dig ▶ | Dig down-right |
+| P | ❚❚ | Pause |
 
-The same brick will crush you. Dig yourself into a pit you cannot walk out of
-and you lose a life — and a life costs you the whole level, gold included.
+- You cannot jump or fight. You can **dig** a hole in the brick beside your feet: a
+  way down, and a trap for a badger. Grey stone cannot be dug.
+- A badger in a hole is stuck for three seconds, and you can **run over it**. Then
+  it climbs out. If the brick closes while it is still inside, it scrambles away and comes back where it started.
+- The brick closes after five seconds. If you are still in it, you lose a life.
+- Take the last gold and ladders light up at the top. Reach the top row to clear the
+  mine.
+- A lost life starts the mine again, gold and all. You have **3 lives**.
+- Some gold lies in sealed rooms or under the floor. Dig for it.
+- Any mine you have reached can be chosen from the menu.
 
-Collect the last bar and the escape ladders light up at the top of the screen.
-Reach the top row and the level is yours.
-
-## Controls
-
-| Input | Action |
+| Points | |
 |---|---|
-| `←` `→` or `A` `D` | run, or move along a rope |
-| `↑` `↓` or `W` `S` | climb a ladder; `↓` lets go of a rope |
-| `Z` or `,` | dig down-left |
-| `X` or `.` | dig down-right |
-| `Space` / `Enter` | start, or restart after game over |
-| `P` | pause |
+| Gold | 250 |
+| Badger sent scrambling | 75, once for each badger in a mine |
+| Mine cleared | 1500 |
+| Quick work | 10 for each second under two minutes |
 
-## Scoring
-
-| Event | Points |
-|---|---|
-| Gold bar | 250 |
-| Badger sent scrambling | 75 |
-| Level cleared | 1500 |
-
-Three levels ship with the game and repeat with faster badgers. Badgers never
-quite match your running speed, so any level can be survived on foot. Your best
-score is remembered in the browser.
+The top five scores are kept in the browser with your name. **High scores** on the menu
+shows them.
 
 ## Tips
 
-- Ropes catch you mid-fall. Dropping past one on purpose costs less time than
-  walking around, but you have to hold `↓` to keep going through it.
-- Badgers head towards you, so you can lead them onto a hole you have already
-  dug rather than digging under one that is already on top of you.
-- A brick takes five seconds to knit back. Dig too early and the badger climbs
-  straight back out.
+- Badgers are a little slower than you, and take the shortest way. Lead them on to a
+  hole you have already dug: one that falls in at once has time to climb out.
+- A rope catches you as you fall. Hold down to drop past it.
+- A sealed room is a good place to rest: badgers cannot follow you in.
 
 ## Development
 
-See `DESIGN.md` for the movement model, the guard pathfinding and the tile
-format for levels. The Playwright suite lives in `tests/` and was written before
-the implementation:
+From the repository root:
 
-```powershell
-npx playwright test OphirGold/tests/
+```
+npm install
+npx playwright install chromium
+npx playwright test OphirGold/
 ```
 
-It includes three end-to-end specs that actually play each shipped level to
-completion with the real physics, so a layout can never regress into being
-unwinnable.
+See [DESIGN.md](DESIGN.md) for how it works.

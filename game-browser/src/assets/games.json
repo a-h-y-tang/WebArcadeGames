@@ -11,7 +11,7 @@
   {
     "id": "pool",
     "name": "8-Ball Pool",
-    "description": "Two-player 8-ball pool with cue physics and pocket play",
+    "description": "Pot your seven and then the 8 in twelve rooms, each with a better rival, or play a friend",
     "category": "Sports",
     "dir": "Pool",
     "path": "games/Pool/index.html",
@@ -38,7 +38,7 @@
   {
     "id": "ark-builder",
     "name": "Ark Builder",
-    "description": "Help Noah stack the ark's decks of gopher wood as high as you can - perfect drops lose no width",
+    "description": "Help Noah build the ark - drop each timber in line with the last, through twelve stages from keel to rain",
     "category": "Action",
     "dir": "ArkBuilder",
     "path": "games/ArkBuilder/index.html",
@@ -91,8 +91,8 @@
   },
   {
     "id": "battleship",
-    "name": "Battleship",
-    "description": "Naval strategy game - find and sink opponent's ships",
+    "name": "A Draught of Fishes",
+    "description": "Lay your shoals, then cast into your partners’ half of Galilee to find theirs first, on twelve waters",
     "category": "Strategy",
     "dir": "Battleship",
     "path": "games/Battleship/index.html",
@@ -191,7 +191,7 @@
   {
     "id": "calcudoku",
     "name": "Calcudoku",
-    "description": "Math logic puzzle with grid and operations",
+    "description": "Fill each row and column so that every outlined cage makes its number",
     "category": "Puzzle",
     "dir": "Calcudoku",
     "path": "games/Calcudoku/index.html",
@@ -227,7 +227,7 @@
   {
     "id": "chariot-of-fire",
     "name": "Chariot of Fire",
-    "description": "Fly a fiery chariot over an idol stronghold - your altitude is both your aim and your armour",
+    "description": "Ride a fiery chariot over twelve cities and topple their idols - your height is both your aim and your armour",
     "category": "Action",
     "dir": "ChariotOfFire",
     "path": "games/ChariotOfFire/index.html",
@@ -262,8 +262,8 @@
   },
   {
     "id": "connect-four",
-    "name": "Connect Four",
-    "description": "Classic strategy game - get four in a row",
+    "name": "Four Anchors",
+    "description": "Drop anchors to get four in a line before Yellow does, at twelve places on Paul’s voyage, or play a friend",
     "category": "Board Game",
     "dir": "ConnectFour",
     "path": "games/ConnectFour/index.html",
@@ -317,7 +317,7 @@
   {
     "id": "dots-and-boxes",
     "name": "Dots and Boxes",
-    "description": "Strategy game - claim more boxes than your opponent",
+    "description": "Draw lines between dots to close boxes, in twelve fields against the computer or a friend",
     "category": "Strategy",
     "dir": "DotsAndBoxes",
     "path": "games/DotsAndBoxes/index.html",
@@ -407,7 +407,7 @@
   {
     "id": "freecell",
     "name": "FreeCell",
-    "description": "Card solitaire game with strategic depth",
+    "description": "Plan ahead and bring every suit home through twelve deals, or any of a million more",
     "category": "Cards & Dice",
     "dir": "FreeCell",
     "path": "games/FreeCell/index.html",
@@ -459,9 +459,9 @@
     "thumbnail": "games/Galaga/screenshot.png"
   },
   {
-    "id": "geo-dash",
-    "name": "Geo Dash",
-    "description": "Rhythm-based platformer with geometric obstacles",
+    "id": "leaped-over-a-wall",
+    "name": "Leaped over a Wall",
+    "description": "One button and 110 levels through Psalm 18 - leap, ride the wind and slant through lightning, with three coins in every level and a top five to sign",
     "category": "Action",
     "dir": "GeoDash",
     "path": "games/GeoDash/index.html",
@@ -470,7 +470,7 @@
   {
     "id": "gleaning-fields",
     "name": "Gleaning Fields",
-    "description": "Help Ruth glean every grain of barley in Boaz's field while the little foxes chase her",
+    "description": "Help Ruth glean twelve fields of barley, with lamps to send the little foxes running home",
     "category": "Action",
     "dir": "GleaningFields",
     "path": "games/GleaningFields/index.html",
@@ -524,7 +524,7 @@
   {
     "id": "hex",
     "name": "Hex",
-    "description": "Strategic hexagonal board game",
+    "description": "Join your two sides before the computer does, in twelve crossings from the Bible, or play a friend",
     "category": "Board Game",
     "dir": "Hex",
     "path": "games/Hex/index.html",
@@ -567,6 +567,15 @@
     "thumbnail": "games/JordanCrossing/screenshot.png"
   },
   {
+    "id": "gin-rummy",
+    "name": "Gin Rummy",
+    "description": "The classic two-handed card game against the computer - build sets and runs, shed your deadwood and knock first",
+    "category": "Cards & Dice",
+    "dir": "GinRummy",
+    "path": "games/GinRummy/index.html",
+    "thumbnail": "games/GinRummy/screenshot.png"
+  },
+  {
     "id": "burger-time",
     "name": "Joseph's Storehouse",
     "description": "Drop the harvest from loft to cart through seven years of plenty and seven of famine",
@@ -596,7 +605,7 @@
   {
     "id": "kakuro",
     "name": "Kakuro",
-    "description": "Number logic puzzle combining crosswords and sudoku",
+    "description": "Fill each run of squares so that it adds up to its sum with no number twice",
     "category": "Puzzle",
     "dir": "Kakuro",
     "path": "games/Kakuro/index.html",
@@ -668,7 +677,7 @@
   {
     "id": "living-water",
     "name": "Living Water",
-    "description": "Water gushes from the rock - lay pipe fast to carry it as far as you can before it spills",
+    "description": "Lay pipes as they come to lead the water from the rock through twelve places from Eden to the River of Life",
     "category": "Puzzle",
     "dir": "LivingWater",
     "path": "games/LivingWater/index.html",
@@ -757,8 +766,8 @@
   },
   {
     "id": "mastermind",
-    "name": "Mastermind",
-    "description": "Guess the code with logical deduction",
+    "name": "Hard Questions",
+    "description": "Work out a hidden row of precious stones by logic, in twelve questions from the queen of Sheba’s visit to Solomon",
     "category": "Strategy",
     "dir": "Mastermind",
     "path": "games/Mastermind/index.html",
@@ -776,7 +785,7 @@
   {
     "id": "mini-golf",
     "name": "Mini Golf",
-    "description": "Putt through creative holes",
+    "description": "Putt past walls, rocks, sand and water on twelve holes",
     "category": "Sports",
     "dir": "MiniGolf",
     "path": "games/MiniGolf/index.html",
@@ -830,16 +839,25 @@
   {
     "id": "nonogram",
     "name": "Nonogram",
-    "description": "Reveal twelve hidden pictures from Scripture using the row and column clues",
+    "description": "Work out eighteen hidden pictures from Scripture from the row and column clues",
     "category": "Puzzle",
     "dir": "Nonogram",
     "path": "games/Nonogram/index.html",
     "thumbnail": "games/Nonogram/screenshot.png"
   },
   {
+    "id": "faithful-scribe",
+    "name": "Faithful Scribe",
+    "description": "Type the word on each falling scroll before it reaches the scribe's desk",
+    "category": "Action",
+    "dir": "FaithfulScribe",
+    "path": "games/FaithfulScribe/index.html",
+    "thumbnail": "games/FaithfulScribe/screenshot.png"
+  },
+  {
     "id": "ophir-gold",
     "name": "Ophir Gold",
-    "description": "Gather gold from the mines of Ophir for Solomon's temple while the rock badgers scamper after you",
+    "description": "Run, climb and dig for the gold of Solomon's temple with rock badgers after you - twelve Bible mines and a top five to sign",
     "category": "Action",
     "dir": "OphirGold",
     "path": "games/OphirGold/index.html",
@@ -866,7 +884,7 @@
   {
     "id": "peg-blast",
     "name": "Peg Blast",
-    "description": "Aim-and-drop physics game - clear every orange peg",
+    "description": "Send a ball from the ram's horn and ring every gold peg, at twelve trumpet calls of the Bible",
     "category": "Puzzle",
     "dir": "PegBlast",
     "path": "games/PegBlast/index.html",
@@ -911,7 +929,7 @@
   {
     "id": "pinball",
     "name": "Pinball",
-    "description": "Classic pinball machine with physics",
+    "description": "Light every lamp on twelve pinball tables from Psalm 148, with flippers, bumpers and bells",
     "category": "Action",
     "dir": "Pinball",
     "path": "games/Pinball/index.html",
@@ -947,7 +965,7 @@
   {
     "id": "promised-land",
     "name": "Promised Land",
-    "description": "Fence off the land while the whirlwind and the little foxes hunt you",
+    "description": "Fence off twelve lands from the book of Joshua while the whirlwind and the little foxes hunt you",
     "category": "Action",
     "dir": "PromisedLand",
     "path": "games/PromisedLand/index.html",
@@ -1015,6 +1033,15 @@
     "dir": "RoadRacer",
     "path": "games/RoadRacer/index.html",
     "thumbnail": "games/RoadRacer/screenshot.png"
+  },
+  {
+    "id": "scribes-crossword",
+    "name": "Scribe's Crossword",
+    "description": "A crossword where every answer comes out of the Bible, built fresh each time",
+    "category": "Puzzle",
+    "dir": "ScribesCrossword",
+    "path": "games/ScribesCrossword/index.html",
+    "thumbnail": "games/ScribesCrossword/screenshot.png"
   },
   {
     "id": "road-rush",
@@ -1100,7 +1127,7 @@
   {
     "id": "ski-slalom",
     "name": "Ski Slalom",
-    "description": "Downhill ski racing - carve through the gates and dodge the trees",
+    "description": "Carve through the gates and dodge the trees down twelve snowy hills",
     "category": "Sports",
     "dir": "SkiSlalom",
     "path": "games/SkiSlalom/index.html",
@@ -1226,7 +1253,7 @@
   {
     "id": "temple-vessels",
     "name": "Temple Vessels",
-    "description": "Recover the golden temple vessels from Babylon's storehouses and carry them home - dig traps to slow the guards",
+    "description": "Recover the golden temple vessels from twelve storehouses of Babylon and carry them home - dig holes to stop the guards",
     "category": "Action",
     "dir": "TempleVessels",
     "path": "games/TempleVessels/index.html",
@@ -1298,7 +1325,7 @@
   {
     "id": "untangle",
     "name": "Untangle",
-    "description": "Logic puzzle - untangle the web of dots",
+    "description": "Drag the dots until no two lines cross. Twelve tangled nets, with hints and high scores",
     "category": "Puzzle",
     "dir": "Untangle",
     "path": "games/Untangle/index.html",
@@ -1307,7 +1334,7 @@
   {
     "id": "vineyard-keeper",
     "name": "Vineyard Keeper",
-    "description": "Guard the vineyard - flick pebbles at the caterpillar as it winds down through the grapevines",
+    "description": "Keep twelve vineyards - flick pebbles to send the caterpillars off, and save what grapes you can",
     "category": "Action",
     "dir": "VineyardKeeper",
     "path": "games/VineyardKeeper/index.html",
@@ -1334,7 +1361,7 @@
   {
     "id": "wilderness-wanderings",
     "name": "Wilderness Wanderings",
-    "description": "Follow the pillar of fire through the desert canyons to the green edge of the Promised Land",
+    "description": "Lead the company through twelve desert mazes, from Succoth to the Jordan, with the pillar to show the way",
     "category": "Puzzle",
     "dir": "WildernessWanderings",
     "path": "games/WildernessWanderings/index.html",

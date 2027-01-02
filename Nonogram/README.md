@@ -1,88 +1,57 @@
 # Nonogram
 
-A picture-logic puzzle. Use the number clues along each row and column to work out
-which cells are filled, and reveal the hidden picture.
+A picture-logic puzzle. Work out from the numbers which squares are filled, and a
+hidden picture from Scripture appears, with its verse.
 
-Twelve pictures, in order from a five-square lamp to a fifteen-square rainbow, each
-drawn from Scripture and shown with its verse once you solve it.
+> "Thy word is a lamp unto my feet, and a light unto my path." Psalm 119:105
 
-> "Your word is a lamp to my feet and a light to my path." — Psalm 119:105
+Open `index.html` in a browser. Nothing needs to be built or installed.
 
 ## How to play
 
-Each **row clue** and **column clue** lists the lengths, in order, of the runs of
-filled cells in that line. For example a clue of `4 2` means: somewhere in the line
-there are four filled cells in a row, then (after at least one gap) two more in a
-row — in that order.
+- The numbers beside a row or column are its runs of filled squares, in order. `4 2`
+  means four together, then a gap of at least one square, then two together.
+- Fill the squares that must be part of the picture. Cross out ✕ the ones that
+  cannot be. Crosses are only notes.
+- A clue fades once its line has the right runs. When every clue is met, the picture
+  is found.
+- There are eighteen pictures: three of 5×5, eleven of 10×10 and four of 15×15. Every
+  one is open from the start, has exactly one answer, and never needs a guess.
 
-1. Press **Start**.
-2. **Left-click** a cell to fill it (you think it's part of the picture), or **tap**
-   it on a phone.
-3. **Drag** with the button held to paint a whole run in one stroke.
-4. **Right-click** a cell to mark it with an ✕ (you've ruled it out) — on a phone,
-   touch and hold. Marks are just a memory aid; they don't affect winning.
-5. Deduce the whole picture. You win when every row and column matches its clue.
-
-The **Mistakes** counter shows how many currently-filled cells are wrong — a handy
-hint that you've mis-deduced somewhere. Nothing punishes a mistake; you simply
-can't win until every filled cell is correct.
-
-Every picture has exactly one solution, so no step ever needs a guess.
-
-## The twelve pictures
-
-| # | Picture | Size | Verse |
+| Mouse | Touch | Key | Action |
 |---|---|---|---|
-| 1 | Lamp | 5 × 5 | Psalm 119:105 |
-| 2 | Cross | 5 × 5 | 1 Corinthians 1:18 |
-| 3 | Star | 5 × 5 | Matthew 2:10 |
-| 4 | Fish | 10 × 10 | Matthew 4:19 |
-| 5 | Dove | 10 × 10 | Genesis 8:11 |
-| 6 | New Heart | 10 × 10 | Ezekiel 36:26 |
-| 7 | Crown | 10 × 10 | 2 Timothy 4:8 |
-| 8 | Harp | 10 × 10 | Psalm 33:2 |
-| 9 | Lost Sheep | 10 × 10 | Luke 15:4 |
-| 10 | Anchor | 10 × 10 | Hebrews 6:19 |
-| 11 | The Ark | 15 × 15 | Genesis 6:14 |
-| 12 | Rainbow | 15 × 15 | Genesis 9:13 |
+| Click | Tap | Arrows or `WASD`, then `Space`, `Enter` or `F` | fill or empty a square |
+| Right-click or `Ctrl`+click | Tap and hold | `X` | cross or uncross a square |
+| Drag | Slide, or hold and then slide | | the same for a whole run |
+| ✕ | ✕ | | make clicks and taps cross squares out |
+| Undo | Undo | `U` or `Ctrl`+`Z` | take back a move |
+| Restart | Restart | `R` | empty the board |
+| Hint | Hint | `H` | settle one line and say why |
+| Menu | Menu | `Esc` or `M` | choose a picture, or end the journey |
+| | | `N`, `P` | next or previous picture |
 
-Use the **Picture** list to jump to any of them. Solved pictures are ticked, and the
-ticks are remembered by your browser.
+You can leave a picture half done and come back to it.
 
-## Controls
+## Scoring
 
-| Action | Input |
+| | Points |
 |---|---|
-| Fill a cell | Left-click or tap, or **F** / **Space** on the cursor |
-| Paint a run | Hold the left button and drag |
-| Mark a cell (✕) | Right-click, touch and hold, or **X** on the cursor |
-| Move the cursor | **Arrow keys** / **WASD** |
-| Reset the puzzle | **R** or the Reset button |
-| Next picture | **N** or the Next button |
-| Previous picture | **P** or the Previous button |
+| Each filled square in the picture | 10 |
+| Each square a hint filled for you | 0 |
+| Each hint | −10 |
+| Each wrong square filled | −10, but never more than half of the picture's points |
 
-## On a phone
+Each picture pays once in a journey. There is no clock and no way to lose. If
+something on the board is wrong, a hint takes that away instead.
 
-The board is sized to the screen every time the window changes or a new picture is
-loaded, so all twelve fit without pinching or scrolling sideways — a 15 × 15 picture
-just gets smaller squares than a 5 × 5.
+The journey is saved after every move. It ends when all eighteen pictures are found,
+or when you choose **End and keep score** on the menu. The best five scores are kept
+in the browser with the names you give them. Open them with **High scores**.
 
-## Files
-
-- `index.html` — page shell, canvas, HUD, picker and overlay.
-- `style.css` — presentation.
-- `game.js` — puzzles, clue derivation, the solver check, layout, rendering and
-  input. See [`DESIGN.md`](DESIGN.md) for the rules and the `window.game` API used
-  by the tests.
-- `tests/nonogram.spec.js` — the desktop Playwright suite.
-- `tests/nonogram.touch.spec.js` — the phone suite.
-- `tests/clue-solver.js` — a counting solver the tests use to prove every picture
-  has exactly one solution.
-
-## Running the tests
-
-From the repository root:
+## Tests
 
 ```powershell
 npx playwright test Nonogram/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how it works.

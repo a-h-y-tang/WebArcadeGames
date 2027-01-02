@@ -1,63 +1,58 @@
 # Living Water
 
-*"Strike the rock, and water will come out of it for the people to drink."*
-— Exodus 17:6
+*"Thou shalt smite the rock, and there shall come water out of it, that the people may drink."*
+(Exodus 17:6)
 
-A tile-laying race. In the desert, God gave His people water from the rock.
-Water gushes from the rock across a grid — lay down pipe pieces fast enough, and
-in the right shapes, to build the longest connected channel before the water
-spills out.
+Lay pipes to lead the water from the rock before it spills. Twelve places follow water through the
+Bible, from the river of Eden to the River of Life.
 
-![Living Water screenshot](screenshot.png)
+![Living Water](screenshot.png)
 
 ## How to play
 
-1. Press **Start** to begin. A short countdown ticks down before the water is
-   released.
-2. Pieces arrive one at a time in the **Next** queue on the left. The piece at
-   the top is the one you place next.
-3. **Click any empty cell** to lay that piece there — or move the highlighted
-   cursor with the **arrow keys / WASD** and press **Space** (or **Enter**) to
-   drop it.
-4. Build a continuous run of pipe leading away from the teal **source**. When the
-   countdown ends the water starts flowing one pipe per tick.
-5. Fill the level's **target** number of pipes before the water reaches an empty
-   cell, the board edge, or a pipe that doesn't line up. Do it and you clear the
-   level; leak first and the run ends.
+| Do this | Keyboard | Touch or mouse |
+|---|---|---|
+| Choose a square | Arrows or `WASD` | |
+| Lay the next pipe | `Space` or `Enter` | Tap or click the square |
+| Release the water early, then hurry it | `F` | The button under the board |
+| Menu (the water waits for you) | `Esc` or `R` | ☰ |
 
-Impatient? Press **F** (or **Flow Now**) to release the water early — the sooner
-it flows, the fewer pipes you have to lay, but the less room for error.
+The next five pipes are shown, and the framed one is laid first. A pipe can go on any empty
+square, also while the water runs, and then stays there.
 
-## Pieces
+- **Water** comes when the countdown ends and takes one pipe after another. It spills at an empty
+  square, a stone, the edge of the board, or a pipe that does not meet it.
+- **Pipes:** straights, bends and crosses. Water goes straight over a cross, and may cross it once
+  each way.
+- **To clear a place**, fill the number of pipes it asks for. The water then runs on, and every pipe
+  more earns double, so a long channel pays.
+- **Waterpots:** you have three. A spill too soon costs one and you try the place again, with the
+  points you came to it with. With the last one the game ends.
 
-| Piece | Shape | Connects |
-|-------|-------|----------|
-| Straight | `──` / `│` | opposite sides |
-| Curve | `└ ┌ ┐ ┘` | two adjacent sides |
-| Cross | `┼` | all four sides — the water passes straight through, and it can be used **twice**, once on each axis |
+| Points | |
+|---|---|
+| A pipe filled | 50 |
+| A pipe filled past the number asked for | 100 |
+| A palm tree watered | 200 |
+| A place cleared | 250 |
+| A waterpot left after the twelfth place | 500 |
 
-## Scoring
+- **High scores:** the best five are kept in the browser with their names. See them from the menu.
+- **Places:** any place you have reached can be chosen from the menu, starting from no points.
+- **Coming back:** close the page at any time, and Continue takes you to the start of the same place.
 
-- **+50** for every pipe the water fills.
-- **+250** bonus for clearing a level's target.
-- Each level raises the target, so paths must get longer as you go.
+## Playing
 
-## Controls
+Open `index.html` in a browser. There is nothing to build.
 
-| Input | Action |
-|-------|--------|
-| Mouse click | Lay the next piece on that cell |
-| Arrow keys / WASD | Move the placement cursor |
-| Space / Enter | Lay the next piece at the cursor |
-| F | Release the water immediately |
-| R | Reset to level 1 |
+## Development
 
-## Files
+From the repository root:
 
-- `index.html` — page layout, canvas, HUD
-- `style.css` — presentation
-- `game.js` — grid, piece placement, flow simulation, rendering, input
-- `DESIGN.md` — how the code and flow model work
-- `tests/living-water.spec.js` — Playwright tests (run with `npm test`)
+```powershell
+npm install
+npx playwright install chromium
+npx playwright test LivingWater/tests/
+```
 
-No build step — open `index.html` in any modern browser.
+[DESIGN.md](DESIGN.md) explains the code. The verses are from the King James Version.

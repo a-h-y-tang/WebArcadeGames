@@ -1,0 +1,283 @@
+/* --ui scales the figures with the picture. layoutStage() in ui.js keeps it, --stage-top and
+   --stage-bottom up to date, and --level is the colour of the level. */
+:root {
+    --ui: 1;
+    --sky: #00f2ff;
+    --green: #00ff66;
+    --gold: #ffd700;
+    --orange: #ff9a3d;
+    --pink: #ff6bff;
+    --red: #ff6b6b;
+    --muted: #a9b0bd;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+    margin: 0;
+    overflow: hidden;
+    background: #050508;
+    color: white;
+    font-family: 'Arial Black', Arial, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+}
+h1, h2, p, dl, dd { margin: 0; }
+
+#game-container { position: fixed; inset: 0; overflow: hidden; background: #010001; transition: background-color 0.5s; }
+
+/* The largest 16:9 box that fits the window, with the level's glow round it. */
+#stage { position: absolute; box-shadow: 0 0 60px -10px var(--level); }
+canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+
+/* Takes no clicks itself, so the run can be pressed through it. It clips the banner, which waits above it. */
+#ui-layer { position: absolute; z-index: 10; overflow: hidden; pointer-events: none; }
+.interactive-btn { pointer-events: auto; cursor: pointer; }
+
+button { font: inherit; touch-action: manipulation; }
+button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* --- Buttons --- */
+
+.ui-btn {
+    --tint: var(--muted);
+    padding: calc(var(--ui) * 8px) calc(var(--ui) * 16px);
+    border: 2px solid var(--tint);
+    border-radius: 6px;
+    background: #12121c;
+    background: color-mix(in srgb, var(--tint) 12%, #08080f);
+    color: var(--tint);
+    font-size: calc(var(--ui) * 14px);
+    font-weight: bold;
+    letter-spacing: 1px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.ui-btn:disabled { opacity: 0.4; cursor: default; }
+.ui-btn:hover { filter: brightness(1.3); }
+.ui-btn.sky, .ui-btn.primary { --tint: var(--sky); }
+.ui-btn.green, .ui-btn[aria-pressed="true"] { --tint: var(--green); }
+.ui-btn.gold { --tint: var(--gold); }
+.ui-btn.orange { --tint: var(--orange); }
+.ui-btn.pink { --tint: var(--pink); }
+.ui-btn.red { --tint: var(--red); }
+.ui-btn.primary { background: var(--sky); color: #04121a; }
+
+/* --- The figures --- */
+
+#hamburger {
+    position: absolute; top: calc(var(--ui) * 12px); left: calc(var(--ui) * 16px);
+    width: calc(var(--ui) * 44px); height: calc(var(--ui) * 44px); padding: 0;
+    border: 0; background: none; color: white; font-size: calc(var(--ui) * 32px); line-height: 1;
+}
+#stats {
+    position: absolute; top: calc(var(--ui) * 25px); left: calc(var(--ui) * 75px);
+    display: flex; gap: calc(var(--ui) * 20px);
+    font-size: calc(var(--ui) * 18px); font-weight: 900; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+#hamburger, #stats, #biome-name, #coin-count { text-shadow: 0 0 4px #000, 0 0 4px #000, 0 0 4px #000; }
+#best-prog-container { color: var(--green); }
+#menu-bar { position: absolute; top: calc(var(--ui) * 20px); right: calc(var(--ui) * 25px); display: flex; gap: calc(var(--ui) * 15px); }
+#progress-bar {
+    position: absolute; top: calc(var(--ui) * 60px); left: calc(var(--ui) * 75px);
+    width: 40%; height: calc(var(--ui) * 8px); border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, 0.12);
+}
+#progress-fill { width: 0; height: 100%; background: var(--level); }
+
+/* The three labels at the bottom are capped, so a long name cannot run into the coins. */
+#biome-name {
+    position: absolute; bottom: calc(var(--ui) * 25px); left: calc(var(--ui) * 25px); max-width: 36%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: uppercase;
+    color: var(--level); font-size: calc(var(--ui) * 16px); letter-spacing: 1px;
+}
+#coin-count {
+    position: absolute; bottom: calc(var(--ui) * 25px); right: calc(var(--ui) * 25px); max-width: 22%;
+    overflow: hidden; white-space: nowrap; color: var(--gold); font-size: calc(var(--ui) * 22px);
+}
+#tang-brand-signature {
+    position: absolute; bottom: calc(var(--ui) * 25px); left: 50%; transform: translateX(-50%); max-width: 24%;
+    padding: 0; border: 0; overflow: hidden; white-space: nowrap; background: none; color: rgba(255, 255, 255, 0.35);
+    font-size: calc(var(--ui) * 14px); font-weight: 900; letter-spacing: calc(var(--ui) * 4px);
+}
+#practice-tools { position: absolute; bottom: 2px; left: calc(var(--ui) * 25px); display: flex; gap: 10px; }
+#practice-tools .ui-btn { min-height: 36px; }
+/* In practice the marks take the place of the level's name, under the ground and clear of the runner. */
+body.wide.practising #biome-name, body.wide.practising #tang-brand-signature { display: none; }
+kbd { margin-left: 8px; padding: 1px 6px; border: 1px solid currentColor; border-radius: 4px; font: inherit; font-size: 0.85em; }
+#fps-counter { position: absolute; top: calc(var(--ui) * 80px); right: calc(var(--ui) * 25px); color: var(--green); font: calc(var(--ui) * 14px) monospace; }
+
+#center-prompt {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    color: var(--level); font-size: calc(var(--ui) * 32px); font-weight: bold; letter-spacing: 2px; text-align: center; text-shadow: 0 0 12px #000;
+}
+
+#new-best-banner { position: absolute; top: 90px; left: 50%; transform: translate(-50%, -300px); text-align: center; transition: transform 0.5s; }
+#new-best-banner.shown { transform: translate(-50%, 0); }
+#new-best-title { color: var(--gold); font-size: calc(var(--ui) * 48px); letter-spacing: 4px; white-space: nowrap; }
+#new-best-value { font-size: calc(var(--ui) * 32px); }
+
+/* Notes show over the menus as well. */
+#toast {
+    position: absolute; z-index: 1000; top: 16px; left: 50%; width: max-content; max-width: min(520px, 92vw);
+    padding: 12px 24px; border-radius: 8px; background: var(--green); color: #04140a;
+    text-align: center; pointer-events: none; opacity: 0; visibility: hidden; transform: translate(-50%, -120px);
+    transition: transform 0.35s, opacity 0.35s, visibility 0.35s;
+}
+#toast.shown { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+#toast strong, #toast span { display: block; }
+#toast span { font: 14px/1.4 Arial, sans-serif; }
+
+/* Only an upright phone shows these: the picture is a strip there, and the rest is for the thumb. */
+#rotate-hint, #tap-zone-label { display: none; }
+
+/* --- Menus --- */
+
+.overlay {
+    position: absolute; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; gap: 16px;
+    padding: 28px 16px; overflow-y: auto; touch-action: pan-y; background: rgba(5, 5, 12, 0.95); outline: none;
+}
+/* Centred when there is room, and scrolled from the top when there is not. */
+.overlay::before, .overlay::after { content: ''; margin: auto; }
+#level-select-overlay::before, #level-select-overlay::after { display: none; }
+.overlay > * { flex-shrink: 0; }
+.overlay h1, .overlay h2 { font-size: 32px; line-height: 1.2; letter-spacing: 4px; text-align: center; }
+#game-title { color: var(--sky); }
+.verse { font: italic 16px/1.4 Georgia, serif; text-align: center; color: #e6edf7; }
+.overlay-branding { color: #ffaa00; font-size: 11px; letter-spacing: 3px; text-align: center; }
+
+#menu-action-row, .button-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.button-column { display: flex; flex-direction: column; gap: 12px; width: min(320px, 100%); text-align: center; }
+.overlay .ui-btn { min-height: 44px; padding: 8px 18px; font-size: 14px; }
+.close-menu-btn { min-width: 160px; }
+
+#level-list-wrapper { flex: 1 1 0; min-height: 150px; width: min(980px, 100%); overflow-y: auto; touch-action: pan-y; padding: 4px 8px 4px 4px; }
+#level-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 10px; }
+.level-card {
+    display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 58px; padding: 10px 16px;
+    border: 2px solid var(--level); border-radius: 6px; background: rgba(255, 255, 255, 0.03); color: white; text-align: left;
+}
+.level-card:hover { background: rgba(255, 255, 255, 0.1); }
+.level-card.secret { grid-column: 1 / -1; }
+.level-card.locked { border-color: #554a5c; }
+.level-card.locked .card-title { color: var(--muted); }
+.card-left { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 auto; }
+.card-title { color: var(--level); font-size: 15px; line-height: 1.25; }
+.card-stats { color: var(--muted); font: 13px/1.3 Arial, sans-serif; }
+.card-right { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
+.card-score { font-size: 18px; font-variant-numeric: tabular-nums; }
+.badges-wrapper { display: flex; gap: 5px; }
+.badge { width: 18px; height: 18px; border: 2px dashed rgba(255, 255, 255, 0.25); border-radius: 50%; }
+.badge.complete, .badge.nochk, .badge.prac { border: 2px solid var(--badge); background: radial-gradient(circle, var(--badge) 30%, transparent 65%); }
+.badge.complete { --badge: var(--gold); }
+.badge.nochk { --badge: var(--sky); }
+.badge.prac { --badge: var(--orange); }
+
+#shop-coin-display { color: var(--gold); font-size: 18px; }
+#shop-tabs { display: flex; gap: 10px; }
+.shop-tab-btn, .shop-btn-action { min-height: 44px; padding: 8px 18px; border: 2px solid #667; border-radius: 6px; background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
+.shop-tab-btn[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+.shop-btn-action { min-width: 120px; border-color: var(--gold); color: var(--gold); }
+.shop-btn-action[aria-pressed="true"] { border-color: var(--green); color: var(--green); }
+.shop-btn-action[aria-disabled="true"] { opacity: 0.55; }
+#shop-list, #achievements-list { display: grid; gap: 10px; width: min(800px, 100%); }
+#achievements-list { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.shop-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; border: 2px solid #445; border-radius: 8px; background: #0c0c15; }
+.trophy strong { display: block; }
+.trophy .mark { font-size: 20px; }
+.trophy.won { border-color: var(--green); color: var(--green); }
+
+input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--sky); cursor: pointer; }
+#stats-list { width: min(360px, 100%); }
+#stats-list div, #clear-lines div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid #334; }
+
+/* --- The result and the top five --- */
+
+#clear-title, #scores-title { color: var(--gold); }
+#clear-level { text-align: center; text-transform: uppercase; }
+#clear-lines { width: min(360px, 100%); font: 16px Arial, sans-serif; font-variant-numeric: tabular-nums; }
+#clear-lines:empty, #clear-scores:empty { display: none; }
+#clear-total { color: var(--gold); font-size: 28px; line-height: 1.2; text-align: center; }
+#name-form { text-align: center; }
+#name-form div { display: flex; gap: 8px; margin-top: 8px; justify-content: center; }
+#name-input {
+    width: 180px; min-height: 44px; padding: 6px 12px; border: 2px solid var(--muted); border-radius: 6px;
+    background: #11111c; color: white; font: 16px Arial, sans-serif; /* smaller, and iPhones zoom in on it */
+    user-select: text; -webkit-user-select: text;
+}
+#scores-list, #clear-scores { width: min(420px, 100%); text-align: center; }
+.score-table { width: 100%; border-collapse: collapse; font: 16px Arial, sans-serif; font-variant-numeric: tabular-nums; }
+.score-table th { color: var(--muted); font-size: 13px; font-weight: normal; }
+.score-table th, .score-table td { padding: 6px 8px; text-align: right; }
+.score-table th:nth-child(2), .score-table td:nth-child(2) { text-align: left; overflow-wrap: anywhere; }
+.score-table tbody tr { border-top: 1px solid #334; }
+.score-table .mine { color: var(--gold); font-weight: bold; }
+
+/* --- A narrow picture sheds buttons. They are all on the pause menu. --- */
+
+body.tight #practice-btn, body.tight #auto-chk-btn,
+body.compact #practice-btn, body.compact #auto-chk-btn,
+body.very-tight #achievements-btn, body.very-tight #shop-btn { display: none; }
+
+/* --- An upright phone: figures above the picture, names and buttons under it. --- */
+
+body.compact #hamburger { top: calc(var(--stage-top) - 100px); left: 8px; }
+body.compact #stats { top: calc(var(--stage-top) - 52px); left: 8px; right: 8px; gap: 0; justify-content: space-between; font-size: 12px; }
+body.compact #progress-bar { top: calc(var(--stage-top) - 24px); left: 10px; right: 10px; width: auto; height: 10px; }
+body.compact #biome-name, body.compact #coin-count { bottom: auto; left: 8px; right: 8px; max-width: none; text-align: center; }
+body.compact #biome-name { top: calc(var(--stage-bottom) + 12px); font-size: 13px; }
+body.compact #coin-count { top: calc(var(--stage-bottom) + 36px); font-size: 16px; }
+body.compact #menu-bar { top: calc(var(--stage-bottom) + 68px); left: 8px; right: 8px; justify-content: center; gap: 8px; }
+body.compact .ui-btn { min-height: 44px; padding: 8px 14px; font-size: 12px; }
+body.compact #tang-brand-signature { bottom: 8px; max-width: 90%; font-size: 10px; letter-spacing: 3px; }
+body.compact #center-prompt { top: calc((var(--stage-top) + var(--stage-bottom)) / 2); width: 86%; font-size: 20px; }
+body.compact #new-best-title { font-size: 28px; }
+body.compact #new-best-value { font-size: 20px; }
+body.compact #fps-counter { top: 6px; right: 10px; }
+body.compact #practice-tools { top: calc(var(--stage-bottom) + 124px); bottom: auto; left: 0; right: 0; justify-content: center; }
+
+body.compact.portrait #rotate-hint, body.compact.portrait #tap-zone-label {
+    display: block; position: absolute; left: 14px; right: 14px; top: calc(var(--stage-bottom) + 124px); border-radius: 12px;
+}
+body.compact.portrait.practising #rotate-hint, body.compact.portrait.practising #tap-zone-label { top: calc(var(--stage-bottom) + 180px); }
+body.compact.portrait #rotate-hint {
+    padding: 12px 14px; border: 2px solid rgba(0, 242, 255, 0.45); background: rgba(0, 242, 255, 0.08);
+    color: var(--sky); font-size: 12px; line-height: 1.6; letter-spacing: 1px;
+}
+body.compact.portrait.hint-dismissed #rotate-hint, body.compact.portrait:not(.hint-dismissed) #tap-zone-label { display: none; }
+body.compact.portrait #tap-zone-label {
+    display: flex; align-items: center; justify-content: center; bottom: 34px;
+    border: 2px dashed rgba(255, 255, 255, 0.15); color: rgba(255, 255, 255, 0.3); font-size: 11px; letter-spacing: 6px;
+}
+
+/* No room under the buttons: the marks take the place of two of them, and the rest gives way. */
+body.compact.short #rotate-hint, body.compact.short #tap-zone-label, body.compact.short #tang-brand-signature, body.small #tang-brand-signature { display: none; }
+body.compact.short.practising #achievements-btn, body.compact.short.practising #shop-btn { display: none; }
+body.compact.short.practising #menu-bar { justify-content: flex-start; right: auto; }
+body.compact.short.practising #practice-tools { top: calc(var(--stage-bottom) + 68px); left: auto; right: 8px; gap: 6px; }
+body.compact.short.practising .ui-btn { padding: 8px 9px; font-size: 11px; letter-spacing: 0; }
+
+@media (max-width: 560px) {
+    .overlay { padding: 16px 10px; gap: 12px; }
+    .overlay h1, .overlay h2 { font-size: 23px; letter-spacing: 2px; }
+    .overlay .ui-btn { padding: 8px 12px; font-size: 13px; letter-spacing: 0.5px; }
+    #menu-action-row { gap: 8px; }
+    .level-card { padding: 8px 12px; gap: 8px; }
+    .card-title { font-size: 13px; }
+    .card-score { font-size: 15px; }
+    .card-right { gap: 8px; }
+    .badge { width: 14px; height: 14px; }
+}
+/* A phone held sideways. */
+@media (max-height: 480px) {
+    .overlay { padding: 10px 16px; gap: 8px; }
+    .overlay h1, .overlay h2 { font-size: 20px; }
+    #level-select-overlay .verse, #level-select-overlay .overlay-branding { display: none; }
+    #menu-action-row { gap: 6px; }
+    #menu-action-row .ui-btn { padding: 6px 10px; font-size: 12px; letter-spacing: 0; }
+    .button-column { display: grid; grid-template-columns: 1fr 1fr; width: min(560px, 100%); align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #new-best-banner, #toast, #game-container { transition: none; }
+}

@@ -1,33 +1,28 @@
-# Promised Land — design notes
-
-Promised Land is an original, Bible-themed take on the territory-claiming
-arcade genre. The code still uses the genre's usual internal names (`qix` for
-the whirlwind, `sparx` for the foxes, `stix` for the fence being drawn and
-`fuse` for the brushfire), so the tests and the notes below map onto them
-directly.
+# Promised Land: design notes
 
 ## Concept
 
-The playfield is a 60x60 grid of cells framed by a one-cell border that you
-already own. You steer a **marker** along the edge of the territory you own,
-dart out into the open middle to draw a line (the **fence**), and the moment
-that line touches owned ground again the loop it just closed is filled in and
-becomes yours.
+A territory game. The field is 60x60 cells inside a border you own. You steer a **marker**
+along the edge of your land, go out into the open to draw a **fence**, and own what the
+fence closes off. Claim 75% of a land to clear it. A big field is worth more than a small
+one, but a longer fence gives the whirlwind more to cross.
 
-Three things want to stop you:
+The player clears twelve lands from the book of Joshua. The game's name is a Bible phrase
+and original to this collection, so it was kept.
 
-| Threat | Where it lives | What it does |
-|---|---|---|
-| **The whirlwind** | the open, unclaimed middle | a drifting line creature; if it crosses the fence you are drawing, you die |
-| **foxes** | the boundary lattice | little foxes that patrol the edge of your territory and hunt the marker |
-| **The brushfire** | the fence itself | lights up when you stop while drawing and burns along your own line toward you |
+## Files
 
-Claim **75%** of the grid and the level is cleared. Lose all three lives and
-the game is over.
+| File | Holds |
+|---|---|
+| `lands.js` | the twelve lands: name, verse, water and rock, crops, colour |
+| `scores.js` | everything in `localStorage`, checked when read |
+| `game.js` | the rules; draws nothing |
+| `draw.js` | the canvas |
+| `ui.js` | figures, menus, keys, touch, fitting the screen, the main loop |
 
-The tension is the one the original arcade game found: a big loop is worth far
-more than a small one, but every extra cell of line is more time for the whirlwind to
-cross it and more rope for the brushfire to burn.
+They are plain scripts that share globals, loaded in that order, so the game opens from
+disk without a build. The tests use the same globals. `autoRun = false` stops the clock,
+and `stepGame(DT)` and `tryStep(dx, dy)` move the game on.
 
 ## Mechanics
 
@@ -35,7 +30,7 @@ cross it and more rope for the brushfire to burn.
 
 Two coordinate systems do all the work:
 
-- **Cells** — `60 x 60`, each `10 x 10` px. `claimed[]` is one byte per cell.
+- **Cells** — `60 x 60`, each `10 x 10` units. `claimed[]` is one byte per cell.
   Anything outside the grid counts as claimed, which removes every
   special-case bounds check from the movement and flood-fill code.
 - **Lattice points** — the `61 x 61` corners between cells. The marker, the
@@ -52,7 +47,7 @@ A lattice edge is flanked by exactly two cells. That pair decides everything:
 
 So "you cannot draw along a line you already own" is not a rule in the code,
 it falls out of the table. A corner of the frame has no open-on-both-sides
-edge, so you genuinely cannot start a line from a corner — same as the arcade.
+edge, so you genuinely cannot start a line from a corner.
 
 A lattice point is a **boundary point** when any of its four surrounding cells
 is claimed. Arriving at one while drawing closes the loop.
@@ -76,96 +71,100 @@ the generous rule is what guarantees both of its ends stay on open ground, and
 that invariant is the only thing keeping the creature from freezing solid
 inside claimed territory.
 
-Each claimed cell is worth `10` points, doubled if the line was drawn slowly.
+Each claimed cell is worth 10 points, or 20 if every cell of the fence was drawn slowly.
+
+### The lands
+
+`ground` in `lands.js` lists blocks of water and rock. They are claimed from the start, so
+the marker and the foxes walk round them like any edge, but `claimedPercent()` leaves them
+out. Every block joins the border: an island would let a fence end on it and claim nothing.
+`rules.spec.js` checks this, and that nobody starts off the edge or next to a fox.
+
+| | Land 1 | Each land after | Land 12 |
+|---|---|---|---|
+| whirlwind, units/s | 70 | +8 | 158 |
+| foxes | 2 | +1, up to 5 | 5 |
+
+These are the numbers the game always had. Only the shapes are new, and that there is an end.
+
+A bot in `tests/bot.js` plays each land with three lives. Of 20 tries it cleared 20 on
+the first land, 12 to 19 on most others, and 8 on the hardest, Kedesh. It fences only
+plain oblongs, so a good player should do better.
 
 ### Speeds
 
-| Thing | Speed |
+| Thing | Cells a second |
 |---|---|
-| marker walking the boundary | 16 cells/s |
-| marker drawing fast (default) | 16 cells/s, x1 points |
-| marker drawing slow (hold Shift) | 8 cells/s, x2 points |
-| foxes | 11 cells/s |
-| the whirlwind | 70 px/s, +8 per level |
-| the brushfire | 6 cells/s, after a 0.35 s pause |
+| marker on the edge, and fencing | 16 |
+| marker fencing slowly | 8 |
+| foxes | 11 |
+| brushfire, after standing still for 0.35 s | 6 |
 
-The multiplier is captured when the line *starts*, so you cannot draw the
-dangerous part fast and then tap Shift at the end.
+### Steering
+
+`steer.held` lists the ways held down, newest last. At each lattice point the marker takes
+the newest that is open. `steer.tap` keeps a press that came and went between two points.
+
+The speed is set for a whole cell as the marker leaves a point. One cell drawn fast loses
+the double points for that fence.
 
 ### The whirlwind
 
-Two endpoints with independent velocities, reflected per axis whenever the next
-position would land on claimed ground, plus a small random kick on each bounce
-so it never settles into a boring orbit. A distance constraint keeps the
-segment roughly `QIX_LEN` long, which is what makes it tumble. Old positions
-are kept in a short trail purely for looks.
+A rigid line that drifts, spins and changes length. A move is allowed if both ends stay on
+open ground; otherwise it turns back with a small random kick. It breaks a fence by
+crossing any part of it, including the part under the moving marker. The funnel is drawn
+along that same line, so what you see is what touches you.
 
-Collision is a segment/segment intersection test between the whirlwind line and every
-fence segment, including the partial segment under the moving marker. The whirlwind
-cannot hurt you while you are walking the boundary — it only ever kills a line.
+### The foxes
 
-### foxes
+At each lattice point a fox keeps straight on three times in four, and otherwise takes the
+way that closes on the marker. It never turns back unless it must. If a claim leaves it
+nowhere to stand, it comes back at the point of the edge farthest from the marker.
 
-Each fox walks lattice edges that are on the boundary of your territory. At
-every lattice point it rebuilds the list of legal boundary edges, drops the one
-it came from, keeps going straight 75% of the time and otherwise takes the
-option that closes on the marker. Claiming land rewrites the boundary under
-their feet; a fox that finds itself with nowhere legal to go respawns on a
-boundary point far from the marker.
+### Drawing
 
-A fox kills on contact with the marker, so they are only a threat while you
-are on the boundary or just starting a line — once you are out in the middle
-they cannot follow.
+The wilderness, the crops, the water and the rock are painted once for each land. The ground
+is put together from them only when `groundVersion` changes, so a frame costs one image
+and the things that move.
 
-### Deterministic stepping
+### Saved in the browser
 
-Everything runs through `stepGame(dt)` on a fixed `1/120 s` timestep, and the
-interesting state (`state`, `player`, `stix`, `claimed`, `qix`, `sparx`,
-`fuse`) is deliberately kept at the top level under those names, because the
-Playwright suite drives the game through exactly those names. `autoRun = false`
-freezes the animation loop so a test can place the marker, call `tryStep()` for
-one instantaneous lattice step, or advance the simulation a known number of
-frames and assert on the result.
-
-Randomness goes through a small seeded LCG (`rand()`) rather than
-`Math.random()`, so a level plays out the same way twice.
-
-## Controls
-
-| Input | Action |
+| Key | Holds |
 |---|---|
-| Arrow keys / WASD | move the marker |
-| hold Shift / Z | draw slowly for double points |
-| Space / Enter | start, and continue between levels |
-| P | pause |
-| click the board | start |
+| `promised-land-scores` | up to five `{ name, score, land }`, best first |
+| `promised-land-reached` | the last land that can be chosen |
+| `promised-land-name` | the last name signed |
+| `qix-best` | read only: the best score of the first version |
 
-Moving off the boundary into open space starts a line automatically — there is
-no separate draw button.
+If the browser refuses storage, the same things are kept until the page closes.
+
+## Bugs fixed
+
+- Holding Shift only for the first step gave double points for a fence drawn at full speed.
+- A tap shorter than one cell was lost while the marker was moving.
+- With two arrows held, the marker stopped if the newer one was blocked.
+- Leaving the window left keys stuck down and the game running.
+- Space held at the end of a game or a land skipped the result.
+- Ctrl+S, Ctrl+A and Ctrl+D moved the marker.
+- A click anywhere on the board left the result screen.
+- The board was always 600 pixels wide and blurred on sharp screens.
+- Nothing said why a life was lost.
+- The title verse came from a modern translation under copyright. All verses are now from
+  the King James Version.
+- "Qix" and the names of its parts are gone from the code. The one left is the old
+  storage key.
 
 ## Assumptions
 
-Decisions taken without asking, erring toward the simpler reading:
-
-1. **Branch name.** The task asked for a branch named after the game
-   (`qix`), but the session's standing instructions pin all work to
-   `claude/compassionate-ramanujan-is4idd` and forbid pushing anywhere else.
-   The standing instruction wins; the game lives in `PromisedLand/` instead.
-2. **Drawing has no button.** In the arcade you hold a draw button. Here,
-   stepping off the boundary into open space starts the line. Shift is kept
-   only for the slow/fast (and so x2/x1) choice.
-3. **The border counts toward the target.** The starting frame is 236 of 3600
-   cells (6%), and that 6% is included in the percentage shown and in the 75%
-   target, so a level needs roughly 69% of new ground.
-4. **One whirlwind.** The arcade splits into two whirlwinds on later levels. Here there is
-   always one; later levels get faster and add a fox instead (2 at level 1,
-   up to 5).
-5. **Death is instant and so is respawn.** No death animation beyond a short
-   screen flash; the marker reappears immediately on the boundary point
-   furthest from the foxes, the unfinished line is discarded.
-6. **The brushfire stops rather than retreats.** Moving again freezes the brushfire where
-   it is instead of pushing it back, so dithering is permanently expensive.
-7. **foxes cannot climb the fence.** The arcade's later "Super foxes" (here: foxes that climb fences) do. Here
-   they stay on the boundary, which makes the open middle a genuine refuge.
-8. **No cosmetic state is tested.** The whirlwind trail, the claim flash and the
-   progress bar are drawing-only and carry no rules.
+1. "Home screen" for the high scores means the game's own menu, as in the other games.
+2. The game now ends, after the twelfth land. It used to go on for ever.
+3. The border counts towards the 75%, as before. A land starts at about 6%.
+4. The old best score is carried over, as points are counted the same way. It has no name,
+   so it shows as the best but is not in the list.
+5. There is always one whirlwind, and foxes never climb the fence.
+6. A fire that has started stays where it is when you move on. It does not go back.
+7. Starting from a later land starts at no points, so the whole journey scores most.
+8. A game left from the pause screen, or by closing the page, has ended. Its score is kept
+   if it is in the top five.
+9. The review guide named in the task (skills.addy.ie) could not be reached. The review
+   went over correctness, readability, architecture, security and performance instead.

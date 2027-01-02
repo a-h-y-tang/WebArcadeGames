@@ -1,162 +1,172 @@
+:root {
+    --bg: #0f0c1c;
+    --panel: #221c3a;
+    --line: #5a4d85;
+    --ink: #f4f0ff;
+    --muted: #b9aedb;
+    --accent: #ffd76a;
+}
+
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body {
     margin: 0;
-    min-height: 100vh;
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    background: radial-gradient(circle at 50% 0%, #2a2540, #12101d 70%);
-    color: #e7e2f2;
-    font-family: "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(circle at 50% -20%, #3c2f6b, var(--bg)) fixed;
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
-#container {
-    padding: 16px 12px 20px;
-    text-align: center;
-    max-width: 100%;
-}
+p, h1 { margin: 0; }
 
-h1 {
-    margin: 0 0 10px;
-    font-size: clamp(22px, 6vw, 32px);
-    font-weight: 700;
-    letter-spacing: 3px;
-    color: #c9a6ff;
-    text-shadow: 0 0 14px rgba(201, 166, 255, 0.5);
-}
-
-#hud {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 6px 18px;
-    margin-bottom: 8px;
-    font-size: 14px;
-    color: #b3a9cc;
-}
-
-#hud strong { color: #f4eeff; }
-
-#picker {
-    display: flex;
-    justify-content: center;
-    align-items: center;
+/* The board takes whatever the figures and the tools leave. */
+#play {
+    height: 100vh;
+    height: 100dvh;
+    max-width: 820px;
+    margin: 0 auto;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    display: grid;
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
     gap: 8px;
-    margin-bottom: 10px;
-    font-size: 14px;
-    color: #b3a9cc;
 }
 
-#puzzle-pick {
-    font: inherit;
-    color: #f4eeff;
-    background: #241f3d;
-    border: 1px solid #4a3f72;
-    border-radius: 6px;
-    padding: 5px 8px;
-    max-width: 60vw;
-}
+.hud { display: flex; justify-content: space-between; gap: 8px; }
+.stat { display: flex; flex-direction: column; line-height: 1.2; white-space: nowrap; }
+.stat .label { font-size: 12px; color: var(--muted); }
+.stat strong { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-#rotate-hint {
-    margin: 0 0 8px;
-    font-size: 13px;
-    color: #ffd76a;
-}
+#stage { container-type: size; display: grid; place-items: center; }
 
-/* The frame lives on the wrapper, so the canvas's CSS size is exactly its
-   pixel size and a click maps straight onto a cell. */
-#canvas-wrapper {
-    position: relative;
-    display: inline-block;
-    line-height: 0;
-    background: #1a1630;
-    border: 2px solid #3a3059;
-    border-radius: 8px;
-    max-width: 100%;
-}
-
-canvas {
+/* --wide and --tall are the board and its clues, in squares: see shapeBoard in ui.js. */
+#canvas {
     display: block;
-    border: none;
+    width: min(100cqw, 100cqh * var(--wide, 6) / var(--tall, 6), 84px * var(--wide, 6));
+    aspect-ratio: var(--wide, 6) / var(--tall, 6);
+    border-radius: 8px;
+    touch-action: none;
+    cursor: pointer;
 }
+#canvas:focus { outline: none; }
+#canvas:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
 
-#overlay {
-    position: absolute;
-    inset: 0;
-    display: none;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    /* Translucent, so the picture just revealed still shows through. */
-    background: rgba(14, 11, 26, 0.82);
-    border-radius: 6px;
-    padding: 16px;
-    line-height: 1.5;
-    text-shadow: 0 1px 6px rgba(10, 8, 20, 0.95);
+.foot { display: grid; gap: 8px; text-align: center; }
+#status { min-height: 2.6em; display: grid; place-items: center; font-size: 14px; line-height: 1.3; }
+.tools { display: flex; justify-content: center; gap: 8px; }
+.tools button { flex: 0 1 100px; padding: 8px 4px; }
+#controls-hint { font-size: 12px; line-height: 1.7; color: var(--muted); text-wrap: balance; }
+
+kbd {
+    padding: 0 5px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    font: inherit;
 }
-
-#overlay.visible { display: flex; }
-
-#overlay-title {
-    margin: 0;
-    font-size: clamp(20px, 5vw, 30px);
-    font-weight: 700;
-    color: #c9a6ff;
-}
-
-#overlay-sub {
-    margin: 0;
-    max-width: 340px;
-    font-size: clamp(13px, 3.4vw, 16px);
-    color: #cbc2e0;
-}
-
-#overlay-verse {
-    margin: 0;
-    max-width: 340px;
-    font-size: clamp(11px, 3vw, 14px);
-    font-style: italic;
-    color: #9d93b8;
-}
-
-#overlay-buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 
 button {
-    cursor: pointer;
-    font-size: 14px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 18px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #40356a;
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
     font-weight: 600;
-    color: #1a1024;
-    background: #c9a6ff;
-    border: none;
-    border-radius: 6px;
-    padding: 9px 16px;
-    transition: transform 0.08s ease, background 0.15s ease;
+    line-height: 1.2;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+button:hover { filter: brightness(1.15); }
+button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #2b2000; }
+button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #2b2000; }
+
+#overlay {
+    position: fixed;
+    inset: 0;
+    display: none;
+    overflow-y: auto;
+    padding: 12px;
+    background: rgba(10, 8, 20, 0.74);
+}
+#overlay.visible { display: flex; }
+#overlay.late { animation: arrive 0.5s 0.7s both; }
+@keyframes arrive {
+    from { opacity: 0; pointer-events: none; }
 }
 
-button:hover { background: #dcc4ff; }
-button:active { transform: scale(0.96); }
-
-#buttons {
-    margin-top: 12px;
+.card {
+    margin: auto;
+    width: min(420px, 100%);
+    padding: 20px;
     display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
+    line-height: 1.4;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+}
+.card p:empty { display: none; }
+.card h1 { font-size: 26px; line-height: 1.2; color: var(--accent); }
+#overlay-score { font-size: 20px; font-weight: 600; }
+#overlay-detail { font-size: 14px; color: var(--muted); }
+
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+
+#thumb { width: 84px; height: 84px; border-radius: 8px; }
+
+#picker { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+#picker span { display: block; font-size: 13px; color: var(--muted); }
+
+#name-form { width: 100%; }
+#name-form div { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
+#name-input {
+    width: 170px;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid var(--muted);
+    border-radius: 10px;
+    background: #0f0c1c;
+    color: var(--ink);
+    font: inherit;
+    font-size: 16px; /* smaller, and iPhones zoom in on it */
+    -webkit-user-select: text; /* the touch layer turns selection off */
+    user-select: text;
 }
 
-#controls-hint {
-    margin: 12px auto 0;
-    max-width: 560px;
-    font-size: 13px;
-    line-height: 1.6;
-    color: #8f84ac;
+#scores { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#scores th { font-size: 12px; font-weight: 400; color: var(--muted); }
+#scores th, #scores td { padding: 4px 6px; text-align: right; }
+#scores th:nth-child(2), #scores td:nth-child(2) { text-align: left; overflow-wrap: anywhere; }
+#scores tbody tr { border-top: 1px solid var(--line); }
+#scores .mine { color: var(--accent); font-weight: 600; }
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
 }
 
-.verse {
-    margin: 8px 0 0;
-    font-size: 12px;
-    font-style: italic;
-    color: #7b7196;
+/* A short, wide window, such as a phone held sideways: the board on the left and
+   everything else beside it. */
+@media (max-height: 520px) and (min-aspect-ratio: 5/4) {
+    #play { grid-template: auto 1fr / minmax(0, 1fr) minmax(176px, 40%); column-gap: 14px; }
+    #stage { grid-area: 1 / 1 / 3 / 2; }
+    .hud { flex-wrap: wrap; justify-content: flex-start; gap: 4px 14px; }
+    .foot { align-content: end; }
+    .tools { flex-wrap: wrap; }
+    .tools button { flex: 1 1 76px; }
+    #controls-hint { display: none; }
+    .card { padding: 12px 16px; gap: 8px; width: min(560px, 100%); }
+    #thumb { width: 60px; height: 60px; }
 }
