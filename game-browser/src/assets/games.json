@@ -1100,7 +1100,7 @@
   {
     "id": "ski-slalom",
     "name": "Ski Slalom",
-    "description": "Downhill ski racing - carve through the gates and dodge the trees",
+    "description": "Carve through the gates and dodge the trees down twelve snowy hills",
     "category": "Sports",
     "dir": "SkiSlalom",
     "path": "games/SkiSlalom/index.html",

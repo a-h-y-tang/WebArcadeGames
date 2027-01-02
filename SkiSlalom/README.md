@@ -1,48 +1,48 @@
 # Ski Slalom
 
-A downhill slalom racer on an HTML5 canvas. Carve through the gates, dodge the
-pines, and beat par time — then do it again on a narrower, busier hill.
+> He giveth snow like wool: he scattereth the hoarfrost like ashes.
+> — Psalm 147:16
+
+Ski down twelve hills. Carve through every gate, keep off the trees, and be home before par.
 
 ![Ski Slalom](screenshot.png)
 
-## Playing
+## How to play
 
-Open `index.html` in a browser. No build step, no server.
+Open `index.html` in a browser, or play it from the [game browser](../game-browser/).
 
-## Controls
+| | Keyboard | Mouse | Phone |
+|---|---|---|---|
+| Carve left and right | `←` `→`, or `A` `D` | point where you want to go | ◀ ▶, or hold a finger on the hill where you want to go |
+| Tuck, to go faster | `↓` or `S` | hold the button | Tuck |
+| Pause | `P` | | ❚❚ |
 
-| Input | Action |
+`Space` starts the game and goes on to the next hill.
+
+- **Gates** pay when you ski between the poles. Miss one, and two seconds go on your clock.
+- **Trees** cost a life and about a second in the snow. For a second after you get up, they do no harm.
+- **Turning** slows you down, and **tucking** speeds you up, so tuck on the straights.
+- You have three lives. Each hill you finish gives one back, up to five.
+
+## Points
+
+| | |
 |---|---|
-| <kbd>←</kbd> <kbd>→</kbd> (or <kbd>A</kbd>/<kbd>D</kbd>) | carve left / right |
-| <kbd>↓</kbd> (or <kbd>S</kbd>) | tuck for extra speed |
-| Mouse | steer toward the pointer; hold a button to tuck |
-| <kbd>Space</kbd> | start / restart |
-| <kbd>P</kbd> | pause |
+| A gate | 100 on the first hill, and 25 more on each hill after |
+| The finish | 500 |
+| No gate missed | 300 |
+| Time | 25 for each second under par |
 
-## How it works
+Each hill has narrower gates and more trees than the last, and a verse about the snow or the
+hills. Once you have reached a hill you can start from it.
 
-Each **run** is a course of 12 slalom gates ending at a finish banner.
+The top five scores are kept in your browser with your name. **High scores** on the menu shows
+them.
 
-- **Pass a gate** (ski between the two poles) to score. The gate turns green.
-- **Miss a gate** and it is crossed out, and 2 seconds go on your clock.
-- **Hit a tree** and you go down: you lose a life and 1.1 seconds sprawled in
-  the snow. Three crashes and the day is over.
-- **Cross the finish line** for a 500 point bonus, a time bonus of 25 points per
-  second saved against par (~15.8s), and 300 more for a clean run with no gates
-  missed. You also get a life back, up to five.
+See [DESIGN.md](DESIGN.md) for how it works.
 
-Every run after the first has narrower gates and more trees. Score carries over
-between runs; your best is saved in the browser.
+## Tests
 
-Tucking raises your top speed from 260 to 380, but carving a turn costs speed —
-so the fast line is the one that needs the fewest corrections.
-
-## Development
-
-Tests are Playwright specs in `tests/`, run from the repo root:
-
-```powershell
-npx playwright test SkiSlalom/tests/
 ```
-
-See [DESIGN.md](DESIGN.md) for how the code is put together.
+npx playwright test /SkiSlalom/tests
+```
