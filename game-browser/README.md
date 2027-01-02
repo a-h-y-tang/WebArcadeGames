@@ -89,13 +89,11 @@ npx wrangler deploy
 
 #### Google Analytics
 
-`npm run build` adds the Google tag to the game browser and every game page when
-the `GOOGLE_TAG_ID` build variable is set (`scripts/add-analytics.mjs`). It takes
-a Tag Manager container ID (`GTM-XXXXXXX`, what wholesomefun.org uses) or a GA4
-measurement ID (`G-XXXXXXXXXX`). Without it the build has no analytics.
-
-Set it in the Cloudflare dashboard: Workers & Pages → `game-browser` → Settings →
-Build → Variables and secrets → add `GOOGLE_TAG_ID`, then redeploy.
+`npm run build` adds the Google tag to the game browser and every game page
+(`scripts/add-analytics.mjs`). The site's Tag Manager container ID, `GTM-TQ65CMPS`,
+is set in that script (it is public anyway: it shows in every page's source). A
+`GOOGLE_TAG_ID` environment variable overrides it with another `GTM-` or `G-` ID,
+and `GOOGLE_TAG_ID=off` builds without analytics.
 
 ### Vercel
 

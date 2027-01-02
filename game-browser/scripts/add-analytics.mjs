@@ -1,7 +1,8 @@
 // Adds Google Tag Manager (or a plain Google Analytics tag) to every page of the
 // production build: the game browser (index.html) and each game's index.html.
-// The ID comes from the GOOGLE_TAG_ID environment variable, set in the Cloudflare
-// dashboard, so it is never hard-coded. With no ID the build has no analytics.
+// The ID is SITE_TAG_ID below. It is not a secret: it is visible in every page's
+// source. A GOOGLE_TAG_ID environment variable overrides it (the tests use a fake
+// one), and GOOGLE_TAG_ID=off builds the site with no analytics.
 //   GTM-XXXXXXX   Google Tag Manager container (what wholesomefun.org uses)
 //   G-XXXXXXXXXX  Google Analytics 4 measurement ID, loaded directly
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,10 +11,11 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const site = join(here, '../dist/game-browser/browser');
-const id = (process.env.GOOGLE_TAG_ID || '').trim();
+const SITE_TAG_ID = 'GTM-TQ65CMPS';
+const id = (process.env.GOOGLE_TAG_ID || SITE_TAG_ID).trim();
 
-if (!id) {
-  console.log('GOOGLE_TAG_ID is not set: building without Google Analytics.');
+if (id === 'off') {
+  console.log('GOOGLE_TAG_ID=off: building without Google Analytics.');
   process.exit(0);
 }
 
