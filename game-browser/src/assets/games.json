@@ -289,8 +289,8 @@
   },
   {
     "id": "defender",
-    "name": "Defender",
-    "description": "Side-scrolling rescue shooter - protect the humanoids from alien landers",
+    "name": "Bringing in the Sheaves",
+    "description": "Fly a crane over twelve harvest fields, still the whirlwinds and catch the sheaves they carry off",
     "category": "Action",
     "dir": "Defender",
     "path": "games/Defender/index.html",
