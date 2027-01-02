@@ -2,65 +2,93 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>8-Ball Pool</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main class="wrap" id="wrap">
         <header class="hud">
-            <h1>8-BALL POOL</h1>
-            <div class="players">
-                <div class="player" id="p1">
-                    <span class="label">Player 1</span>
-                    <span class="group" id="p1-group">—</span>
-                    <span class="count" id="p1-count">7</span>
-                </div>
-                <div class="player" id="p2">
-                    <span class="label">Player 2</span>
-                    <span class="group" id="p2-group">—</span>
-                    <span class="count" id="p2-count">7</span>
-                </div>
-            </div>
+            <div class="stat solo"><span class="label">Room</span><strong id="room">1/12</strong></div>
+            <div class="stat solo"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat solo"><span class="label">Tries</span><strong id="tries">3</strong></div>
+            <button id="btn-menu" type="button">Menu</button>
         </header>
-
-        <div class="statusbar">
-            <span id="turn">Player 1's turn</span>
-            <span id="message">Break to open the table</span>
-        </div>
-
-        <div class="board-wrap">
-            <canvas id="canvas" width="800" height="440"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">8-BALL POOL</h2>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Game</button>
+        <div class="panels">
+            <div class="panel" id="p1">
+                <strong id="p1-name">You</strong> <span id="p1-group"></span>
+                <div class="pips" id="p1-pips" aria-hidden="true"></div>
+            </div>
+            <div class="panel" id="p2">
+                <strong id="p2-name">Toby</strong> <span id="p2-group"></span>
+                <div class="pips" id="p2-pips" aria-hidden="true"></div>
             </div>
         </div>
-
-        <div class="power">
-            <span class="label">Power</span>
-            <div class="power-track"><div class="power-fill" id="power-fill"></div></div>
+        <p id="message"></p>
+        <canvas id="canvas" role="img" aria-label="The pool table"></canvas>
+        <div class="controls">
+            <button id="btn-left" class="touch" type="button" aria-label="Turn the cue left">◀</button>
+            <button id="btn-right" class="touch" type="button" aria-label="Turn the cue right">▶</button>
+            <label class="power">
+                <span>Power <b id="power-text">50%</b></span>
+                <input id="power" type="range" min="5" max="100" value="50">
+            </label>
+            <button id="btn-shoot" class="touch primary" type="button">Shoot</button>
         </div>
-
-        <div class="help">
-            <p>move mouse to aim</p>
-            <p>hold click or <kbd>Space</kbd> to charge, release to shoot</p>
-            <p><kbd>←</kbd> <kbd>→</kbd> fine aim</p>
-            <p><kbd>R</kbd> re-rack</p>
-        </div>
+        <footer class="help">
+            <span>Mouse: aim, hold, let go</span>
+            <span><kbd>← →</kbd> turn</span>
+            <span><kbd>↑ ↓</kbd> power</span>
+            <span><kbd>Enter</kbd> or hold <kbd>Space</kbd> shoot</span>
+            <span><kbd>M</kbd> menu</span>
+        </footer>
     </main>
 
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-text">
+        <div class="card">
+            <h1 id="overlay-title">8-Ball Pool</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-text"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Room</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous room">◀</button>
+                <strong id="pick-name" aria-live="polite"></strong>
+                <button id="btn-next" type="button" aria-label="Next room">▶</button>
+            </div>
+            <button id="btn-start" type="button" class="primary">Begin</button>
+            <div class="actions">
+                <button id="btn-duo" type="button">Two players</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-help" type="button">How to play</button>
+                <button id="btn-end" type="button" hidden>End journey</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+        </div>
+    </div>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <script src="physics.js"></script>
+    <script src="rules.js"></script>
+    <script src="rooms.js"></script>
+    <script src="think.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            drag: '#canvas',
-            buttons: [{ label: 'New', key: 'r', small: true }],
-            hint: 'Touch the table to aim · hold to build power, slide to fine-tune, let go to shoot',
-            help: '.help',
-            say: [[/Press Space or R/g, 'Tap New'], ['Press Space or click Start to play', 'Tap Start to play'], [/hold click or Space to charge, release to shoot/g, 'hold to charge, let go to shoot'], [/Press Space/g, 'Tap Start']],
-        });
+        // The game sizes its own table (see fitTable) and has its own buttons.
+        TouchControls.init({ fit: false, hide: '.help' });
     </script>
 </body>
 </html>

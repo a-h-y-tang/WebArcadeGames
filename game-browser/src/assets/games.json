@@ -11,7 +11,7 @@
   {
     "id": "pool",
     "name": "8-Ball Pool",
-    "description": "Two-player 8-ball pool with cue physics and pocket play",
+    "description": "Pot your seven and then the 8 in twelve rooms, each with a better rival, or play a friend",
     "category": "Sports",
     "dir": "Pool",
     "path": "games/Pool/index.html",
