@@ -243,6 +243,51 @@ test.describe('mended rules', () => {
         expect(r).toBe(75);
     });
 
+    test('a badger that climbs out gets clear of its hole', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            placePlayer(10, 3);
+            dig(1);
+            const g = spawnGuard(11, 3);
+            let traps = 0;
+            let was = 'active';
+            for (let i = 0; i < 60 * 4.5; i++) {
+                step(1 / 60);
+                if (i === 30) placePlayer(1, 6); // out of its way
+                if (g.state === 'trapped' && was !== 'trapped') traps++;
+                was = g.state;
+            }
+            return [traps, g.state, g.x !== 11];
+        });
+        expect(r).toEqual([1, 'active', true]);
+    });
+
+    test('a badger does not climb into brick that has closed above it', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            startGame(6); // brick two deep
+            guards.length = 0;
+            grid[5][6] = '.';
+            holes.push({ c: 6, r: 5, t: 5 }); // and nothing open above it
+            const g = spawnGuard(6, 5);
+            trapGuard(g);
+            placePlayer(20, 12);
+            let inBrick = false;
+            for (let i = 0; i < 60 * 4.5; i++) { step(1 / 60); inBrick ||= isBlocking(g.x, Math.round(g.y)); }
+            return [inBrick, g.state];
+        });
+        expect(r).toEqual([false, 'trapped']);
+    });
+
+    test('left and right held together against a wall do not shake the miner', async ({ page }) => {
+        const far = await page.evaluate(() => {
+            placePlayer(0, 12);
+            keys.left = keys.right = true;
+            let x = 0;
+            for (let i = 0; i < 30; i++) { step(1 / 60); x = Math.max(x, player.x); }
+            return x;
+        });
+        expect(far).toBe(0);
+    });
+
     test('a badger does not come back on top of the miner', async ({ page }) => {
         const r = await page.evaluate(() => {
             const g = spawnGuard(6, 12);

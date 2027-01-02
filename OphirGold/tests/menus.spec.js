@@ -24,6 +24,17 @@ test.describe('keys', () => {
         expect(await dir(page)).toBe(0);
     });
 
+    test('a key let go as another character, as Option makes it, still stops the miner', async ({ page }) => {
+        await page.keyboard.press('Space');
+        const send = (type, key) => page.evaluate(([t, k]) => {
+            document.body.dispatchEvent(new KeyboardEvent(t, { key: k, code: 'KeyA', bubbles: true }));
+        }, [type, key]);
+        await send('keydown', 'a');
+        expect(await dir(page)).toBe(-1);
+        await send('keyup', 'å');
+        expect(await dir(page)).toBe(0);
+    });
+
     test('losing the window pauses and lets go of every key', async ({ page }) => {
         await page.keyboard.press('Space');
         await page.keyboard.down('ArrowRight');

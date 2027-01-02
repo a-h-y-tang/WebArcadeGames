@@ -20,7 +20,6 @@ const ROPE_SPEED = 5.6;
 const FALL_SPEED = 9.5;
 const GUARD_BASE = 3.6;
 const GUARD_STEP = 0.12;       // added for each mine
-const GUARD_CAP = RUN_SPEED - 0.6;
 const GUARD_CLIMB_OUT = 4.0;
 
 // --- Digging (seconds) ---
@@ -141,7 +140,7 @@ const placePlayer = (c, r) => placeEntity(player, c, r);
 // ---------------------------------------------------------------------------
 
 function guardSpeed() {
-    return Math.min(GUARD_CAP, GUARD_BASE + (level - 1) * GUARD_STEP);
+    return GUARD_BASE + (level - 1) * GUARD_STEP;
 }
 
 function moveSpeed(e, kind) {
@@ -257,7 +256,7 @@ function playerDecide(e) {
         e.facing = -1;
         if (startMove(e, -1, 0)) return true;
     }
-    if (keys.right) {
+    if (keys.right && !keys.left) {
         e.facing = 1;
         if (startMove(e, 1, 0)) return true;
     }
@@ -395,6 +394,25 @@ function guardDecide(g) {
     return false;
 }
 
+function climbOut(g, dt) {
+    const top = g.hole - 1;
+    if (isBlocking(g.x, top)) { // it was a hole itself, and has closed
+        g.y = g.hole;
+        g.state = 'trapped';
+        return;
+    }
+    g.y -= GUARD_CLIMB_OUT * dt;
+    if (g.y > top) return;
+    placeEntity(g, g.x, top);
+    g.state = 'active';
+    // The hole is still open below, so it steps off to one side or it would fall back in.
+    const towards = Math.sign(player.x - g.x) || g.facing;
+    const dx = [towards, -towards].find((d) => canEnter(g.x + d, top));
+    if (!dx) return;
+    g.facing = dx;
+    g.move = { dx, dy: 0, tx: g.x + dx, ty: top, speed: moveSpeed(g, 'run') };
+}
+
 function updateGuards(dt) {
     for (const g of guards) {
         if (g.state === 'dead') {
@@ -408,15 +426,11 @@ function updateGuards(dt) {
         }
         if (g.state === 'trapped') {
             g.timer -= dt;
-            if (g.timer <= 0) g.state = 'climbing';
+            if (g.timer <= 0 && !isBlocking(g.x, g.hole - 1)) g.state = 'climbing';
             continue;
         }
         if (g.state === 'climbing') {
-            g.y -= GUARD_CLIMB_OUT * dt;
-            if (g.y <= g.hole - 1) {
-                placeEntity(g, g.x, g.hole - 1);
-                g.state = 'active';
-            }
+            climbOut(g, dt);
             continue;
         }
         advanceEntity(g, dt, guardDecide);

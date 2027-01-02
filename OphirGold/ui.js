@@ -193,7 +193,9 @@ window.addEventListener('pagehide', () => { if (state !== 'idle') goHome(); });
 // Input
 // ---------------------------------------------------------------------------
 
-const heldKeys = new Set();
+// Which key does what, by its place on the keyboard: with Shift or Option down, the
+// character can have changed by the time it is let go.
+const heldKeys = new Map();
 const MOVE_KEYS = {
     ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right',
     ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down',
@@ -202,7 +204,7 @@ const DIG_KEYS = { z: -1, ',': -1, x: 1, '.': 1 };
 
 function refreshKeys() {
     for (const way of Object.keys(keys)) keys[way] = false;
-    for (const key of heldKeys) keys[MOVE_KEYS[key]] = true;
+    for (const way of heldKeys.values()) keys[way] = true;
 }
 
 function letGo() {
@@ -236,13 +238,13 @@ document.addEventListener('keydown', (e) => {
         } else {
             e.preventDefault();
         }
-        heldKeys.add(key);
+        heldKeys.set(e.code || key, way);
         refreshKeys();
     }
 });
 
 document.addEventListener('keyup', (e) => {
-    if (heldKeys.delete(keyName(e))) refreshKeys();
+    if (heldKeys.delete(e.code || keyName(e))) refreshKeys();
 });
 
 const unfinished = () => ['running', 'dying', 'paused', 'cleared'].includes(state);

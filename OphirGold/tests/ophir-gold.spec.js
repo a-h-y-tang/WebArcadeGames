@@ -670,8 +670,6 @@ test.describe('Ophir Gold', () => {
                 let freed = null;
                 for (let i = 0; i < 60 * 5; i++) {
                     step(1 / 60);
-                    // Sample the moment it is loose again: the hole is still open
-                    // for a while afterwards, so it may well drop back in.
                     if (freed === null && g.state === 'active') freed = { y: g.y, at: i / 60 };
                 }
                 return freed;
@@ -721,7 +719,7 @@ test.describe('Ophir Gold', () => {
                 const l1 = guardSpeed();
                 level = 6;
                 const l6 = guardSpeed();
-                level = 60;
+                level = MINES.length;
                 return { l1, l6, fast: guardSpeed(), run: RUN_SPEED };
             });
             expect(speeds.l6).toBeGreaterThan(speeds.l1);

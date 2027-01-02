@@ -70,8 +70,8 @@ Speeds in tiles a second: run 6.2, rope 5.6, climb 5.2, fall 9.5.
 not a ladder, a rope or mid-air. There are 0.3 s between digs. After 5 s the brick
 closes:
 
-- a badger in it scrambles away, and comes back at its start after 1.5 s, or as soon
-  as the miner is at least four cells off;
+- a badger in it scrambles away, and comes back at its start after 1.5 s, once
+  the miner is at least four cells off;
 - the miner in it loses a life;
 - somebody less than halfway into it is set back where they came from.
 
@@ -80,7 +80,9 @@ closes:
 They run `3.6 + 0.12 × (mine − 1)` tiles a second, always slower than the miner, along
 the shortest path (breadth-first search). If there is none, as when he is in a sealed
 room, they shuffle towards him. One that falls in a hole sits there for 3.2 s and
-climbs out. It is harmless until it is out, and can be walked over.
+climbs out to one side, so only one that fell in more than about a second and a half
+after the dig is caught by the brick. It is harmless until it is out, and can be
+walked over.
 
 ### Points
 
@@ -155,6 +157,8 @@ strip along the bottom; sideways they sit on either side.
   the finger was lifted.
 - Gold taken before a lost life paid again afterwards, so dying raised the score.
 - One badger could be trapped again and again for points without end.
+- A badger that climbed out fell straight back into the same hole, so that digging early
+  worked every time.
 - A badger could come back on top of the miner.
 - Brick could close round somebody who had just begun to step into the hole.
 - Keys stayed down after switching windows, and the game went on without the player.
@@ -191,7 +195,8 @@ mine without losing a life. A change to a layout or a speed needs a new recordin
   mine. Before, the next one began by itself.
 - **Quick work is new.** Without it, everybody who finished the game would have about
   the same score, and a top five would mean little.
-- **Play Again** starts at the mine where the game ended, with the score at zero.
+- **Play Again** starts at the mine where the game ended, with the score at zero; after
+  the last mine is cleared, it starts at the first.
 - **Quotations are from the King James Version**, shortened and in the public domain.
 - **Two tabs at once.** Mines and the best score only ever go up. Opening a second tab
   during a game lists that game as it stands, and it is listed again when it ends.

@@ -23,8 +23,8 @@ Open `index.html` in any modern browser, on a computer or a phone.
 
 - You cannot jump or fight. You can **dig** a hole in the brick beside your feet: a
   way down, and a trap for a badger. Grey stone cannot be dug.
-- A badger in a hole is stuck for three seconds, and you can **run over it**. If the
-  brick closes while it is inside, it scrambles away and comes back where it started.
+- A badger in a hole is stuck for three seconds, and you can **run over it**. Then
+  it climbs out. If the brick closes while it is still inside, it scrambles away and comes back where it started.
 - The brick closes after five seconds. If you are still in it, you lose a life.
 - Take the last gold and ladders light up at the top. Reach the top row to clear the
   mine.
@@ -45,7 +45,7 @@ shows them.
 ## Tips
 
 - Badgers are a little slower than you, and take the shortest way. Lead them on to a
-  hole you have already dug.
+  hole you have already dug: one that falls in at once has time to climb out.
 - A rope catches you as you fall. Hold down to drop past it.
 - A sealed room is a good place to rest: badgers cannot follow you in.
 
