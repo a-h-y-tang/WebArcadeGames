@@ -2,41 +2,77 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Klondike Solitaire</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Klondike Solitaire</h1>
-        <div id="hud">
-            <span>Moves: <strong id="moves">0</strong></span>
-            <span>Best: <strong id="best">–</strong></span>
+    <main id="play">
+        <header class="hud">
+            <div class="stat"><span class="label">Deal</span><strong id="deal">1/12</strong></div>
+            <div class="stat"><span class="label">Moves</span><strong id="moves">0</strong></div>
+            <div class="stat"><span class="label">Time</span><strong id="time">0:00</strong></div>
+            <div class="stat"><span class="label">Best moves</span><strong id="best">—</strong></div>
+        </header>
+        <div id="stage">
+            <div id="board" role="group" aria-label="The cards" aria-describedby="controls-hint"></div>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="820" height="700"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Klondike Solitaire</p>
-                <p id="overlay-sub">Build all four foundations from Ace to King. Click the deck to draw; click a card, then a pile, to move it.</p>
-                <button id="btn-start">Deal Cards</button>
+        <div class="foot">
+            <h2 id="deal-name"></h2>
+            <p id="status" role="status"></p>
+            <div class="tools">
+                <button id="btn-undo" type="button">Undo</button>
+                <button id="btn-restart" type="button">Restart</button>
+                <button id="btn-hint" type="button">Hint</button>
+                <button id="btn-auto" type="button">Auto</button>
+                <button id="btn-menu" type="button">Menu</button>
+            </div>
+            <p id="controls-hint">Click a card, then where it goes, or drag it. Double-click sends it home. <kbd>Arrows</kbd> <kbd>Space</kbd> choose <kbd>D</kbd> turn a card <kbd>U</kbd> undo <kbd>R</kbd> restart <kbd>H</kbd> hint <kbd>A</kbd> auto <kbd>Esc</kbd> menu</p>
+        </div>
+    </main>
+
+    <div id="overlay" class="visible" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-score overlay-sub">
+        <div class="panel">
+            <h1 id="overlay-title">Klondike Solitaire</h1>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <p id="overlay-detail"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Deal</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <button id="btn-start" type="button" class="primary">Deal</button>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous deal">◀</button>
+                <p aria-live="polite"><strong id="pick-name"></strong> <span id="pick-best"></span></p>
+                <button id="btn-next" type="button" aria-label="Next deal">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-deal" type="button" hidden>Deal 1</button>
+                <button id="btn-random" type="button">Random deal</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
         </div>
-        <div id="buttons">
-            <button id="btn-new">New Game (N)</button>
-        </div>
-        <p id="controls-hint">
-            Click the stock to draw &nbsp;·&nbsp; click a card then a destination to move &nbsp;·&nbsp;
-            double-click to send to a foundation &nbsp;·&nbsp; <kbd>N</kbd> new game
-        </p>
     </div>
+
+    <script src="rules.js"></script>
+    <script src="solver.js"></script>
+    <script src="deals.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            doubleTap: '#canvas',
-            say: [[/Click the deck/g, 'Tap the deck'], [/click a card/g, 'tap a card']],
-            hint: 'Tap the stock to draw · tap a card, then a pile, to move it · double-tap to send a card home',
-        });
+        // The cards are buttons and size themselves, so no touch controls are needed.
+        TouchControls.init({ fit: false, hide: '#controls-hint' });
     </script>
 </body>
 </html>

@@ -2,88 +2,113 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Tower Defense</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <main class="game">
         <header class="hud">
-            <h1>TOWER DEFENSE</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Wave</span><span id="wave">1 / 20</span></div>
-                <div class="stat"><span class="label">Gold</span><span id="gold">100</span></div>
-                <div class="stat"><span class="label">Lives</span><span id="lives">20</span></div>
-                <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">0</span></div>
-            </div>
+            <div class="stat"><span class="label">Wave</span><strong id="wave">1 / 20</strong></div>
+            <div class="stat"><span class="label">Gold</span><strong id="gold">100</strong></div>
+            <div class="stat"><span class="label">Sheaves</span><strong id="lives">20</strong></div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
         </header>
 
-        <p class="wave-name" id="wave-name">First Scouts</p>
+        <p class="wave-name" id="wave-name"></p>
 
         <div class="board-wrap">
-            <canvas id="canvas" width="640" height="480"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">TOWER DEFENSE</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press Space or click Start to play</p>
-                <button id="btn-start">Start Game</button>
-            </div>
+            <canvas id="canvas" width="640" height="480" role="img" aria-label="A map seen from above, with a road winding across it. Build towers beside the road."></canvas>
         </div>
 
         <div class="build-bar" id="build-bar" hidden>
-            <span id="build-info">Build Arrow — 20g</span>
-            <button id="btn-build" class="build-btn">Build</button>
-            <button id="btn-cancel" class="cancel-btn" aria-label="Cancel">✕</button>
+            <span id="build-info" role="status"></span>
+            <button id="btn-build" type="button" class="primary">Build</button>
+            <button id="btn-cancel" type="button" aria-label="Clear the aim">✕</button>
         </div>
 
         <div class="palette">
-            <button id="tower-arrow" class="tower-btn selected" data-type="arrow">
-                <span class="pip arrow"></span>
-                <span class="name">Arrow <kbd>1</kbd></span>
-                <span class="cost">20g</span>
-            </button>
-            <button id="tower-cannon" class="tower-btn" data-type="cannon">
-                <span class="pip cannon"></span>
-                <span class="name">Cannon <kbd>2</kbd></span>
-                <span class="cost">45g</span>
-            </button>
-            <button id="tower-frost" class="tower-btn" data-type="frost">
-                <span class="pip frost"></span>
-                <span class="name">Frost <kbd>3</kbd></span>
-                <span class="cost">35g</span>
-            </button>
-            <button id="btn-speed" class="speed-btn" aria-label="Game speed">▶ 1×</button>
-            <button id="btn-wave" class="wave-btn">Send Wave <kbd>Space</kbd></button>
+            <div class="towers">
+                <button id="tower-arrow" type="button" class="tower-btn" data-type="arrow" title="Quick, one pest at a time">
+                    <canvas width="64" height="64" aria-hidden="true"></canvas>
+                    <span>Arrow <kbd>1</kbd></span> <span class="cost">20g</span>
+                </button>
+                <button id="tower-cannon" type="button" class="tower-btn" data-type="cannon" title="Slow, but hits everything close together">
+                    <canvas width="64" height="64" aria-hidden="true"></canvas>
+                    <span>Stones <kbd>2</kbd></span> <span class="cost">45g</span>
+                </button>
+                <button id="tower-frost" type="button" class="tower-btn" data-type="frost" title="Wets a pest, which slows it down">
+                    <canvas width="64" height="64" aria-hidden="true"></canvas>
+                    <span>Well <kbd>3</kbd></span> <span class="cost">35g</span>
+                </button>
+            </div>
+            <div class="commands">
+                <button id="btn-speed" type="button" aria-label="Double speed" aria-pressed="false">▶ 1×</button>
+                <button id="btn-pause" type="button" aria-label="Pause">❚❚</button>
+                <button id="btn-wave" type="button" class="primary">Send Wave <kbd>Space</kbd></button>
+            </div>
         </div>
 
-        <div class="help">
-            <p>click grass to build</p>
-            <p>click a tower to upgrade</p>
-            <p><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> pick tower</p>
-            <p><kbd>Space</kbd> send wave</p>
-            <p><kbd>F</kbd> fast forward</p>
-            <p><kbd>P</kbd> pause</p>
-            <p><kbd>R</kbd> restart</p>
-        </div>
+        <p class="help">
+            <span>Click the map to build, or a tower to upgrade it (or use the arrow keys and <kbd>Enter</kbd>)</span>
+            <span><kbd>F</kbd> double speed</span>
+            <span><kbd>P</kbd> pause</span>
+            <span><kbd>R</kbd> start again</span>
+        </p>
     </main>
 
+    <div id="overlay" class="visible" role="dialog" aria-labelledby="overlay-title">
+        <div class="card">
+            <h1 id="overlay-title">Tower Defense</h1>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <p id="overlay-goal"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Place</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous place">◀</button>
+                <div>
+                    <canvas id="pick-map" width="400" height="300" aria-hidden="true"></canvas>
+                    <div aria-live="polite"><strong id="pick-name"></strong> <span id="pick-note"></span></div>
+                </div>
+                <button id="btn-next" type="button" aria-label="Next place">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-start" type="button" class="primary">Start Game</button>
+                <button id="btn-new" type="button" hidden>New game here</button>
+                <button id="btn-restart" type="button" hidden>Start again</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+            <p id="overlay-help"></p>
+        </div>
+    </div>
+
+    <script src="places.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
         TouchControls.init({
-            hide: ['#btn-wave kbd'],
-            buttons: [
-                { label: 'Restart', key: 'r', small: true },
-                { label: '▶▶', key: 'f', aria: 'Fast forward', small: true },
-                { label: '❚❚', key: 'p', aria: 'Pause', small: true },
-            ],
-            hint: 'Pick a tower, tap a cell to aim, then tap Build · tap a tower to upgrade · ▶▶ fast forward · ❚❚ pause',
-            help: '.help',
+            fit: false, // the game sizes its own board: see fitBoard()
+            hide: 'kbd, .help',
             say: [
-                ['Press Space or click Start to play', 'Tap Start to play'],
-                [/Press Space/g, 'Tap Start'],
-                [/click/g, 'tap'],
+                ['Press Space to start', 'Tap the map to aim, and tap again to build'],
+                ['Press P to resume', 'Tap Resume to go on'],
+                [/\bClick\b/g, 'Tap'],
+                [/\bclick\b/g, 'tap'],
             ],
         });
     </script>

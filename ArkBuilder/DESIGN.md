@@ -1,94 +1,84 @@
-# Ark Builder — Design
-
-Ark Builder is a Bible-themed one-button stacking game (Genesis 6:14-16). The
-code keeps the genre's internal names: `tower` is the stack of decks and each
-"block" is a deck of gopher wood.
+# Ark Builder: design
 
 ## Concept
 
-Tower Stack is a one-button reflex/timing arcade game. A single block slides
-back and forth across the top of a growing tower. Tap to drop it. Whatever
-part of the moving block hangs over the block below is sliced off and falls
-away, so the block you keep gets narrower every time you are imprecise. Stack
-as high as you can before you miss the tower entirely.
-
-It is a self-contained HTML5 canvas game with no build step — open
-`index.html` in a browser.
+A one-button game of timing on the building of Noah's ark (Genesis 6 and 7). Each timber has to be
+dropped in line with the one below, and every slip leaves less to build on.
 
 ## Mechanics
 
-The whole simulation is expressed in canvas x-pixels so it is trivial to
-reason about and to test. A block is just `{ x, w }` — its left edge and its
-width. Vertical position is implicit: a block's row is its index in the
-`tower` array (index `0` is the base at the bottom).
-
-- **Base block.** The tower starts with one centered base block of
-  `INITIAL_W` (120px) on a `CANVAS_W` (400px) wide canvas.
-- **The moving block.** `current` is the block being placed. It sits on the
-  row directly above the current tower top and oscillates horizontally,
-  bouncing off the left and right canvas walls. Its horizontal speed grows
-  with the score (faster = harder), capped so it never becomes unplayable.
-- **Dropping.** `dropBlock()` computes the horizontal overlap between
-  `current` and the block directly beneath it (the tower top):
-  - `overlap = min(curRight, topRight) - max(curLeft, topLeft)`
-  - If `overlap <= 0` the block missed the tower → **game over**.
-  - Otherwise the placed block is trimmed to exactly the overlapping span
-    (`x = max(curLeft, topLeft)`, `w = overlap`), pushed onto the tower, and
-    the score increases. The overhang is discarded, so the tower can only get
-    narrower over a sloppy run.
-- **Perfect drop.** If the moving block is aligned with the one below within
-  `PERFECT_TOL` (6px), it snaps to a perfect placement: no width is lost and
-  the block *regrows* slightly (up to `INITIAL_W`), rewarding precision and
-  giving skilled players a way to recover width. A perfect drop is worth a
-  bonus point (2 instead of 1).
-- **Next block.** After a successful drop, a new moving block spawns at the
-  left wall with the width of the block just placed and starts sliding right.
-- **Scoring.** Each successful drop scores 1 (a perfect drop scores 2). The
-  best score is persisted to `localStorage` under `tower-stack-best`.
-- **Camera.** Rendering scrolls upward as the tower grows so the active block
-  always stays in view; the simulation itself is height-agnostic.
+- The yard is 400 units wide, whatever the size of the screen. A timber is `{ x, w }`, and its
+  height is its place in `game.tower`, where 0 is the one the stage starts with.
+- A drop keeps the overlap with the timber below and saws off the rest. Within `PERFECT` (6 units)
+  it snaps into line and gains `REGROW` (8), up to the width the stage began with.
+- Less than one unit of overlap is a miss, and a miss ends the game.
+- **Levels:** the twelve stages in `stages.js` ask for 7 to 16 timbers. Each has its own width,
+  speed and wind. Timbers quicken by 10 units a second with each one laid, up to `TOP_SPEED`.
+- **Wind** makes the speed rise and fall around its usual value. It is the same for every timber,
+  so it can be learned.
+- **Points:** see [README.md](README.md).
 
 ## Controls
 
-One button — that is the entire game:
+See the table in [README.md](README.md). Timbers drop when the finger or button goes down.
 
-- **Space** / **click / tap on the canvas** / **Start button** — start the
-  game, and thereafter drop the moving block.
-- After a game over, the same inputs start a fresh run.
+## Code
 
-## State model (exposed as globals for testing)
+Plain scripts, loaded in this order. Only `draw.js` and `ui.js` touch the page.
 
-Because `game.js` is a classic (non-module) script, its state and helpers are
-plain globals, so the Playwright suite can drive and inspect the pure model
-without touching pixels:
+| File | Holds |
+|---|---|
+| `stages.js` | `STAGES`: names, verses and numbers |
+| `scores.js` | Storage: scores, stages reached. Checks all it reads |
+| `game.js` | The rules, on one `game` object, and saving it |
+| `draw.js` | The picture |
+| `ui.js`, `style.css` | Time, menus, input and layout |
 
-- `state` — `'idle' | 'running' | 'over'`
-- `tower` — array of placed `{ x, w }` blocks, `tower[0]` is the base
-- `current` — the moving `{ x, w, dir }` block
-- `score`, `best`
-- `startGame()`, `dropBlock()`, `endGame()`
-- constants `CANVAS_W`, `BLOCK_H`, `INITIAL_W`, `PERFECT_TOL`
+`game.phase` goes `building` → `cleared` → `building` … → `over`, and is `idle` with no game.
 
-The game loop is `requestAnimationFrame`/timestamp-driven (never
-`setInterval`), matching the other games in this repo, so speed is
-frame-rate independent.
+The rules keep no time of their own. `ui.js` calls `advance(ms)` once a frame while the yard is on
+show, so any menu is a pause. Where a timber is follows from how long it has been moving, by a
+formula, so a slow screen and a fast one play the same.
+
+`fitYard()` in `ui.js` gives the canvas all the room the layout leaves, and shows more or less of
+the height of the yard, never of its width. In low windows, such as a phone held sideways, the
+numbers go beside the yard.
+
+### Storage
+
+| Key | Holds |
+|---|---|
+| `arkbuilder-scores` | Top five: `{ name, score, stage }` |
+| `arkbuilder-save` | The game in hand, timber for timber |
+| `arkbuilder-reached`, `-name` | Stages open, last name used |
+
+A save that does not make sense is ignored. If storage is blocked, the game remembers things until
+the page is closed. A finished game stays saved until its score has been dealt with.
+
+### Tests
+
+`rules.spec.js` tests the rules, `ark-builder.spec.js` the page on a computer and
+`ark-builder.touch.spec.js` on a phone. The first two stop the clock and move it themselves.
+
+## Bugs fixed from the first version
+
+- A held Space dropped a timber at every key repeat, which usually ended the game.
+- So did a second tap by accident, as the new timber was still at the wall.
+- At the wall, perfect drops pushed the stack out of the yard, where no timber could follow it and
+  no drop could be perfect any more.
+- A timber could be sawn down to less than a pixel, which looked like a miss but was not.
+- The timber moved on while the window was hidden, and there was no pause.
+- The canvas was a fixed size, ran off low windows and was blurred on sharp screens.
 
 ## Assumptions
 
-These choices resolve ambiguities in the concept; the simpler option was
-taken each time and recorded here.
-
-- **Trim-only classic rules.** The overhang is sliced and discarded (as in the
-  classic "Stack" / "Tower Bloxx" arcade games) rather than the block wrapping
-  or physics-toppling. This keeps the model a pure interval-overlap problem.
-- **Regrow-on-perfect** is included as the single skill mechanic so a good
-  player is not doomed to monotonic shrinking; the regrow amount is small and
-  capped at the initial width.
-- **Single moving axis.** Blocks only ever move horizontally; there is no
-  depth/second axis (some 3D versions alternate axes). Simpler and fully
-  testable in 1D.
-- **No timer / no lives.** The run ends only on a miss. There is no countdown.
-- **Fixed 400×600 canvas**, matching the compact footprint of the other
-  single-screen games here.
-- The stray top-level `GeoDash/` HTML file (not registered in the root
-  README) is unrelated and left untouched.
+- The name stays. It is not an arcade title.
+- The rules, the points for a timber and the first stage's speed and width are as they were. The
+  game used to go on for ever, and quickened with the score instead of the timbers laid. It now ends at the twelfth stage, or at the first miss as before.
+- The best score of the first version (`tower-stack-best`) is not carried over, because it came from
+  a game without stages and has no name. It is left in the browser, unused.
+- Leaving the result without saving a name still keeps a top five score, under the name in the box
+  or "Friend".
+- The numbers in `stages.js` were set with a simulated player, not with people. One who is about
+  0.03 seconds out with each drop clears the early stages every time and the last one half the time.
+- Verses are from the King James Version, some shortened.

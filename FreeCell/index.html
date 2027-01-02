@@ -2,46 +2,76 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>FreeCell</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game">
+    <main id="play">
         <header class="hud">
-            <h1>FREECELL</h1>
-            <div class="stats">
-                <div class="stat"><span class="label">Moves</span><span id="moves">0</span></div>
-                <div class="stat"><span class="label">Time</span><span id="time">0:00</span></div>
-                <div class="stat"><span class="label">Best</span><span id="best">—</span></div>
-            </div>
+            <div class="stat"><span class="label">Deal</span><strong id="deal">1/12</strong></div>
+            <div class="stat"><span class="label">Moves</span><strong id="moves">0</strong></div>
+            <div class="stat"><span class="label">Time</span><strong id="time">0:00</strong></div>
+            <div class="stat"><span class="label">Best moves</span><strong id="best">—</strong></div>
         </header>
-
-        <div class="toolbar">
-            <button id="btn-new" type="button">New Game</button>
-            <button id="btn-auto" type="button">Auto ▸</button>
-            <span class="hint">Click a card, then its destination · double-click sends a card home</span>
+        <div id="stage">
+            <div id="board" role="group" aria-label="The cards" aria-describedby="controls-hint"></div>
         </div>
-
-        <div class="board-wrap">
-            <canvas id="canvas" width="624" height="700"></canvas>
-            <div id="overlay" class="overlay visible">
-                <h2 id="overlay-title">FREECELL</h2>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Click New Game or press any key to start</p>
-                <button id="btn-start" type="button">New Game</button>
+        <div class="foot">
+            <h2 id="deal-name"></h2>
+            <p id="status" role="status"></p>
+            <div class="tools">
+                <button id="btn-undo" type="button">Undo</button>
+                <button id="btn-restart" type="button">Restart</button>
+                <button id="btn-hint" type="button">Hint</button>
+                <button id="btn-auto" type="button">Auto</button>
+                <button id="btn-menu" type="button">Menu</button>
             </div>
+            <p id="controls-hint">Click a card, then where it goes, or drag it. Double-click sends it home. <kbd>Arrows</kbd> <kbd>Space</kbd> choose <kbd>U</kbd> undo <kbd>R</kbd> restart <kbd>H</kbd> hint <kbd>A</kbd> auto <kbd>Esc</kbd> menu</p>
         </div>
     </main>
 
+    <div id="overlay" class="visible" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-score overlay-sub">
+        <div class="panel">
+            <h1 id="overlay-title">FreeCell</h1>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <p id="overlay-detail"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Deal</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <button id="btn-start" type="button" class="primary">Deal</button>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous deal">◀</button>
+                <p aria-live="polite"><strong id="pick-name"></strong> <span id="pick-best"></span></p>
+                <button id="btn-next" type="button" aria-label="Next deal">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-deal" type="button" hidden>Deal 1</button>
+                <button id="btn-random" type="button">Random deal</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="rules.js"></script>
+    <script src="deals.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            doubleTap: '#canvas',
-            say: [[/Click a card, then its destination · double-click sends a card home/g, 'Tap a card, then its destination · double-tap sends a card home'],
-                  [/Click New Game or press any key to start/g, 'Tap New Game to start'], [/double-click/g, 'double-tap'], [/click/gi, 'tap']],
-        });
+        // The cards are buttons and size themselves, so no touch controls are needed.
+        TouchControls.init({ fit: false, hide: '#controls-hint' });
     </script>
 </body>
 </html>

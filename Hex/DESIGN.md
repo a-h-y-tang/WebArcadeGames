@@ -1,120 +1,138 @@
 # Hex — Design
 
-## Game concept
+## Concept
 
-Hex is the classic two-player connection game, invented independently by Piet
-Hein (1942) and John Nash (1948). It is played on a rhombus-shaped board of
-hexagonal cells — here **11×11**, the tournament standard. The two players own
-opposite pairs of edges:
-
-- **Red** owns the **top** and **bottom** edges and wins by building an unbroken
-  chain of red stones linking top to bottom.
-- **Blue** owns the **left** and **right** edges and wins by building an unbroken
-  chain of blue stones linking left to right.
-
-Players alternate placing one stone of their colour on any empty cell. A famous
-theorem (Hex can never end in a draw) guarantees that once the board fills, one
-— and exactly one — player has a winning connection. In practice a game ends the
-moment a connection is completed, usually long before the board is full.
-
-Everything is drawn with the HTML5 Canvas 2D API: a honeycomb of pointy-top
-hexagons with red/blue edge borders and glossy stones.
+Hex, the connection game found by Piet Hein (1942) and John Nash (1948). You cross the
+board against the computer in twelve places where people in the Bible found a way
+through, or play a friend. *Hex* is the game's common name, short for hexagon, so it
+stays. The code began as a copy of this repository's Gomoku and keeps its shape.
 
 ## Mechanics
 
-- **Placing a stone** — click any empty cell. The current player's stone is
-  placed there and the turn passes to the other player.
-- **Adjacency** — each interior cell has **six** neighbours. Using rhombus/axial
-  coordinates `(r, c)` (row, column) the neighbours are:
+Turns, neighbours and winning are as before. One rule was mended:
 
-  ```
-  (r,   c-1)  (r,   c+1)
-  (r-1, c)    (r+1, c)
-  (r-1, c+1)  (r+1, c-1)
-  ```
+**The swap** used to recolour the first stone where it lay. That was unfair, because the
+two sides cross in different directions: a cell can be good for Red and poor for Blue, so
+Red could open where a swap was worthless. The stone is now also turned over the long
+diagonal (`mirror()`), which is the usual rule. Turned over and recoloured, a board is the
+same game with the sides exchanged.
 
-  The two extra diagonal links (up-right and down-left) are what make the grid a
-  true hex lattice rather than a square one.
-- **Winning** — after each move the mover's colour is flood-filled from its
-  starting edge. Red wins if the fill starting from **row 0** reaches **row
-  N-1**; Blue wins if the fill starting from **column 0** reaches **column N-1**.
-  The check only ever runs for the player who just moved, so only that player can
-  win on their own turn.
-- **No draws** — the board can always be resolved; if it somehow filled without a
-  detected win the game simply keeps waiting, but by the Hex theorem this cannot
-  happen.
-- **Swap rule (pie rule)** — offered on Red's very first move only. Because moving
-  first is a strong advantage, after Red places the opening stone Blue may
-  **swap** — taking over that stone as their own — instead of replying. This is
-  the standard balancing rule. Swapping is optional; Blue can also just play a
-  normal move.
+### The twelve places
 
-## Deterministic core (for testing)
+`places.js` holds each place's board size, opening side, verse, tip and the strength of
+the computer. Boards grow from 5 to 11. Blue opens in three, always near an edge. Blue
+may swap in the others from place four on.
 
-All state lives on the global scope as plain values so the Playwright suite can
-read and build exact positions with no timing dependence:
+### Journey, tries and score
 
-- `board` — an `N×N` array of `0` (empty), `1` (red) or `2` (blue).
-- `current` — whose turn it is (`1` or `2`).
-- `state` — `'idle'`, `'playing'`, `'won'` or `'swap'` (waiting for Blue's
-  swap/play decision).
-- `winner` — `0` while unresolved, otherwise `1` or `2`.
-- `moveCount` — stones placed so far.
+- A win pays `winPoints()`, then the next place opens. A loss takes one of three tries.
+- Hints, undos and restarts cost points, never tries.
+- The journey ends at the last try, after place twelve, or by choice from the menu.
 
-The rules are small pure functions kept separate from rendering:
+### Two players
 
-- `neighbors(r, c)` — the up-to-six in-bounds neighbours of a cell.
-- `place(r, c)` — the player action: drop a stone, run win detection, flip the
-  turn (or resolve the game).
-- `connects(player)` — flood fill; `true` when `player` links their two edges.
-- `checkWin()` — resolve `state`/`winner` from the board.
-- `reset()` — clear the board to an empty `state === 'playing'` position.
+`duo` marks a game between two people. It uses the 11 by 11 board, is saved on its own,
+and does not touch the journey.
 
-Because these are pure and all state is global, a test can assign an exact
-`board`, call `connects(1)`, and assert the result instantly — Hex has no
-animation-driven logic.
+## The computer
 
-## Rendering & input
+`think.js` is a Monte Carlo tree search with all-moves-as-first (RAVE) values.
 
-- Pointy-top hexagons are laid out with the standard axial→pixel transform:
-  `x = size·√3·(c + r/2)`, `y = size·1.5·r`. Row 0 is the top; each lower row is
-  shifted half a hex to the right, forming the rhombus.
-- A click is mapped to a cell by finding the hex **centre nearest** the click
-  point (121 cells — a trivial linear scan) and rejecting clicks that land
-  outside every hex. This is robust and, unlike pointy-hex point-in-polygon
-  math, easy to reason about in tests.
-- The four board edges are painted red (top/bottom) and blue (left/right) so each
-  player can see the sides they must connect.
+1. `bestMove()` wins at once if it can, or else blocks a win. It never misses either.
+2. Otherwise `search()` finishes the game `playouts` times. Random play mends a bridge
+   that has just been broken into, which makes the results far more telling.
+3. For the share of moves given by `slip`, it takes one of its better ideas instead of
+   the best.
+4. Before answering a first stone it averages five short searches, and swaps if answering
+   is worth less than `FAIR`. A single search sometimes went astray and took a worthless
+   corner. In 40 to 100 trials on each of four board sizes, the average never put a corner
+   below `FAIR`.
+
+Counting games rather than time makes its strength the same on every device.
+
+The strengths were set with simulated games (the scripts are not in the repository).
+Share of games won by players who try out 50, 300 and 1500 games a move:
+
+| Place | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 50 | 95% | 83% | 65% | 47% | 28% | 18% | 2% | 4% | 0% | 0% | 0% | 0% |
+| 300 | 98% | 97% | 95% | 80% | 65% | 70% | 58% | 42% | 28% | 17% | 20% | 0% |
+| 1500 | 97% | 100% | 98% | 93% | 93% | 86% | 100% | 71% | 56% | 54% | 50% | 33% |
+
+Early places had 60 games a figure, the last three only 7 to 34, so read those loosely.
+Two small changes came after: a steadier look before a swap, and place twelve went from
+4000 games a move to 3200. The slowest reply was 452 ms on a busy desktop machine. The
+page waits while it thinks. No person has play-tested the places.
 
 ## Controls
 
-| Action                     | Input                                   |
-|----------------------------|-----------------------------------------|
-| Place a stone              | Click / tap an empty cell               |
-| Swap (pie rule)            | **Swap** button, shown only to Blue after Red's first move |
-| New game                   | **R**, or the on-screen button          |
-| Start / play again         | Click the button, or any key            |
+Listed in [README.md](README.md). The game's own buttons are used on every device, so
+the shared touch layer adds no bar and only hides the keyboard help.
+
+On an iPhone 13 the cells of the full board are about 23 pixels wide, too small to tap
+reliably. When cells are under 40 pixels wide on a touch screen, a tap only marks one
+(`marksFirst()`), with lines across the board that show past the finger. **Place stone**
+or a second tap plays it. Letting go off the board cancels, with a finger or a mouse.
+
+Stones carry a bar that runs the way their side is going, so they can be told apart
+without colour. Turns, hints and marked cells are read out through a live region, with
+columns a to k and rows counted from the top.
+
+## Code shape
+
+| File | Holds |
+|---|---|
+| `rules.js` | The board and the rules. Never touches the page |
+| `think.js` | The computer and the reasons for hints. Never touches the page |
+| `places.js` | The twelve places |
+| `scores.js` | Everything saved, and the checks on reading it back |
+| `game.js` | The game, turns, help and the journey |
+| `draw.js` | The board |
+| `ui.js` | Words, menus, input and fitting the screen |
+
+- The list of moves is the whole state of a game, with `SWAP` (-1) as a move. Undo
+  shortens it, saving writes it down, and a `Table` is rebuilt from it.
+- There is one timer, for Blue's reply or the coming result. Anything that changes the
+  turn clears it first.
+- `fitBoard()` makes the board as large as the window has room for, and puts everything
+  else beside it in a short, wide window.
+
+### Storage
+
+| Key | Holds |
+|---|---|
+| `hex.scores` | Top five: name, score, place |
+| `hex.name` | The last name signed |
+| `hex.reached` | The last place that may be started from |
+| `hex.journey` | The journey, with the moves so far |
+| `hex.duo` | The moves of the game for two players |
+
+A finished journey stays saved, marked `ended`, until it is signed. If the page closes
+first, the next visit puts the score in the list under the last name used. With storage
+blocked, everything is kept in memory until the page closes.
+
+## Bugs and gaps fixed
+
+1. **The swap was unfair**, as explained above.
+2. **Any key started a new game** once one was won, and **R** threw a game away with no
+   way back.
+3. **The result covered the board at once**, before the winning chain could be seen. The
+   chain is now outlined, and there is a pause.
+4. **The fixed-size board** did not fit short windows, was blurry on sharp screens, and on
+   a phone a tap could land on the wrong cell.
+5. **It needed a second person**, and had no score, undo, hint or save.
+6. **A refused click said nothing**, and there was no keyboard play or screen reader text.
 
 ## Assumptions
 
-- **Novel game** — the repository and every open pull request already cover a
-  large catalogue (Snake, 2048, Tetris, Reversi, Connect Four, Gomoku, Nine
-  Men's Morris, Mastermind, Checkers, Flood It, and dozens more). Hex — a
-  *connection* game where you build a path rather than align or capture pieces —
-  is distinct from all of them, including the other board games.
-- **Two-player hotseat** — following the "simpler interpretation" guidance, Hex
-  ships as a local two-player game (share one screen/mouse) rather than with a
-  computer opponent. A strong Hex AI is a substantial undertaking; hotseat keeps
-  the rules crisp and every outcome fully deterministic for testing. Reversi in
-  this repo has an AI; Hex deliberately does not.
-- **11×11 board** — the tournament-standard size. Fixed dimensions and a fixed
-  canvas keep the click→cell mapping deterministic, matching the fixed-size
-  approach of the other games.
-- **Pie/swap rule included** because without it the first player wins with perfect
-  play; it is the universally accepted fix and is cheap to implement. It is
-  offered only on Blue's first reply.
-- Click mapping uses nearest-centre selection (with an out-of-bounds guard)
-  rather than exact hexagon point-in-polygon testing — simpler, and
-  indistinguishable to the player for clicks anywhere reasonable inside a cell.
-- The orphan `GeoDash/` HTML file in the repo root is not listed in the README,
-  has no tests and is not marked *In Progress*, so it is left untouched.
+This pass ran unattended, so each ambiguity was settled the simpler way.
+
+- **"Levels" are places with a bigger board and a stronger computer.**
+- **The setting is light**: names, verses and tips. A classic board game does not need
+  more.
+- **The top five is for journeys.** A game between two people has no score.
+- **R clears the board**, costs points like an undo, and can itself be undone until your
+  next stone or until the page is reloaded.
+- **Quotations are from the King James Version**, some shortened.
+- **The branch is `hex-polish`**, because `hex` was used by the pull request that first
+  added the game.

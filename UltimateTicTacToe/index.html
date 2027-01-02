@@ -2,47 +2,80 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Ultimate Tic-Tac-Toe</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main>
-        <h1>Ultimate Tic-Tac-Toe</h1>
-        <p class="tagline">Win three boards in a row. You are <b class="x">X</b>; the computer is <b class="o">O</b>.</p>
-
-        <div id="status" class="status">X to move — play anywhere</div>
-
-        <canvas id="canvas" width="540" height="540" aria-label="Ultimate Tic-Tac-Toe board"></canvas>
-
-        <div class="scoreboard">
-            <div class="score x">
-                <span class="label">X</span>
-                <span id="x-wins" class="value">0</span>
-            </div>
-            <div class="score draws">
-                <span class="label">Draws</span>
-                <span id="draws" class="value">0</span>
-            </div>
-            <div class="score o">
-                <span class="label">O</span>
-                <span id="o-wins" class="value">0</span>
-            </div>
+    <main class="wrap" id="wrap">
+        <header class="hud">
+            <div class="stat" id="chip-x"><span class="label">X boards</span><strong id="x-boards">0</strong></div>
+            <div class="stat"><span class="label">Round</span><strong id="round">1/12</strong></div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Tries</span><strong id="tries">3</strong></div>
+            <div class="stat" id="chip-o"><span class="label">O boards</span><strong id="o-boards">0</strong></div>
+        </header>
+        <p id="round-name"></p>
+        <canvas id="canvas" role="img" aria-label="Nine boards of noughts and crosses, three by three"></canvas>
+        <p id="tip"></p>
+        <div class="tools">
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-hint" type="button">Hint</button>
+            <button id="btn-restart" type="button">Restart</button>
+            <button id="btn-menu" type="button">Menu</button>
         </div>
-
-        <div class="controls">
-            <button id="btn-new" type="button">New Game</button>
-            <span class="hint">Click a highlighted cell · <kbd>R</kbd> new game</span>
-        </div>
+        <footer class="help">
+            <span><kbd>↑↓←→</kbd> <kbd>Enter</kbd> play</span>
+            <span><kbd>U</kbd> undo</span>
+            <span><kbd>H</kbd> hint</span>
+            <span><kbd>R</kbd> restart</span>
+            <span><kbd>M</kbd> menu</span>
+        </footer>
     </main>
 
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-text">
+        <div class="card">
+            <h1 id="overlay-title">Ultimate Tic-Tac-Toe</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-text"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Player" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Round</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous round">◀</button>
+                <strong id="pick-name" aria-live="polite"></strong>
+                <button id="btn-next" type="button" aria-label="Next round">▶</button>
+            </div>
+            <button id="btn-start" type="button" class="primary">Begin</button>
+            <div class="actions">
+                <button id="btn-two" type="button">Two players</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-help" type="button">How to play</button>
+                <button id="btn-end" type="button" hidden>End journey</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
+        </div>
+    </div>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <script src="rules.js"></script>
+    <script src="rounds.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            hint: 'Tap a highlighted cell',
-            hintTarget: '.hint',
-        });
+        // The game sizes its own board (see fitBoard) and has its own buttons.
+        TouchControls.init({ fit: false, hide: '.help' });
     </script>
 </body>
 </html>

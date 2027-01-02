@@ -1,184 +1,135 @@
-# Nonogram — Design
+# Nonogram: design
 
 ## Concept
 
-A nonogram (also called a griddler or picture-logic puzzle) hides a black-and-white
-picture on a grid. Every **row** and **column** carries a run-length clue: the sizes,
-in order, of the consecutive blocks of filled cells in that line. From the clues alone
-the player deduces which cells are filled and the picture appears.
+A nonogram hides a picture on a grid and gives the lengths of the runs of filled
+squares in every row and column. From those alone the player works out the picture.
+Each one comes from Scripture and is shown with its verse when it is found. It is
+pure deduction: no clock, no chance and no losing.
 
-This collection draws its twelve pictures from Scripture — a lamp, a cross, the star
-over Bethlehem, a fish, Noah's dove, a new heart, a crown, a harp, a lost sheep, an
-anchor, the ark itself and the rainbow of the covenant — so the reward for solving a
-puzzle is a picture worth looking at, with the verse it comes from.
-
-> "Your word is a lamp to my feet and a light to my path." — Psalm 119:105
-
-It is pure deduction: no timer, no randomness during play, nothing hidden but the
-picture. That makes it completely deterministic and a natural fit for test-first work.
-
-## The board
-
-- A grid of `COLS × ROWS` cells. Puzzles come in three sizes: 5 × 5, 10 × 10 and 15 × 15.
-- Every cell is in one of three states:
-  - `0` **empty** — undecided.
-  - `1` **filled** — the player believes this cell is part of the picture.
-  - `2` **marked** — the player has ruled this cell out (an ✕). Marks are a memory aid
-    only; they never count as filled.
-- **Row clues** run down the left gutter, **column clues** across the top gutter. Both
-  gutters are sized from the longest clue in that direction, so a 15 × 15 puzzle with
-  four numbers in a row still has room for them.
-
-## Clues
-
-For any line (row or column) the clue is the list of run lengths of consecutive filled
-cells, read left-to-right / top-to-bottom. A completely empty line has the clue `[0]`
-(conventionally drawn as a single `0`).
-
-```
-lineClue([■ ■ □ ■])   -> [2, 1]
-lineClue([□ □ □])     -> [0]
-lineClue([■ ■ ■])     -> [3]
-```
-
-The clues shown to the player are derived once from the puzzle's hidden solution, so a
-clue can never disagree with its picture.
-
-Every built-in puzzle has **exactly one** grid that satisfies its clues. The test suite
-proves it: a counting solver enumerates the arrangements of each row, prunes against the
-column clues and stops at two solutions, and the suite fails if any puzzle admits a
-second. That is what makes each one a fair deduction rather than a guess.
-
-## Levels
-
-The twelve puzzles are an ordered course, easiest first: the three 5 × 5 pictures, then
-six 10 × 10, then the two 15 × 15 (the ark and the rainbow). Each carries a name and a
-chapter-and-verse reference.
-
-| # | Picture | Size | Reference |
-|---|---|---|---|
-| 1 | Lamp | 5 × 5 | Psalm 119:105 |
-| 2 | Cross | 5 × 5 | 1 Corinthians 1:18 |
-| 3 | Star | 5 × 5 | Matthew 2:10 |
-| 4 | Fish | 10 × 10 | Matthew 4:19 |
-| 5 | Dove | 10 × 10 | Genesis 8:11 |
-| 6 | New Heart | 10 × 10 | Ezekiel 36:26 |
-| 7 | Crown | 10 × 10 | 2 Timothy 4:8 |
-| 8 | Harp | 10 × 10 | Psalm 33:2 |
-| 9 | Lost Sheep | 10 × 10 | Luke 15:4 |
-| 10 | Anchor | 10 × 10 | Hebrews 6:19 |
-| 11 | The Ark | 15 × 15 | Genesis 6:14 |
-| 12 | Rainbow | 15 × 15 | Genesis 9:13 |
-
-- The HUD shows `Puzzle 3 / 12` beside the picture's name.
-- Solving a puzzle shows its verse and a **Next puzzle** button; `N` and the Next button
-  advance, `P` and the Previous button go back, and both wrap around the twelve.
-- A **picker** lists all twelve by name so any of them can be opened directly. Solved
-  puzzles are ticked in the list.
-- Progress — which pictures have been solved — is kept in `localStorage` under
-  `nonogram.solved`, so it survives a reload. Nothing else is stored, and a browser that
-  refuses storage simply loses the ticks (every read and write is wrapped in a `try`).
-
-## Fitting the screen
-
-The board is drawn on a canvas whose pixel size is recomputed from the window, not
-fixed in the HTML. `fitBoard()`:
-
-1. Measures the width and height left over once the body and card padding, the heading,
-   the HUD, the picker, the buttons and the hint line are accounted for (the shared
-   touch layer also reserves room for its bar at the bottom).
-2. Picks the largest whole-pixel `CELL` for which the clue gutters *plus* the grid still
-   fit both ways. The gutters are a multiple of `CELL`, so the whole drawing scales
-   together:
-
-   ```
-   CELL = min( (availW - pad) / (COLS + rowClueSlots × CLUE_SLOT),
-               (availH - pad) / (ROWS + colClueSlots × CLUE_SLOT) )
-   ```
-
-   clamped to `MIN_CELL … MAX_CELL`.
-3. Sets both the canvas's pixel size and its CSS size to that result and redraws.
-
-It runs at load, on `resize`, on `orientationchange`, on `visualViewport` resize and
-whenever a puzzle is loaded (a 15 × 15 needs smaller cells than a 5 × 5). Because the
-canvas's pixel size always equals its CSS size, a click's page coordinates map straight
-onto cells with no extra scaling — the same arithmetic serves mouse and touch.
-
-On a phone held sideways the grid would fall below a usable cell size, so a hint asks
-the player to turn the phone upright. The board still works either way.
-
-## Controls
-
-- **Left click / tap** a cell → toggle it **filled**.
-- **Left click and drag** → paint the same state across a run of cells: what the first
-  cell became (filled, or cleared) is applied to every cell the pointer crosses. This is
-  the one concession to comfort — a long run takes one stroke instead of fifteen clicks.
-- **Right click** a cell → toggle it **marked** (✕); right-drag paints marks the same way.
-- **Touch:** tap fills, touch and hold marks (the shared touch layer provides the hold).
-- **Keyboard:** arrows / WASD move a cell cursor; `F` or `Space` toggles fill, `X`
-  toggles a mark, `R` restarts the puzzle, `N` loads the next puzzle, `P` the previous.
-
-## Game phases (`window.game.state`)
-
-- `ready` — the start overlay is showing.
-- `playing` — the player is solving.
-- `won` — every clue is satisfied.
-
-## Winning
-
-The puzzle is **solved** when, considering only *filled* cells, every row's run pattern
-matches its row clue **and** every column's run pattern matches its column clue. That is
-the standard nonogram rule: marks are ignored. Since every built-in puzzle has a unique
-solution, satisfying the clues means the picture is right.
-
-A **mistakes** counter shows how many currently-filled cells are *not* part of the
-solution. It is purely informational — a wrong fill never ends the game; the player just
-can't win until every filled cell is correct and complete.
-
-## Testable API (on `window.game`)
-
-- Geometry (recomputed by `fitBoard`): `COLS`, `ROWS`, `CELL`, `ORIGIN_X`, `ORIGIN_Y`,
-  `fitBoard()`.
-- State: `state`, `grid`, `solution`, `rowClues`, `colClues`, `puzzleIndex`, `solved`
-  (the set of solved puzzle names, as an array).
-- Pure helper: `lineClue(boolArray)` → run-length array (`[0]` when empty).
-- Actions: `toggleFill(x, y)`, `toggleMark(x, y)`, `setCell(x, y, s)`, `isSolved()`,
-  `mistakes()`, `reset()`, `loadPuzzle(rows)`, `loadBuiltin(i)`, `next()`, `prev()`,
-  `start()`.
-- `window.PUZZLES` — the built-in course (`{ name, verse, ref, rows }`).
-
-`loadPuzzle(rows)` takes an array of equal-length strings using `#` for a filled cell and
-any other character for empty, computes the clues, and starts a fresh empty grid — the
-deterministic entry point the tests use. `loadBuiltin(i)` wraps the index into the twelve,
-so `next()` past the last puzzle returns to the first.
+The game had twelve pictures and a tick for each one solved. The name, the rules and
+those pictures are kept (but see Harp under "Bugs fixed"). Six more pictures, points,
+hints, undo, saved boards and high scores are new.
 
 ## Files
 
-- `index.html` — page shell, canvas, HUD, picker and overlay.
-- `style.css` — presentation.
-- `game.js` — puzzles, clue derivation, the solver check, layout, rendering and input.
-- `tests/nonogram.spec.js` — the desktop Playwright suite.
-- `tests/nonogram.touch.spec.js` — the phone suite (iPhone 13 emulation, touch only).
+| File | What it holds |
+|---|---|
+| `pictures.js` | the eighteen pictures: name, verse, rows |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `solver.js` | clues, and the reasoning behind hints |
+| `game.js` | the rules, the scoring and the journey |
+| `draw.js` | the board and the small pictures; reads state, never changes it |
+| `ui.js` | figures, menus, pointer and keyboard |
+
+They are classic scripts loaded in that order, so the tests reach every name.
+`game.js` calls `refresh`, `showScreen` and `hideOverlay` in `ui.js`.
+
+## Pictures
+
+| # | Picture | Size | Reference |
+|---|---|---|---|
+| 1 | Lamp | 5×5 | Psalm 119:105 |
+| 2 | Cross | 5×5 | 1 Corinthians 1:18 |
+| 3 | Star | 5×5 | Matthew 2:10 |
+| 4 | Fish | 10×10 | Matthew 4:19 |
+| 5 | Dove | 10×10 | Genesis 8:11 |
+| 6 | New Heart | 10×10 | Ezekiel 36:26 |
+| 7 | Crown | 10×10 | 2 Timothy 4:8 |
+| 8 | Harp | 10×10 | Psalm 33:2 |
+| 9 | Lost Sheep | 10×10 | Luke 15:6 |
+| 10 | Anchor | 10×10 | Hebrews 6:19 |
+| 11 | Tree (new) | 10×10 | Psalm 1:3 |
+| 12 | Ship (new) | 10×10 | Mark 4:39 |
+| 13 | Tables of Stone (new) | 10×10 | Exodus 31:18 |
+| 14 | Grapes (new) | 10×10 | John 15:5 |
+| 15 | The Ark | 15×15 | Genesis 6:14 |
+| 16 | City on a Hill (new) | 15×15 | Matthew 5:14 |
+| 17 | Candlestick (new) | 15×15 | Exodus 25:31 |
+| 18 | Rainbow | 15×15 | Genesis 9:13 |
+
+To add one, add its rows to `pictures.js`. The tests say whether it is sound: a
+separate counting solver (`tests/clue-solver.js`) proves that it has one answer, and
+the hints must be able to finish it.
+
+## Mechanics
+
+**Board.** Squares are numbered along the rows and are `EMPTY`, `FILLED` or
+`CROSSED`. A picture is found when the filled squares give every clue. That is the
+rule of the puzzle, not a comparison with the picture.
+
+**Strokes.** Filling and crossing are both strokes. What the first square becomes,
+every square like it becomes as the stroke passes, so a fill never runs over a ✕. A
+stroke keeps to the row or column it set out along, and undo takes it back whole.
+
+**Hints.** Wrong squares are emptied first, all together. If there are none,
+`findLine` looks at every row and column by itself. `proveLine` lays the clue's runs
+in every way that fits what is known, and a square that is the same in all of them is
+settled. The line that settles most is used, its squares are ringed, and the status
+line names it. `proveLine` sees only the clue and the board, never the picture.
+
+**Scoring.** A picture is worth 10 a filled square. Squares filled by a hint pay
+nothing and the hint costs 10 more, so hints alone pay 0. A wrong square costs 10 each
+time it is filled, up to half. Undo and restart are free, but take no slip or hint
+back.
+
+**Journey.** `paid` holds what each picture has paid, or null, and the score is its
+sum. `boards` holds the boards left part done, so changing picture loses nothing.
+
+**States.** `menu`, `playing`, `cleared` (the card after a picture) and `over`, with
+`won` when all are found. `underway` says whether there is a journey to go on with.
+
+**Pointer.** A mouse paints from the moment it is pressed. A finger waits: lifted, it
+fills one square; moved to another square, it paints; held for `HOLD_MS`, it crosses.
+It must go `SLIDE` pixels before it counts as moving, because a square can be only 17
+pixels wide on a small phone. A second finger cancels the press.
+
+## Screen
+
+The canvas is the board and the room its clues need, measured in squares. CSS gives it
+the largest size that fits (`container-type: size`), so no script sizes it. In a
+short, wide window the figures and tools move beside it. A `ResizeObserver` gives it
+real device pixels. The row and column under the mouse or the keyboard's square are
+lit, as their clues can be fifteen squares away.
+
+## Saves
+
+| Key | Value |
+|---|---|
+| `nonogram.solved` | names of the pictures found, as the first version kept them |
+| `nonogram.bests` | the most each picture has paid, by name |
+| `nonogram.journey` | `{ picture, paid, boards: { n: { cells, given, slips, hints } } }` |
+| `nonogram.scores` | the top five: `[{ name, score, found }]` |
+| `nonogram.name` | the last name used |
+
+If the browser blocks storage they last as long as the page. A board that does not fit
+its picture is dropped, and so are points no picture could have paid. A top five score
+nobody signs is kept under the last name used.
+
+## Bugs fixed
+
+- The README promised that no picture needed a guess, but Harp did: sixteen of its
+  squares could not be settled line by line. It now has a solid top and a foot.
+- `Ctrl`+`R` emptied the board as well as reloading, and `R`, `N` and `P` on the title
+  screen started a game behind it.
+- Changing picture, or reloading the page, threw away the board.
+- The found picture was covered at once by the panel that praised it.
+- The name of each hidden picture was shown before it was solved.
+- A quick slip off the line of a drag painted squares in the next row.
+- On a phone a run could not be painted, and the board was blurred.
 
 ## Assumptions
 
-Decisions taken where the brief was open, kept to the simpler reading:
-
-- **Twelve puzzles, not an endless generator.** Hand-authored pictures can be checked for
-  a unique solution and can carry a name and a verse; a generator would give neither.
-  "More levels" is therefore read as a fixed, ordered course of twelve.
-- **Difficulty is size.** 5 × 5 → 10 × 10 → 15 × 15, rather than a separate difficulty
-  setting. The clue count rises with the grid, which is difficulty enough.
-- **Progression never blocks.** Every puzzle is open from the start through the picker;
-  solving is not a gate. A friendlier reading than locking eleven of the twelve, and it
-  keeps the tests independent of each other.
-- **Win rule is clue-based**, not "filled cells equal the solution grid". For puzzles with
-  a unique solution the two agree, but clue-matching is the honest nonogram rule and is
-  what the game checks.
-- **Wrong fills are not punished** beyond the informational mistakes counter; there are no
-  lives and no time limit.
-- **Marks are advisory** and ignored by the solver check.
-- **Drag-paint is mouse-only.** On a touch screen a drag is how the page is scrolled, so
-  touch keeps tap-to-fill and hold-to-mark and does not paint runs.
-- **Progress is per-browser.** `localStorage` only; no accounts, no sync, and a storage
-  failure costs nothing but the ticks in the picker.
+1. **The name stays.** "Nonogram" is the common word for this kind of puzzle. The
+   trademarked names for it are not used.
+2. **The verses are now from the King James Version**, some shortened. They were from a
+   modern translation that is under copyright.
+3. **Names are kept back until a picture is found.** The game calls them hidden, and
+   the name gave the answer away. Pictures already found keep their names.
+4. **The count of mistakes stays**, as the older game had it. It can be used to test a
+   guess, which is why a wrong square costs points.
+5. **Starting a journey at a later picture is allowed.** The earlier ones are still
+   there to be found, so it gives no advantage.
+6. **There is no clock.** Equal scores keep the older one ahead.
+7. **The branch is `nonogram-eighteen-pictures`.** `nonogram` and `nonogram-polish`
+   were taken by the merged branches that came before.

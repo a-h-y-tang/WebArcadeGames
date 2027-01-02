@@ -2,33 +2,80 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Connect Four</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Four Anchors</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Connect Four</h1>
-        <p id="status">Red to move</p>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="560" height="480"></canvas>
+    <main class="wrap" id="wrap">
+        <header class="hud">
+            <div class="stat" id="chip-red"><span class="label">Red</span><strong id="red-wins">0</strong></div>
+            <div class="stat"><span class="label">Place</span><strong id="place">1/12</strong></div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Tries</span><strong id="tries">3</strong></div>
+            <div class="stat" id="chip-yellow"><span class="label">Yellow</span><strong id="yellow-wins">0</strong></div>
+        </header>
+        <p id="place-name"></p>
+        <canvas id="canvas" role="img" aria-label="The sea, seven columns wide and six deep. Choose a column with the arrow keys or 1 to 7"></canvas>
+        <p id="tip"></p>
+        <div class="tools">
+            <button id="btn-undo" type="button">Undo</button>
+            <button id="btn-hint" type="button">Hint</button>
+            <button id="btn-restart" type="button">Restart</button>
+            <button id="btn-menu" type="button">Menu</button>
         </div>
-        <div id="scoreboard">
-            <span class="chip red">Red <strong id="red-wins">0</strong></span>
-            <span class="chip draw">Draws <strong id="draws">0</strong></span>
-            <span class="chip yellow">Yellow <strong id="yellow-wins">0</strong></span>
+        <footer class="help">
+            <span><kbd>1</kbd>–<kbd>7</kbd> cast</span>
+            <span><kbd>U</kbd> undo</span>
+            <span><kbd>H</kbd> hint</span>
+            <span><kbd>R</kbd> restart</span>
+            <span><kbd>M</kbd> menu</span>
+        </footer>
+    </main>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-text">
+        <div class="card">
+            <h1 id="overlay-title">Four Anchors</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-text"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Player" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Place</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous place">◀</button>
+                <strong id="pick-name" aria-live="polite"></strong>
+                <button id="btn-next" type="button" aria-label="Next place">▶</button>
+            </div>
+            <button id="btn-start" type="button" class="primary">Set sail</button>
+            <div class="actions">
+                <button id="btn-two" type="button">Two players</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-help" type="button">How to play</button>
+                <button id="btn-end" type="button" hidden>End voyage</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
+            </div>
         </div>
-        <div id="controls">
-            <button id="btn-new">New Game</button>
-        </div>
-        <p id="controls-hint">Click a column or press 1–7 to drop &nbsp;·&nbsp; R for a new game</p>
     </div>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <script src="rules.js"></script>
+    <script src="places.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            say: [[/Click a column or press 1–7 to drop/g, 'Tap a column to drop'], [/\s*\u00B7\s*R for a new game/g, ''], [/click/g, 'tap']],
-        });
+        // The game sizes its own board (see fitBoard) and has its own buttons.
+        TouchControls.init({ fit: false, hide: '.help' });
     </script>
 </body>
 </html>

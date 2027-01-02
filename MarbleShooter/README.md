@@ -1,59 +1,46 @@
 # Marble Shooter
 
-A Zuma-style marble popper. A chain of coloured marbles crawls along a spiral
-track toward a pit at its centre. You sit in the middle on a rotating shooter —
-fire marbles into the chain and pop them before the leading marble drops in.
+> I have prepared with all my might for the house of my God … all manner of precious
+> stones, and marble stones in abundance. (1 Chronicles 29:2)
+
+King David laid up marble for the temple his son would build, and now it is rolling away.
+Stand in the middle of the board and fire marbles into the line: three or more alike pop.
+Clear the whole line before the first marble drops into the pit. There are twelve stages,
+from the threshing floor where the temple was begun to the finished house.
+
+The verses are from the Bible; the rolling marbles and the pit are made up for the game.
 
 ![Marble Shooter](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any browser. No build step, no server.
+Open `index.html` in any browser. There is no build step and no server.
 
-1. Aim with the mouse (or nudge with the arrow keys).
-2. Click or press <kbd>Space</kbd> to fire the marble loaded in the shooter.
-3. Land three or more of the same colour next to each other and they pop.
-4. Clear every marble in the level to move on. If the leading marble reaches the
-   pit, the run is over.
+| To | Mouse | Keys | Touch |
+|---|---|---|---|
+| Aim | move | `←` `→` or `A` `D` | drag |
+| Fire | click | `Space` or `Enter` | lift your finger |
+| Swap the two marbles | click the shooter, or **Swap** | `S` | tap the shooter, or **Swap** |
+| Pause | **❚❚** | `P` or `Esc` | **❚❚** |
 
-## Controls
+The big marble in the shooter goes next and the small one behind it after that. To fire
+nothing after all, drag your finger back to the shooter and lift it there.
 
-| Input | Action |
-|---|---|
-| Mouse move | Aim |
-| Mouse click | Fire |
-| <kbd>←</kbd> / <kbd>→</kbd> | Nudge the aim |
-| <kbd>Space</kbd> | Start the game / fire while playing |
-| <kbd>S</kbd> | Swap the loaded marble with the queued one |
-| <kbd>P</kbd> | Pause / resume |
+- **Every marble that lands pushes those ahead of it one place nearer the pit.** Popping
+  the front of the line wins that ground back, so don't spray.
+- **Chains.** The marbles behind a gap roll up to close it. If the ends that meet make
+  three alike, they pop too.
+- A shot that meets nothing costs nothing.
+- Every colour has its own sign, so the game does not depend on telling colours apart.
 
 ## Scoring
 
-Each pop scores `marbles × 10 × level`, multiplied again for every extra pop in
-a chain reaction — so a shot that sets off two runs is worth far more than two
-separate shots. Your best score is kept in `localStorage`.
+Each pop scores `marbles × 10 × stage`, doubled for the second pop of a chain, tripled for
+the third, and so on.
 
-## Tips
-
-* **Don't spray.** Every marble that lands without popping shoves the whole
-  chain one marble-width closer to the pit. A shot that pops at the front of the
-  chain costs you nothing at all.
-* **Set up chain reactions.** Splitting a long run so two same-coloured groups
-  end up touching pops both, with a rising multiplier.
-* The queued marble is shown bottom-left — press <kbd>S</kbd> when the loaded
-  one is useless.
-* You are only ever handed colours that are still on the track, so there are no
-  dead marbles.
-
-## Levels
-
-Each level queues more marbles, crawls faster and eventually adds more colours
-(three at level 1, up to five). There is no final level — play until you lose.
-
-## Design
-
-See [DESIGN.md](DESIGN.md) for how the track, the chain and the matching logic
-work.
+The best five scores are kept in the browser with the name you sign them with. Find them
+under **High scores** on the menu. A game left halfway can be continued, and you can start
+from any stage you have reached, with the score at zero.
 
 ## Tests
 
@@ -62,3 +49,5 @@ From the repository root:
 ```powershell
 npx playwright test MarbleShooter/tests/
 ```
+
+[DESIGN.md](DESIGN.md) explains how it works.

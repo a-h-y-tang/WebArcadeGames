@@ -1,60 +1,70 @@
 # Peg Pop
 
-Aim, drop, and let physics do the rest. A launcher at the top of the board fires
-a steel ball into a field of pegs; gravity and ricochets carry it from there. Your
-job is to clear every **orange** peg before you run out of balls.
+> “And all the pins of the tabernacle, and of the court round about, were of
+> brass.” Exodus 38:20
+
+Whenever Israel moved on through the wilderness, the camp was taken down and its
+pins were gathered up (Numbers 4:32). Drop a ball into a field of pegs, let it
+bounce, and pop every **brass** one before you run out of balls. Twelve camps lie
+between Rameses and the plains of Moab.
+
+![Peg Pop](screenshot.png)
 
 ## How to play
 
-1. Press **Space**, or click **Start Game**.
-2. Swing the launcher with **←/→**, **A/D**, or by moving the mouse over the board.
-3. Press **Space** or click the board to fire.
-4. Clear all the orange pegs to finish the level. Five levels make a full run.
-
-Ten balls per level. Running out of balls with orange pegs still standing ends the
-run, and your best score is remembered between sessions.
-
-## Pegs and points
-
-| Peg | Points | Extra |
-|---|---|---|
-| Blue | 10 | a bumper to steer the ball with |
-| Green | 50 | gives a ball back |
-| Orange | 100 | must be cleared to finish the level |
-
-Clearing a level pays a bonus of **250 × every ball still in hand**, so a clean
-board is worth far more than a slow one. The green **free-ball bucket** sliding
-along the bottom returns any ball that drops into it, so watch its timing before
-you take a shot you are not sure of.
-
-## Controls
-
 | Input | Action |
 |---|---|
-| `←` `→` / `A` `D` | swing the launcher (tap to nudge, hold to sweep) |
-| Mouse over the board | aim at the pointer |
-| `Space` / click | start, fire, or dismiss an overlay |
-| `P` | pause and unpause |
+| Move the mouse, click | Aim, fire |
+| Drag a finger, lift it | Aim, fire |
+| ← → or A D | Turn the launcher: tap for a little, hold for a lot |
+| Space or Enter | Fire |
+| P, Esc or the ❚❚ button | Pause and resume |
 
-## Tips
+- You have **ten balls** at each camp. When they run out with brass still
+  standing, the run is over.
+- The ball falls in a curve, and passes through the point you aim at unless a peg
+  is in the way.
+- The **basket** going to and fro at the bottom gives back any ball it catches.
+- Any camp you have reached can be started from on the menu.
 
-- Pegs are bumpers as much as targets: a blue peg above an orange cluster can
-  drop the ball straight into it.
-- The walls bounce, so a steep shot into the side can reach pegs the launcher
-  cannot see directly.
-- Late in a board, aim for a peg that will kick the ball toward the bucket — a
-  refunded ball is effectively a free shot.
+The game pauses when you look away, and an unfinished run is there to continue
+the next time you open the page.
 
-## Files
+## Scoring
 
-- `index.html` — page shell, HUD, canvas and overlay
-- `style.css` — cabinet styling
-- `game.js` — simulation and rendering
-- `DESIGN.md` — how the game works internally, and the assumptions behind it
-- `tests/peg-pop.spec.js` — Playwright suite
+| For | Points |
+|---|---|
+| Wooden peg | 10 |
+| Blue peg, marked with a plus | 50, and one more ball |
+| Brass peg, with a ring round it | 100 |
+| Each ball in hand when a camp is cleared | 250 |
 
-Run the tests from the repository root:
+The five best scores are kept in the browser with the players' names, under
+**High scores** on the menu.
 
-```powershell
+## The twelve camps
+
+| # | Camp | The pegs show | Verse |
+|---|---|---|---|
+| 1 | Rameses | the tribes in ranks | Exodus 12:37 |
+| 2 | Succoth | a booth | Leviticus 23:43 |
+| 3 | The Red Sea | a wall of water on either hand | Exodus 14:22 |
+| 4 | Marah | bitter waves | Exodus 15:25 |
+| 5 | Elim | twelve wells and seventy palm trees | Exodus 15:27 |
+| 6 | Wilderness of Sin | the small round thing, manna | Exodus 16:14 |
+| 7 | Rephidim | the rock | Exodus 17:6 |
+| 8 | Sinai | the mount | Exodus 19:20 |
+| 9 | Kadesh | the cluster of grapes from Eshcol | Numbers 13:23 |
+| 10 | Punon | the serpent of brass on its pole | John 3:14 |
+| 11 | Beer | the well | Numbers 21:17 |
+| 12 | Plains of Moab | goodly tents | Numbers 24:5 |
+
+## Running and testing
+
+Open `index.html` in a browser; there is nothing to build. From the repo root:
+
+```
 npx playwright test PegPop/tests/
 ```
+
+See [DESIGN.md](DESIGN.md) for how it works.

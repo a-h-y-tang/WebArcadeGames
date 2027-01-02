@@ -1,43 +1,70 @@
 # Vineyard Keeper
 
-*"I will repay you for the years the locusts have eaten — the great locust and
-the young locust, the other locusts and the locust swarm."* — Joel 2:25
+> And I will rebuke the devourer for your sakes, and he shall not destroy the
+> fruits of your ground.
+> — Malachi 3:11
 
-A canvas shooter set in a vineyard. A long green caterpillar winds down through
-the rows of grapevines — flick pebbles at it from the bottom of the vineyard and
-chase it off before it reaches you.
+Caterpillars are winding down through the vines. Flick pebbles from the path below
+to send them off, and save what grapes you can. Twelve vineyards, from the Brook of
+Eshcol to the Vine and Fig Tree, each with its own planting and a verse from the
+King James Version.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Vineyard Keeper](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any browser — no build step or server required.
+A caterpillar crawls along a row until it meets a wall or a cluster of grapes, then
+comes down a row and turns back. A pebble sends one segment off as a butterfly and
+leaves a cluster where it was. Hit one in the middle and it becomes two.
 
-- **Move** with the **arrow keys** or **WASD** (you're confined to the bottom
-  band of the screen).
-- **Flick a pebble** straight up with **Space** — one pebble on screen at a time.
-- **Pause / resume** with **P**.
-- **Start / restart** with any move key, Space, or the on-screen button.
+At the bottom it wanders about on your path. If it touches you, you lose a life, and
+whatever is left starts again from the top.
 
-## Goal
+A cluster stops your pebbles, and four bring it down. Caterpillars eat the ones they
+come down on. Every good cluster left at the end is worth points.
 
-Chase off every caterpillar segment to clear the wave. Hitting a middle segment
-splits the caterpillar into two independent trains, so a long caterpillar
-quickly becomes a swarm. Grape clusters take four hits to clear and force the
-caterpillar to drop and reverse — use them, but don't let the field box you in. Clear a wave
-and the next caterpillar is longer and faster.
+| Also in the vineyard | From | Points | What to know |
+|---|---|---|---|
+| Water jar | vineyard 1 | 50 | Comes when half the segments have gone. Walk over it to make every cluster whole and good again. |
+| Grasshopper | vineyard 3 | 50 | Leaps across your path and eats what it lands on. Do not let it touch you. |
+| Snail | vineyard 6 | 100 | Spoils the clusters in its row. A caterpillar that meets a spoiled one rushes straight down. |
+| Two caterpillars | vineyard 9 | | One from each side. |
+
+## Controls
+
+| Key | Touch or mouse | Action |
+|---|---|---|
+| arrows or `W` `A` `S` `D` | the pad | move |
+| `Space` | Flick | flick a pebble, or hold to keep flicking |
+| | hold on the vineyard | the keeper goes there, flicking |
+| `P` | ❚❚ | pause |
+
+One pebble is in the air at a time, so the closer you are, the sooner you can flick
+again, up to five a second.
+It plays on a phone, upright or sideways, and on any size of window.
 
 ## Scoring
 
-| Event | Points |
+| | Points |
 |---|---|
-| Grape cluster cleared | 1 |
-| Caterpillar segment chased off | 10 |
-| Wave cleared | 100 |
+| A segment sent off | 10 |
+| A cluster brought down | 1 |
+| A vineyard kept | 100 times its number |
+| Each good cluster still on the vine | 5 |
+| Each life left after the last vineyard | 500 |
 
-You have **3 lives**; a segment reaching you costs one. Your best score
-is saved in the browser via `localStorage`.
+You have three lives, and gain one after the fourth and eighth vineyards. Any
+vineyard you have reached can be started from the menu.
 
-## Under the hood
+The best five scores are kept in the browser with the names you give them. Open
+them with **High scores** on the menu.
 
-See [DESIGN.md](DESIGN.md) for the grid model, the per-segment movement rule
-that makes splitting emergent, the state machine, and the assumptions made.
-Behaviour is covered by a Playwright suite in [tests/](tests/).
+## Tests
+
+```powershell
+npx playwright test VineyardKeeper/tests/
+```
+
+[DESIGN.md](DESIGN.md) explains how it works.

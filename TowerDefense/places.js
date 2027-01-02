@@ -1,0 +1,118 @@
+// Tower Defense: the twelve places.
+//
+//   road    its corners, [col, row]; the first and last are just off the map
+//   tough   multiplies the strength of every pest
+//   ground  what cannot be built on: [kind, col, row, width, height], in cells.
+//           The road runs over it, so a stream or a wood may lie across the road.
+//   look    two shades of ground, and the colour of the crop
+
+const PLACES = [
+    {
+        name: 'Bethlehem',
+        verse: 'And she went, and came, and gleaned in the field after the reapers.',
+        ref: 'Ruth 2:3',
+        road: [[-1, 2], [4, 2], [4, 6], [10, 6], [10, 2], [15, 2], [15, 10], [6, 10], [6, 13], [20, 13]],
+        tough: 1,
+        ground: [],
+        look: ['#5f7f3d', '#587738', '#d9b44a'],
+    },
+    {
+        name: 'Beth-shemesh',
+        verse: 'And they of Bethshemesh were reaping their wheat harvest in the valley.',
+        ref: '1 Samuel 6:13',
+        road: [[-1, 3], [16, 3], [16, 7], [3, 7], [3, 11], [20, 11]],
+        tough: 1,
+        ground: [['rock', 9, 0, 3, 1], ['tree', 18, 5, 2, 3], ['rock', 0, 9, 2, 1]],
+        look: ['#7d8440', '#747b3a', '#e5c05a'],
+    },
+    {
+        name: 'Abel-meholah',
+        verse: 'Elisha the son of Shaphat, who was plowing with twelve yoke of oxen before him.',
+        ref: '1 Kings 19:19',
+        road: [[20, 2], [2, 2], [2, 5], [17, 5], [17, 8], [2, 8], [2, 11], [20, 11]],
+        tough: 1.15,
+        ground: [['tree', 0, 13, 4, 2], ['tree', 16, 13, 4, 2]],
+        look: ['#7a6a3c', '#705f35', '#8fae4d'],
+    },
+    {
+        name: 'Gerar',
+        verse: 'Then Isaac sowed in that land, and received in the same year an hundredfold: and the LORD blessed him.',
+        ref: 'Genesis 26:12',
+        road: [[-1, 7], [15, 7], [15, 2], [9, 2], [9, 12], [20, 12]],
+        tough: 1,
+        ground: [['rock', 2, 2, 2, 2], ['rock', 17, 5, 2, 1], ['rock', 4, 12, 2, 1]],
+        look: ['#8a7b45', '#80713f', '#dfc264'],
+    },
+    {
+        name: 'Shunem',
+        verse: 'And when the child was grown, it fell on a day, that he went out to his father to the reapers.',
+        ref: '2 Kings 4:18',
+        road: [[3, -1], [3, 11], [8, 11], [8, 3], [13, 3], [13, 11], [17, 11], [17, 15]],
+        tough: 0.8,
+        ground: [['tree', 0, 4, 1, 4], ['rock', 10, 13, 2, 1], ['tree', 18, 2, 2, 3]],
+        look: ['#66823f', '#5d793a', '#e0b84f'],
+    },
+    {
+        name: 'Eshcol',
+        verse: 'And they came unto the brook of Eshcol, and cut down from thence a branch with one cluster of grapes.',
+        ref: 'Numbers 13:23',
+        road: [[20, 3], [12, 3], [12, 11], [5, 11], [5, 5], [-1, 5]],
+        tough: 0.75,
+        ground: [['water', 8, 0, 2, 15]],
+        look: ['#4d7a45', '#467240', '#8d5aa8'],
+    },
+    {
+        name: 'Samaria',
+        verse: 'Thou shalt yet plant vines upon the mountains of Samaria: the planters shall plant.',
+        ref: 'Jeremiah 31:5',
+        road: [[-1, 2], [10, 2], [10, 7], [3, 7], [3, 12], [20, 12]],
+        tough: 0.75,
+        ground: [['rock', 5, 4, 3, 1], ['rock', 12, 0, 2, 4], ['rock', 15, 6, 4, 2], ['rock', 6, 9, 2, 1], ['rock', 0, 9, 1, 3]],
+        look: ['#6f7d4a', '#677544', '#7f4f9a'],
+    },
+    {
+        name: 'Jezreel',
+        verse: 'Naboth the Jezreelite had a vineyard, which was in Jezreel.',
+        ref: '1 Kings 21:1',
+        road: [[-1, 12], [6, 12], [6, 3], [13, 3], [13, 12], [20, 12]],
+        tough: 0.8,
+        ground: [['tree', 9, 6, 2, 4], ['tree', 1, 2, 2, 3], ['tree', 17, 4, 2, 3]],
+        look: ['#557a40', '#4e723b', '#7a4797'],
+    },
+    {
+        name: 'Timnath',
+        verse: 'Then went Samson down, and his father and his mother, to Timnath, and came to the vineyards of Timnath.',
+        ref: 'Judges 14:5',
+        road: [[10, -1], [10, 4], [4, 4], [4, 10], [15, 10], [15, 5], [20, 5]],
+        tough: 0.75,
+        ground: [['rock', 7, 6, 2, 2], ['tree', 12, 2, 1, 3], ['rock', 17, 8, 3, 1], ['tree', 0, 12, 3, 2]],
+        look: ['#6a7f3c', '#617636', '#86509e'],
+    },
+    {
+        name: 'Carmel',
+        verse: 'Husbandmen also, and vine dressers in the mountains, and in Carmel: for he loved husbandry.',
+        ref: '2 Chronicles 26:10',
+        road: [[20, 12], [9, 12], [9, 7], [15, 7], [15, 2], [-1, 2]],
+        tough: 0.8,
+        ground: [['water', 0, 5, 5, 10], ['water', 5, 8, 2, 7], ['rock', 11, 4, 2, 2], ['tree', 17, 4, 2, 4]],
+        look: ['#4f7d4c', '#487546', '#8a4f9e'],
+    },
+    {
+        name: 'Lebanon',
+        verse: 'There shall be an handful of corn in the earth upon the top of the mountains; the fruit thereof shall shake like Lebanon.',
+        ref: 'Psalm 72:16',
+        road: [[5, -1], [5, 9], [14, 9], [14, -1]],
+        tough: 0.8,
+        ground: [['tree', 8, 0, 3, 4], ['tree', 0, 6, 3, 3], ['tree', 17, 6, 3, 3], ['rock', 8, 12, 4, 2]],
+        look: ['#4a6f4a', '#436744', '#e0bd58'],
+    },
+    {
+        name: 'The Desert',
+        verse: 'Also he built towers in the desert, and digged many wells.',
+        ref: '2 Chronicles 26:10',
+        road: [[-1, 7], [7, 7], [7, 3], [13, 3], [13, 11], [20, 11]],
+        tough: 0.9,
+        ground: [['rock', 2, 4, 3, 1], ['rock', 9, 5, 2, 2], ['rock', 3, 10, 2, 2], ['rock', 15, 6, 1, 3], ['rock', 9, 13, 3, 1], ['rock', 16, 1, 3, 1]],
+        look: ['#b39a63', '#aa915b', '#7fa04f'],
+    },
+];

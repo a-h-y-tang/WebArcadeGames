@@ -2,35 +2,77 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Golf Solitaire</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Golf Solitaire</h1>
-        <div id="hud">
-            <span>Cleared: <strong id="score">0</strong> / 35</span>
-            <span>Best: <strong id="best">0</strong></span>
+    <main id="play">
+        <header class="hud">
+            <div class="stat"><span class="label">Hole</span><strong id="hole">—</strong></div>
+            <div class="stat"><span class="label">Cards left</span><strong id="left">35</strong></div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">—</strong></div>
+        </header>
+        <div id="stage">
+            <div id="board" tabindex="-1" role="group" aria-label="The cards"></div>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="720" height="520"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Golf Solitaire</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Clear the columns by playing a card that is one rank higher or lower than the foundation. Flip the stock when you're stuck.</p>
-                <button id="btn-start">Start Game</button>
+        <div class="foot">
+            <h2 id="hole-name"></h2>
+            <p id="status" role="status"></p>
+            <div class="tools">
+                <button id="btn-undo" type="button">Undo</button>
+                <button id="btn-restart" type="button">Restart</button>
+                <button id="btn-hint" type="button">Hint</button>
+                <button id="btn-menu" type="button">Menu</button>
+            </div>
+            <p id="controls-hint">Click a column or the stock. <kbd>1</kbd>–<kbd>7</kbd> columns <kbd>Space</kbd> flip <kbd>U</kbd> undo <kbd>R</kbd> restart <kbd>H</kbd> hint <kbd>N</kbd> new deal <kbd>Esc</kbd> menu</p>
+        </div>
+    </main>
+
+    <div id="overlay" class="visible" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-score overlay-sub overlay-detail">
+        <div class="panel">
+            <h1 id="overlay-title">Golf Solitaire</h1>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <p id="overlay-detail"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Hole</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <button id="btn-start" type="button" class="primary">Deal</button>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous hole">◀</button>
+                <p aria-live="polite"><strong id="pick-name"></strong> <span id="pick-best"></span></p>
+                <button id="btn-next" type="button" aria-label="Next hole">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-hole" type="button" hidden>Play hole 1</button>
+                <button id="btn-random" type="button">Random deal</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-again" type="button" hidden>Try again</button>
+                <button id="btn-finish" type="button" hidden>Finish here</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
         </div>
-        <p id="controls-hint">Click a column to play its bottom card &nbsp;·&nbsp; click the stock or press Space to flip &nbsp;·&nbsp; N for a new deal</p>
     </div>
+
+    <script src="rules.js"></script>
+    <script src="holes.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            buttons: [{ label: 'New deal', key: 'n', small: true }],
-            say: [[/Click a column/g, 'Tap a column'], [/click the stock or press Space to flip/g, 'tap the stock to flip'], [/\s*\u00B7\s*N for a new \w+/g, ''], [/Click/g, 'Tap'], [/click/g, 'tap']],
-        });
+        // The cards are buttons and size themselves, so no touch controls are needed.
+        TouchControls.init({ fit: false, hide: '#controls-hint' });
     </script>
 </body>
 </html>

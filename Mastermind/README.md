@@ -1,33 +1,60 @@
-# Mastermind
+# Hard Questions
 
-The classic code-breaking game, built with HTML5 Canvas.
+*"And when the queen of Sheba heard of the fame of Solomon… she came to prove him with hard
+questions."* (1 Kings 10:1)
 
-## How to Play
+The classic code-breaking game, with precious stones for pegs. A row of stones is hidden. Lay a row
+of your own, and learn how near it comes. Twelve questions follow the queen of Sheba's visit to
+Solomon, each harder than most before it.
 
-Open `index.html` in any modern browser — no build step, no dependencies.
+![Hard Questions](screenshot.png)
 
-A hidden code of **four coloured pegs** is drawn from **six colours** (colours
-can repeat). You have **ten guesses** to crack it.
+## How to play
 
-Build a guess with the number keys or by clicking the palette, then submit it.
-Each guess is scored with small feedback pegs on the right:
+| Do this | Keyboard | Touch or mouse |
+|---|---|---|
+| Lay a stone | `1` to `8` | Tap the stone |
+| Choose a place in the row | `←` `→` | Tap the place |
+| Take a stone back | `Backspace` | ⌫ |
+| Clear the row | `Delete` | |
+| Check the row | `Enter` | Check |
+| Hint, for half the points | `H` | Hint |
+| Go on after a question | `Enter` or `Space` | Next question |
+| Menu (the game waits for you) | `Esc` | ☰ |
 
-- a **black** peg — right colour, **right** position;
-- a **white** peg — right colour, **wrong** position.
+After a guess, the signs beside the row tell how near it was:
 
-The feedback doesn't say *which* peg was right — work that out yourself. Land
-four black pegs to crack the code and win; run out of guesses and the answer is
-revealed.
+- **Green ✓**: a right stone in the right place.
+- **Gold ring**: a right stone, but in the wrong place.
 
-| Input | Action |
-|---|---|
-| Keys 1–6 | Pick a colour |
-| Click a palette swatch | Pick a colour |
-| Enter | Submit the current guess (must be full) |
-| Backspace | Delete the last peg |
-| Esc | Clear the current row |
-| Any key | Start / play again |
+They do not say *which* stone they are for. That is the question. A stone laid more often than the
+hidden row has it counts only as often as it is there.
 
-![Mastermind](screenshot.png)
+The line under each question's name gives its rules: how many places and stones it has, and whether
+a stone can come twice. The fourth question is the classic game: four places, six stones that may
+repeat, ten guesses.
 
-See [DESIGN.md](DESIGN.md) for how the code is structured.
+- **Chances:** you have three. A question missed costs one and is asked again with other stones.
+  With the third miss the game ends.
+- **Points:** 100 times the question's number, and 50 for each guess left over. After the twelfth
+  question, 500 for each chance left.
+- **Hint:** opens one place of the hidden row, once in each question, and halves its points.
+- **Questions:** start at any of the twelve from the menu. Starting at the first can earn the most.
+- **High scores:** the best five are kept in the browser with their names. See them from the menu.
+- **Coming back:** close the page at any time, and Continue takes you back to the same row.
+
+## Playing
+
+Open `index.html` in a browser. There is nothing to build.
+
+## Development
+
+From the repository root:
+
+```powershell
+npm install
+npx playwright install chromium
+npx playwright test Mastermind/tests/
+```
+
+[DESIGN.md](DESIGN.md) explains the code. The verses are from the King James Version.

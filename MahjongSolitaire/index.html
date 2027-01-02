@@ -2,38 +2,77 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Mahjong Solitaire</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Mahjong Solitaire</h1>
-        <div id="hud">
-            <span>Tiles: <strong id="remaining">64</strong></span>
-            <span>Time: <strong id="time">0:00</strong></span>
-            <span>Best: <strong id="best">—</strong></span>
+    <main id="play">
+        <header class="hud">
+            <div class="stat"><span class="label">Board</span><strong id="number">1/12</strong></div>
+            <div class="stat"><span class="label">Tiles</span><strong id="left">64</strong></div>
+            <div class="stat"><span class="label">Time</span><strong id="time">0:00</strong></div>
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">—</strong></div>
+        </header>
+        <div id="stage">
+            <div id="board" tabindex="-1" role="group" aria-label="The tiles"></div>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="480" height="500"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Mahjong Solitaire</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Match free pairs of identical tiles to clear the board. Every deal is solvable!</p>
-                <button id="btn-start">Start Game</button>
+        <div class="foot">
+            <h2 id="board-name"></h2>
+            <p id="status" role="status"></p>
+            <div class="tools">
+                <button id="btn-undo" type="button">Undo</button>
+                <button id="btn-restart" type="button">Restart</button>
+                <button id="btn-hint" type="button">Hint</button>
+                <button id="btn-menu" type="button">Menu</button>
+            </div>
+            <p id="controls-hint">Click two free tiles that match. <kbd>Arrows</kbd> and <kbd>Enter</kbd> choose <kbd>U</kbd> undo <kbd>R</kbd> restart <kbd>H</kbd> hint <kbd>N</kbd> new deal <kbd>Esc</kbd> menu</p>
+        </div>
+    </main>
+
+    <div id="overlay" class="visible" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-score overlay-sub overlay-detail">
+        <div class="panel">
+            <h1 id="overlay-title">Mahjong Solitaire</h1>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <p id="overlay-detail"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Board</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <button id="btn-start" type="button" class="primary">Deal</button>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous board">◀</button>
+                <p aria-live="polite"><strong id="pick-name"></strong> <span id="pick-best"></span></p>
+                <button id="btn-next" type="button" aria-label="Next board">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-deal" type="button" hidden>New deal</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-again" type="button" hidden>Restart</button>
+                <button id="btn-finish" type="button" hidden>Finish here</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
         </div>
-        <div id="buttons">
-            <button id="btn-hint">Hint (H)</button>
-            <button id="btn-undo">Undo (U)</button>
-            <button id="btn-new">New Game (N)</button>
-        </div>
-        <p id="controls-hint">Click a free tile, then a matching free tile &nbsp;·&nbsp; a tile is free when nothing sits on top and one side is open</p>
     </div>
+
+    <script src="rules.js"></script>
+    <script src="boards.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({ say: [[/Click/g, 'Tap'], [/click/g, 'tap']] });
+        // The tiles are buttons and size themselves, so no touch controls are needed.
+        TouchControls.init({ fit: false, hide: '#controls-hint' });
     </script>
 </body>
 </html>

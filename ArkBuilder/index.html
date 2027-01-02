@@ -2,36 +2,67 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Ark Builder</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Ark Builder</h1>
-        <div id="hud">
-            <span>Score: <strong id="score">0</strong></span>
-            <span>Best: <strong id="best">0</strong></span>
+    <main id="game" inert>
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+            <div class="stat"><span class="label">Stage</span><strong id="stage">1/12</strong></div>
+            <div class="stat"><span class="label">Timbers</span><strong id="laid">0/8</strong></div>
+            <button id="btn-menu" type="button" aria-label="Menu">☰</button>
+        </header>
+        <p id="stage-name"></p>
+        <div id="yard">
+            <canvas id="canvas" role="img" aria-label="The yard: a stack of timbers, with one more swinging to and fro above it"></canvas>
         </div>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="400" height="600"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Ark Builder</p>
-                <p id="overlay-score"></p>
-                <p id="overlay-sub">Press space (or tap) to drop the block</p>
-                <button id="btn-start">Start Game</button>
+        <p id="controls-hint"><kbd>Space</kbd> or click drops the timber &nbsp; <kbd>Esc</kbd> menu</p>
+    </main>
+    <p id="live" class="sr-only" role="status"></p>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <div class="card">
+            <h1 id="overlay-title">Ark Builder</h1>
+            <p id="overlay-verse"></p>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Stage</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-back" type="button" aria-label="Previous stage">◀</button>
+                <strong id="pick-name" aria-live="polite"></strong>
+                <button id="btn-forward" type="button" aria-label="Next stage">▶</button>
+            </div>
+            <div class="actions">
+                <button id="btn-continue" type="button" hidden>Continue</button>
+                <button id="btn-start" type="button">Start game</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
         </div>
-        <p id="controls-hint">Space / click / tap to drop &nbsp;·&nbsp; build the ark as high as you can</p>
-        <p class="verse">&ldquo;So make yourself an ark of cypress wood; make rooms in it and coat it with pitch.&rdquo; &mdash; Genesis 6:14</p>
     </div>
+
+    <script src="stages.js"></script>
+    <script src="scores.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            hint: 'Tap to drop · build the ark as high as you can',
-            say: [['Press space (or tap) to drop the block', 'Tap to drop the block']],
-        });
+        // The yard takes taps as they are, and the page sizes itself: see style.css.
+        TouchControls.init({ fit: false, hide: '#controls-hint' });
     </script>
 </body>
 </html>

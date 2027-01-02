@@ -1,138 +1,106 @@
-# Peg Pop — Design
+# Peg Pop: design
 
-## Game concept
+## Concept
 
-Peg Pop is a single-screen physics game. A launcher sits at the top of the
-playfield and fires a small steel ball down into a field of pegs. The ball is
-pulled by gravity and ricochets off every peg it touches, so a single shot can
-carom across the board and clear far more than the peg it was aimed at.
+One decision a turn: *where to aim*. Gravity and bounces do the rest. Brass pegs
+must go; wooden ones are there to steer by. The name and the rules are those the
+game has always had. What is new is the setting (gathering the brass pins of the
+tabernacle court at each camp of the wilderness journey), seven more boards, and
+everything around the play.
 
-Every board hides a set of **orange target pegs** among the plain blue ones.
-Clearing *all* of the orange pegs finishes the level; the blue pegs are there
-for points and, more importantly, as bumpers to steer the ball into the oranges.
-A single **green peg** on each board rewards a hit with an extra ball. A
-**free-ball bucket** slides back and forth along the bottom of the playfield —
-drop the ball into it instead of letting it fall past, and the ball is returned.
+## Files
 
-Ten balls per level, five levels, one score. Running out of balls with orange
-pegs still standing ends the run, and the best score is remembered between
-sessions.
+| File | Holds |
+|---|---|
+| `camps.js` | The twelve camps: name, verse, sky, and pegs built from rows, lines and rings |
+| `game.js` | The rules. They work on a plain `run` object and touch neither the page nor the clock |
+| `scores.js` | Everything in `localStorage`, checked on the way back in |
+| `draw.js` | The picture. Reads a run, never changes one |
+| `ui.js` | Header, cards, input and the frame loop |
 
-## Playfield and geometry
-
-| Constant | Value | Meaning |
-|---|---|---|
-| `W` × `H` | 480 × 640 | canvas size in CSS pixels |
-| `BALL_R` | 6 | ball radius |
-| `PEG_R` | 9 | peg radius |
-| `LAUNCH_SPEED` | 230 px/s | muzzle speed of a fired ball |
-| `GRAVITY` | 520 px/s² | downward acceleration |
-| `PEG_BOUNCE` | 0.72 | restitution against a peg |
-| `WALL_BOUNCE` | 0.85 | restitution against a wall |
-| `AIM_LIMIT` | 1.2 rad | maximum tilt either side of straight down |
-| `BALLS_PER_LEVEL` | 10 | balls granted at the start of each level |
-| `LEVEL_COUNT` | 5 | levels in a full run |
-| `SHOT_TIME_LIMIT` | 20 s | simulated-time cap on one shot |
-
-The launcher is fixed at `(W / 2, 40)`. Aim is stored as `launcher.angle`, an
-angle in radians where `0` is straight down, negative tilts left and positive
-tilts right; the fire direction is therefore `(sin angle, cos angle)`. Pegs live
-in the band `y ∈ [170, 520]`, clear of both the launcher and the bucket lane at
-`y = 616`.
+`step(run)` returns `null` or what happened (`hits`, `shot`, `end`), and the
+interface shows it. The rules never call the interface, so the tests can play
+whole games without drawing one.
 
 ## Mechanics
 
-### Shot lifecycle
+- **World.** 480 × 640 units; ball radius 6, peg radius 9; launcher at (240, 40).
+- **Clock.** Fixed steps of 1/120 s, so a shot depends on its aim and never on
+  the frame rate. There is no randomness anywhere.
+- **Forces.** Launch 230 units/s, gravity 520 units/s². A bounce keeps 72% of the
+  speed off a peg and 85% off a wall. The floor is open.
+- **Aim.** Up to 1.2 radians either side of straight down. `aimAt` finds, by
+  halving, the angle whose curve passes through the point aimed at. The dotted
+  guide is the beginning of that same curve.
+- **Basket.** 70 wide, 110 units/s and 6 more at each camp. A caught ball comes back.
+- **End of a shot.** No brass left clears the camp, even with the last ball; else
+  no balls left ends the run. A shot is cut off after 20 seconds.
+- **Boards.** Every board is fixed. `pattern` makes the middle peg blue and every
+  n-th brass; `placed` says exactly which are brass, where the picture needs it.
 
-`state` is one of `idle`, `running`, `paused`, `levelclear`, `gameover`, `won`.
-While `running`, `ball === null` means the player is aiming; firing consumes one
-ball and creates the ball object. A shot ends when the ball falls past the
-bottom of the canvas, is caught by the bucket, or exceeds `SHOT_TIME_LIMIT`
-seconds of simulated flight (a safety valve so a freak orbit can never wedge the
-game). At the end of every shot the game asks, in order:
+**Difficulty** was measured, not guessed. A player who tries 61 aims a shot and
+takes the best clears every camp with balls to spare, and the suite checks that
+this stays so. Shots fired at random fail at most camps.
 
-1. no orange pegs left → `levelclear` (or `won` after level 5),
-2. no balls left → `gameover`,
-3. otherwise back to aiming.
+## Screens
 
-### Collisions
+`menu`, `scores`, `playing`, `paused`, `cleared`, `over` and `won`. Every screen
+but `playing` is the same card with different words, and the game behind it is
+`inert`. After play ends by itself, presses are ignored for half a second,
+because the player has not yet seen the card.
 
-The simulation runs on a fixed `1/120 s` timestep; `physicsStep(dt)` integrates
-aim, bucket and ball, so the result of a shot depends only on the aim it was
-fired with, never on frame rate. Peg collisions are resolved one peg at a time:
-when the centres are closer than `BALL_R + PEG_R`, the ball is pushed back out
-along the contact normal and its velocity is reflected about that normal and
-scaled by `PEG_BOUNCE`. Side and top walls reflect the relevant velocity
-component and scale it by `WALL_BOUNCE`; the bottom edge is open.
+## High scores and saving
 
-### Scoring
+The top five `{ name, score, camp }` live under `pegpop-scores`. When a run ends
+its score is stored **at once**, under the last name used; signing it only
+changes the name. Closing the tab while the name box is open loses nothing.
+Among equal scores the older stays ahead.
 
-| Event | Points |
-|---|---|
-| Blue peg | 10 |
-| Green peg | 50, plus one extra ball |
-| Orange peg | 100 |
-| Level cleared | 250 × balls still in hand |
+The run is saved (`pegpop-save`) at every shot and every hit, with the ball in
+flight and the basket, so it comes back exactly as it was and reloading never
+wins a ball back. Starting a new game instead puts the old run's score on the
+list, if it earns a place. A saved run that breaks the rules is ignored.
 
-The best score is written to `localStorage` under `pegpop-best` when a run ends
-(game over or victory) and is loaded on page load.
+## Any screen
 
-### Boards
+`fitCanvas()` matches the canvas to its box and the screen's pixels, and fits the
+whole board inside; the country beyond it fills the rest, and a finger may aim
+from there too. On a phone held sideways the header stands beside the board, which
+then has the full height. Nothing is told by colour alone: brass pegs have a ring
+and the blue peg a plus.
 
-Board layouts are hand-authored patterns (grid, arch, diamond, zigzag, rings)
-built by `buildLevel(n)`, with peg *types* assigned by a fixed rule rather than
-at random: every `stride`-th peg is orange and the middle peg of the pattern is
-the green one. The stride tightens on later levels (6, 4, 4, 3, 3), giving 8, 6,
-6, 16 and 12 orange targets. Because nothing is random, a given level is always
-the same board, which keeps the Playwright suite deterministic.
+## Bugs fixed in this pass
 
-Difficulty was checked by simulation rather than by feel: a greedy player that
-tries sixty aims per shot and keeps the best clears each board in three to six
-of its ten balls, while a player firing at random usually finishes two to four
-oranges short. Aiming is therefore what decides a run, which is the intent.
+1. The launcher pointed straight at the mouse although the ball falls in a curve,
+   so shots at far pegs always landed short. The guide was straight as well.
+2. Holding Space fired ball after ball and skipped past the cards.
+3. Holding an arrow key turned the launcher at two speeds at once, because key
+   repeats added to the sweep, and the smallest turn was too coarse to aim with.
+4. A key held while the window lost focus went on turning the launcher.
+5. Switching tab or window did not pause.
+6. Refreshing the page lost the run and its score.
+7. Ctrl or Cmd with A or D turned the launcher and blocked the browser's shortcut.
+8. The canvas ignored the screen's pixel ratio, so it was blurred on phones.
 
-## Controls
+## Tests
 
-| Input | Action |
-|---|---|
-| `←` / `→`, `A` / `D` | swing the launcher (tap nudges, hold sweeps) |
-| Mouse move over the canvas | aim at the pointer |
-| `Space`, click | start / fire / dismiss an overlay |
-| `P` | pause and unpause |
-| Start button | start, or continue from an overlay |
-
-## Code layout
-
-- `index.html` — HUD (`#score`, `#level`, `#balls`, `#pegs`, `#best`), the
-  `#canvas`, the `#overlay` and its Start button, and a control legend.
-- `style.css` — dark cabinet styling shared in spirit with the other games here.
-- `game.js` — one classic script, no modules or build step. Globals (`state`,
-  `score`, `level`, `ballsLeft`, `pegs`, `ball`, `launcher`, `bucket`) and the
-  functions that drive them (`startGame`, `fireBall`, `physicsStep`,
-  `orangesLeft`, `advance`, `setAim`, `aimBy`, `togglePause`) are deliberately
-  top-level so the Playwright suite can drive the simulation directly.
-- `tests/peg-pop.spec.js` — the Playwright suite, written before the game.
+`rules.spec.js` covers the rules, the boards and storage; `peg-pop.spec.js` plays
+by keyboard and mouse; `peg-pop.touch.spec.js` plays on a phone by touch alone.
+`autoRun` in `ui.js` lets them stop the clock and call `tick()` themselves.
 
 ## Assumptions
 
-Decisions taken without asking, resolved toward the simpler reading:
-
-1. **Branching.** Development happened on the game-named branch `peg-pop` as the
-   task asked, but the commits are pushed to this session's designated remote
-   branch `claude/compassionate-ramanujan-jiewnj`, which the session rules pin.
-2. **Pegs disappear on contact** rather than lighting up and clearing at the end
-   of the shot as in the arcade games this borrows from. Immediate removal is
-   simpler, cannot double-count a hit, and makes a shot easy to reason about.
-3. **No score multiplier** for long combos. Fixed peg values keep the scoring
-   readable; the level-clear bonus already rewards efficient play.
-4. **Hand-authored boards, no random generation**, and no procedural levels past
-   level 5 — a finished run shows a victory screen instead of looping forever.
-5. **Balls reset to ten on every level** rather than carrying a surplus over;
-   the surplus is converted into the level-clear bonus instead.
-6. **The bucket returns the ball but never traps it**: a caught ball simply ends
-   the shot and refunds a ball, with no bonus points.
-7. **`autoRun` test hook.** The animation loop only advances the simulation while
-   the global `autoRun` is true. The game never changes it, but the test suite
-   sets it to `false` to place a ball by hand and step physics deterministically.
-8. **Canvas is fixed at 480 × 640** with no responsive scaling, matching the
-   fixed-size canvases used by the other games in this repo.
+- "Peg Pop" is not a trademark we know of, so the name, folder and catalogue id
+  stay. The orange, blue and green pegs looked much like those of a well-known
+  commercial peg game, so they became brass, wood and blue.
+- "Balls", "pegs" and the points mean what they did, so an old best
+  (`pegpop-best`) still counts as Best. It has no name, so it is not in the top five.
+- A run started from a later camp starts at 0 points, so it cannot beat a full
+  journey of the same quality.
+- The five old boards are Rameses, Marah, Sin, Rephidim and Kadesh. Marah has fewer
+  brass pegs than before and Rephidim a few more, to suit their new places;
+  Kadesh is a fuller cluster.
+- The brass serpent is set at Punon. Scripture places it between mount Hor and
+  Oboth (Numbers 21:4-10), and Punon is one of the two camps between them
+  (Numbers 33:41-43).
+- Verses are from the King James Version, some shortened at the start or the end.
