@@ -1,61 +1,66 @@
-# Canyon Raider
+# Good Tidings
 
-A vertically scrolling flight shooter built with plain HTML5 canvas and
-JavaScript — no build step, no dependencies. Fly a jet up a winding river
-canyon, shoot the traffic in your way, and keep the tank alive by skimming the
-fuel depots moored in the water. Every section of the canyon is sealed by a
-bridge; blow it up and the next one opens, faster and busier.
+> How beautiful upon the mountains are the feet of him that bringeth good tidings,
+> that publisheth peace.
+> — Isaiah 52:7
 
-![Canyon Raider screenshot](screenshot.png)
+The way home to Zion is open, and you carry the news. Run through twelve valleys and
+passes of the Bible, call out to everyone you meet, and wake the watchman at every gate.
+
+The places and verses are from the Bible; the travellers and gates are made up for the game.
+
+Open `index.html` in any browser. There is no build step and no server.
+
+![Good Tidings](screenshot.png)
 
 ## How to play
 
-Open `index.html` in any modern browser. Press **Space** (or click **Start
-Run**) to take off.
+- You run on by yourself, so steer. The walls, flocks, riders, loose stones and shut
+  gates each cost a life if you run into them. You have three.
+- **Call out** and the nearest person in front of you hears the news, rejoices and leaves the path.
+  Up to six calls can be in the air at once, and holding the button goes on calling.
+- Your **strength** runs down, and faster the faster you go. Run over a **well** to
+  drink; go slowly there and you drink more. Whoever draws the water can be told the news
+  for points too, but then they hurry home and you cannot drink there.
+- A **gate** opens when its watchman hears you. Each one quickens your pace a little.
+  Pass the last gate to finish the valley.
+- **Loose stones**, from Mount Tabor on, wait beside a wall and roll across as you come
+  near. A stone cannot hear you. Go round it.
 
-| Key | Action |
+A valley is laid out anew each time you run it.
+
+## Controls
+
+| Key | Touch | Action |
+|---|---|---|
+| `←` `→` or `A` `D` | ◀ ▶ | steer |
+| `↑` `↓` or `W` `S` | ▲ ▼ | quicken, ease off |
+| `Space`, `Enter`, `Z` or `X` | Call | call out |
+| `P` | ❚❚ | pause |
+
+It plays on a phone, upright or sideways, and on any size of window.
+
+## Scoring
+
+| | Points |
 |---|---|
-| ← / A | Steer left |
-| → / D | Steer right |
-| ↑ / W | Throttle up |
-| ↓ / S | Throttle down |
-| Space | Fire — and start / restart a run |
-| P | Pause / resume |
+| Flock and shepherd | 30 |
+| Rider | 60 |
+| Well | 80 |
+| Gate | 500 |
+| Finishing a valley | 1000 |
+| Each point of strength left at the end, of 100 | 5 |
 
-## Rules
+You gain a life after the fourth and eighth valleys. Any valley you have reached can be
+started from the menu.
 
-- The **canyon walls are solid**. So are gunboats, helicopters and bridges —
-  touching any of them costs one of your three lives.
-- **Fuel drains constantly**, and faster the harder you push the throttle. Fly
-  *over* an orange **fuel depot** to fill the tank. Running dry is a crash —
-  below a quarter tank the gauge flashes and the canyon warns you.
-- You can **shoot a depot** for 80 points, but then you cannot drink from it —
-  a bad trade when the gauge is low.
-- **Bridges seal each section.** Destroying one scores 500, advances the section
-  counter, and speeds the canyon up a notch.
-- The **throttle is the risk dial**: more speed means more distance and more
-  score per minute, but less time to read the river and a thirstier engine.
+The best five scores are kept in the browser with the names you give them. Open them
+with **High scores** on the menu.
 
-| Target | Score |
-|---|---|
-| Gunboat | 30 |
-| Helicopter | 60 |
-| Fuel depot | 80 |
-| Bridge | 500 |
-
-Your best score is saved in the browser's `localStorage`.
-
-## Development
-
-Canyon Raider follows the repo-wide test setup. From the repository root:
+## Tests
 
 ```powershell
-npm install
-npx playwright install chromium
 npx playwright test CanyonRaider/tests/
 ```
 
-The 47 specs in `tests/canyonraider.spec.js` drive the game through its globals
-(`step`, `startGame`, `plane`, `entities`, `fuel`, …) and seed the canyon so
-every run is reproducible. See [DESIGN.md](DESIGN.md) for how the world model,
-canyon generation and collision handling work.
+[DESIGN.md](DESIGN.md) explains how it works.

@@ -138,7 +138,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Robot Arena | [RobotArena/](RobotArena/) | Complete |
 | Scramble | [Scramble/](Scramble/) | Complete |
 | Planet Defender | [PlanetDefender/](PlanetDefender/) | Complete |
-| Canyon Raider | [CanyonRaider/](CanyonRaider/) | Complete |
+| Good Tidings | [CanyonRaider/](CanyonRaider/) | Complete |
 | Air Traffic Control | [AirTrafficControl/](AirTrafficControl/) | Complete |
 | Ophir Gold | [OphirGold/](OphirGold/) | Complete |
 | Down in a Basket | [SkyscraperSpy/](SkyscraperSpy/) | Complete |
