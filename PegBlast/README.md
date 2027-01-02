@@ -1,65 +1,74 @@
 # Peg Blast
 
-A Peggle-style aim-and-drop physics game. Swing the cannon at the top of the
-board, fire a ball, and watch it ricochet down through the pegs. Clear every
-**orange** peg to finish the level.
+> “Praise him with the sound of the trumpet.” Psalm 150:3
+
+Send a ball out of the ram's horn, let it bounce down through the pegs, and ring every
+**gold** one before you run out of balls. The twelve boards are twelve times the trumpet
+sounds in the Bible, from Sinai to the last trumpet.
 
 ![Peg Blast](screenshot.png)
 
 ## How to play
 
-1. Press **Space** (or click **Start Game**) to begin.
-2. Aim with the **←** / **→** keys or by moving the mouse over the board.
-3. Press **Space** or click to fire. You cannot steer a ball once it is away —
-   the whole game is in the angle you choose.
-4. Clear all 12 orange pegs before you run out of balls. Press **Space** on the
-   *Level Clear* screen to move on.
-
 | Input | Action |
 |---|---|
-| `←` / `→` (or `A` / `D`) | Swing the cannon |
-| Mouse move | Aim at the pointer |
-| `Space` | Start / fire / next level |
-| Click the board | Fire |
-| `P` | Pause / resume |
+| Move the mouse, click | Aim, fire |
+| Drag a finger, lift it | Aim, fire |
+| `←` `→` or `A` `D` | Turn the horn: tap for a little, hold for a lot |
+| `Space` or `Enter` | Fire |
+| `P`, `Esc` or the ❚❚ button | Pause and resume |
+| `M` or the button on the menu | Sound on and off |
+
+- You have **ten balls** at each call. When they run out with gold still silent, the run
+  is over.
+- A struck peg lights up and scores once. It **stays in the way until the shot ends**, so a
+  ball can go on bouncing among pegs it has already rung.
+- The ball falls in a curve, and passes through the point you aim at unless a peg is in
+  the way.
+- The **bucket** going to and fro at the bottom gives back a ball that falls into it.
+- Any call you have reached can be started from on the menu.
+
+The game pauses when you look away, and an unfinished run is there to continue the next
+time you open the page.
 
 ## Scoring
 
-| Event | Points |
+| For | Points |
 |---|---|
-| Blue peg | 10 |
-| Orange peg | 100 |
-| Ball still in hand when the level clears | 500 each |
+| Silver peg | 10 |
+| Gold peg, marked with a bell | 100 |
+| Each ball in hand when a call is answered | 500 |
 
-A multiplier rises as the level's orange pegs fall — **×2** at 4 cleared,
-**×3** at 8, **×5** at 11 and **×10** as the last one goes — so a shot that
-sweeps up a saved cluster of oranges is worth far more than the same pegs
-picked off one at a time.
+Pegs are worth more as the gold rings: **×2** from the 4th gold peg, **×3** from the 8th,
+**×5** from the 11th and **×10** from the last. So one shot that gathers up the end of a
+board is worth far more than the same pegs at the start.
 
-The bucket sliding along the bottom of the board returns any ball it catches,
-so a drop that threads the gutter costs you nothing. Your best score is kept in
-the browser's local storage.
+The five best scores are kept in the browser with the players' names, under **High
+scores** on the menu.
 
-## Levels
+## The twelve calls
 
-Three peg layouts — **grid**, **diamond** and **arch** — cycle as the level
-number rises, and each level's orange pegs are picked by a seed derived from
-the level number, so a given level always looks the same. Every level starts
-with 10 fresh balls.
+| # | Call | The pegs show | Verse |
+|---|---|---|---|
+| 1 | Sinai | the mount | Exodus 19:19 |
+| 2 | The Jubilee | the fields of the land | Leviticus 25:10 |
+| 3 | Two Silver Trumpets | the trumpets | Numbers 10:2 |
+| 4 | Jericho | the fallen wall | Joshua 6:20 |
+| 5 | Gideon | three companies with lamps | Judges 7:20 |
+| 6 | The Ark Brought Up | the ark on its staves | 2 Samuel 6:15 |
+| 7 | Solomon Anointed | the crown | 1 Kings 1:39 |
+| 8 | The Temple | the porch and its two pillars | 2 Chronicles 5:13 |
+| 9 | Berachah | the valley | 2 Chronicles 20:28 |
+| 10 | The Foundation Laid | courses of stones | Ezra 3:10 |
+| 11 | The Wall of Jerusalem | the wall and its towers | Nehemiah 4:20 |
+| 12 | The Last Trumpet | the sound going out | 1 Corinthians 15:52 |
 
-## Running it
+## Running and testing
 
-Open `index.html` directly in a browser. No build step, no server.
+Open `index.html` in a browser; there is nothing to build. From the repo root:
 
-## Tests
-
-```powershell
+```
 npx playwright test PegBlast/tests/
 ```
 
-The suite covers the layout generator, aiming and firing, the ball physics
-(wall and peg bounces, the no-overlap invariant, the speed cap and the
-wedged-ball timer), scoring and multipliers, the bucket, level and game-over
-flow, pausing, and rendering.
-
-See [DESIGN.md](DESIGN.md) for how the code is put together.
+See [DESIGN.md](DESIGN.md) for how it works.

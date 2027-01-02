@@ -1,131 +1,124 @@
-# Peg Blast — Design
+# Peg Blast: design
 
 ## Concept
 
-Peg Blast is a single-screen aim-and-drop physics game in the spirit of
-Peggle / pachinko. A cannon sits at the top of the board; below it hangs a
-field of pegs. You aim, fire a ball, and watch it ricochet down through the
-pegs under gravity. Every peg the ball touches lights up; **orange** pegs are
-the targets. Clear every orange peg on the board to finish the level.
+One decision a turn: *where to aim*. Gravity and bounces do the rest. The name and the rules
+are those the game has always had. New are the setting (a blast of the ram's horn, at twelve
+times the trumpet sounds in the Bible), nine more boards, an end to the run, and everything
+around the play.
 
-The tension comes from the fact that you cannot steer the ball once it is
-fired — a shot is a single decision, and the board rearranges itself as pegs
-disappear. A moving bucket at the bottom of the board catches balls that make
-it all the way down, awarding a free ball, so a lucky drop can extend a run
-that looked finished.
+Its neighbour [Peg Pop](../PegPop/) is played with the same hands. What sets Peg Blast
+apart is that struck pegs stay until the shot ends, and that points multiply as the gold goes.
 
-Nothing else in this repo plays like it: Pinball is flipper-driven, Kaboom is
-a catch game, Marble Spiral is a track shooter. Peg Blast is a ballistic
-one-shot-at-a-time clearing game.
+## Files
 
-## Board
+| File | Holds |
+|---|---|
+| `game.js` | The rules. They work on a plain `run` object and touch neither the page nor the clock |
+| `calls.js` | The twelve calls: name, verse, sky, and pegs built from rows, lines and rings |
+| `scores.js` | Everything in `localStorage`, checked on the way back in |
+| `sound.js` | The horn, the bells and the fanfare, made with Web Audio; no sound files |
+| `draw.js` | The picture. Reads a run, never changes one |
+| `ui.js` | Header, cards, input and the frame loop |
 
-- Canvas is 640 × 720 (fixed size, no scaling).
-- The cannon is fixed at the top-centre of the board and only rotates.
-- The peg field occupies the middle of the board, well clear of both the
-  cannon and the bucket.
-- The bucket slides left and right along the bottom of the board at a
-  constant speed, reversing at the walls.
+`step(run)` returns `null` or what happened (`hits`, `shot`, `end`), and the interface shows
+it. The rules never call the interface, so the tests can play whole games without drawing one.
 
 ## Mechanics
 
-### Shooting
+- **World.** 640 × 720 units; ball radius 8, peg radius 10; horn at (320, 48).
+- **Clock.** Fixed steps of 1/240 s, so a shot depends on its aim and never on the frame
+  rate. Nothing is left to chance.
+- **Forces.** Launch 340 units/s, gravity 760 units/s², at most 1150 units/s. The ball keeps
+  72% of its speed into a peg and 85% off a wall. The floor is open.
+- **Aim.** Up to 75° either side of straight down. `aimAt` finds, by halving, the angle whose
+  curve passes through the point aimed at. The dotted guide is the beginning of that curve.
+- **Bucket.** 96 wide, 150 units/s and 10 more at each call. It catches through its mouth only.
+- **Pegs.** A struck peg is lit and scores once. Lit pegs are cleared when the shot ends, or
+  sooner if the ball has not moved 24 units in 1.2 s, so it cannot get stuck on them. A shot
+  is cut off after 20 seconds whatever happens.
+- **Points.** The multiplier goes by the gold rung at this call, the peg just struck included.
+- **End of a shot.** No gold left answers the call, even with the last ball; else no balls
+  left ends the run.
+- **Gold.** Twelve on every board, placed by a shuffle from the call's `seed`. Only pegs a
+  straight shot can touch (`inReach`) may be gold.
 
-- Aim is a single angle, `aimAngle`, measured in radians from straight down:
-  `0` fires vertically, negative aims left, positive aims right. It is clamped
-  to ±75° so the ball is always launched downward.
-- Firing costs one ball and gives the ball a fixed launch speed along the aim
-  direction. Only one ball is in play at a time.
-- A shot ends when the ball falls off the bottom of the board, is caught by
-  the bucket, or hits the shot time limit (a safety valve so a ball that gets
-  wedged can never freeze the game).
-
-### Physics
-
-- Gravity accelerates the ball downward every frame. The simulation is
-  advanced by `step(dt)` in fixed sub-steps (1/240 s) so behaviour does not
-  depend on frame rate, and tests can drive it deterministically.
-- Peg collisions are resolved as circle-vs-circle: the ball is pushed out to
-  exactly touching, then its velocity is reflected about the contact normal
-  with a restitution of 0.72. Because penetration is resolved every sub-step,
-  the ball is never left inside a peg.
-- Walls and the ceiling bounce with a slightly higher restitution (0.85). The
-  ball's speed is capped so a chain of lucky bounces cannot fling it wildly.
-
-### Pegs and scoring
-
-- Pegs come in two kinds: **blue** (10 points) and **orange** (100 points).
-  Every level contains 12 orange pegs, chosen from the layout by a seeded
-  shuffle.
-- Touching a peg scores it immediately and lights it up, but the peg is not
-  removed until the shot ends — so the ball can keep bouncing off pegs it has
-  already scored, exactly like the games this borrows from.
-- A score multiplier rises as the level's orange pegs are cleared: ×1, then
-  ×2 at 4 oranges, ×3 at 8, ×5 at 11, and ×10 when the last one falls. This
-  rewards saving a cluster of oranges for one big shot.
-- Catching the ball in the bucket awards a free ball (the ball count goes
-  back up by one).
-
-### Levels
-
-- Each level starts with 10 balls and a fresh layout. Three layouts —
-  **grid**, **diamond** and **arch** — cycle as the level number rises.
-- Clearing every orange peg finishes the level and awards a 500-point bonus
-  per ball still in hand.
-- Running out of balls with orange pegs still standing ends the game. The best
-  score is kept in `localStorage` under `peg-blast-best`.
+**Difficulty** was measured, not guessed. A simulated player who picks the best of four
+random aims answers the first four calls about 70% of the time and the later ones mostly 55
+to 65%; the tenth is easier, a rest before the end. The seeds were chosen for that. The suite
+checks that a careful player can answer every call, and that firing at random seldom does.
 
 ## Controls
 
-| Input | Action |
+See the table in [README.md](README.md). A finger or the mouse button fires when it is
+lifted, so a shot can be corrected before it is let go.
+
+## Screens
+
+`menu`, `scores`, `playing`, `paused`, `cleared`, `over` and `won`. Every screen but
+`playing` is the same card with different words, and the game behind it is `inert`. After play
+ends by itself, presses are ignored for half a second, because the player has not yet seen
+the card.
+
+## Storage
+
+| Key | Holds |
 |---|---|
-| `←` / `→` (or `A` / `D`) | Swing the cannon |
-| Mouse move over the board | Aim at the pointer |
-| `Space` | Start / fire / advance to the next level |
-| Click on the board | Fire |
-| `P` | Pause / resume |
+| `peg-blast-scores` | Top five: `{ name, score, call }` |
+| `peg-blast-save` | The run in progress, with any ball in flight |
+| `peg-blast-reached`, `-name`, `-sound` | Calls open, last name used, sound on or off |
+| `peg-blast-best` | The single best score of the old version, read but no longer written |
 
-## Code structure
+When a run ends its score is stored **at once**, under the last name used; signing it only
+changes the name, so closing the tab at the name box loses nothing. Among equal scores the
+older stays ahead. The run is saved at every shot and every hit, so reloading never wins a
+ball back. Starting a new game puts the old run's score on the list, if it earns a place.
+Anything stored that breaks the rules is ignored, and if storage is refused the game
+remembers things until the page is closed.
 
-`game.js` is a single classic (non-module) script, matching the rest of the
-repo, so the tests can reach state and helpers as plain globals.
+## Any screen
 
-- **Layout** — `buildLevel(n)` picks one of the three layout builders and
-  paints orange pegs onto it with a seeded RNG (`srand`/`rand`), so a given
-  level number always produces exactly the same board.
-- **Simulation** — `step(dt)` advances the bucket, the held-key aiming and,
-  while a shot is live, the ball in fixed sub-steps. It is the only place
-  time passes; the animation loop simply calls it.
-- **Shot lifecycle** — `fire()` starts a shot, `endShot(caught)` removes the
-  lit pegs and decides whether the level is cleared, the game is over, or the
-  player simply aims again.
-- **Rendering** — `draw()` paints the board, pegs, ball, aim guide and bucket
-  from state; it never mutates state.
+`fitCanvas()` matches the canvas to its box and the screen's pixels, and fits the whole board
+inside; the country beyond it fills the rest, and a finger may aim from there too. On a phone
+held sideways the header stands beside the board, which then has the full height. Gold pegs
+carry a bell, so nothing is told by colour alone. With reduced motion asked for, the rings and
+waves stay still.
+
+## Bugs fixed in this pass
+
+1. **Some boards could come down to a peg no shot could ring.** Gold (then orange) pegs could
+   fall in the top corners, outside the arc of the horn. Levels 1, 3 and 4 had them, so the
+   very first board could be cleared only by a lucky bounce off a neighbour.
+2. The horn pointed straight at the mouse although the ball falls in a curve, so shots at far
+   pegs landed short. The guide was straight as well.
+3. The button said "Start Game" on the pause and level clear cards.
+4. The best score was lost if the page was closed before the run ended.
+5. Holding Space fired ball after ball and skipped past the cards.
+6. The bucket caught balls that came in through its side.
+7. A ball could sit on lit pegs for up to 20 seconds.
+8. A key held while the window lost focus went on turning the horn, and looking away did not
+   pause.
+9. Ctrl or Cmd with A, D or P played the game and blocked the browser's shortcut.
+10. The canvas was a fixed 640 × 720: cut off in low windows, and blurred on phones.
+
+## Tests
+
+`rules.spec.js` covers the rules, the boards and storage; `peg-blast.spec.js` plays by
+keyboard and mouse; `peg-blast.touch.spec.js` plays on a phone by touch alone. `autoRun` in
+`ui.js` lets them stop the clock and call `tick()` themselves.
 
 ## Assumptions
 
-These were resolved without asking, per the task brief; the simpler reading
-was taken each time.
-
-1. **Branch name.** The task asks for a branch named after the game
-   (`peg-blast`), but this session's standing instructions pin all work to the
-   assigned branch `claude/loving-euler-gdtch7`. The assigned branch wins;
-   the game name lives in the folder and commit message instead.
-2. **One ball at a time.** No multiball, no bumpers, no power-ups — a single
-   ball per shot keeps the physics and the scoring readable.
-3. **The bucket catches, it does not bounce.** A ball reaching the bucket's
-   mouth is caught outright rather than rebounding off its rim; the rim is
-   drawn but is not a collision surface.
-4. **Pegs are static circles.** No moving pegs and no peg-to-peg interaction.
-5. **Balls do not carry over between levels.** Each level starts with a fresh
-   10; leftovers are converted into bonus points instead, which keeps the
-   difficulty flat and the maths obvious.
-6. **Layouts cycle rather than grow.** Level 4 reuses the grid layout with a
-   different orange selection. Difficulty comes from the shuffle, not from an
-   ever-denser board.
-7. **Aim is clamped to ±75°.** Firing sideways or upward is disallowed, so
-   every shot is a drop.
-8. **`autoAdvance` is a documented testing hook.** The animation loop checks
-   this global before stepping; tests set it to `false` so they can advance
-   the simulation themselves without `requestAnimationFrame` racing them.
-   Gameplay never changes it.
+- "Peg Blast" is not a trademark we know of, so the name, folder and catalogue id stay. The
+  blue and orange pegs, and the notes that named the commercial game they came from, did not:
+  the pegs are now silver and gold.
+- The old game went round three boards for ever. A run now ends at the twelfth call, because
+  a high score needs an end. Two of the old boards are the Jubilee and Berachah; the diamond
+  made way for Sinai.
+- Points mean what they did, so an old best still counts as Best. It has no name, so it is
+  not in the top five.
+- A run started from a later call starts at 0 points.
+- Sound is on at first, as the game is about trumpets, and never plays before a press.
+- The name box starts with the last name used; left empty, the score goes to "Trumpeter".
+- Verses are from the King James Version, some shortened at the start or the end. They were
+  checked by script against a digital copy.

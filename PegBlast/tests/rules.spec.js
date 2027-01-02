@@ -41,16 +41,29 @@ test.describe('the twelve calls', () => {
         expect(await count()).toEqual(first);
     });
 
+    test('every gold peg can still be rung when it is the last peg standing', async ({ page }) => {
+        const safe = await page.evaluate(() => CALLS.flatMap(({ name, pegs }, n) => pegs.filter((p) => p.type === 'gold').filter((p) => {
+            const r = newRun(n);
+            r.pegs = [{ ...p, lit: false }];
+            aimAt(r, p.x, p.y);
+            fire(r);
+            for (let i = 0; i < 240 * 5 && r.ball; i++) if (step(r)?.hits.length) return false;
+            return true;
+        }).map((p) => `${name}: ${p.x},${p.y}`)));
+        expect(safe).toEqual([]);
+    });
+
     test('a careful player answers every one; a careless one rarely does', async ({ page }) => {
         test.setTimeout(60_000);
         const result = await page.evaluate(() => {
-            const copy = (r) => structuredClone(r);
+            const copy = (r) => ({ ...r, pegs: r.pegs.map((p) => ({ ...p })), bucket: { ...r.bucket } });
             const shot = (r, aim) => {
                 setAim(r, aim);
                 fire(r);
                 for (let e = null; ;) { e = step(r); if (e && e.shot) return e.end; }
             };
-            const value = (r) => -20 * goldLeft(r) - r.pegs.length * 0.5 + 8 * r.balls;
+            // Best is gold, then a ball kept; a shot that lights nothing is never worth it.
+            const value = (t, r) => (t.pegs.length === r.pegs.length ? -1000 : -20 * goldLeft(t) - t.pegs.length * 0.5 + 8 * t.balls);
             let seed = 7;
             const chance = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
             return CALLS.map((_, n) => {
@@ -58,10 +71,10 @@ test.describe('the twelve calls', () => {
                 let end = null;
                 while (!end) {
                     let best = null;
-                    for (let i = 0; i < 31; i++) {
+                    for (let i = 0; i < 61; i++) {
                         const t = copy(r);
-                        const how = shot(t, (i / 15 - 1) * 1.1);
-                        if (!best || value(t) > value(best.t)) best = { t, how };
+                        const how = shot(t, (i / 30 - 1) * 1.1);
+                        if (!best || value(t, r) > value(best.t, r)) best = { t, how };
                     }
                     r = best.t;
                     end = best.how;
@@ -77,7 +90,7 @@ test.describe('the twelve calls', () => {
             });
         });
         for (const [n, { end }] of result.entries()) expect(end, `call ${n + 1}`).toBe(n === 11 ? 'won' : 'cleared');
-        expect(result.reduce((sum, r) => sum + r.careless, 0), 'careless wins of 120').toBeLessThan(40);
+        expect(result.reduce((sum, r) => sum + r.careless, 0), 'careless wins of 120').toBeLessThan(25);
     });
 });
 
@@ -103,7 +116,7 @@ test.describe('aiming and firing', () => {
     });
 
     test('the ball really passes through the point aimed at', async ({ page }) => {
-        const misses = await page.evaluate(() => [[100, 300], [320, 400], [540, 250], [420, 600], [60, 560]].map(([x, y]) => {
+        const misses = await page.evaluate(() => [[100, 300], [320, 400], [500, 250], [420, 600], [60, 560]].map(([x, y]) => {
             const r = newRun();
             r.pegs = [];
             aimAt(r, x, y);
@@ -160,13 +173,14 @@ test.describe('the flight of a ball', () => {
 
     test('a struck peg lights, scores once, and stands until the shot ends', async ({ page }) => {
         const got = await page.evaluate(() => {
-            const r = scene({ x: 300, y: 260, vy: 200 }, [[300, 300], [500, 300, 'gold']]);
+            const farGold = Array.from({ length: GOLD }, () => [500, 5000, 'gold']); // so nothing is multiplied
+            const r = scene({ x: 300, y: 260, vy: 200 }, [[300, 300], ...farGold]);
             until(r, (e) => e && e.hits.length);
             const lit = [r.score, r.pegs.length, r.pegs[0].lit, r.ball.vy < 0];
             until(r, () => r.ball.vy > 0 && Math.hypot(r.ball.x - 300, r.ball.y - 300) < 19);
             return [...lit, r.score];
         });
-        expect(got).toEqual([10, 2, true, true, 10]);
+        expect(got).toEqual([10, 13, true, true, 10]);
     });
 
     test('lit pegs go when the ball is lost; the rest stay', async ({ page }) => {
