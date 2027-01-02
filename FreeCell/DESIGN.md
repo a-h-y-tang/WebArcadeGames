@@ -1,96 +1,110 @@
-# FreeCell — Design
+# FreeCell: design
 
 ## Concept
 
-FreeCell is the classic open-information solitaire made famous by Windows. All
-52 cards are dealt face-up into eight tableau columns. Using four **free cells**
-as temporary single-card holders, the player rearranges the tableau and builds
-the four **foundations** up from Ace to King, one per suit. Because nothing is
-hidden and (almost) every deal is winnable, FreeCell is a game of pure planning
-rather than luck.
+The patience game FreeCell: all 52 cards face up in eight columns, four free cells to
+hold cards, and four homes to build from ace to king. Nothing is hidden, so it is a game
+of planning.
 
-It fills a genuine gap in this repo: the only solitaire-family game present is
-Klondike, and FreeCell's mechanics — no stock/waste pile, open information, free
-cells, and multi-card "supermoves" — are distinct.
+The rules are as they were. The twelve deals, scores, hints, undo, restart, dragging,
+keyboard play, saving and the layout for phones are new.
 
-## Layout
+## Files
 
-```
-[free][free][free][free]        [♣][♦][♥][♠]   <- free cells / foundations
---------------------------------------------------
-  col0  col1  col2  col3  col4  col5  col6  col7  <- 8 tableau columns
-```
+| File | What it holds |
+|---|---|
+| `rules.js` | cards, dealing, moves, and the search for a way to win |
+| `deals.js` | the twelve deals, and how a random one is chosen |
+| `scores.js` | everything saved in the browser, checked as it is read |
+| `game.js` | the game in hand and its score |
+| `ui.js` | the cards on the page, menus, mouse, touch and keyboard |
 
-- **Tableau:** 8 columns. The deal puts 7 cards in columns 0–3 and 6 cards in
-  columns 4–7 (7·4 + 6·4 = 52). Only the bottom (last-dealt) card of each column
-  is directly playable, but valid descending, alternating-colour runs move
-  together (a supermove).
-- **Free cells:** 4 slots, each holding at most one card.
-- **Foundations:** 4 piles, one per suit, built up A→K.
+They are classic scripts loaded in that order, so the tests reach every name. `game.js`
+calls `refresh`, `showScreen` and `showBoard` in `ui.js`.
 
-## Rules
+## Mechanics
 
-- A card may move onto a tableau column if that column is **empty**, or if its
-  top card is **one rank higher and the opposite colour** (e.g. a red 6 onto a
-  black 7).
-- A card may move to a **free cell** only if the cell is empty.
-- A card may move to its **foundation** if it is the next rank up for its suit
-  (Ace first, then 2, 3, … up to King).
-- **Supermove:** although only one card physically moves at a time, a valid
-  descending/alternating run can be moved in one action. The number of cards
-  that can move at once is `(freeCells + 1) × 2^(emptyColumns)`; moving *onto* an
-  empty column reduces the empty-column count by one.
-- **Winning:** all 52 cards reach the foundations.
+**Positions.** A position is the columns, the cells and how many cards of each suit are
+home. `play` returns a new position, or null if the move is against the rules. `fault`
+says which rule, and the status line puts that into words.
 
-## Controls
+**Moves.** A move is `[from, to, count]`. The game keeps the list of moves, and the
+position is always what the rules make of that list. Undo, restart and loading a save
+each replay it. Moves made at one stroke, as by Auto, are undone at one stroke.
 
-FreeCell is mouse-driven:
+**Moving a run.** With `c` empty cells and `e` empty columns, `(c + 1) × 2^e` cards can
+move at once. A column being moved to does not count as empty.
 
-- **Click** a tableau column, free cell, or foundation to select the card (or
-  the longest valid run) there.
-- **Click** a destination to move it. An illegal move clears the selection.
-- **Double-click** any playable card to send it straight to its foundation if it
-  fits.
-- The **Auto** button (or pressing `A`) sweeps every card that can safely go to a
-  foundation — handy for finishing a solved board.
-- **New Game** deals a fresh, deterministic board.
+**Auto.** A card is safe to send home when both cards of the other colour one rank lower
+are home, as nothing can then need it to lie on. Aces and twos are always safe.
 
-## Scoring
+**Dealing.** Deals use Microsoft's numbered shuffle, so a number is the same game here as
+elsewhere. Random deals are drawn from 1 to 1,000,000, leaving out the eight that cannot
+be won. `findWay` tried every position it could reach in each of the eight and found no win.
 
-There is no points score; FreeCell is won or lost. The HUD tracks **Moves** and
-elapsed **Time**, and **Best** stores the fewest moves in which you have ever won
-(persisted to `localStorage` under `freecell-best`).
+**The twelve deals.** A throwaway script tried about 1,700 numbers with fewer free cells
+than the game gives. A deal's hardness is the fewest cells `findWay` could win it with,
+having ruled out one fewer. The game itself always has four.
 
-## Implementation notes
+| Deals | Cells needed |
+|---|---|
+| 1–2 | none |
+| 3–5 | 1 |
+| 6–8 | 2 |
+| 9–10 | 3 |
+| 11–12 | 4 |
 
-The game is a single classic (non-module) `game.js` script so its state
-(`tableau`, `free`, `found`, `moves`, `state`, …) and its rule functions
-(`dealGame`, `foundationAccepts`, `tableauAccepts`, `isSequence`, `maxMove`,
-`moveTableauToTableau`, `autoCollect`, `isWon`, …) are reachable as globals from
-the Playwright tests — the testing seam the other games in this repo use. Rules
-are implemented as small pure predicates so tests can build exact board states
-and assert outcomes with no timing or RNG dependence.
+**Hints.** `findWay` looks first at the positions that seem nearest to won. It ignores the
+order of the columns and cells, and sends safe cards home at once. It stops after 20,000
+positions, about a quarter of a second on a desktop. On 150 games in a row it found a way
+in all but five. The way it finds is kept while it is followed, so that one hint cannot
+undo the last.
 
-Deals use the well-known Microsoft FreeCell linear-congruential shuffle keyed by
-a game number, so `dealGame(n)` is fully reproducible and the same numbered deal
-always produces the same board. A random game number is chosen for a normal
-"New Game".
+**States.** `menu`, `playing` and `won`.
 
-Cards are plain objects `{ rank: 1–13, suit: 'C'|'D'|'H'|'S' }`; red suits are
-hearts and diamonds. The canvas renders the four zones with fanned tableau
-columns and hit-tests clicks against card rectangles.
+## Screen
+
+Every card and every empty place is a button, so the keyboard and screen readers can use
+them. Tab stops at one of them, and the arrows move between them. All sizes come from
+`--w`, the largest card width that fits. A long column closes up to stay on the board, and
+its labels shrink to match. A tall window spreads the cards out. In a short, wide one the
+figures and buttons move beside the cards.
+
+## Saves
+
+| Key | Value |
+|---|---|
+| `freecell-game` | the game in hand; see `game` in `game.js` |
+| `freecell-wins` | the fewest moves each of the twelve was won in, which also says which are open |
+| `freecell-best` | the fewest moves any game was won in, kept from the older version |
+| `freecell-scores` | the top five: `[{ name, score, deal }]`, with deal 0 for a random one |
+| `freecell-name` | the last name used |
+
+If the browser blocks storage they last as long as the page. Saved moves go through the
+rules again, so a damaged save cannot break the board. A top five score is kept the moment
+a game is won, under the last name used, and signing it changes the name. If another tab
+moves the game on, this one goes to the menu and reads it again.
+
+## Bugs fixed
+
+- A double click on a covered card sent home the card at the foot of its column instead.
+- Any key on the win screen, even `Shift` or `Tab`, dealt a new game.
+- **New Game** threw away a game in progress without asking, and closing the page lost it.
+- A random deal could be one of the few that cannot be won.
+- A move that was refused gave no reason, and a player with no moves left was not told.
+- `A` swept cards home even with `Ctrl` or `Cmd` held.
+- The game did not start when the browser blocked storage.
 
 ## Assumptions
 
-Ambiguous points were resolved to the simpler option and noted here, per the task
-guidance:
-
-- **Supermove** is offered (with the standard `(free+1)·2^empty` capacity) rather
-  than forcing the player to shuffle cards through free cells one at a time.
-- **Auto-collect** only moves a card up when it is safe (no lower card of the
-  opposite colour still needs it), plus always sends Aces and 2s.
-- **Best** is measured in fewest moves; time is shown but not ranked.
-- Only single-card moves to free cells / foundations; runs move only between
-  tableau columns.
-- The deal is deterministic per game number but the game-number picker is the
-  only randomness; there is no separate difficulty setting (all standard deals).
+1. **The name stays.** FreeCell is the common name of the patience game, as Klondike is.
+   Classic card games may stay unthemed, so only the names of the deals and the verses are
+   themed. The verses are from the King James Version, some shortened.
+2. **Each win is scored by itself**, not added over the twelve. One deal is a sitting.
+3. **An undo counts as a move**, so looking ahead pays.
+4. **Restarting is free, but hints stay charged.** Dealing again from the menu starts
+   clean.
+5. **Cards do not come back from home.** The old README said they could be picked up, but
+   the game never allowed it.
+6. **Time is not scored**, as before. It runs only while the game is in view.
+7. **Being stuck does not end the game.** Undo and Restart are there.

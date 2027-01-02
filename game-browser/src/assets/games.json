@@ -407,7 +407,7 @@
   {
     "id": "freecell",
     "name": "FreeCell",
-    "description": "Card solitaire game with strategic depth",
+    "description": "Plan ahead and bring every suit home through twelve deals, or any of a million more",
     "category": "Cards & Dice",
     "dir": "FreeCell",
     "path": "games/FreeCell/index.html",
