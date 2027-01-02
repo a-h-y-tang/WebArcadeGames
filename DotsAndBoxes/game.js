@@ -1,373 +1,278 @@
-// Dots and Boxes — deterministic human (Blue) vs computer (Red).
-// Core state and helpers are page-level globals so the Playwright suite can
-// drive and inspect the game via page.evaluate.
+// Dots and Boxes: the game being played, and the journey it belongs to. The rules
+// are in rules.js. What this file needs from the page it calls from ui.js and
+// draw.js: render(), animate(), stopMotion(), say(), showScreen() and hideOverlay().
 
-const SIZE = 4;              // boxes per side (4x4 = 16 boxes, 5x5 dots)
-const GAP = 90;             // pixels between adjacent dots
-const MARGIN = 45;         // border padding to the outer dots
-const HIT = 40;            // click hit-radius to the nearest edge midpoint
+const POINTS = { win: 100, field: 20, box: 5, help: -30, least: 50 };
+const HINT_SKILL = { playouts: 12 };
 
-const HUMAN = 1;   // blue
-const AI = 2;      // red
+// Times in ms: Red's pause before each line, and the pause before the result covers
+// the field.
+const pace = { reply: 550, result: 1200 };
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlaySub = document.getElementById('overlay-sub');
-const btnStart = document.getElementById('btn-start');
-const scoreBlueEl = document.getElementById('score-blue');
-const scoreRedEl = document.getElementById('score-red');
-const turnEl = document.getElementById('turn');
-
-const CLR = {
-    bg:        '#0d1117',
-    dot:       '#30363d',
-    edgeEmpty: '#1c2330',
-    blue:      '#38bdf8',
-    red:       '#f87171',
-    blueFill:  'rgba(56, 189, 248, 0.22)',
-    redFill:   'rgba(248, 113, 113, 0.22)',
-    hover:     '#e6edf3',
+const NAMES = { [BLUE]: 'Blue', [RED]: 'Red' };
+const SAYINGS = {
+    drawn: 'That line is already drawn. Choose another.',
+    again: 'You closed a box, so you go again.',
+    redAgain: 'Red closed a box, so it goes again…',
+    thinking: 'Red is thinking…',
+    yours: 'Your turn: draw a line between two dots.',
+    hint: 'The gold line is a good one.',
 };
 
-// --- State ---
-let hEdges;         // hEdges[r][c], r in 0..SIZE, c in 0..SIZE-1
-let vEdges;         // vEdges[r][c], r in 0..SIZE-1, c in 0..SIZE
-let boxes;          // boxes[r][c], r,c in 0..SIZE-1
-let currentPlayer;  // HUMAN or AI
-let state;          // 'idle' | 'playing' | 'over'
-let scores;         // { 1: blue, 2: red }
-let winner;         // 0 none/draw, 1 blue, 2 red
-let hover;          // { type, r, c } nearest edge under the pointer, or null
+let journey = null;    // { field, score, tries, helps, pos, ended }, or null
+let paused = true;     // a menu covers the field
+let result = null;     // how the last game ended, for the result screen
+let timer = 0;
 
-function makeGrid(rows, cols) {
-    return Array.from({ length: rows }, () => Array(cols).fill(0));
+const game = {
+    pair: false,       // two people are playing, not the journey
+    gap: 'tree',       // what is drawn where there is no box
+    board: FIELDS[0].board,
+    pos: newPosition(FIELDS[0].board),
+    state: 'idle',     // 'idle' | 'playing' | 'over'
+    past: [],          // the position before each turn, for undo
+    last: -1,          // the line last drawn
+    again: false,      // it closed a box, so the same side goes again
+    hint: -1,          // the line a hint suggests
+    notice: '',        // why a click was refused
+};
+
+/** Whether whoever is at the screen may draw now. */
+function yourTurn() {
+    return game.state === 'playing' && !paused && (game.pair || game.pos.turn === BLUE);
 }
 
-// --- Edge helpers ------------------------------------------------------
-function edgeInRange(type, r, c) {
-    if (type === 'h') return r >= 0 && r <= SIZE && c >= 0 && c < SIZE;
-    if (type === 'v') return r >= 0 && r < SIZE && c >= 0 && c <= SIZE;
-    return false;
+const isFresh = () => !game.pos.lines.some(Boolean);
+
+/** A line in words: the dot it starts from, and which way it goes. */
+function lineName(i) {
+    const { across, x, y } = game.board.lines[i];
+    return `dot row ${y + 1}, column ${x + 1}, going ${across ? 'right' : 'down'}`;
 }
 
-function edgeGet(type, r, c) {
-    return type === 'h' ? hEdges[r][c] : vEdges[r][c];
+// ---------------------------------------------------------------------------
+// Turns
+// ---------------------------------------------------------------------------
+
+/** Begins a game on the board in use from this position. */
+function startFrom(pos) {
+    result = null;
+    Object.assign(game, { state: 'playing', past: [] });
+    goTo(pos);
+    nextTurn();
 }
 
-function edgeSet(type, r, c, value) {
-    if (type === 'h') hEdges[r][c] = value;
-    else vEdges[r][c] = value;
+/** Puts a position on the field and drops everything that belonged to the old one. */
+function goTo(pos) {
+    clearTimeout(timer);
+    Object.assign(game, { pos, last: -1, again: false, hint: -1, notice: '' });
+    stopMotion();
 }
 
-function edgeDrawn(type, r, c) {
-    return edgeInRange(type, r, c) && edgeGet(type, r, c) !== 0;
-}
-
-// Number of drawn sides of box (r, c).
-function sidesOfBox(r, c) {
-    let n = 0;
-    if (hEdges[r][c]) n++;       // top
-    if (hEdges[r + 1][c]) n++;   // bottom
-    if (vEdges[r][c]) n++;       // left
-    if (vEdges[r][c + 1]) n++;   // right
-    return n;
-}
-
-// The boxes adjacent to an edge (0, 1, or 2 of them).
-function boxesTouching(type, r, c) {
-    const out = [];
-    if (type === 'h') {
-        if (r - 1 >= 0) out.push([r - 1, c]);      // box above
-        if (r < SIZE) out.push([r, c]);            // box below
-    } else {
-        if (c - 1 >= 0) out.push([r, c - 1]);      // box left
-        if (c < SIZE) out.push([r, c]);            // box right
-    }
-    return out;
-}
-
-function isBoardFull() {
-    return boxes.every((row) => row.every((v) => v !== 0));
-}
-
-// Draw one edge for the current player. Returns the number of boxes completed
-// (0, 1, or 2), or -1 for an illegal/duplicate move.
-function drawEdge(type, r, c) {
-    if (state === 'over') return -1;
-    if (!edgeInRange(type, r, c)) return -1;
-    if (edgeGet(type, r, c) !== 0) return -1;
-
-    const player = currentPlayer;
-    edgeSet(type, r, c, player);
-
-    let completed = 0;
-    for (const [br, bc] of boxesTouching(type, r, c)) {
-        if (boxes[br][bc] === 0 && sidesOfBox(br, bc) === 4) {
-            boxes[br][bc] = player;
-            scores[player]++;
-            completed++;
-        }
-    }
-
-    if (isBoardFull()) {
-        state = 'over';
-        winner = scores[1] > scores[2] ? 1 : scores[2] > scores[1] ? 2 : 0;
-    } else if (completed === 0) {
-        currentPlayer = player === HUMAN ? AI : HUMAN;
-    }
-    return completed;
-}
-
-// --- Deterministic computer opponent -----------------------------------
-// All undrawn edges, in a fixed order: horizontals row-major, then verticals.
-function availableEdges() {
-    const out = [];
-    for (let r = 0; r <= SIZE; r++)
-        for (let c = 0; c < SIZE; c++)
-            if (hEdges[r][c] === 0) out.push({ type: 'h', r, c });
-    for (let r = 0; r < SIZE; r++)
-        for (let c = 0; c <= SIZE; c++)
-            if (vEdges[r][c] === 0) out.push({ type: 'v', r, c });
-    return out;
-}
-
-// Highest side-count this edge would raise any adjacent box to.
-function resultingMaxSides(type, r, c) {
-    let max = 0;
-    for (const [br, bc] of boxesTouching(type, r, c)) {
-        if (boxes[br][bc] !== 0) continue;
-        const after = sidesOfBox(br, bc) + 1;
-        if (after > max) max = after;
-    }
-    return max;
-}
-
-// Deterministic heuristic: take a box > play safe > give the least.
-function chooseAiMove() {
-    const edges = availableEdges();
-    if (edges.length === 0) return null;
-
-    // 1. Complete a box if possible.
-    for (const e of edges) if (resultingMaxSides(e.type, e.r, e.c) === 4) return e;
-
-    // 2. Otherwise a safe edge that does not hand a box its third side.
-    for (const e of edges) if (resultingMaxSides(e.type, e.r, e.c) < 3) return e;
-
-    // 3. Everything left is unsafe — give away the first available edge.
-    return edges[0];
-}
-
-function aiTurn() {
-    if (state !== 'playing' || currentPlayer !== AI) return;
-    const move = chooseAiMove();
-    if (!move) return;
-    drawEdge(move.type, move.r, move.c);
-    updateHud();
-    draw();
-    if (state === 'over') {
-        endGame();
-    } else if (currentPlayer === AI) {
-        setTimeout(aiTurn, 400); // completed a box → chain another move
-    }
-}
-
-// --- Game flow ---------------------------------------------------------
-function startGame() {
-    hEdges = makeGrid(SIZE + 1, SIZE);
-    vEdges = makeGrid(SIZE, SIZE + 1);
-    boxes = makeGrid(SIZE, SIZE);
-    currentPlayer = HUMAN;
-    state = 'playing';
-    scores = { 1: 0, 2: 0 };
-    winner = 0;
-    hover = null;
-    overlay.classList.remove('visible');
-    updateHud();
-    draw();
-}
-
-function endGame() {
-    state = 'over';
-    if (winner === HUMAN) {
-        overlayTitle.textContent = 'You win!';
-        overlaySub.textContent = `You took ${scores[1]} boxes to ${scores[2]}.`;
-    } else if (winner === AI) {
-        overlayTitle.textContent = 'Computer wins';
-        overlaySub.textContent = `The computer took ${scores[2]} boxes to ${scores[1]}.`;
-    } else {
-        overlayTitle.textContent = "It's a draw!";
-        overlaySub.textContent = `Both sides took ${scores[1]} boxes.`;
-    }
-    btnStart.textContent = 'New Game';
-    overlay.classList.add('visible');
-}
-
-function updateHud() {
-    scoreBlueEl.textContent = scores[1];
-    scoreRedEl.textContent = scores[2];
-    if (state !== 'playing') return;
-    turnEl.textContent = currentPlayer === HUMAN ? 'Your turn' : 'CPU thinking…';
-}
-
-// Human commits one edge, then (if the turn passed) the computer replies.
-function humanMove(type, r, c) {
-    if (state !== 'playing' || currentPlayer !== HUMAN) return;
-    const completed = drawEdge(type, r, c);
-    if (completed === -1) return;
-    updateHud();
-    draw();
-    if (state === 'over') {
-        endGame();
+/** Someone at the screen chooses a line. */
+function choose(i) {
+    if (!yourTurn()) return;
+    if (!game.pos.lines[i]) {
+        drawLine(i);
         return;
     }
-    if (currentPlayer === AI) setTimeout(aiTurn, 400);
+    game.notice = SAYINGS.drawn;
+    say(game.notice);
+    render();
 }
 
-// --- Geometry ----------------------------------------------------------
-function dotX(c) { return MARGIN + c * GAP; }
-function dotY(r) { return MARGIN + r * GAP; }
-
-// Midpoint of an edge in canvas coordinates.
-function edgeMidpoint(type, r, c) {
-    if (type === 'h') return { x: dotX(c) + GAP / 2, y: dotY(r) };
-    return { x: dotX(c), y: dotY(r) + GAP / 2 };
+/** Draws a line for whoever's turn it is. */
+function drawLine(i) {
+    const { board, pos } = game;
+    const next = play(board, pos, i);
+    const closed = countOf(pos, 0) - countOf(next, 0);
+    game.past.push(pos);
+    goTo(next);
+    game.last = i;
+    game.again = closed > 0;
+    say(`${NAMES[pos.turn]}: ${lineName(i)}${closed ? `, closing ${plural(closed, 'box', 'boxes')}` : ''}. `
+        + `Blue has ${countOf(next, BLUE)}, red ${countOf(next, RED)}.`);
+    animate(i);
+    nextTurn();
 }
 
-// Nearest undrawn edge to a canvas point, within HIT pixels, or null.
-function nearestEdge(x, y) {
-    let best = null;
-    let bestDist = HIT;
-    for (const e of availableEdges()) {
-        const m = edgeMidpoint(e.type, e.r, e.c);
-        const d = Math.hypot(m.x - x, m.y - y);
-        if (d < bestDist) {
-            bestDist = d;
-            best = e;
-        }
-    }
-    return best;
-}
-
-// --- Rendering ---------------------------------------------------------
-function playerColor(v) {
-    return v === HUMAN ? CLR.blue : v === AI ? CLR.red : CLR.edgeEmpty;
-}
-
-function drawLine(type, r, c, color, width) {
-    const a = type === 'h'
-        ? { x: dotX(c), y: dotY(r) }
-        : { x: dotX(c), y: dotY(r) };
-    const b = type === 'h'
-        ? { x: dotX(c + 1), y: dotY(r) }
-        : { x: dotX(c), y: dotY(r + 1) };
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.lineWidth = width;
-    ctx.strokeStyle = color;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-}
-
-function draw() {
-    ctx.fillStyle = CLR.bg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Claimed box fills.
-    for (let r = 0; r < SIZE; r++) {
-        for (let c = 0; c < SIZE; c++) {
-            if (boxes[r][c] === 0) continue;
-            ctx.fillStyle = boxes[r][c] === HUMAN ? CLR.blueFill : CLR.redFill;
-            ctx.fillRect(dotX(c) + 4, dotY(r) + 4, GAP - 8, GAP - 8);
-            // Owner initial.
-            ctx.fillStyle = boxes[r][c] === HUMAN ? CLR.blue : CLR.red;
-            ctx.font = '600 22px Segoe UI, system-ui, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(
-                boxes[r][c] === HUMAN ? 'You' : 'CPU',
-                dotX(c) + GAP / 2,
-                dotY(r) + GAP / 2
-            );
-        }
-    }
-
-    // Undrawn edge tracks (faint).
-    for (let r = 0; r <= SIZE; r++)
-        for (let c = 0; c < SIZE; c++)
-            if (!hEdges[r][c]) drawLine('h', r, c, CLR.edgeEmpty, 4);
-    for (let r = 0; r < SIZE; r++)
-        for (let c = 0; c <= SIZE; c++)
-            if (!vEdges[r][c]) drawLine('v', r, c, CLR.edgeEmpty, 4);
-
-    // Hover preview.
-    if (state === 'playing' && currentPlayer === HUMAN && hover) {
-        drawLine(hover.type, hover.r, hover.c, CLR.hover, 6);
-    }
-
-    // Drawn edges (colored by owner).
-    for (let r = 0; r <= SIZE; r++)
-        for (let c = 0; c < SIZE; c++)
-            if (hEdges[r][c]) drawLine('h', r, c, playerColor(hEdges[r][c]), 6);
-    for (let r = 0; r < SIZE; r++)
-        for (let c = 0; c <= SIZE; c++)
-            if (vEdges[r][c]) drawLine('v', r, c, playerColor(vEdges[r][c]), 6);
-
-    // Dots on top.
-    ctx.fillStyle = CLR.dot;
-    for (let r = 0; r <= SIZE; r++) {
-        for (let c = 0; c <= SIZE; c++) {
-            ctx.beginPath();
-            ctx.arc(dotX(c), dotY(r), 5, 0, Math.PI * 2);
-            ctx.fill();
-        }
-    }
-}
-
-// --- Input -------------------------------------------------------------
-function pointerPos(e) {
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    return { x: (e.clientX - rect.left) * scaleX, y: (e.clientY - rect.top) * scaleY };
-}
-
-canvas.addEventListener('mousemove', (e) => {
-    if (state !== 'playing' || currentPlayer !== HUMAN) {
-        if (hover) { hover = null; draw(); }
+/** Saves the position, and lets Red draw if it is red's turn. */
+function nextTurn() {
+    if (isOver(game.pos)) {
+        finish(winnerOf(game.pos));
         return;
     }
-    const { x, y } = pointerPos(e);
-    const near = nearestEdge(x, y);
-    const changed =
-        (near && (!hover || near.type !== hover.type || near.r !== hover.r || near.c !== hover.c)) ||
-        (!near && hover);
-    hover = near;
-    if (changed) draw();
-});
+    if (game.pair) {
+        savePair(game.pos);
+    } else {
+        journey.pos = game.pos;
+        saveJourney(journey);
+    }
+    awaitRed();
+    render();
+}
 
-canvas.addEventListener('mouseleave', () => {
-    if (hover) { hover = null; draw(); }
-});
+/** Red draws after a pause, unless a menu is open. */
+function awaitRed() {
+    clearTimeout(timer);
+    if (game.pair || paused || game.state !== 'playing' || game.pos.turn !== RED) return;
+    timer = setTimeout(() => {
+        drawLine(bestLine(game.board, game.pos, FIELDS[journey.field - 1].skill));
+    }, game.again ? pace.reply / 2 : pace.reply); // a long run of boxes need not take long
+}
 
-canvas.addEventListener('click', (e) => {
-    if (state !== 'playing' || currentPlayer !== HUMAN) return;
-    const { x, y } = pointerPos(e);
-    const near = nearestEdge(x, y);
-    if (near) humanMove(near.type, near.r, near.c);
-});
+// ---------------------------------------------------------------------------
+// Help. It is free with two players, and costs points on the journey.
+// ---------------------------------------------------------------------------
 
-btnStart.addEventListener('click', startGame);
+function countHelp() {
+    if (!game.pair) journey.helps++;
+}
 
-// --- Init --------------------------------------------------------------
-hEdges = makeGrid(SIZE + 1, SIZE);
-vEdges = makeGrid(SIZE, SIZE + 1);
-boxes = makeGrid(SIZE, SIZE);
-currentPlayer = HUMAN;
-state = 'idle';
-scores = { 1: 0, 2: 0 };
-winner = 0;
-hover = null;
-draw();
+/**
+ * Which past position undo goes back to, or -1: the last one in which you could
+ * draw, or after a restart (an empty field with a past) the one it wiped.
+ */
+function undoPoint() {
+    if (game.pair || isFresh()) return game.past.length - 1;
+    return game.past.findLastIndex((pos) => pos.turn === BLUE);
+}
+
+const canUndo = () => game.state === 'playing' && !paused && undoPoint() >= 0;
+const canRestart = () => game.state === 'playing' && !paused && !isFresh();
+
+function undo() {
+    if (!canUndo()) return;
+    countHelp();
+    const at = undoPoint();
+    const pos = game.past[at];
+    game.past.length = at;
+    goTo(pos);
+    nextTurn();
+    say('Line taken back.');
+}
+
+function showHint() {
+    if (!yourTurn() || game.hint >= 0) return;
+    countHelp();
+    game.hint = bestLine(game.board, game.pos, HINT_SKILL);
+    game.notice = '';
+    say(`Hint: ${lineName(game.hint)}.`);
+    nextTurn(); // still yours: this only saves the cost
+}
+
+/** Back to the start of this field. It can be undone, so a slip of the finger is no loss. */
+function restart() {
+    if (!canRestart()) return;
+    countHelp();
+    game.past.push(game.pos);
+    goTo(newPosition(game.board));
+    nextTurn();
+    say('Started again.');
+}
+
+// ---------------------------------------------------------------------------
+// The journey, and the game for two
+// ---------------------------------------------------------------------------
+
+/** Points for a win: more for later fields and for each box you are ahead, fewer for each help. */
+function winPoints(field, ahead, helps) {
+    return Math.max(POINTS.least, POINTS.win + POINTS.field * field
+        + POINTS.box * ahead + POINTS.help * helps);
+}
+
+/** Puts a field, or with 0 the board for two, on the screen without starting it. */
+function showBoard(field, pos) {
+    const { board, gap = 'tree' } = field ? FIELDS[field - 1] : { board: PAIR_BOARD };
+    Object.assign(game, { pair: !field, board, gap, state: 'idle' });
+    cursor = -1; // it belonged to the last board
+    goTo(pos || newPosition(board));
+}
+
+function newJourney(field) {
+    journey = { field, score: 0, tries: TRIES, helps: 0 };
+    playField();
+}
+
+/** Opens the journey's field, taking up the saved position if there is one. */
+function playField() {
+    showBoard(journey.field, journey.pos);
+    hideOverlay();
+    startFrom(game.pos);
+}
+
+function playPair() {
+    showBoard(0, loadPair());
+    hideOverlay();
+    startFrom(game.pos);
+}
+
+/** The game is over. What that does to the journey is saved at once; the screen follows. */
+function finish(winner) {
+    game.state = 'over';
+    if (game.pair) {
+        result = { kind: 'pair', winner };
+        savePair(null);
+    } else {
+        finishField(winner === BLUE);
+    }
+    render();
+    timer = setTimeout(() => showScreen('result'), pace.result);
+}
+
+function finishField(won) {
+    const { field, helps } = journey;
+    result = { kind: won ? 'won' : 'lost', field, points: 0 };
+    if (won) {
+        result.points = winPoints(field, countOf(game.pos, BLUE) - countOf(game.pos, RED), helps);
+        journey.score += result.points;
+    } else {
+        journey.tries--;
+    }
+    Object.assign(result, { score: journey.score, tries: journey.tries });
+
+    const finished = won && field === FIELDS.length;
+    if (finished || !journey.tries) {
+        closeJourney(finished);
+    } else {
+        journey = { field: won ? field + 1 : field, score: journey.score, tries: journey.tries, helps: 0 };
+        reach(journey.field);
+        saveJourney(journey);
+    }
+}
+
+/** Ends the journey. Until its score is signed it stays saved, marked as ended. */
+function closeJourney(finished) {
+    const { field, score, tries } = journey;
+    result = { ...result, ended: true, finished, field, score, tries };
+    saveJourney({ field, score, tries, helps: 0, ended: true });
+    journey = null;
+}
+
+/** Ended by choice, from the menu. */
+function endJourney() {
+    showBoard(journey.field, journey.pos);
+    result = { kind: 'left' };
+    closeJourney(false);
+    showScreen('result');
+}
+
+/** Puts an ended journey in the list, if it belongs there, and forgets it. Returns its rank, or -1. */
+function signScore(name) {
+    const saved = loadJourney();
+    if (!saved || !saved.ended) return -1; // another tab has already signed it
+    const rank = addScore(name, result.score, result.field);
+    saveJourney(null);
+    return rank;
+}
+
+/** What the last visit left behind: a journey to go on with, or a score nobody signed. */
+function restoreJourney() {
+    const saved = loadJourney();
+    if (saved && saved.ended) {
+        addScore(store.get(NAME_KEY), saved.score, saved.field);
+        saveJourney(null);
+    } else {
+        journey = saved;
+    }
+}
