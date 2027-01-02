@@ -1000,8 +1000,8 @@
   },
   {
     "id": "river-raid",
-    "name": "River Raid",
-    "description": "Fly a winding river - shoot traffic, refuel and bomb the bridges",
+    "name": "Bread upon the Waters",
+    "description": "Row a boat of bread up twelve rivers of the Bible, feeding every hungry boat you meet",
     "category": "Action",
     "dir": "RiverRaid",
     "path": "games/RiverRaid/index.html",

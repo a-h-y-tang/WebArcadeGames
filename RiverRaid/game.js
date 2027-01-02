@@ -1,739 +1,420 @@
-/*
- * River Raid — a vertical scrolling river shooter.
- *
- * The world is one long river running "up" the screen. The jet sits at a fixed
- * screen row and the world scrolls past it, so every object lives at a world
- * position (worldY) and is drawn relative to how far the jet has flown
- * (distance). Everything the tests need is a plain global: the simulation is a
- * pure `step(dt)` over that state, and `draw()` never mutates anything.
- */
+// Bread upon the Waters: the rules. rivers.js holds the rivers, scores.js what the
+// browser remembers, draw.js the picture, and ui.js the menus and input.
+//
+// These are classic scripts, so the Playwright tests can reach every name here.
+// All motion is per second and goes through step(dt), so a test can play the
+// game without waiting for the clock.
+//
+// y grows up the river. The boat's own y is `distance`, and things are placed by
+// their middle.
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-var CANVAS_W = 480;
-var CANVAS_H = 600;
-var PLAYER_Y = CANVAS_H - 80;          // screen row the jet is pinned to
+const VIEW_W = 480;
+const MIN_VIEW_H = 480;
+const MAX_VIEW_H = 760;
+const BOAT_FOOT = 80;        // the boat's middle, above the bottom of the board
 
-var ROW_H = 20;                        // world units covered by one terrain row
-var MIN_RIVER_W = 130;
-var MAX_RIVER_W = 300;
-var BANK_MARGIN = 24;                  // land kept on each side of the canvas
-var START_ROWS = 10;                   // straight, wide run-in before the river bends
-var SECTION_ROWS = 45;                 // a bridge every this many rows
-var VIEW_AHEAD = CANVAS_H + 240;       // how far ahead of the jet we generate
+const ROW_H = 20;
+const START_ROWS = 10;       // straight water to begin on
+const GATE_ROWS = 45;        // rows from one gate to the next
+const CLEAR_ROWS = 2;        // rows either side of a gate with nothing on them
+const BANK_MARGIN = 24;
+const PAST_GATE = 90;        // past the last gate by this much, the river is done
+const ROCK_ROOM = 56;        // water left on one side of every rock
 
-var MAX_FUEL = 100;
-var FUEL_BURN = 6.5;                   // tank units per second
-var REFUEL_RATE = 70;                  // tank units per second over a depot
+const FULL = 100;
+const BURN = 6.5;            // strength a second
+const REST = 70;             // and what a resting place gives back a second
+const LOW = 25;
 
-var START_LIVES = 3;
-var BASE_SPEED = 105;                  // world units per second at normal throttle
-var SPEED_PER_SECTION = 9;
-var THROTTLE_FAST = 1.65;
-var THROTTLE_SLOW = 0.55;
-var PLAYER_VX = 210;                   // sideways pixels per second
-var MISSILE_SPEED = 430;
-var INVULN_TIME = 1.6;
-var CULL_BEHIND = 120;                 // world units behind the jet before culling
+const START_LIVES = 3;
+const MAX_LIVES = 5;
+const EXTRA_LIFE_EVERY = 4;
+const FAST = 1.65;
+const SLOW = 0.55;
+const STEER = 210;
+const LOAF_SPEED = 360;      // as seen from the boat, so a fast boat gains nothing
+const LOAF_RANGE = 420;
+const SAFE_TIME = 1.6;
+const SAFE_WATER = 160;      // cleared around the boat after a mishap
 
-var POINTS = { heli: 60, ship: 30, jet: 100, fuel: 80, bridge: 500 };
+const GATE_POINTS = 500;
+const RIVER_POINTS = 1000;
+const STRENGTH_POINTS = 5;
 
-var ENTITY_SIZES = {
-    heli: { w: 30, h: 18 },
-    ship: { w: 44, h: 16 },
-    jet: { w: 30, h: 16 },
-    fuel: { w: 22, h: 30 },
-    bridge: { w: 240, h: 26 },
+// speed: the slowest and the quickest they cross the river.
+const KINDS = {
+    raft: { w: 44, h: 18, points: 30, speed: [18, 34] },
+    reed: { w: 32, h: 20, points: 60, speed: [34, 62] },
+    swift: { w: 34, h: 20, points: 100, speed: [95, 135] },
+    rest: { w: 28, h: 34, points: 80, speed: [0, 0] },
+    rock: { w: 36, h: 26, points: 0, speed: [0, 0] },
+    gate: { w: 0, h: 24, points: GATE_POINTS, speed: [0, 0] }, // as wide as the river
 };
 
-var BEST_KEY = 'riverraid-best';
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const toward = (v, to, by) => v + clamp(to - v, -by, by);
+let random = Math.random; // the tests put a seeded one here
+const between = (lo, hi) => lo + random() * (hi - lo);
 
 // ---------------------------------------------------------------------------
 // State
 // ---------------------------------------------------------------------------
-var state = 'idle';                    // idle | running | paused | over
-var score = 0;
-var best = 0;
-var lives = START_LIVES;
-var fuel = MAX_FUEL;
-var section = 1;
-var distance = 0;
 
-var terrain = [];                      // [{ left, right, bridge }]
-var entities = [];
-var missiles = [];
-var blasts = [];                       // purely decorative explosion rings
+let state = 'idle'; // idle, playing, paused, cleared or over
+let won = false;
+let score = 0;
+let lives = START_LIVES;
+let level = 1;
+let best = loadBest();
+let reached = loadReached();
 
-var player = {
-    x: CANVAS_W / 2,
-    w: 26,
-    h: 30,
-    vx: 0,                             // -1 / 0 / 1 steering input
-    throttle: 0,                       // -1 / 0 / 1
-    invuln: 0,
-};
+let distance = 0;
+let strength = FULL;
+let gatesPassed = 0;
+let restBonus = 0;           // what the last river paid for strength left
+let resting = false;
+let clock = 0;               // seconds of play, for the picture
+let viewH = 600;             // how much of the river the board shows; see fitBoard()
 
-// terrain generator cursor
-var nextRow = 0;
-var genLeft = 0;
-var genWidth = 0;
-var targetLeft = 0;
-var targetWidth = 0;
-var holdRows = 0;
+const rows = [];             // { left, right }, one for each ROW_H of river
+const things = [];           // { type, x, y, w, h, vx, open }
+const effects = [];          // things only to look at: { kind, x, y, age, ... }
+let loaf = null;             // { x, y }, y being its middle
+const boat = { x: VIEW_W / 2, w: 22, h: 32, safe: 0 }; // a little less than is drawn, to be fair
+const keys = { left: false, right: false, up: false, down: false, throw: false };
 
-var canvas = document.getElementById('canvas');
-var ctx = canvas ? canvas.getContext('2d') : null;
+const river = () => RIVERS[level - 1];
+const lastGateY = () => (river().gates * GATE_ROWS + 0.5) * ROW_H;
+const boatSpeed = () => river().speed * (keys.up === keys.down ? 1 : keys.up ? FAST : SLOW);
 
 // ---------------------------------------------------------------------------
-// Helpers
+// The river
 // ---------------------------------------------------------------------------
-function randRange(lo, hi) {
-    return lo + Math.random() * (hi - lo);
-}
 
-function clamp(v, lo, hi) {
-    return v < lo ? lo : v > hi ? hi : v;
-}
+// Where the river maker is, and what it is making for.
+const maker = { left: 0, width: 0, toLeft: 0, toWidth: 0, hold: 0, quiet: 0, restIn: 0 };
 
-function moveToward(value, target, maxStep) {
-    var delta = target - value;
-    if (Math.abs(delta) <= maxStep) return target;
-    return value + (delta > 0 ? maxStep : -maxStep);
-}
+const restSoon = () => Math.round(between(0.6, 1) * river().rest);
 
-function isBridgeRow(row) {
-    return row > 0 && row % SECTION_ROWS === 0;
-}
-
-function sectionForRow(row) {
-    return Math.floor(row / SECTION_ROWS) + 1;
-}
-
-function screenYFor(worldY) {
-    return PLAYER_Y - (worldY - distance);
-}
-
-// ---------------------------------------------------------------------------
-// Terrain
-// ---------------------------------------------------------------------------
-function resetTerrain() {
-    terrain = [];
-    nextRow = 0;
-    genWidth = 240;
-    genLeft = (CANVAS_W - genWidth) / 2;
-    targetWidth = genWidth;
-    targetLeft = genLeft;
-    holdRows = START_ROWS;
-}
-
-function pickNewCourse() {
-    targetWidth = randRange(MIN_RIVER_W, MAX_RIVER_W);
-    targetLeft = randRange(BANK_MARGIN, CANVAS_W - BANK_MARGIN - targetWidth);
-    holdRows = Math.round(randRange(6, 16));
-}
-
-function generateRow() {
-    var row = nextRow;
-
-    if (row >= START_ROWS) {
-        if (holdRows <= 0) pickNewCourse();
-        holdRows--;
-        genWidth = moveToward(genWidth, targetWidth, 5);
-        genLeft = moveToward(genLeft, targetLeft, 6);
+function addThing(type, x, y) {
+    const { w, h, speed } = KINDS[type];
+    const vx = speed[1] ? between(...speed) * (random() < 0.5 ? -1 : 1) : 0;
+    const thing = { type, x, y, w, h, vx, open: false };
+    if (type === 'gate') {
+        const b = riverAt(y);
+        thing.w = b.right - b.left + 8;
+        thing.x = (b.left + b.right) / 2;
     }
-
-    genWidth = clamp(genWidth, MIN_RIVER_W, MAX_RIVER_W);
-    genLeft = clamp(genLeft, BANK_MARGIN, CANVAS_W - BANK_MARGIN - genWidth);
-
-    var left = genLeft;
-    var right = genLeft + genWidth;
-    terrain.push({ left: left, right: right, bridge: isBridgeRow(row) });
-    nextRow++;
-
-    // The idle attract screen still needs banks to draw, but the river should
-    // be empty until a run starts (startGame regenerates the course anyway).
-    if (state === 'idle') return;
-
-    var centreY = (row + 0.5) * ROW_H;
-    if (isBridgeRow(row)) {
-        var bridge = spawnEntity('bridge', (left + right) / 2, centreY);
-        bridge.w = right - left + 8;
-    } else {
-        maybeSpawnTraffic(row, left, right, centreY);
-    }
+    things.push(thing);
+    return thing;
 }
 
-function maybeSpawnTraffic(row, left, right, centreY) {
-    // keep the run-in and the approach to each bridge clear
-    if (row < START_ROWS + 4) return;
-    for (var d = -2; d <= 2; d++) {
-        if (isBridgeRow(row + d)) return;
-    }
-
-    var sec = sectionForRow(row);
-    if (Math.random() > 0.10 + Math.min(0.10, sec * 0.012)) return;
-
-    var roll = Math.random();
-    var type;
-    if (roll < 0.32) type = 'fuel';
-    else if (roll < 0.60) type = 'heli';
-    else if (roll < 0.85 || sec < 3) type = 'ship';
-    else type = 'jet';
-
-    var size = ENTITY_SIZES[type];
-    var lo = left + size.w / 2 + 4;
-    var hi = right - size.w / 2 - 4;
-    if (hi <= lo) return;
-
-    spawnEntity(type, randRange(lo, hi), centreY);
+function pickKind() {
+    const { swift, rocks } = river();
+    const roll = random();
+    if (roll < rocks) return 'rock';
+    if (roll < rocks + swift) return 'swift';
+    return random() < 0.5 ? 'raft' : 'reed';
 }
 
-function ensureTerrain(uptoWorldY) {
-    var guard = 0;
-    while (nextRow * ROW_H < uptoWorldY && guard++ < 5000) generateRow();
+/** A random place for something this wide, touching neither bank. */
+function placeFor(type, { left, right }) {
+    const half = KINDS[type].w / 2;
+    const x = between(left + half + 4, right - half - 4);
+    if (type !== 'rock') return x;
+    // Enough water to row through on the wider side.
+    return x < (left + right) / 2
+        ? Math.min(x, right - ROCK_ROOM - half)
+        : Math.max(x, left + ROCK_ROOM + half);
 }
 
-/** River edges at a world position, interpolated between row centres. */
-function riverBoundsAt(worldY) {
-    ensureTerrain(worldY + ROW_H * 3);
-    var f = worldY / ROW_H - 0.5;
-    var i = Math.floor(f);
-    var t = f - i;
-    if (i < 0) { i = 0; t = 0; }
-    var a = terrain[i] || terrain[terrain.length - 1];
-    var b = terrain[i + 1] || a;
-    return {
-        left: a.left + (b.left - a.left) * t,
-        right: a.right + (b.right - a.right) * t,
-    };
-}
-
-// ---------------------------------------------------------------------------
-// Entities
-// ---------------------------------------------------------------------------
-function spawnEntity(type, x, worldY) {
-    var size = ENTITY_SIZES[type] || { w: 24, h: 20 };
-    var entity = {
-        type: type,
-        x: x,
-        worldY: worldY,
-        w: size.w,
-        h: size.h,
-        vx: 0,
-        dead: false,
-    };
-
-    if (type === 'heli') entity.vx = randRange(34, 62) * (Math.random() < 0.5 ? -1 : 1);
-    else if (type === 'ship') entity.vx = randRange(18, 34) * (Math.random() < 0.5 ? -1 : 1);
-    else if (type === 'jet') entity.vx = randRange(95, 135) * (Math.random() < 0.5 ? -1 : 1);
-
-    entities.push(entity);
-    return entity;
-}
-
-function updateEntities(dt) {
-    for (var i = entities.length - 1; i >= 0; i--) {
-        var e = entities[i];
-
-        if (e.worldY < distance - CULL_BEHIND) {
-            entities.splice(i, 1);
-            continue;
+function makeRow() {
+    const { width, traffic, gates } = river();
+    const n = rows.length;
+    if (n >= START_ROWS) {
+        if (maker.hold <= 0) {
+            maker.toWidth = between(...width);
+            maker.toLeft = between(BANK_MARGIN, VIEW_W - BANK_MARGIN - maker.toWidth);
+            maker.hold = Math.round(between(6, 16));
         }
-
-        if (e.vx === 0) continue;
-
-        var b = riverBoundsAt(e.worldY);
-        if (b.right - b.left <= e.w) {
-            e.x = (b.left + b.right) / 2;
-            continue;
-        }
-
-        e.x += e.vx * dt;
-        if (e.x - e.w / 2 < b.left) {
-            e.x = b.left + e.w / 2;
-            e.vx = Math.abs(e.vx);
-        } else if (e.x + e.w / 2 > b.right) {
-            e.x = b.right - e.w / 2;
-            e.vx = -Math.abs(e.vx);
-        }
+        maker.hold -= 1;
+        maker.width = toward(maker.width, maker.toWidth, 5);
+        maker.left = clamp(toward(maker.left, maker.toLeft, 6), BANK_MARGIN, VIEW_W - BANK_MARGIN - maker.width);
     }
+    const row = { left: maker.left, right: maker.left + maker.width };
+    rows.push(row);
+
+    const y = (n + 0.5) * ROW_H;
+    const gate = Math.round(n / GATE_ROWS); // the nearest one
+    const off = Math.abs(n - gate * GATE_ROWS);
+    maker.quiet -= 1;
+    maker.restIn -= 1;
+    if (gate > gates || n < START_ROWS + 4) return;
+    if (gate > 0 && off === 0) addThing('gate', 0, y);
+    if ((gate > 0 && off <= CLEAR_ROWS) || n > gates * GATE_ROWS || maker.quiet > 0) return;
+
+    let type = null;
+    if (maker.restIn <= 0) {
+        type = 'rest';
+        maker.restIn = restSoon();
+    } else if (random() < traffic) {
+        type = pickKind();
+    }
+    if (!type) return;
+    addThing(type, placeFor(type, row), y);
+    maker.quiet = type === 'rock' ? 4 : 2; // rows until the next, so nothing overlaps
+}
+
+function makeRiver(y) {
+    while (rows.length * ROW_H < y) makeRow();
+}
+
+/** Both banks at a height, blended between the middles of two rows. */
+function riverAt(y) {
+    const at = Math.max(0, y / ROW_H - 0.5);
+    const i = Math.min(Math.floor(at), rows.length - 1);
+    const a = rows[i];
+    const b = rows[i + 1] || a;
+    const t = at - i;
+    return { left: a.left + (b.left - a.left) * t, right: a.right + (b.right - a.right) * t };
+}
+
+/** Enough river for the tallest board, whatever the board is now. */
+const makeAhead = () => makeRiver(distance + MAX_VIEW_H + 100);
+
+function midRiver() {
+    const b = riverAt(distance);
+    return (b.left + b.right) / 2;
 }
 
 // ---------------------------------------------------------------------------
-// Player controls
+// The course of a game
 // ---------------------------------------------------------------------------
-function movePlayer(dir) {
-    player.vx = dir < 0 ? -1 : dir > 0 ? 1 : 0;
+
+/** Points gained, floating up from where they were. */
+function award(points, x, y) {
+    score += points;
+    effects.push({ kind: 'text', text: `+${points}`, x, y, age: 0, life: 1 });
 }
 
-function setThrottle(value) {
-    player.throttle = value < 0 ? -1 : value > 0 ? 1 : 0;
+function loadRiver(n) {
+    level = clamp(n, 1, RIVERS.length);
+    rows.length = things.length = effects.length = 0;
+    const width = river().width[1] * 0.9;
+    const left = (VIEW_W - width) / 2;
+    Object.assign(maker, { left, width, toLeft: left, toWidth: width, hold: 0, quiet: 0, restIn: restSoon() });
+    distance = 0;
+    strength = FULL;
+    gatesPassed = 0;
+    resting = false;
+    loaf = null;
+    makeAhead();
+    boat.x = midRiver();
+    boat.safe = 0;
 }
 
-function setPlayerX(x) {
-    player.x = clamp(x, player.w / 2, CANVAS_W - player.w / 2);
-}
-
-function currentSpeed() {
-    var base = BASE_SPEED + (section - 1) * SPEED_PER_SECTION;
-    var mult = player.throttle > 0 ? THROTTLE_FAST : player.throttle < 0 ? THROTTLE_SLOW : 1;
-    return base * mult;
-}
-
-function fire() {
-    if (state !== 'running') return false;
-    if (missiles.length > 0) return false;
-    missiles.push({ x: player.x, worldY: distance + player.h / 2, w: 4, h: 14 });
-    return true;
-}
-
-// ---------------------------------------------------------------------------
-// Simulation
-// ---------------------------------------------------------------------------
-function overlapsPlayer(e) {
-    return Math.abs(e.worldY - distance) < (e.h + player.h) / 2
-        && Math.abs(e.x - player.x) < (e.w + player.w) / 2;
-}
-
-function hits(missile, e) {
-    return Math.abs(missile.worldY - e.worldY) < (missile.h + e.h) / 2
-        && Math.abs(missile.x - e.x) < (missile.w + e.w) / 2;
-}
-
-function addBlast(x, worldY, size) {
-    blasts.push({ x: x, worldY: worldY, size: size, life: 0.45, max: 0.45 });
-}
-
-function destroy(e) {
-    var index = entities.indexOf(e);
-    if (index >= 0) entities.splice(index, 1);
-    score += POINTS[e.type] || 0;
-    addBlast(e.x, e.worldY, Math.max(e.w, e.h) * (e.type === 'bridge' ? 0.5 : 0.9));
-    if (e.type === 'bridge') section++;
-}
-
-/** Decorative only, so it ages on the render clock rather than inside step(). */
-function ageBlasts(dt) {
-    for (var i = blasts.length - 1; i >= 0; i--) {
-        blasts[i].life -= dt;
-        if (blasts[i].life <= 0) blasts.splice(i, 1);
-    }
-}
-
-function updateMissiles(dt) {
-    for (var i = missiles.length - 1; i >= 0; i--) {
-        var m = missiles[i];
-        m.worldY += MISSILE_SPEED * dt;
-
-        var hitSomething = false;
-        for (var j = 0; j < entities.length; j++) {
-            if (hits(m, entities[j])) {
-                destroy(entities[j]);
-                hitSomething = true;
-                break;
-            }
-        }
-        if (hitSomething) {
-            missiles.splice(i, 1);
-            continue;
-        }
-
-        if (m.worldY > distance + PLAYER_Y + 20) {
-            missiles.splice(i, 1);
-            continue;
-        }
-
-        var b = riverBoundsAt(m.worldY);
-        if (m.x < b.left || m.x > b.right) missiles.splice(i, 1);
-    }
-}
-
-function resolvePlayer(dt) {
-    var refuelling = false;
-
-    for (var i = entities.length - 1; i >= 0; i--) {
-        var e = entities[i];
-        if (!overlapsPlayer(e)) continue;
-
-        if (e.type === 'fuel') {
-            refuelling = true;
-        } else if (player.invuln <= 0) {
-            crash();
-            return;
-        }
-    }
-
-    if (player.invuln <= 0) {
-        var b = riverBoundsAt(distance);
-        if (player.x - player.w / 2 < b.left || player.x + player.w / 2 > b.right) {
-            crash();
-            return;
-        }
-    }
-
-    // burn first, then top up, so sitting on a depot fills the tank exactly
-    fuel -= FUEL_BURN * dt;
-    if (refuelling) fuel = Math.min(MAX_FUEL, fuel + REFUEL_RATE * dt);
-    if (fuel <= 0) {
-        fuel = 0;
-        crash();
-    }
-}
-
-function crash() {
-    missiles.length = 0;
-    addBlast(player.x, distance, 34);
-    lives--;
-
-    if (lives <= 0) {
-        lives = 0;
-        updateHud();
-        endGame();
-        return;
-    }
-
-    fuel = MAX_FUEL;
-    var b = riverBoundsAt(distance);
-    player.x = (b.left + b.right) / 2;
-    player.vx = 0;
-    player.throttle = 0;
-    player.invuln = INVULN_TIME;
-
-    // clear the traffic right around the jet so the respawn is survivable
-    for (var i = entities.length - 1; i >= 0; i--) {
-        var e = entities[i];
-        if (e.type !== 'bridge' && Math.abs(e.worldY - distance) < 160) entities.splice(i, 1);
-    }
-
-    syncKeys();   // keys still held should take effect again immediately
-    updateHud();
-}
-
-function step(dt) {
-    if (state !== 'running') return;
-    if (dt > 0.05) dt = 0.05;
-
-    distance += currentSpeed() * dt;
-    setPlayerX(player.x + player.vx * PLAYER_VX * dt);
-    if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
-
-    ensureTerrain(distance + VIEW_AHEAD);
-    updateEntities(dt);
-    updateMissiles(dt);
-    resolvePlayer(dt);
-    updateHud();
-}
-
-// ---------------------------------------------------------------------------
-// Game flow
-// ---------------------------------------------------------------------------
-function loadBest() {
-    try {
-        best = parseInt(window.localStorage.getItem(BEST_KEY), 10) || 0;
-    } catch (err) {
-        best = 0;
-    }
-}
-
-function saveBest() {
-    try {
-        window.localStorage.setItem(BEST_KEY, String(best));
-    } catch (err) {
-        /* storage unavailable — best simply will not persist */
-    }
-}
-
-function startGame() {
+function startGame(n = 1) {
     score = 0;
     lives = START_LIVES;
-    fuel = MAX_FUEL;
-    section = 1;
-    distance = 0;
-    entities = [];
-    missiles = [];
-    blasts = [];
-    resetTerrain();
+    won = false;
+    enterRiver(n);
+}
 
-    player.vx = 0;
-    player.throttle = 0;
-    player.invuln = 0;
-
-    // running before generating: traffic only spawns for a live run, so the very
-    // first game must not be flown down an empty river
-    state = 'running';
-    ensureTerrain(VIEW_AHEAD);
-    var b = riverBoundsAt(0);
-    player.x = (b.left + b.right) / 2;
-
-    hideOverlay();
+function enterRiver(n) {
+    loadRiver(n);
+    state = 'playing';
     updateHud();
+    hideOverlay();
+}
+
+function nextRiver() {
+    if (state === 'cleared') enterRiver(level + 1);
+}
+
+function pauseGame() {
+    if (state !== 'playing') return;
+    state = 'paused';
+    showScreen('paused');
+}
+
+function resumeGame() {
+    if (state !== 'paused') return;
+    state = 'playing';
+    hideOverlay();
+}
+
+function keepBest() {
+    if (score > best) {
+        best = score;
+        store.set(BEST_KEY, best);
+    }
 }
 
 function endGame() {
     state = 'over';
-    if (score > best) {
-        best = score;
-        saveBest();
-    }
+    keepBest();
     updateHud();
-    showOverlay('MISSION OVER', 'Score ' + score + '  ·  Section ' + section, 'Play Again');
+    showScreen(won ? 'won' : 'over');
 }
 
-function togglePause() {
-    if (state === 'running') {
-        state = 'paused';
-        showOverlay('PAUSED', '', 'Resume');
-    } else if (state === 'paused') {
-        state = 'running';
-        hideOverlay();
+function clearRiver() {
+    restBonus = Math.floor(strength) * STRENGTH_POINTS;
+    score += RIVER_POINTS + restBonus;
+    if (level === RIVERS.length) {
+        won = true;
+        endGame();
+        return;
+    }
+    if (level + 1 > reached) {
+        reached = level + 1;
+        store.set(REACHED_KEY, reached);
+    }
+    if (level % EXTRA_LIFE_EVERY === 0) lives = Math.min(MAX_LIVES, lives + 1);
+    state = 'cleared';
+    keepBest();
+    updateHud();
+    showScreen('cleared');
+}
+
+/** A mishap: a life gone, and the boat back in the middle with the way clear. */
+function crash() {
+    effects.push({ kind: 'splash', x: boat.x, y: distance, age: 0, life: 0.7 });
+    loaf = null;
+    lives -= 1;
+    if (lives <= 0) {
+        endGame();
+        return;
+    }
+    strength = FULL;
+    boat.x = midRiver();
+    boat.safe = SAFE_TIME;
+    for (let i = things.length - 1; i >= 0; i--) {
+        if (things[i].type !== 'gate' && Math.abs(things[i].y - distance) < SAFE_WATER) things.splice(i, 1);
     }
 }
 
 // ---------------------------------------------------------------------------
-// HUD & overlay
+// Bread
 // ---------------------------------------------------------------------------
-var elScore = document.getElementById('score');
-var elSection = document.getElementById('section');
-var elLives = document.getElementById('lives');
-var elFuel = document.getElementById('fuel');
-var elFuelBar = document.getElementById('fuel-bar');
-var elBest = document.getElementById('best');
-var elOverlay = document.getElementById('overlay');
-var elOverlayTitle = document.getElementById('overlay-title');
-var elOverlayScore = document.getElementById('overlay-score');
-var elOverlaySub = document.getElementById('overlay-sub');
-var elStart = document.getElementById('btn-start');
 
-function updateHud() {
-    var pct = Math.round((fuel / MAX_FUEL) * 100);
-    if (elScore) elScore.textContent = String(score);
-    if (elSection) elSection.textContent = String(section);
-    if (elLives) elLives.textContent = String(lives);
-    if (elFuel) elFuel.textContent = pct + '%';
-    if (elBest) elBest.textContent = String(best);
-    if (elFuelBar) {
-        elFuelBar.style.width = pct + '%';
-        elFuelBar.className = 'fuel-bar' + (pct <= 25 ? ' low' : '');
+function throwLoaf() {
+    if (state !== 'playing' || loaf) return false;
+    loaf = { x: boat.x, y: distance + boat.h / 2 };
+    return true;
+}
+
+function openGate(gate) {
+    gate.open = true;
+    gatesPassed += 1;
+}
+
+function feed(thing) {
+    award(KINDS[thing.type].points, thing.x, thing.y);
+    if (thing.type === 'gate') {
+        openGate(thing);
+        return;
+    }
+    things.splice(things.indexOf(thing), 1);
+    const b = riverAt(thing.y);
+    const side = thing.x < (b.left + b.right) / 2 ? -1 : 1;
+    effects.push({ kind: 'fed', type: thing.type, x: thing.x, y: thing.y, side, age: 0, life: 1.1 });
+}
+
+const LOAF_HALF = 7;
+
+function updateLoaf(dt) {
+    if (!loaf) return;
+    const from = loaf.y;
+    loaf.y += (boatSpeed() + LOAF_SPEED) * dt;
+    // Everything it passed over in this step, of which it lands on the nearest.
+    const hit = things
+        .filter((o) => !o.open && Math.abs(o.x - loaf.x) < o.w / 2 + LOAF_HALF
+            && loaf.y + LOAF_HALF > o.y - o.h / 2 && from - LOAF_HALF < o.y + o.h / 2)
+        .sort((a, b) => a.y - b.y)[0];
+    if (hit) {
+        if (KINDS[hit.type].points) feed(hit);
+        else effects.push({ kind: 'plop', x: loaf.x, y: hit.y - hit.h / 2, age: 0, life: 0.5 });
+        loaf = null;
+        return;
+    }
+    const b = riverAt(loaf.y);
+    if (loaf.y - distance >= LOAF_RANGE || loaf.x < b.left || loaf.x > b.right) {
+        effects.push({ kind: 'plop', x: loaf.x, y: loaf.y, age: 0, life: 0.5 });
+        loaf = null;
     }
 }
 
-function showOverlay(title, scoreLine, buttonText) {
-    if (!elOverlay) return;
-    elOverlayTitle.textContent = title;
-    elOverlayScore.textContent = scoreLine;
-    elOverlaySub.textContent = buttonText === 'Resume'
-        ? 'Press P to resume'
-        : 'Press Space or click to fly again';
-    elStart.textContent = buttonText;
-    elOverlay.classList.add('visible');
-}
-
-function hideOverlay() {
-    if (elOverlay) elOverlay.classList.remove('visible');
-}
-
 // ---------------------------------------------------------------------------
-// Rendering
+// A step
 // ---------------------------------------------------------------------------
-function draw() {
-    if (!ctx) return;
 
-    ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-
-    // land
-    ctx.fillStyle = '#123021';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    // water: sample the banks down the screen
-    var STEP = 6;
-    ctx.beginPath();
-    var first = true;
-    for (var y = -STEP; y <= CANVAS_H + STEP; y += STEP) {
-        var worldY = distance + (PLAYER_Y - y);
-        var b = riverBoundsAt(Math.max(0, worldY));
-        if (first) { ctx.moveTo(b.left, y); first = false; } else { ctx.lineTo(b.left, y); }
+function updateThings(dt) {
+    for (let i = things.length - 1; i >= 0; i--) {
+        const o = things[i];
+        if (o.y < distance - BOAT_FOOT - 60) {
+            things.splice(i, 1);
+        } else if (o.vx) {
+            const b = riverAt(o.y);
+            o.x += o.vx * dt;
+            if (o.x - o.w / 2 < b.left) {
+                o.x = b.left + o.w / 2;
+                o.vx = Math.abs(o.vx);
+            } else if (o.x + o.w / 2 > b.right) {
+                o.x = b.right - o.w / 2;
+                o.vx = -Math.abs(o.vx);
+            }
+        }
     }
-    for (var y2 = CANVAS_H + STEP; y2 >= -STEP; y2 -= STEP) {
-        var worldY2 = distance + (PLAYER_Y - y2);
-        var b2 = riverBoundsAt(Math.max(0, worldY2));
-        ctx.lineTo(b2.right, y2);
+}
+
+const touching = (o) => !o.open
+    && Math.abs(o.y - distance) < (o.h + boat.h) / 2
+    && Math.abs(o.x - boat.x) < (o.w + boat.w) / 2;
+
+/** What the boat has run into. True if it cost a life. */
+function meetThings() {
+    const met = things.filter(touching);
+    resting = met.some((o) => o.type === 'rest');
+    let mishap = met.some((o) => o.type !== 'rest');
+    met.filter((o) => o.type === 'gate').forEach(openGate); // broken through, unpaid
+    const b = riverAt(distance);
+    if (boat.x - boat.w / 2 < b.left || boat.x + boat.w / 2 > b.right) mishap = true;
+    if (!mishap || boat.safe > 0) return false;
+    crash();
+    return true;
+}
+
+function updateEffects(dt) {
+    for (let i = effects.length - 1; i >= 0; i--) {
+        effects[i].age += dt;
+        if (effects[i].age >= effects[i].life) effects.splice(i, 1);
     }
-    ctx.closePath();
-    var water = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-    water.addColorStop(0, '#123f6b');
-    water.addColorStop(1, '#1b5c96');
-    ctx.fillStyle = water;
-    ctx.fill();
-    ctx.strokeStyle = '#2f7d4a';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    for (var i = 0; i < entities.length; i++) drawEntity(entities[i]);
-    for (var j = 0; j < missiles.length; j++) drawMissile(missiles[j]);
-    if (state !== 'idle') drawPlayer();
-    for (var k = 0; k < blasts.length; k++) drawBlast(blasts[k]);
 }
 
-function drawBlast(b) {
-    var t = 1 - b.life / b.max;
-    var y = screenYFor(b.worldY);
-    ctx.save();
-    ctx.fillStyle = '#f97316';
-    ctx.globalAlpha = 1 - t;
-    ctx.beginPath();
-    ctx.arc(b.x, y, b.size * (0.35 + 0.55 * t), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fde047';
-    ctx.beginPath();
-    ctx.arc(b.x, y, b.size * 0.45 * (1 - t), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = (1 - t) * 0.8;
-    ctx.strokeStyle = '#fef3c7';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(b.x, y, b.size * (0.5 + 0.7 * t), 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-}
+function step(dt) {
+    if (state !== 'playing') return;
+    dt = Math.min(dt, 0.05); // a long gap must not carry the boat through anything
+    clock += dt;
 
-function drawEntity(e) {
-    var y = screenYFor(e.worldY);
-    if (y < -60 || y > CANVAS_H + 60) return;
+    distance += boatSpeed() * dt;
+    const steer = (keys.right ? STEER : 0) - (keys.left ? STEER : 0);
+    boat.x = clamp(boat.x + (steer + river().current) * dt, boat.w / 2, VIEW_W - boat.w / 2);
+    boat.safe = Math.max(0, boat.safe - dt);
 
-    ctx.save();
-    ctx.translate(e.x, y);
+    makeAhead();
+    updateEffects(dt);
+    updateThings(dt);
+    if (keys.throw) throwLoaf();
+    updateLoaf(dt);
 
-    if (e.type === 'bridge') {
-        ctx.fillStyle = '#b07a3c';
-        ctx.fillRect(-e.w / 2, -e.h / 2, e.w, e.h);
-        ctx.fillStyle = '#8a5c28';
-        for (var x = -e.w / 2 + 6; x < e.w / 2; x += 16) ctx.fillRect(x, -e.h / 2, 4, e.h);
-    } else if (e.type === 'fuel') {
-        ctx.fillStyle = '#f43f5e';
-        ctx.fillRect(-e.w / 2, -e.h / 2, e.w, e.h);
-        ctx.fillStyle = '#fde68a';
-        ctx.font = 'bold 14px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('F', 0, 1);
-    } else if (e.type === 'ship') {
-        ctx.fillStyle = '#cbd5e1';
-        ctx.beginPath();
-        ctx.moveTo(-e.w / 2, -e.h / 2);
-        ctx.lineTo(e.w / 2, -e.h / 2);
-        ctx.lineTo(e.w / 2 - 8, e.h / 2);
-        ctx.lineTo(-e.w / 2 + 8, e.h / 2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#64748b';
-        ctx.fillRect(-6, -e.h / 2 - 6, 12, 6);
-    } else if (e.type === 'heli') {
-        ctx.fillStyle = '#fbbf24';
-        ctx.fillRect(-e.w / 2 + 4, -e.h / 2 + 3, e.w - 8, e.h - 6);
-        ctx.strokeStyle = '#fde68a';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(-e.w / 2, -e.h / 2);
-        ctx.lineTo(e.w / 2, -e.h / 2);
-        ctx.stroke();
-    } else {
-        // enemy jet
-        ctx.fillStyle = '#f87171';
-        ctx.beginPath();
-        ctx.moveTo(0, e.h / 2);
-        ctx.lineTo(-e.w / 2, -e.h / 2);
-        ctx.lineTo(e.w / 2, -e.h / 2);
-        ctx.closePath();
-        ctx.fill();
+    if (!meetThings()) {
+        strength -= BURN * dt; // before resting, so that a full boat stays full
+        if (resting) strength = Math.min(FULL, strength + REST * dt);
+        if (strength <= 0) {
+            strength = 0;
+            crash();
+        }
     }
-
-    ctx.restore();
+    if (state === 'playing' && distance >= lastGateY() + PAST_GATE) clearRiver();
+    updateHud();
 }
-
-function drawMissile(m) {
-    var y = screenYFor(m.worldY);
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(m.x - m.w / 2, y - m.h / 2, m.w, m.h);
-}
-
-function drawPlayer() {
-    if (player.invuln > 0 && Math.floor(player.invuln * 12) % 2 === 0) return;
-
-    ctx.save();
-    ctx.translate(player.x, PLAYER_Y);
-    ctx.rotate(player.vx * 0.14);      // bank into the turn
-    ctx.fillStyle = '#e2e8f0';
-    ctx.beginPath();
-    ctx.moveTo(0, -player.h / 2);
-    ctx.lineTo(player.w / 2, player.h / 2);
-    ctx.lineTo(0, player.h / 2 - 6);
-    ctx.lineTo(-player.w / 2, player.h / 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#4ade80';
-    ctx.fillRect(-3, -player.h / 2 + 4, 6, player.h - 8);
-    ctx.restore();
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-var keys = { left: false, right: false, up: false, down: false };
-
-function syncKeys() {
-    movePlayer((keys.right ? 1 : 0) - (keys.left ? 1 : 0));
-    setThrottle((keys.up ? 1 : 0) - (keys.down ? 1 : 0));
-}
-
-document.addEventListener('keydown', function (event) {
-    var code = event.code;
-
-    if (code === 'ArrowLeft' || code === 'KeyA') { keys.left = true; syncKeys(); event.preventDefault(); }
-    else if (code === 'ArrowRight' || code === 'KeyD') { keys.right = true; syncKeys(); event.preventDefault(); }
-    else if (code === 'ArrowUp' || code === 'KeyW') { keys.up = true; syncKeys(); event.preventDefault(); }
-    else if (code === 'ArrowDown' || code === 'KeyS') { keys.down = true; syncKeys(); event.preventDefault(); }
-    else if (code === 'KeyP') { togglePause(); }
-    else if (code === 'Space' || code === 'Enter') {
-        event.preventDefault();
-        if (state === 'idle' || state === 'over') startGame();
-        else if (state === 'paused') togglePause();
-        else fire();
-    }
-});
-
-document.addEventListener('keyup', function (event) {
-    var code = event.code;
-    if (code === 'ArrowLeft' || code === 'KeyA') { keys.left = false; syncKeys(); }
-    else if (code === 'ArrowRight' || code === 'KeyD') { keys.right = false; syncKeys(); }
-    else if (code === 'ArrowUp' || code === 'KeyW') { keys.up = false; syncKeys(); }
-    else if (code === 'ArrowDown' || code === 'KeyS') { keys.down = false; syncKeys(); }
-});
-
-if (elStart) {
-    elStart.addEventListener('click', function () {
-        if (state === 'paused') togglePause();
-        else startGame();
-    });
-}
-
-// ---------------------------------------------------------------------------
-// Main loop
-// ---------------------------------------------------------------------------
-var lastTime = 0;
-
-function frame(now) {
-    if (!lastTime) lastTime = now;
-    var dt = (now - lastTime) / 1000;
-    lastTime = now;
-    step(dt);
-    ageBlasts(Math.min(dt, 0.05));
-    draw();
-    window.requestAnimationFrame(frame);
-}
-
-loadBest();
-resetTerrain();
-updateHud();
-draw();
-window.requestAnimationFrame(frame);
