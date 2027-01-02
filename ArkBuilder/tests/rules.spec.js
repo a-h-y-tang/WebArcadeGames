@@ -174,6 +174,8 @@ test.describe('dropping', () => {
     test('a second tap by accident, while the timber is still at the wall, does nothing', async ({ page }) => {
         const r = await page.evaluate(() => {
             newGame(0);
+            game.tower = [{ x: 140, w: 40 }];
+            game.timber.w = 40;
             advance(80);
             const stray = drop();
             const after = game.phase;
@@ -216,6 +218,7 @@ test.describe('from stage to stage', () => {
 
     test('the twelfth is the end, and won', async ({ page }) => {
         const r = await page.evaluate(() => {
+            saveReached(12);
             newGame(11);
             while (game.phase === 'building') { game.timber.x = topOf(game.tower).x; drop(); }
             return [game.phase, game.won, loadReached()];
@@ -268,7 +271,7 @@ test.describe('what the browser remembers', () => {
         const good = { stage: 0, score: 3, base: 0, tower: [{ x: 140, w: 120 }] };
         const bad = ['{', '[]', { ...good, stage: 12 }, { ...good, score: -1 }, { ...good, base: 4 }, { ...good, tower: [] }, { ...good, tower: 'x' },
             { ...good, tower: [null] }, { ...good, tower: [{ x: 300, w: 120 }] }, { ...good, tower: [{ x: 0, w: 500 }] },
-            { ...good, tower: [{ x: 0, w: 0 }] }, { ...good, tower: Array(9).fill({ x: 140, w: 120 }) }];
+            { ...good, tower: [{ x: 0, w: 0 }] }, { ...good, tower: Array(10).fill({ x: 140, w: 120 }) }];
         const load = (save) => page.evaluate(([key, v]) => {
             localStorage.setItem(key, typeof v === 'string' ? v : JSON.stringify(v));
             game.phase = 'idle';

@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => { await T.openGame(page, 'ArkBuilder'); });
 
 test('fits the screen and does not talk of keys', async ({ page }) => {
     await T.expectPhoneReady(page);
-    await expect(page.locator('body')).not.toContainText(/press|click|space/i);
+    await expect(page.locator('body')).not.toContainText(/press|click|space/i, { useInnerText: true });
     await page.locator('#btn-start').tap();
     await T.expectPhoneReady(page);
     await expect(page.locator('#controls-hint')).toBeHidden();

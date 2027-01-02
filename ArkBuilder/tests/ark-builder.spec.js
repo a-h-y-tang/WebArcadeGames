@@ -107,6 +107,20 @@ test.describe('building', () => {
         expect(await laid(page)).toBe(1);
     });
 
+    test('a whole stage can be played with one key and a good eye', async ({ page }) => {
+        await open(page);
+        await page.keyboard.press(' ');
+        for (let i = 0; i < 8; i++) {
+            for (let n = 0; n < 300; n++) {
+                await page.clock.runFor(16);
+                if (await page.evaluate(() => Math.abs(game.timber.x - topOf(game.tower).x) < 5)) break;
+            }
+            await page.keyboard.press(' ');
+        }
+        await page.clock.runFor(3000);
+        await expect(page.locator('#overlay-score')).toHaveText('+26 points');
+    });
+
     test('a cleared stage shows its verse, and leads to the next', async ({ page }) => {
         await open(page);
         await begin(page);

@@ -74,9 +74,11 @@ the page is closed. A finished game stays saved until its score has been dealt w
 
 - The name stays. It is not an arcade title.
 - The rules, the points for a timber and the first stage's speed and width are as they were. The
-  game used to go on for ever. It now ends at the twelfth stage, or at the first miss as before.
+  game used to go on for ever, and quickened with the score instead of the timbers laid. It now ends at the twelfth stage, or at the first miss as before.
 - The best score of the first version (`tower-stack-best`) is not carried over, because it came from
   a game without stages and has no name. It is left in the browser, unused.
 - Leaving the result without saving a name still keeps a top five score, under the name in the box
   or "Friend".
+- The numbers in `stages.js` were set with a simulated player, not with people. One who is about
+  0.03 seconds out with each drop clears the early stages every time and the last one half the time.
 - Verses are from the King James Version, some shortened.

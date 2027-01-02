@@ -59,7 +59,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Moon Patrol | [MoonPatrol/](MoonPatrol/) | Complete |
 | Set | [SetGame/](SetGame/) | Complete |
 | Gopher Wood | [GopherWood/](GopherWood/) | Complete |
-| Ark Builder | [ArkBuilder/](ArkBuilder/) | In Progress |
+| Ark Builder | [ArkBuilder/](ArkBuilder/) | Complete |
 | Hex | [Hex/](Hex/) | Complete |
 | Benaiah's Snowy Day | [Pengo/](Pengo/) | Complete |
 | Blob Drop | [BlobDrop/](BlobDrop/) | Complete |

@@ -38,7 +38,7 @@
   {
     "id": "ark-builder",
     "name": "Ark Builder",
-    "description": "Help Noah stack the ark's decks of gopher wood as high as you can - perfect drops lose no width",
+    "description": "Help Noah build the ark - drop each timber in line with the last, through twelve stages from keel to rain",
     "category": "Action",
     "dir": "ArkBuilder",
     "path": "games/ArkBuilder/index.html",
