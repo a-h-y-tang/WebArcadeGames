@@ -105,7 +105,7 @@ const isSafe = ({ board, drawn, open }, line) => !drawn[line] && board.lines[lin
 const openLine = ({ board, drawn }, box, not) => board.sides[box].find((l) => !drawn[l] && l !== not);
 
 /** The box on the other side of a line, if there is one. */
-const across = ({ board }, line, box) => board.lines[line].boxes.find((b) => b !== box);
+const beyond = ({ board }, line, box) => board.lines[line].boxes.find((b) => b !== box);
 
 /**
  * For a box with one side left, the line that would leave the last of its chain to
@@ -116,13 +116,13 @@ function leaveLast(sketch, box) {
     const { open } = sketch;
     const ends = (b) => b === undefined || open[b] > 2;
     const first = openLine(sketch, box);
-    const second = across(sketch, first, box);
+    const second = beyond(sketch, first, box);
     if (second === undefined || open[second] !== 2) return null;
     const line = openLine(sketch, second, first);
-    const third = across(sketch, line, second);
+    const third = beyond(sketch, line, second);
     if (ends(third)) return { line, cost: 2 };
     if (open[third] !== 2) return null;
-    const fourth = across(sketch, openLine(sketch, third, line), third);
+    const fourth = beyond(sketch, openLine(sketch, third, line), third);
     return fourth !== undefined && open[fourth] === 1 ? { line, cost: 4 } : null;
 }
 

@@ -117,6 +117,39 @@ test.describe('playing', () => {
         expect(await drawn(page)).toBe(0);
     });
 
+    test('a press made during Red’s turn, or under a menu opened since, draws nothing', async ({ page }) => {
+        const [first, second] = [await spot(page, 4), await spot(page, 20)];
+        await page.mouse.move(first.x, first.y);
+        await page.mouse.down();
+        await page.keyboard.press('m');
+        await page.mouse.up();
+        expect(await drawn(page)).toBe(0);
+        await page.keyboard.press('m');
+
+        await page.evaluate(() => { pace.reply = 200; });
+        await page.mouse.click(first.x, first.y);
+        await page.mouse.move(second.x, second.y);
+        await page.mouse.down();
+        await waitForTurn(page);
+        await page.mouse.up();
+        expect(await drawn(page)).toBe(2);
+    });
+
+    test('Red does not wait as long between the boxes of one turn', async ({ page }) => {
+        const waits = await page.evaluate(() => {
+            pace.reply = 500;
+            const seen = [];
+            window.setTimeout = (fn, ms) => { seen.push(ms); return 0; };
+            game.pos = { ...game.pos, turn: RED };
+            game.again = false;
+            awaitRed();
+            game.again = true;
+            awaitRed();
+            return seen;
+        });
+        expect(waits).toEqual([500, 250]);
+    });
+
     test('clicks during Red’s turn do nothing', async ({ page }) => {
         await page.evaluate(() => { pace.reply = 60000; });
         await click(page, 4);
