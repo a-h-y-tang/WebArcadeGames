@@ -7,7 +7,7 @@ For each new game, put it in a new folder. Each game should have its own README.
 | Game | Folder | Status |
 |---|---|---|
 | Lost Sheep | [LostSheep/](LostSheep/) | Complete |
-| Nonogram | [Nonogram/](Nonogram/) | Complete |
+| Nonogram | [Nonogram/](Nonogram/) | In Progress |
 | Pang | [Pang/](Pang/) | Complete |
 | Hard Questions | [Mastermind/](Mastermind/) | Complete |
 | Mini Golf | [MiniGolf/](MiniGolf/) | Complete |
