@@ -38,6 +38,16 @@ test('the buttons steer, and the run can be paused and gone on with', async ({ p
     await expect.poll(() => stateNow(page)).toBe('running');
 });
 
+test('the run can be paused while another finger steers', async ({ page }) => {
+    await ride(page);
+    await T.touchDown(page, T.control(page, 'ArrowLeft'), 1);
+    await T.touchDown(page, page.locator('#btn-pause'), 2);
+    await expect.poll(() => stateNow(page)).toBe('paused');
+    await T.touchUp(page, 2);
+    await T.touchUp(page, 1);
+    await expect.poll(() => page.evaluate(() => keys.left)).toBe(false);
+});
+
 test('a finger on the road draws the runner to it', async ({ page }) => {
     await ride(page);
     await T.drag(page, page.locator('#canvas'), [0.5, 0.7], [0.75, 0.7], 30);

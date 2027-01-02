@@ -80,5 +80,8 @@ function recordScore({ id, name, score, place }) {
 /** The best score of Road Racer, which counted the road the same way, is a run like any other. */
 function recordOldBest() {
     const score = Number(store.get(OLD_BEST_KEY));
-    if (isCount(score)) recordScore({ id: 'road-racer', name: DEFAULT_NAME, score, place: placeAt(score * SCORE_UNIT) });
+    if (!isCount(score)) return;
+    const place = placeAt(score * SCORE_UNIT);
+    recordScore({ id: 'road-racer', name: DEFAULT_NAME, score, place });
+    saveReached(place);
 }

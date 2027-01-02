@@ -124,7 +124,12 @@ function choose(n) {
 // Going from one card to another
 // ---------------------------------------------------------------------------
 
-const settling = () => performance.now() < settled;
+const tooSoon = () => performance.now() < settled;
+let early = false; // the last press began too soon, so letting go of it does not count either
+const settling = () => early || tooSoon();
+for (const type of ['keydown', 'pointerdown']) {
+    document.addEventListener(type, (e) => { if (!e.repeat) early = tooSoon(); }, true);
+}
 
 /** Gives the run the name in the box. Returns its row in the top five. */
 function sign() {
@@ -155,6 +160,8 @@ btnStart.addEventListener('click', proceed);
 $('#btn-home').addEventListener('click', goHome);
 $('#btn-scores').addEventListener('click', () => showScreen('scores'));
 $('#btn-pause').addEventListener('click', pauseGame);
+// A browser sends no click for a second finger while the first is down, steering.
+$('#btn-pause').addEventListener('pointerdown', (e) => { if (!e.isPrimary) pauseGame(); });
 btnPrev.addEventListener('click', () => choose(picked - 1));
 btnNext.addEventListener('click', () => choose(picked + 1));
 
@@ -184,7 +191,8 @@ const GO = new Set([' ', 'Enter', 'ArrowUp', 'w']);
 const held = new Set(); // two keys can mean the same side, so each is counted
 let pointer = null;     // the id of the finger or mouse that steers, if one does
 
-const keyName = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
+/** The name of a key, small letters for large. An autofill sends events without any. */
+const keyName = ({ key = '' }) => (key.length === 1 ? key.toLowerCase() : key);
 
 function readHeld() {
     keys.left = [...held].some((k) => STEERING[k] === 'left');
@@ -221,7 +229,8 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.addEventListener('keyup', (e) => {
-    held.delete(keyName(e));
+    if (e.key === 'Meta') held.clear(); // a Mac does not tell of keys let go while it is down
+    else held.delete(keyName(e));
     readHeld();
 });
 
@@ -254,7 +263,10 @@ function lookAway() {
     pauseGame();
 }
 window.addEventListener('blur', lookAway);
-window.addEventListener('pagehide', lookAway);
+window.addEventListener('pagehide', () => {
+    lookAway();
+    if (signing && nameInput.value.trim()) sign();
+});
 document.addEventListener('visibilitychange', () => { if (document.hidden) lookAway(); });
 
 // ---------------------------------------------------------------------------

@@ -134,6 +134,15 @@ test.describe('the top five', () => {
         });
     }
 
+    test('a name typed but not saved counts when the page closes', async ({ page }) => {
+        await open(page, { [KEYS.name]: 'Ruth' });
+        await start(page);
+        await finish(page, 300);
+        await page.locator('#name-input').fill('Dora');
+        await page.reload();
+        expect(await saved(page)).toEqual([['Dora', 300, 1]]);
+    });
+
     test('a run paused and gone on with is in the list once, with its last score', async ({ page }) => {
         await open(page);
         await start(page);
@@ -163,11 +172,12 @@ test.describe('the top five', () => {
 });
 
 test.describe('saves', () => {
-    test('a best score from Road Racer is in the list, once', async ({ page }) => {
+    test('a best score from Road Racer is in the list, once, and the places it came to are open', async ({ page }) => {
         await open(page, { [KEYS.oldBest]: '1234' });
         await expect(page.locator('#best')).toHaveText('1234');
         await page.reload();
         expect(await saved(page)).toEqual([['Friend', 1234, 4]]);
+        expect(await page.evaluate(() => loadReached())).toBe(4);
     });
 
     test('damaged saves are ignored', async ({ page }) => {
@@ -262,6 +272,21 @@ test.describe('stopping and going on', () => {
         expect(await stateNow(page)).toBe('running');
     });
 
+    test('nor does one pressed too early and let go later', async ({ page }) => {
+        await open(page, { [KEYS.scores]: five });
+        for (const press of [page.keyboard, page.mouse]) {
+            await start(page);
+            await page.evaluate(() => endGame()); // no points: the button has the focus
+            await page.locator('#btn-start').hover();
+            await press.down(press === page.keyboard ? 'Space' : undefined);
+            await page.clock.runFor(SETTLE);
+            await press.up(press === page.keyboard ? 'Space' : undefined);
+            expect(await stateNow(page)).toBe('over');
+        }
+        await page.locator('#btn-start').click();
+        expect(await stateNow(page)).toBe('running');
+    });
+
     test('Play again starts from the same place, and the menu still has it', async ({ page }) => {
         await open(page, { [KEYS.reached]: '5' });
         await start(page, 5);
@@ -275,7 +300,7 @@ test.describe('stopping and going on', () => {
     });
 });
 
-for (const [width, height] of [[1280, 720], [1920, 1080], [700, 400], [500, 900], [320, 480], [1024, 300]]) {
+for (const [width, height] of [[1280, 720], [1920, 1080], [700, 400], [500, 900], [320, 480], [1024, 300], [240, 400]]) {
     test(`all of it fits a window of ${width} by ${height}`, async ({ page }) => {
         await page.setViewportSize({ width, height });
         await open(page, { [KEYS.reached]: '12' });

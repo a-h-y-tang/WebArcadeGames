@@ -119,6 +119,12 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
+@media (max-width: 279px) {
+    .hud { gap: 2px; }
+    .stat strong { font-size: 14px; }
+    #controls-hint { display: none; }
+}
+
 /* Touch: a steering button under each thumb, in a strip along the bottom. */
 .tc-touch #tc-bar .tc-group:first-child, .tc-touch #tc-bar .tc-pad { flex: 1; justify-content: space-between; }
 .tc-touch {
@@ -135,7 +141,8 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 
 /* A phone held sideways: the steering buttons on either side of the board, the figures above the right one. */
 @media (max-height: 540px) and (min-aspect-ratio: 5/4) {
-    .tc-touch { --rest-h: 12px; --rest-w: 220px; }
+    .tc-touch { --rest-h: 12px; --rest-w: calc(220px + 2 * max(env(safe-area-inset-left), env(safe-area-inset-right))); }
+    .tc-touch #tc-bar { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
     .tc-touch body { align-items: center; padding-top: 0; }
     .tc-touch #game { position: relative; }
     .tc-touch .hud { position: absolute; left: calc(100% + 12px); top: 0; width: auto; height: auto; flex-direction: column-reverse; align-items: flex-start; gap: 4px; }

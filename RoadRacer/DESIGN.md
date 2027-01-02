@@ -3,7 +3,7 @@
 ## Concept
 
 A road seen from above, in three lanes. Everyone on it goes the same way as the player, but slower,
-and the road never stops getting faster. The theme is Elijah's run from Carmel to Jezreel ahead of
+and the road gets faster all the way to Jezreel. The theme is Elijah's run from Carmel to Jezreel ahead of
 the storm (1 Kings 18:41–46): the cloud's shadow and the rain come up the board from behind.
 
 ## Mechanics
@@ -85,7 +85,7 @@ road 0.2 seconds late must last 16 seconds on at least five of six roads.
    game browser id stay, so links still work.
 2. **The rules stay:** three lanes, one knock, points for distance, and the same speeds at the start
    and at the top. The top speed used to come after about 550 points. It now comes at Jezreel, after
-   5,225, to make room for twelve places.
+   5,225, to make room for twelve places. An old best score opens the places it would have come to.
 3. **New rules** are only the two that fix the traffic: single file, and off the middle of the lane.
 4. **The last place has no end,** because Road Racer had none, and so that good runs do not tie.
 5. **A run may start at any place reached.** It starts with no points, so this gives no head start.
