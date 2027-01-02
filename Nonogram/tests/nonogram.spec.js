@@ -1,767 +1,358 @@
+// The rules, and playing with a mouse and a keyboard.
 const { test, expect } = require('@playwright/test');
-const path = require('path');
-const { pathToFileURL } = require('url');
-const solver = require('./clue-solver');
+const { open, start, solve, board, at, usePicture } = require('./helpers');
 
-const GAME_URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
-
-// A small, fully-known 3x3 puzzle used for exact clue/solve assertions:
-//   # # .      row clues: [2] [1] [3]
-//   . # .      col clues: [1,1] [3] [1]
-//   # # #
-const P3 = ['##.', '.#.', '###'];
-
-async function load(page, rows) {
-    await page.evaluate((rows) => window.game.loadPuzzle(rows), rows);
-}
-
-// Fill every cell that is filled in the solution — i.e. solve the puzzle.
-async function solve(page) {
-    await page.evaluate(() => {
-        const g = window.game;
-        for (let y = 0; y < g.ROWS; y++) {
-            for (let x = 0; x < g.COLS; x++) {
-                if (g.solution[y][x]) g.toggleFill(x, y);
-            }
-        }
-    });
-}
+const EMPTY_5 = '.'.repeat(25);
+const drag = async (page, from, to, options) => {
+    await page.mouse.move(...await at(page, from));
+    await page.mouse.down(options);
+    await page.mouse.move(...await at(page, to));
+    await page.mouse.up(options);
+};
 
 test.describe('Nonogram', () => {
-    test.beforeEach(async ({ page }) => {
-        await page.goto(GAME_URL);
-    });
+    test.beforeEach(async ({ page }) => { await open(page); });
 
-    // -----------------------------------------------------------------------
-    // Initial state
-    // -----------------------------------------------------------------------
-    test.describe('initial state', () => {
-        test('page title is Nonogram', async ({ page }) => {
+    test.describe('starting', () => {
+        test('opens on the menu', async ({ page }) => {
             await expect(page).toHaveTitle('Nonogram');
+            await expect(page.locator('#overlay-title')).toHaveText('Nonogram');
+            await expect(page.locator('#overlay-sub')).toContainText('Psalm 119:105');
+            await expect(page.locator('#overlay-detail')).toContainText('runs of filled squares');
+            await expect(page.locator('#btn-scores')).toBeVisible();
+            expect(await page.evaluate(() => state)).toBe('menu');
         });
 
-        test('start overlay is visible', async ({ page }) => {
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
+        test('Enter starts at the first picture', async ({ page }) => {
+            await page.keyboard.press('Enter');
+            await expect(page.locator('#overlay')).toBeHidden();
+            await expect(page.locator('#level')).toHaveText('1/18');
+            expect(await board(page)).toBe(EMPTY_5);
         });
 
-        test('overlay explains the puzzle', async ({ page }) => {
-            await expect(page.locator('#overlay-sub')).toContainText(/clue|nonogram|picross/i);
-        });
-
-        test('canvas exists with a pixel size', async ({ page }) => {
-            const canvas = page.locator('#canvas');
-            await expect(canvas).toHaveAttribute('width', /\d+/);
-            await expect(canvas).toHaveAttribute('height', /\d+/);
-        });
-
-        test('state starts as ready', async ({ page }) => {
-            expect(await page.evaluate(() => window.game.state)).toBe('ready');
-        });
-
-        test('exposes the game API', async ({ page }) => {
-            const api = await page.evaluate(() => {
-                const g = window.game;
-                return {
-                    toggleFill: typeof g.toggleFill,
-                    toggleMark: typeof g.toggleMark,
-                    setCell: typeof g.setCell,
-                    isSolved: typeof g.isSolved,
-                    mistakes: typeof g.mistakes,
-                    reset: typeof g.reset,
-                    loadPuzzle: typeof g.loadPuzzle,
-                    loadBuiltin: typeof g.loadBuiltin,
-                    lineClue: typeof g.lineClue,
-                    start: typeof g.start,
-                };
-            });
-            expect(api).toEqual({
-                toggleFill: 'function', toggleMark: 'function', setCell: 'function',
-                isSolved: 'function', mistakes: 'function', reset: 'function',
-                loadPuzzle: 'function', loadBuiltin: 'function', lineClue: 'function',
-                start: 'function',
-            });
-        });
-
-        test('there is at least one built-in puzzle', async ({ page }) => {
-            expect(await page.evaluate(() => window.PUZZLES.length)).toBeGreaterThan(0);
+        test('nothing can be changed behind the menu, by call or by key', async ({ page }) => {
+            await page.evaluate(() => { toggleFill(1); toggleCross(2); });
+            for (const key of ['r', 'n', 'p', 'h', 'x']) await page.keyboard.press(key);
+            expect(await board(page)).toBe(EMPTY_5);
+            expect(await page.evaluate(() => [state, picture, hints])).toEqual(['menu', 1, 0]);
+            await expect(page.locator('#overlay')).toBeVisible();
         });
     });
 
-    // -----------------------------------------------------------------------
-    // lineClue helper
-    // -----------------------------------------------------------------------
-    test.describe('lineClue', () => {
-        test('counts consecutive runs', async ({ page }) => {
-            const r = await page.evaluate(() =>
-                window.game.lineClue([true, true, false, true]));
-            expect(r).toEqual([2, 1]);
+    test.describe('rules', () => {
+        test.beforeEach(async ({ page }) => { await usePicture(page, '##.', '#..', '#.#'); });
+
+        test('a square is filled, crossed and emptied', async ({ page }) => {
+            const steps = await page.evaluate(() => [toggleFill, toggleFill, toggleCross, toggleFill, toggleCross, toggleCross].map((move) => { move(1); return cells[1]; }));
+            expect(steps).toEqual([1, 0, 2, 1, 2, 0]);
         });
 
-        test('an empty line clues to [0]', async ({ page }) => {
-            const r = await page.evaluate(() =>
-                window.game.lineClue([false, false, false]));
-            expect(r).toEqual([0]);
+        test('the picture is found when every clue is met, whatever is crossed', async ({ page }) => {
+            await page.evaluate(() => { toggleCross(2); [0, 1, 3, 6].forEach((i) => toggleFill(i)); });
+            expect(await page.evaluate(() => state)).toBe('playing');
+            await page.evaluate(() => toggleFill(8));
+            expect(await page.evaluate(() => state)).toBe('cleared');
         });
 
-        test('a full line clues to its length', async ({ page }) => {
-            const r = await page.evaluate(() =>
-                window.game.lineClue([true, true, true]));
-            expect(r).toEqual([3]);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Clue derivation from a puzzle
-    // -----------------------------------------------------------------------
-    test.describe('clue derivation', () => {
-        test('row and column clues match the known 3x3 puzzle', async ({ page }) => {
-            await load(page, P3);
-            const clues = await page.evaluate(() => ({
-                rows: window.game.rowClues,
-                cols: window.game.colClues,
-            }));
-            expect(clues.rows).toEqual([[2], [1], [3]]);
-            expect(clues.cols).toEqual([[1, 1], [3], [1]]);
+        test('one square too many is not the picture', async ({ page }) => {
+            await page.evaluate(() => [4, 0, 1, 3, 6, 8].forEach((i) => toggleFill(i)));
+            expect(await page.evaluate(() => state)).toBe('playing');
+            await expect(page.locator('#mistakes')).toHaveText('1');
         });
 
-        test('grid dimensions follow the loaded puzzle', async ({ page }) => {
-            await load(page, P3);
-            const d = await page.evaluate(() => ({
-                cols: window.game.COLS, rows: window.game.ROWS,
-                gy: window.game.grid.length, gx: window.game.grid[0].length,
-            }));
-            expect(d).toEqual({ cols: 3, rows: 3, gy: 3, gx: 3 });
+        test('a line knows when its clue is met', async ({ page }) => {
+            const met = () => page.evaluate(() => [lineMet(true, 0), lineMet(false, 0)]);
+            expect(await met()).toEqual([false, false]);
+            await page.evaluate(() => { toggleFill(0); toggleFill(1); });
+            expect(await met()).toEqual([true, false]);
         });
     });
 
-    // -----------------------------------------------------------------------
-    // Filling and marking
-    // -----------------------------------------------------------------------
-    test.describe('cell interaction', () => {
-        test.beforeEach(async ({ page }) => { await load(page, P3); });
+    test.describe('points', () => {
+        const PAY = 120; // the lamp has 12 squares
 
-        test('a fresh puzzle starts with an all-empty grid', async ({ page }) => {
-            const anyFilled = await page.evaluate(() =>
-                window.game.grid.flat().some((c) => c !== 0));
-            expect(anyFilled).toBe(false);
-        });
-
-        test('toggleFill fills then clears a cell', async ({ page }) => {
-            const states = await page.evaluate(() => {
-                const out = [];
-                window.game.toggleFill(0, 0); out.push(window.game.grid[0][0]);
-                window.game.toggleFill(0, 0); out.push(window.game.grid[0][0]);
-                return out;
-            });
-            expect(states).toEqual([1, 0]);
-        });
-
-        test('toggleMark marks then clears a cell', async ({ page }) => {
-            const states = await page.evaluate(() => {
-                const out = [];
-                window.game.toggleMark(1, 1); out.push(window.game.grid[1][1]);
-                window.game.toggleMark(1, 1); out.push(window.game.grid[1][1]);
-                return out;
-            });
-            expect(states).toEqual([2, 0]);
-        });
-
-        test('marking a filled cell replaces the fill', async ({ page }) => {
-            const s = await page.evaluate(() => {
-                window.game.toggleFill(2, 2);
-                window.game.toggleMark(2, 2);
-                return window.game.grid[2][2];
-            });
-            expect(s).toBe(2);
-        });
-
-        test('a mark does not count towards the solution', async ({ page }) => {
-            // Mark every solution cell instead of filling them: not solved.
-            await page.evaluate(() => {
-                const g = window.game;
-                for (let y = 0; y < g.ROWS; y++)
-                    for (let x = 0; x < g.COLS; x++)
-                        if (g.solution[y][x]) g.toggleMark(x, y);
-            });
-            expect(await page.evaluate(() => window.game.isSolved())).toBe(false);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Solving
-    // -----------------------------------------------------------------------
-    test.describe('solving', () => {
-        test('an untouched puzzle is not solved', async ({ page }) => {
-            await load(page, P3);
-            expect(await page.evaluate(() => window.game.isSolved())).toBe(false);
-        });
-
-        test('filling exactly the solution solves it', async ({ page }) => {
-            await load(page, P3);
+        test('a picture pays 10 a square, and is named with its verse', async ({ page }) => {
+            await start(page);
             await solve(page);
-            expect(await page.evaluate(() => window.game.isSolved())).toBe(true);
+            expect(await page.evaluate(() => [state, score()])).toEqual(['cleared', PAY]);
+            await expect(page.locator('#overlay-title')).toHaveText('Lamp');
+            await expect(page.locator('#overlay-sub')).toContainText('Thy word is a lamp');
+            await expect(page.locator('#thumb')).toBeVisible();
         });
 
-        test('missing one cell is not solved', async ({ page }) => {
-            await load(page, P3);
+        test('each wrong square filled takes 10, but never more than half', async ({ page }) => {
+            const pay = (slipsMade) => page.evaluate((n) => {
+                startJourney(1);
+                for (let i = 0; i < n * 2; i++) toggleFill(0);
+                map.filled.forEach((f, i) => { if (f) toggleFill(i); });
+                return score();
+            }, slipsMade);
+            expect(await pay(2)).toBe(PAY - 20);
+            expect(await pay(50)).toBe(PAY / 2);
+        });
+
+        test('a hint costs 10 and the squares it fills pay nothing', async ({ page }) => {
+            await start(page);
+            await page.evaluate(() => giveHint()); // row 5, all five squares
             await solve(page);
-            await page.evaluate(() => window.game.toggleFill(0, 0)); // remove one fill
-            expect(await page.evaluate(() => window.game.isSolved())).toBe(false);
+            expect(await page.evaluate(() => score())).toBe(PAY - 50 - 10);
+            await expect(page.locator('#overlay-detail')).toHaveText('70 for the picture, less 10 for hints.');
         });
 
-        test('an extra wrong fill breaks a clue and is not solved', async ({ page }) => {
-            await load(page, P3);
+        test('a picture pays once in a journey', async ({ page }) => {
+            await start(page);
             await solve(page);
-            // (2,0) is empty in the solution; filling it changes row 0's clue.
-            await page.evaluate(() => window.game.toggleFill(2, 0));
-            expect(await page.evaluate(() => window.game.isSolved())).toBe(false);
-        });
-
-        test('mistakes counts filled cells that are not in the solution', async ({ page }) => {
-            await load(page, P3);
-            const m = await page.evaluate(() => {
-                window.game.toggleFill(2, 0); // wrong
-                window.game.toggleFill(0, 1); // wrong
-                window.game.toggleFill(0, 0); // correct
-                return window.game.mistakes();
-            });
-            expect(m).toBe(2);
-        });
-
-        test('a solvable-by-alternative pattern still satisfies the clues', async ({ page }) => {
-            // Row/col clues of all-1 blocks on the diagonal: only one pattern.
-            await load(page, ['#..', '.#.', '..#']);
+            await page.evaluate(() => goToPicture(1));
             await solve(page);
-            expect(await page.evaluate(() => window.game.isSolved())).toBe(true);
+            expect(await page.evaluate(() => [state, score()])).toEqual(['cleared', PAY]);
+            await expect(page.locator('#overlay-detail')).toHaveText('Already paid for on this journey.');
         });
     });
 
-    // -----------------------------------------------------------------------
-    // Winning overlay & reset
-    // -----------------------------------------------------------------------
-    test.describe('winning and reset', () => {
-        test('solving sets state to won and shows the overlay', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await load(page, P3);
+    test.describe('going from picture to picture', () => {
+        test('the button, or N, goes on once a picture is found', async ({ page }) => {
+            await start(page);
             await solve(page);
-            expect(await page.evaluate(() => window.game.state)).toBe('won');
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-title')).toContainText(/solved|win|complete|nice/i);
-        });
-
-        test('reset clears the grid but keeps the puzzle', async ({ page }) => {
-            await load(page, P3);
-            await page.evaluate(() => window.game.toggleFill(0, 0));
-            await page.evaluate(() => window.game.reset());
-            const r = await page.evaluate(() => ({
-                anyFilled: window.game.grid.flat().some((c) => c !== 0),
-                clues: window.game.rowClues,
-            }));
-            expect(r.anyFilled).toBe(false);
-            expect(r.clues).toEqual([[2], [1], [3]]);
-        });
-
-        test('the R key resets the puzzle', async ({ page }) => {
             await page.locator('#btn-start').click();
-            await load(page, P3);
-            await page.evaluate(() => window.game.toggleFill(0, 0));
-            await page.keyboard.press('r');
-            const anyFilled = await page.evaluate(() =>
-                window.game.grid.flat().some((c) => c !== 0));
-            expect(anyFilled).toBe(false);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Pointer input
-    // -----------------------------------------------------------------------
-    test.describe('pointer input', () => {
-        test('left-clicking a cell fills it', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await load(page, P3);
-            const geom = await page.evaluate(() => ({
-                cell: window.game.CELL, ox: window.game.ORIGIN_X, oy: window.game.ORIGIN_Y,
-            }));
-            const box = await page.locator('#canvas').boundingBox();
-            const cx = box.x + geom.ox + geom.cell * 1 + geom.cell / 2;
-            const cy = box.y + geom.oy + geom.cell * 2 + geom.cell / 2;
-            await page.mouse.click(cx, cy);
-            expect(await page.evaluate(() => window.game.grid[2][1])).toBe(1);
-        });
-
-        test('right-clicking a cell marks it', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await load(page, P3);
-            const geom = await page.evaluate(() => ({
-                cell: window.game.CELL, ox: window.game.ORIGIN_X, oy: window.game.ORIGIN_Y,
-            }));
-            const box = await page.locator('#canvas').boundingBox();
-            const cx = box.x + geom.ox + geom.cell * 0 + geom.cell / 2;
-            const cy = box.y + geom.oy + geom.cell * 0 + geom.cell / 2;
-            await page.mouse.click(cx, cy, { button: 'right' });
-            expect(await page.evaluate(() => window.game.grid[0][0])).toBe(2);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Built-in puzzles
-    // -----------------------------------------------------------------------
-    test.describe('built-in puzzles', () => {
-        test('every puzzle is rectangular and non-empty', async ({ page }) => {
-            const report = await page.evaluate(() => window.PUZZLES.map((p) => {
-                const w = p.rows[0].length;
-                const rectangular = p.rows.every((r) => r.length === w);
-                const filled = p.rows.join('').split('').filter((c) => c === '#').length;
-                return { rectangular, filled, name: p.name };
-            }));
-            for (const p of report) {
-                expect(p.rectangular).toBe(true);
-                expect(p.filled).toBeGreaterThan(0);
-            }
-        });
-
-        test('loadBuiltin makes the puzzle solvable by its own solution', async ({ page }) => {
-            await page.evaluate(() => window.game.loadBuiltin(0));
+            await expect(page.locator('#level')).toHaveText('2/18');
             await solve(page);
-            expect(await page.evaluate(() => window.game.isSolved())).toBe(true);
-        });
-    });
-    // -----------------------------------------------------------------------
-    // The course of twelve pictures
-    // -----------------------------------------------------------------------
-    test.describe('the course of twelve puzzles', () => {
-        test('there are twelve built-in puzzles', async ({ page }) => {
-            expect(await page.evaluate(() => window.PUZZLES.length)).toBe(12);
-        });
-
-        test('every puzzle has a name, a verse and a reference', async ({ page }) => {
-            const list = await page.evaluate(() => window.PUZZLES.map((p) => ({
-                name: p.name, verse: p.verse, ref: p.ref,
-            })));
-            for (const p of list) {
-                expect(typeof p.name, JSON.stringify(p)).toBe('string');
-                expect(p.name.length).toBeGreaterThan(0);
-                expect(p.verse && p.verse.length, `${p.name} verse`).toBeGreaterThan(10);
-                // A reference like "Psalm 119:105" or "1 Corinthians 1:18".
-                expect(p.ref, `${p.name} reference`).toMatch(/^[1-3]?\s?[A-Z][a-z]+\s\d+:\d+$/);
-            }
-        });
-
-        test('every puzzle is a square grid of 5, 10 or 15 cells', async ({ page }) => {
-            const sizes = await page.evaluate(() => window.PUZZLES.map((p) => ({
-                name: p.name, w: p.rows[0].length, h: p.rows.length,
-                ragged: p.rows.some((r) => r.length !== p.rows[0].length),
-                filled: p.rows.join('').split('').filter((c) => c === '#').length,
-            })));
-            for (const s of sizes) {
-                expect(s.ragged, `${s.name} is rectangular`).toBe(false);
-                expect(s.w, `${s.name} is square`).toBe(s.h);
-                expect([5, 10, 15], `${s.name} size`).toContain(s.w);
-                expect(s.filled, `${s.name} has filled cells`).toBeGreaterThan(0);
-            }
-        });
-
-        test('the puzzles never get smaller as the course goes on', async ({ page }) => {
-            const widths = await page.evaluate(() => window.PUZZLES.map((p) => p.rows[0].length));
-            for (let i = 1; i < widths.length; i++) {
-                expect(widths[i], `puzzle ${i + 1} is no smaller than ${i}`)
-                    .toBeGreaterThanOrEqual(widths[i - 1]);
-            }
-        });
-
-        test('no two puzzles share a name', async ({ page }) => {
-            const names = await page.evaluate(() => window.PUZZLES.map((p) => p.name));
-            expect(new Set(names).size).toBe(names.length);
-        });
-
-        test('every puzzle has exactly one solution', async ({ page }) => {
-            const puzzles = await page.evaluate(() => window.PUZZLES.map((p) => ({
-                name: p.name, rows: p.rows,
-            })));
-            for (const p of puzzles) {
-                const { rowClues, colClues } = solver.cluesOf(p.rows);
-                const found = solver.countSolutions(rowClues, colClues, 2);
-                expect(found, `${p.name} has exactly one solution`).toBe(1);
-            }
-        });
-
-        test('every puzzle can be solved by filling its own picture', async ({ page }) => {
-            const n = await page.evaluate(() => window.PUZZLES.length);
-            for (let i = 0; i < n; i++) {
-                await page.evaluate((i) => window.game.loadBuiltin(i), i);
-                await solve(page);
-                const r = await page.evaluate(() => ({
-                    solved: window.game.isSolved(), mistakes: window.game.mistakes(),
-                    name: window.PUZZLES[window.game.puzzleIndex].name,
-                }));
-                expect(r.solved, `${r.name} solves`).toBe(true);
-                expect(r.mistakes, `${r.name} has no mistakes`).toBe(0);
-            }
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Fitting the screen
-    // -----------------------------------------------------------------------
-    test.describe('fitting the screen', () => {
-        async function measure(page) {
-            return page.evaluate(() => {
-                const c = document.getElementById('canvas');
-                const r = c.getBoundingClientRect();
-                return {
-                    pxW: c.width, pxH: c.height,
-                    cssW: Math.round(r.width), cssH: Math.round(r.height),
-                    left: r.left, right: r.right, bottom: r.bottom,
-                    winW: window.innerWidth, winH: window.innerHeight,
-                    cell: window.game.CELL, ox: window.game.ORIGIN_X, oy: window.game.ORIGIN_Y,
-                    cols: window.game.COLS, rows: window.game.ROWS,
-                };
-            });
-        }
-
-        test('the canvas pixel size matches its size on the page', async ({ page }) => {
-            const m = await measure(page);
-            expect(m.cssW).toBe(m.pxW);
-            expect(m.cssH).toBe(m.pxH);
-        });
-
-        test('the canvas is exactly the gutters plus the grid', async ({ page }) => {
-            const m = await measure(page);
-            expect(m.pxW).toBe(m.ox + m.cols * m.cell);
-            expect(m.pxH).toBe(m.oy + m.rows * m.cell);
-        });
-
-        test('the board fits across the window', async ({ page }) => {
-            const m = await measure(page);
-            expect(m.left).toBeGreaterThanOrEqual(-1);
-            expect(m.right).toBeLessThanOrEqual(m.winW + 1);
-        });
-
-        test('the biggest puzzle still fits the window', async ({ page }) => {
-            await page.evaluate(() => {
-                const i = window.PUZZLES.findIndex((p) => p.rows.length === 15);
-                window.game.loadBuiltin(i);
-            });
-            const m = await measure(page);
-            expect(m.rows).toBe(15);
-            expect(m.right).toBeLessThanOrEqual(m.winW + 1);
-            expect(m.bottom).toBeLessThanOrEqual(m.winH + 1);
-            expect(m.cell).toBeGreaterThan(8);
-        });
-
-        test('a narrow window gets a smaller board that still fits', async ({ page }) => {
-            await page.evaluate(() => {
-                const i = window.PUZZLES.findIndex((p) => p.rows.length === 15);
-                window.game.loadBuiltin(i);
-            });
-            const wide = await measure(page);
-            await page.setViewportSize({ width: 420, height: 760 });
-            await page.waitForTimeout(200);
-            const narrow = await measure(page);
-            expect(narrow.cell).toBeLessThan(wide.cell);
-            expect(narrow.right).toBeLessThanOrEqual(narrow.winW + 1);
-            expect(narrow.pxW).toBeLessThanOrEqual(420);
-        });
-
-        test('the left gutter is wide enough for the longest row clue', async ({ page }) => {
-            await page.evaluate(() => {
-                const i = window.PUZZLES.findIndex((p) => p.rows.length === 15);
-                window.game.loadBuiltin(i);
-            });
-            const m = await page.evaluate(() => {
-                const g = window.game;
-                const ctx = document.getElementById('canvas').getContext('2d');
-                ctx.font = g.clueFont;
-                let widest = 0;
-                for (const clue of g.rowClues) {
-                    widest = Math.max(widest, ctx.measureText(clue.join(' ')).width);
-                }
-                return { widest, ox: g.ORIGIN_X };
-            });
-            expect(m.ox).toBeGreaterThanOrEqual(m.widest);
-        });
-
-        test('the top gutter is tall enough for the longest column clue', async ({ page }) => {
-            await page.evaluate(() => {
-                const i = window.PUZZLES.findIndex((p) => p.rows.length === 15);
-                window.game.loadBuiltin(i);
-            });
-            const m = await page.evaluate(() => {
-                const g = window.game;
-                const longest = Math.max(...g.colClues.map((c) => c.length));
-                return { needed: longest * g.clueStep, oy: g.ORIGIN_Y };
-            });
-            expect(m.oy).toBeGreaterThanOrEqual(m.needed);
-        });
-
-        test('a click lands on the cell under the pointer on any board size', async ({ page }) => {
-            await page.setViewportSize({ width: 480, height: 820 });
-            await page.locator('#btn-start').click();
-            await page.evaluate(() => {
-                const i = window.PUZZLES.findIndex((p) => p.rows.length === 15);
-                window.game.loadBuiltin(i);
-            });
-            await page.waitForTimeout(150);
-            const g = await page.evaluate(() => ({
-                cell: window.game.CELL, ox: window.game.ORIGIN_X, oy: window.game.ORIGIN_Y,
-            }));
-            const box = await page.locator('#canvas').boundingBox();
-            await page.mouse.click(
-                box.x + g.ox + g.cell * 7 + g.cell / 2,
-                box.y + g.oy + g.cell * 9 + g.cell / 2);
-            expect(await page.evaluate(() => window.game.grid[9][7])).toBe(1);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Levels: moving through the twelve
-    // -----------------------------------------------------------------------
-    test.describe('levels', () => {
-        test('the HUD counts the puzzle out of twelve', async ({ page }) => {
-            await expect(page.locator('#level')).toHaveText('1');
-            await expect(page.locator('#level-total')).toHaveText('12');
-            await expect(page.locator('#puzzle-name'))
-                .toHaveText(await page.evaluate(() => window.PUZZLES[0].name));
-        });
-
-        test('next() moves to the next picture', async ({ page }) => {
-            await page.evaluate(() => window.game.next());
-            expect(await page.evaluate(() => window.game.puzzleIndex)).toBe(1);
-            await expect(page.locator('#level')).toHaveText('2');
-            await expect(page.locator('#puzzle-name'))
-                .toHaveText(await page.evaluate(() => window.PUZZLES[1].name));
-        });
-
-        test('next() past the last picture wraps to the first', async ({ page }) => {
-            await page.evaluate(() => window.game.loadBuiltin(window.PUZZLES.length - 1));
-            await page.evaluate(() => window.game.next());
-            expect(await page.evaluate(() => window.game.puzzleIndex)).toBe(0);
-        });
-
-        test('prev() from the first picture wraps to the last', async ({ page }) => {
-            await page.evaluate(() => window.game.prev());
-            const r = await page.evaluate(() => ({
-                i: window.game.puzzleIndex, n: window.PUZZLES.length,
-            }));
-            expect(r.i).toBe(r.n - 1);
-        });
-
-        test('the N key loads the next picture, P the previous', async ({ page }) => {
-            await page.locator('#btn-start').click();
             await page.keyboard.press('n');
-            expect(await page.evaluate(() => window.game.puzzleIndex)).toBe(1);
-            await page.keyboard.press('n');
-            expect(await page.evaluate(() => window.game.puzzleIndex)).toBe(2);
+            expect(await page.evaluate(() => [picture, state, score()])).toEqual([3, 'playing', 210]);
+        });
+
+        test('N and P change picture at any time, wrap around, and lose nothing', async ({ page }) => {
+            await start(page);
+            await page.evaluate(() => { toggleFill(2); toggleCross(0); toggleFill(4); });
+            const before = await board(page);
             await page.keyboard.press('p');
-            expect(await page.evaluate(() => window.game.puzzleIndex)).toBe(1);
+            await expect(page.locator('#level')).toHaveText('18/18');
+            expect(await page.evaluate(() => map.size)).toBe(15);
+            await page.keyboard.press('n');
+            expect(await board(page)).toBe(before);
+            expect(await page.evaluate(() => slips)).toBe(1);
         });
 
-        test('the Next and Previous buttons move through the course', async ({ page }) => {
+        test('going on skips pictures already found on this journey', async ({ page }) => {
+            await start(page, 2);
+            await solve(page);
+            await page.evaluate(() => goToPicture(1));
+            await solve(page);
             await page.locator('#btn-start').click();
-            await page.locator('#btn-next').click();
-            expect(await page.evaluate(() => window.game.puzzleIndex)).toBe(1);
-            await page.locator('#btn-prev').click();
-            expect(await page.evaluate(() => window.game.puzzleIndex)).toBe(0);
+            expect(await page.evaluate(() => picture)).toBe(3);
         });
 
-        test('moving on gives a fresh, empty grid and new clues', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await page.evaluate(() => window.game.toggleFill(0, 0));
-            await page.evaluate(() => window.game.next());
-            const r = await page.evaluate(() => ({
-                anyFilled: window.game.grid.flat().some((c) => c !== 0),
-                cols: window.game.COLS,
-                clues: window.game.rowClues.length,
-                state: window.game.state,
-            }));
-            expect(r.anyFilled).toBe(false);
-            expect(r.clues).toBe(r.cols);
-            expect(r.state).toBe('playing');
+        test('finding the last one left ends the journey', async ({ page }) => {
+            await start(page, 5);
+            await page.evaluate(() => { paid = PICTURES.map((_, i) => (i === 4 ? null : 100)); });
+            await solve(page);
+            expect(await page.evaluate(() => [state, underway, won])).toEqual(['over', false, true]);
+            await expect(page.locator('#overlay-title')).toHaveText('Every picture is found');
+            await expect(page.locator('#name-form')).toBeVisible();
         });
 
-        test('a bigger picture makes the grid bigger', async ({ page }) => {
-            const small = await page.evaluate(() => window.game.COLS);
-            await page.evaluate(() => {
-                const i = window.PUZZLES.findIndex((p) => p.rows.length === 15);
-                window.game.loadBuiltin(i);
-            });
-            const big = await page.evaluate(() => window.game.COLS);
-            expect(small).toBe(5);
-            expect(big).toBe(15);
+        test('the finished picture is seen before the card can be pressed', async ({ page }) => {
+            await start(page);
+            await solve(page);
+            expect(await page.evaluate(() => getComputedStyle(overlay).pointerEvents)).toBe('none');
+            await expect.poll(() => page.evaluate(() => getComputedStyle(overlay).opacity)).toBe('1');
+            expect(await page.evaluate(() => getComputedStyle(overlay).pointerEvents)).toBe('auto');
         });
     });
 
-    // -----------------------------------------------------------------------
-    // The puzzle picker
-    // -----------------------------------------------------------------------
-    test.describe('the picker', () => {
-        test('lists all twelve pictures by name', async ({ page }) => {
-            const options = await page.locator('#puzzle-pick option').allTextContents();
-            expect(options).toHaveLength(12);
-            const names = await page.evaluate(() => window.PUZZLES.map((p) => p.name));
-            for (let i = 0; i < names.length; i++) {
-                expect(options[i]).toContain(names[i]);
+    test.describe('undo and restart', () => {
+        test.beforeEach(async ({ page }) => { await start(page); });
+
+        test('undo takes back a whole stroke at a time, but not the slips', async ({ page }) => {
+            await drag(page, 0, 3);
+            await page.evaluate(() => toggleCross(24));
+            expect(await board(page)).toBe(`####${'.'.repeat(20)}x`);
+            await page.locator('#btn-undo').click();
+            expect(await board(page)).toBe(`####${'.'.repeat(21)}`);
+            await page.keyboard.press('Control+z');
+            expect(await board(page)).toBe(EMPTY_5);
+            expect(await page.evaluate(() => slips)).toBe(3);
+            await expect(page.locator('#btn-undo')).toHaveAttribute('aria-disabled', 'true');
+        });
+
+        test('restart empties the board and can be undone', async ({ page }) => {
+            await page.evaluate(() => { toggleFill(2); toggleCross(0); });
+            await page.keyboard.press('r');
+            expect(await board(page)).toBe(EMPTY_5);
+            await page.keyboard.press('u');
+            expect(await board(page)).toBe(`x.#${'.'.repeat(22)}`);
+        });
+
+        test('Ctrl+R is left to the browser', async ({ page }) => {
+            const kept = await page.evaluate(() => {
+                toggleFill(1);
+                const e = new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true, cancelable: true });
+                document.body.dispatchEvent(e);
+                return [cells[1], e.defaultPrevented];
+            });
+            expect(kept).toEqual([1, false]);
+        });
+    });
+
+    test.describe('mouse', () => {
+        test.beforeEach(async ({ page }) => { await start(page); });
+
+        test('click fills, right-click or Ctrl+click crosses, the middle button does nothing', async ({ page }) => {
+            await page.mouse.click(...await at(page, 2));
+            await page.mouse.click(...await at(page, 0), { button: 'right' });
+            await page.keyboard.down('Control');
+            await page.mouse.click(...await at(page, 4));
+            await page.keyboard.up('Control');
+            await page.mouse.click(...await at(page, 7), { button: 'middle' });
+            expect(await board(page)).toBe(`x.#.x${'.'.repeat(20)}`);
+        });
+
+        test('a drag paints a run, even in one jump, and a right-drag crosses one', async ({ page }) => {
+            await drag(page, 20, 24);
+            await drag(page, 0, 15, { button: 'right' });
+            expect(await board(page)).toBe('x....x....x....x....#####');
+        });
+
+        test('a drag keeps to the line it set out along', async ({ page }) => {
+            await page.mouse.move(...await at(page, 20));
+            await page.mouse.down();
+            await page.mouse.move(...await at(page, 22));
+            await page.mouse.move(...await at(page, 18));
+            await page.mouse.up();
+            expect(await board(page)).toBe(`${'.'.repeat(20)}####.`);
+        });
+
+        test('a drag changes only squares like the first', async ({ page }) => {
+            await page.evaluate(() => { toggleCross(21); toggleFill(22); });
+            await drag(page, 20, 24);
+            expect(await board(page)).toBe(`${'.'.repeat(20)}#x###`);
+            await drag(page, 20, 24);
+            expect(await board(page)).toBe(`${'.'.repeat(20)}.x...`);
+        });
+
+        test('a drag that leaves the board paints to its edge', async ({ page }) => {
+            await page.mouse.move(...await at(page, 22));
+            await page.mouse.down();
+            await page.mouse.move(5, (await at(page, 22))[1]);
+            await page.mouse.up();
+            expect(await board(page)).toBe(`${'.'.repeat(20)}###..`);
+        });
+
+        test('pressing the clues does nothing', async ({ page }) => {
+            const box = await page.locator('#canvas').boundingBox();
+            await page.mouse.click(box.x + 4, box.y + box.height - 20);
+            await page.mouse.click(box.x + box.width - 20, box.y + 4);
+            expect(await board(page)).toBe(EMPTY_5);
+        });
+
+        test('the cross tool swaps what a click does', async ({ page }) => {
+            await page.locator('#btn-cross').click();
+            await expect(page.locator('#btn-cross')).toHaveAttribute('aria-pressed', 'true');
+            await page.mouse.click(...await at(page, 0));
+            await page.locator('#btn-cross').click();
+            await page.mouse.click(...await at(page, 2));
+            expect(await board(page)).toBe(`x.#${'.'.repeat(22)}`);
+        });
+
+        test('a picture can be finished in the middle of a drag', async ({ page }) => {
+            await page.evaluate(() => map.filled.forEach((f, i) => { if (f && i < 20) toggleFill(i); }));
+            await drag(page, 20, 24);
+            expect(await page.evaluate(() => [state, slips])).toEqual(['cleared', 0]);
+            await page.locator('#btn-start').click();
+            expect(await board(page)).toBe(EMPTY_5);
+        });
+
+        test('works at every size the board is drawn', async ({ page }) => {
+            for (const n of [1, 7, 18]) {
+                await page.evaluate((p) => startJourney(p), n);
+                for (const [width, height] of [[1600, 1000], [420, 500], [900, 420]]) {
+                    await page.setViewportSize({ width, height });
+                    const last = await page.evaluate(() => { restartPicture(); return cells.length - 2; });
+                    await page.mouse.click(...await at(page, last));
+                    expect((await board(page)).indexOf('#'), `${n} at ${width}×${height}`).toBe(last);
+                }
             }
         });
+    });
 
-        test('choosing a picture loads it', async ({ page }) => {
-            await page.locator('#puzzle-pick').selectOption('6');
-            const r = await page.evaluate(() => ({
-                i: window.game.puzzleIndex, state: window.game.state,
-            }));
-            expect(r.i).toBe(6);
-            expect(r.state).toBe('playing');
+    test.describe('keyboard', () => {
+        test('arrows or WASD move; F, Space and Enter fill; X crosses', async ({ page }) => {
+            await page.keyboard.press('Enter');
+            await page.keyboard.press('ArrowRight'); // the first key only shows where it is
+            await expect(page.locator('#live')).toHaveText('Row 1, column 1: empty. Row clue 1, column clue 1.');
+            for (const key of ['ArrowRight', 'd', 'f', 's', 'Space', 'ArrowLeft', 'x', 'a', 'w', 'Enter']) await page.keyboard.press(key);
+            expect(await board(page)).toBe(`#.#...x#${'.'.repeat(17)}`);
+            await expect(page.locator('#live')).toHaveText('Row 1, column 1: filled. Row clue 1, column clue 1.');
         });
 
-        test('follows the puzzle when it changes elsewhere', async ({ page }) => {
-            await page.evaluate(() => window.game.next());
-            await expect(page.locator('#puzzle-pick')).toHaveValue('1');
+        test('Space on a tool works that tool, not the board', async ({ page }) => {
+            await start(page);
+            await page.evaluate(() => toggleFill(2));
+            await page.locator('#btn-undo').focus();
+            await page.keyboard.press('Space');
+            expect(await board(page)).toBe(EMPTY_5);
         });
 
-        test('ticks a picture once it has been solved', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await solve(page);
-            const first = await page.locator('#puzzle-pick option').first().textContent();
-            expect(first).toContain('✓');
+        test('a held key neither flickers a square nor presses the next card', async ({ page }) => {
+            await start(page);
+            await solve(page, 1);
+            await page.evaluate(() => { marker = cells.findIndex((c, i) => map.filled[i] && c !== FILLED); });
+            for (let i = 0; i < 4; i++) await page.keyboard.down('Space');
+            expect(await page.evaluate(() => [state, picture])).toEqual(['cleared', 1]);
+        });
+
+        test('Escape opens the menu, and the board is there on coming back', async ({ page }) => {
+            await start(page);
+            await page.evaluate(() => toggleFill(2));
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#btn-start')).toHaveText('Continue');
+            await page.keyboard.press('Enter');
+            expect(await board(page)).toBe(`..#${'.'.repeat(22)}`);
+            await expect(page.locator('#canvas')).toBeFocused();
         });
     });
 
-    // -----------------------------------------------------------------------
-    // Progress
-    // -----------------------------------------------------------------------
-    test.describe('progress', () => {
-        test('nothing is solved to begin with', async ({ page }) => {
-            expect(await page.evaluate(() => window.game.solved)).toEqual([]);
-        });
-
-        test('solving a picture records it', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await solve(page);
-            const r = await page.evaluate(() => ({
-                solved: window.game.solved,
-                stored: localStorage.getItem('nonogram.solved'),
-                name: window.PUZZLES[0].name,
-            }));
-            expect(r.solved).toEqual([r.name]);
-            expect(JSON.parse(r.stored)).toEqual([r.name]);
-        });
-
-        test('solved pictures survive a reload', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await solve(page);
-            const name = await page.evaluate(() => window.PUZZLES[0].name);
-            await page.reload();
-            expect(await page.evaluate(() => window.game.solved)).toEqual([name]);
-        });
-
-        test('solving the same picture twice records it once', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await solve(page);
-            await page.evaluate(() => window.game.reset());
-            await solve(page);
-            expect(await page.evaluate(() => window.game.solved.length)).toBe(1);
-        });
-
-        test('the HUD shows how many of the twelve are solved', async ({ page }) => {
-            await expect(page.locator('#solved-count')).toHaveText('0');
-            await page.locator('#btn-start').click();
-            await solve(page);
-            await expect(page.locator('#solved-count')).toHaveText('1');
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // The win overlay
-    // -----------------------------------------------------------------------
-    test.describe('the win overlay', () => {
-        test('names the picture and quotes its verse', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await solve(page);
-            const p = await page.evaluate(() => window.PUZZLES[0]);
-            await expect(page.locator('#overlay')).toHaveClass(/visible/);
-            await expect(page.locator('#overlay-sub')).toContainText(p.name);
-            await expect(page.locator('#overlay-verse')).toContainText(p.ref);
-        });
-
-        test('its Next button moves on to the next picture', async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await solve(page);
-            await page.locator('#btn-next-puzzle').click();
-            const r = await page.evaluate(() => ({
-                i: window.game.puzzleIndex, state: window.game.state,
-            }));
-            expect(r.i).toBe(1);
-            expect(r.state).toBe('playing');
-            await expect(page.locator('#overlay')).not.toHaveClass(/visible/);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // Painting a run with the mouse
-    // -----------------------------------------------------------------------
-    test.describe('drag painting', () => {
-        async function point(page, cx, cy) {
-            const g = await page.evaluate(() => ({
-                cell: window.game.CELL, ox: window.game.ORIGIN_X, oy: window.game.ORIGIN_Y,
-            }));
-            const box = await page.locator('#canvas').boundingBox();
-            return {
-                x: box.x + g.ox + g.cell * cx + g.cell / 2,
-                y: box.y + g.oy + g.cell * cy + g.cell / 2,
-            };
+    test('the board and tools fit any window without scrolling', async ({ page }) => {
+        for (const n of [1, 7, 18]) {
+            await start(page, n);
+            for (const [width, height] of [[1920, 1080], [1280, 720], [1024, 768], [768, 1024], [360, 640], [320, 480], [640, 360]]) {
+                await page.setViewportSize({ width, height });
+                const where = `${n} at ${width}×${height}`;
+                const fit = await page.evaluate(() => {
+                    const box = canvas.getBoundingClientRect();
+                    const tools = document.querySelector('.tools').getBoundingClientRect();
+                    const doc = document.documentElement;
+                    return {
+                        side: Math.min(box.width, box.height),
+                        skew: Math.abs(box.width / (map.size + map.left) - box.height / (map.size + map.top)),
+                        scrolls: doc.scrollHeight > doc.clientHeight || doc.scrollWidth > doc.clientWidth,
+                        inside: box.top >= 0 && box.left >= 0 && Math.max(box.bottom, tools.bottom) <= innerHeight && Math.max(box.right, tools.right) <= innerWidth,
+                    };
+                });
+                expect(fit.scrolls, where).toBe(false);
+                expect(fit.inside, where).toBe(true);
+                expect(fit.skew, `${where}: squares are square`).toBeLessThan(0.2);
+                expect(fit.side, where).toBeGreaterThan(Math.min(width, height, 700) * 0.5);
+            }
         }
-
-        async function dragCells(page, from, to, button = 'left') {
-            const a = await point(page, from[0], from[1]);
-            const b = await point(page, to[0], to[1]);
-            await page.mouse.move(a.x, a.y);
-            await page.mouse.down({ button });
-            await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2);
-            await page.mouse.move(b.x, b.y);
-            await page.mouse.up({ button });
-        }
-
-        test.beforeEach(async ({ page }) => {
-            await page.locator('#btn-start').click();
-            await load(page, ['.....', '.....', '.....', '.....', '.....']);
-        });
-
-        test('dragging across a row fills the whole run', async ({ page }) => {
-            await dragCells(page, [0, 1], [3, 1]);
-            expect(await page.evaluate(() => window.game.grid[1]))
-                .toEqual([1, 1, 1, 1, 0]);
-        });
-
-        test('dragging down a column fills the whole run', async ({ page }) => {
-            await dragCells(page, [2, 0], [2, 4]);
-            expect(await page.evaluate(() => window.game.grid.map((r) => r[2])))
-                .toEqual([1, 1, 1, 1, 1]);
-        });
-
-        test('dragging from a filled cell clears the run instead', async ({ page }) => {
-            await page.evaluate(() => {
-                for (let x = 0; x < 4; x++) window.game.setCell(x, 2, 1);
-            });
-            await dragCells(page, [0, 2], [3, 2]);
-            expect(await page.evaluate(() => window.game.grid[2]))
-                .toEqual([0, 0, 0, 0, 0]);
-        });
-
-        test('right-dragging marks the whole run', async ({ page }) => {
-            await dragCells(page, [1, 3], [4, 3], 'right');
-            expect(await page.evaluate(() => window.game.grid[3]))
-                .toEqual([0, 2, 2, 2, 2]);
-        });
-
-        test('a plain click still toggles just one cell', async ({ page }) => {
-            const p = await point(page, 2, 2);
-            await page.mouse.click(p.x, p.y);
-            const r = await page.evaluate(() => ({
-                cell: window.game.grid[2][2],
-                total: window.game.grid.flat().filter((c) => c === 1).length,
-            }));
-            expect(r).toEqual({ cell: 1, total: 1 });
-        });
     });
 
+    test('the clues fit beside every board', async ({ page }) => {
+        const tight = await page.evaluate(() => PICTURES.filter((_, i) => {
+            startJourney(i + 1);
+            sharpen();
+            const cell = canvas.width / (map.size + map.left);
+            ctx.font = clueFont(cell);
+            return map.rows.some((clue) => clueWidth(clue, cell) > map.left * cell)
+                || map.cols.some((clue) => clue.length * CLUE_STEP > map.top);
+        }).map((p) => p.name));
+        expect(tight).toEqual([]);
+    });
+
+    test('the board is sharp from the next move when only the pixel ratio changes', async ({ page }) => {
+        await start(page);
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 2, mobile: false });
+        await page.evaluate(() => toggleFill(1));
+        await expect.poll(() => page.evaluate(() => canvas.width / canvas.clientWidth)).toBeCloseTo(2, 1);
+    });
 });

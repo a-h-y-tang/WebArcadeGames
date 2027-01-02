@@ -1,817 +1,274 @@
-(() => {
-    'use strict';
+// Nonogram: the rules. Fill squares until the runs in every row and column are the
+// ones its clue gives.
+//
+// ui.js and draw.js read what is here; refresh(), showScreen() and hideOverlay()
+// are in ui.js. The board and its squares are described in solver.js.
 
-    // ---------------------------------------------------------------------
-    // The course: twelve pictures from Scripture, easiest first.
-    // '#' = filled, anything else = empty. Each picture is a square block of
-    // equal-length rows, and each has exactly one solution for its clues
-    // (the test suite counts them).
-    // ---------------------------------------------------------------------
-    const PUZZLES = [
-        {
-            name: 'Lamp',
-            ref: 'Psalm 119:105',
-            verse: 'Your word is a lamp to my feet and a light to my path.',
-            rows: [
-                '..#..',
-                '.#.#.',
-                '..#..',
-                '.###.',
-                '#####',
-            ],
-        },
-        {
-            name: 'Cross',
-            ref: '1 Corinthians 1:18',
-            verse: 'The word of the cross … is the power of God.',
-            rows: [
-                '..#..',
-                '..#..',
-                '#####',
-                '..#..',
-                '..#..',
-            ],
-        },
-        {
-            name: 'Star',
-            ref: 'Matthew 2:10',
-            verse: 'When they saw the star, they rejoiced exceedingly with great joy.',
-            rows: [
-                '..#..',
-                '.###.',
-                '#####',
-                '.###.',
-                '#.#.#',
-            ],
-        },
-        {
-            name: 'Fish',
-            ref: 'Matthew 4:19',
-            verse: 'Follow me, and I will make you fishers of men.',
-            rows: [
-                '..........',
-                '#....###..',
-                '##..#####.',
-                '###.######',
-                '##########',
-                '###.######',
-                '##..#####.',
-                '#....###..',
-                '..........',
-                '..........',
-            ],
-        },
-        {
-            name: 'Dove',
-            ref: 'Genesis 8:11',
-            verse: 'The dove came back to him in the evening, and behold, in her mouth was a freshly plucked olive leaf.',
-            rows: [
-                '..........',
-                '..###.....',
-                '.#####....',
-                '#######...',
-                '.########.',
-                '..#######.',
-                '...######.',
-                '....###...',
-                '...#..#...',
-                '..........',
-            ],
-        },
-        {
-            name: 'New Heart',
-            ref: 'Ezekiel 36:26',
-            verse: 'I will give you a new heart, and a new spirit I will put within you.',
-            rows: [
-                '.##....##.',
-                '##########',
-                '##########',
-                '##########',
-                '.########.',
-                '..######..',
-                '...####...',
-                '....##....',
-                '..........',
-                '..........',
-            ],
-        },
-        {
-            name: 'Crown',
-            ref: '2 Timothy 4:8',
-            verse: 'There is laid up for me the crown of righteousness.',
-            rows: [
-                '..........',
-                '#...##...#',
-                '#...##...#',
-                '##.####.##',
-                '##########',
-                '##########',
-                '#.#.##.#.#',
-                '##########',
-                '..........',
-                '..........',
-            ],
-        },
-        {
-            name: 'Harp',
-            ref: 'Psalm 33:2',
-            verse: 'Give thanks to the Lord with the lyre; make melody to him with the harp of ten strings.',
-            rows: [
-                '..####....',
-                '.#....#...',
-                '#..##..#..',
-                '#.#..#.#..',
-                '#.#..#.#..',
-                '#.#..#.#..',
-                '.#.##.#...',
-                '..####....',
-                '...##.....',
-                '..........',
-            ],
-        },
-        {
-            name: 'Lost Sheep',
-            ref: 'Luke 15:4',
-            verse: 'Does he not leave the ninety-nine … and go after the one that is lost, until he finds it?',
-            rows: [
-                '..........',
-                '..####....',
-                '.######.#.',
-                '##########',
-                '########.#',
-                '.######...',
-                '.#.##.#...',
-                '.#.##.#...',
-                '..........',
-                '..........',
-            ],
-        },
-        {
-            name: 'Anchor',
-            ref: 'Hebrews 6:19',
-            verse: 'We have this as a sure and steadfast anchor of the soul.',
-            rows: [
-                '....##....',
-                '...####...',
-                '....##....',
-                '.########.',
-                '....##....',
-                '#...##...#',
-                '#...##...#',
-                '##..##..##',
-                '.########.',
-                '...####...',
-            ],
-        },
-        {
-            name: 'The Ark',
-            ref: 'Genesis 6:14',
-            verse: 'Make yourself an ark of gopher wood.',
-            rows: [
-                '...............',
-                '.....#####.....',
-                '....#######....',
-                '....##...##....',
-                '....#######....',
-                '...............',
-                '###############',
-                '###############',
-                '.#############.',
-                '.#############.',
-                '..###########..',
-                '...#########...',
-                '....#######....',
-                '.....#####.....',
-                '...............',
-            ],
-        },
-        {
-            name: 'Rainbow',
-            ref: 'Genesis 9:13',
-            verse: 'I have set my bow in the cloud, and it shall be a sign of the covenant between me and the earth.',
-            rows: [
-                '...............',
-                '..###########..',
-                '####.......####',
-                '...............',
-                '...#########...',
-                '#####.....#####',
-                '#.............#',
-                '....#######....',
-                '.#####...#####.',
-                '##...........##',
-                '...............',
-                '...............',
-                '...............',
-                '###############',
-                '###############',
-            ],
-        },
-    ];
+const SQUARE_POINTS = 10; // for each filled square in the picture
+const SLIP_COST = 10;     // for each wrong square filled, up to half of the picture's points
+const HINT_COST = 10;     // besides the points of the squares it fills
+const UNDO_LIMIT = 200;
 
-    const STORE_KEY = 'nonogram.solved';
+// The journey
+let state = 'menu';       // menu, playing, cleared or over
+let underway = false;     // there is a journey to go on with
+let won = false;          // every picture in it was found
+let picture = 1;          // from 1
+let paid = [];            // what each picture has paid, or null
+let boards = {};          // the boards left part done, by picture number
+let earned = null;        // what the last picture paid: { base, slips, hints, total, again }
 
-    // ---------------------------------------------------------------------
-    // Geometry. CELL and the two gutters are recomputed by fitBoard() from
-    // the room the window has; nothing here is a fixed pixel size.
-    // ---------------------------------------------------------------------
-    const MIN_CELL = 12;
-    const MAX_CELL = 64;
-    // A stacked column-clue number takes this much of a cell, vertically.
-    const CLUE_ROW = 0.58;
-    // Conservative widths, as a fraction of a cell, for a clue drawn at
-    // CLUE_FONT_SCALE × CELL: one digit, and the space between two numbers.
-    const CLUE_FONT_SCALE = 0.44;
-    const DIGIT_W = 0.30;
-    const SPACE_W = 0.16;
-    const GUTTER_PAD = 0.35;
+// The board
+let map = null;           // from mapPicture in solver.js
+let cells = [];           // EMPTY, FILLED or CROSSED
+let given = new Set();    // squares filled by hints: they pay nothing
+let slips = 0;            // wrong squares filled, those put right too
+let hints = 0;
+let undos = [];           // the cells before each change
+let stroke = null;        // the run being painted: { from, value, start, last, along }
 
-    let CELL = 32;
-    let ORIGIN_X = 104;
-    let ORIGIN_Y = 104;
+const score = () => paid.reduce((sum, points) => sum + (points || 0), 0);
+const foundCount = () => paid.filter((points) => points !== null).length;
+const wrap = (n) => ((n - 1 + PICTURES.length) % PICTURES.length) + 1;
 
-    // ---------------------------------------------------------------------
-    // Pure helper: run-length clue for a boolean line ([0] when empty).
-    // ---------------------------------------------------------------------
-    function lineClue(bools) {
-        const runs = [];
-        let count = 0;
-        for (const b of bools) {
-            if (b) {
-                count++;
-            } else if (count > 0) {
-                runs.push(count);
-                count = 0;
-            }
-        }
-        if (count > 0) runs.push(count);
-        return runs.length ? runs : [0];
+// ---------------------------------------------------------------------------
+// Rules
+// ---------------------------------------------------------------------------
+
+/** Puts a picture's board up, as it was left if this journey has been there. */
+function loadPicture(n) {
+    picture = n;
+    map = mapPicture(PICTURES[n - 1]);
+    ({ cells, given, slips, hints } = readBoard(boards[n]));
+    if (isSolved()) cells.fill(EMPTY); // only a save edited by hand: it would have been paid for
+    undos = [];
+    stroke = null;
+}
+
+/** Whether the filled squares of a line are just the runs its clue asks for. */
+function lineMet(row, index) {
+    const runs = clueOf(lineSquares(map.size, row, index).map((i) => cells[i] === FILLED));
+    return String(runs) === String((row ? map.rows : map.cols)[index]);
+}
+
+const isSolved = () => map.rows.every((_, n) => lineMet(true, n) && lineMet(false, n));
+const mistakes = () => cells.filter((cell, i) => cell === FILLED && !map.filled[i]).length;
+
+// ---------------------------------------------------------------------------
+// Moves
+// ---------------------------------------------------------------------------
+
+/** Notes the board so that undo can come back to it. */
+function remember() {
+    undos.push(cells);
+    if (undos.length > UNDO_LIMIT) undos.shift();
+    cells = [...cells];
+}
+
+/** After anything that changes the board. Returns true. */
+function settle() {
+    if (isSolved()) clearPicture();
+    else saveJourney();
+    refresh();
+    return true;
+}
+
+function paint(i) {
+    cells[i] = stroke.value;
+    if (stroke.value === FILLED && !map.filled[i]) slips++;
+}
+
+/**
+ * Begins a stroke of filling or crossing. What the first square becomes, every
+ * square like it that the stroke passes over becomes too.
+ */
+function startStroke(i, tool) {
+    if (state !== 'playing') return false;
+    remember();
+    stroke = { from: cells[i], value: cells[i] === tool ? EMPTY : tool, start: i, last: i, along: null };
+    paint(i);
+    return settle();
+}
+
+/** Takes the stroke on towards a square, along the row or column it first set out on. */
+function extendStroke(i) {
+    if (!stroke || i === stroke.last) return false;
+    const { size } = map;
+    const [r0, c0] = [Math.floor(stroke.start / size), stroke.start % size];
+    const [r, c] = [Math.floor(i / size), i % size];
+    if (!stroke.along) stroke.along = Math.abs(c - c0) >= Math.abs(r - r0) ? 'row' : 'column';
+    const to = stroke.along === 'row' ? r0 * size + c : r * size + c0;
+    const step = (stroke.along === 'row' ? 1 : size) * Math.sign(to - stroke.last);
+
+    let changed = false;
+    while (stroke.last !== to) {
+        stroke.last += step;
+        if (cells[stroke.last] !== stroke.from) continue;
+        paint(stroke.last);
+        changed = true;
     }
+    return changed && settle();
+}
 
-    function arraysEqual(a, b) {
-        if (a.length !== b.length) return false;
-        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-        return true;
-    }
+function endStroke() {
+    stroke = null;
+}
 
-    function clueText(clue) {
-        return clue.join(' ');
-    }
+function toggle(i, tool) {
+    const done = startStroke(i, tool);
+    endStroke();
+    return done;
+}
 
-    // ---------------------------------------------------------------------
-    // Game object (state + logic). Exposed as window.game.
-    // ---------------------------------------------------------------------
-    const game = {
-        CELL, ORIGIN_X, ORIGIN_Y,
-        clueFont: '', clueStep: 0,
-        COLS: 0, ROWS: 0,
-        grid: [], solution: [], rowClues: [], colClues: [],
-        state: 'ready', puzzleIndex: 0, custom: false, solved: [],
-        lineClue,
-        toggleFill, toggleMark, setCell,
-        isSolved, mistakes, reset,
-        loadPuzzle, loadBuiltin, next, prev, start, fitBoard,
-    };
+// Each of these returns whether it changed anything.
 
-    function column(x) {
-        const col = [];
-        for (let y = 0; y < game.ROWS; y++) col.push(!!game.solution[y][x]);
-        return col;
-    }
+const toggleFill = (i) => toggle(i, FILLED);
+const toggleCross = (i) => toggle(i, CROSSED);
 
-    /** Loads a picture given as '#'/'.' rows. The deterministic entry point. */
-    function loadPuzzle(rows, builtin) {
-        game.custom = !builtin;
-        game.ROWS = rows.length;
-        game.COLS = rows[0].length;
-        game.solution = rows.map((r) => r.split('').map((c) => c === '#'));
-        game.rowClues = game.solution.map((row) => lineClue(row));
-        game.colClues = [];
-        for (let x = 0; x < game.COLS; x++) game.colClues.push(lineClue(column(x)));
-        game.grid = Array.from({ length: game.ROWS },
-            () => Array(game.COLS).fill(0));
-        game.state = 'playing';
-        cursor = { x: 0, y: 0 };
-        hideOverlay();
-        fitBoard();
-        syncHud();
-        render();
-    }
+function undo() {
+    if (state !== 'playing' || !undos.length) return false;
+    endStroke();
+    cells = undos.pop();
+    return settle();
+}
 
-    /** Loads built-in puzzle `i`, wrapping around the twelve. */
-    function loadBuiltin(i) {
-        game.puzzleIndex = ((i % PUZZLES.length) + PUZZLES.length) % PUZZLES.length;
-        loadPuzzle(PUZZLES[game.puzzleIndex].rows, true);
-    }
+function restartPicture() {
+    if (state !== 'playing' || cells.every((cell) => cell === EMPTY)) return false;
+    endStroke();
+    remember();
+    cells.fill(EMPTY);
+    return settle();
+}
 
-    function next() { loadBuiltin(game.puzzleIndex + 1); }
-    function prev() { loadBuiltin(game.puzzleIndex - 1); }
+/**
+ * Empties every square that is not right or, if nothing is wrong, settles one line
+ * by reasoning. Returns what it did: { kind: 'wrong' }, or { kind: 'line' } with
+ * what findLine() found, or null.
+ */
+function giveHint() {
+    if (state !== 'playing') return null;
+    endStroke();
+    const isWrong = (cell, i) => cell !== EMPTY && (cell === FILLED) !== map.filled[i];
+    const wrong = cells.some(isWrong);
+    const line = wrong ? null : findLine(map, cells);
+    if (!wrong && !line) return null;
 
-    function inBounds(x, y) {
-        return x >= 0 && x < game.COLS && y >= 0 && y < game.ROWS;
-    }
-
-    function setCell(x, y, s) {
-        if (!inBounds(x, y)) return false;
-        game.grid[y][x] = s;
-        afterChange();
-        return true;
-    }
-
-    function toggleFill(x, y) {
-        if (!inBounds(x, y)) return false;
-        game.grid[y][x] = game.grid[y][x] === 1 ? 0 : 1;
-        afterChange();
-        return true;
-    }
-
-    function toggleMark(x, y) {
-        if (!inBounds(x, y)) return false;
-        game.grid[y][x] = game.grid[y][x] === 2 ? 0 : 2;
-        afterChange();
-        return true;
-    }
-
-    function afterChange() {
-        syncHud();
-        render();
-        if (game.state === 'playing' && isSolved()) win();
-    }
-
-    function isSolved() {
-        for (let y = 0; y < game.ROWS; y++) {
-            const filled = game.grid[y].map((c) => c === 1);
-            if (!arraysEqual(lineClue(filled), game.rowClues[y])) return false;
-        }
-        for (let x = 0; x < game.COLS; x++) {
-            const filled = [];
-            for (let y = 0; y < game.ROWS; y++) filled.push(game.grid[y][x] === 1);
-            if (!arraysEqual(lineClue(filled), game.colClues[x])) return false;
-        }
-        return true;
-    }
-
-    function mistakes() {
-        let n = 0;
-        for (let y = 0; y < game.ROWS; y++) {
-            for (let x = 0; x < game.COLS; x++) {
-                if (game.grid[y][x] === 1 && !game.solution[y][x]) n++;
-            }
-        }
-        return n;
-    }
-
-    function reset() {
-        game.grid = Array.from({ length: game.ROWS },
-            () => Array(game.COLS).fill(0));
-        game.state = 'playing';
-        hideOverlay();
-        syncHud();
-        render();
-    }
-
-    function win() {
-        game.state = 'won';
-        const p = game.custom ? null : PUZZLES[game.puzzleIndex];
-        if (p) recordSolved(p.name);
-        syncHud();
-        render();
-        if (p) {
-            showOverlay('Solved!', 'You revealed the <strong>' + p.name + '</strong>.',
-                '\u201C' + p.verse + '\u201D \u2014 ' + p.ref, 'won');
-        } else {
-            showOverlay('Solved!', 'Every clue is satisfied.', '', 'won');
-        }
-    }
-
-    function start() {
-        if (game.state === 'won') reset();
-        game.state = 'playing';
-        hideOverlay();
-        syncHud();
-        render();
-    }
-
-    // ---------------------------------------------------------------------
-    // Progress: which pictures have been solved (kept per browser).
-    // ---------------------------------------------------------------------
-    function loadProgress() {
-        try {
-            const raw = localStorage.getItem(STORE_KEY);
-            const list = raw ? JSON.parse(raw) : [];
-            if (Array.isArray(list)) {
-                const names = PUZZLES.map((p) => p.name);
-                game.solved = list.filter((n) => names.includes(n));
-            }
-        } catch (e) { /* private mode, or nothing stored */ }
-    }
-
-    function recordSolved(name) {
-        if (game.solved.includes(name)) return;
-        game.solved.push(name);
-        try { localStorage.setItem(STORE_KEY, JSON.stringify(game.solved)); } catch (e) { /* private mode */ }
-        buildPicker();
-    }
-
-    // ---------------------------------------------------------------------
-    // Layout: the biggest board that fits the window, gutters included.
-    // ---------------------------------------------------------------------
-    const canvas = document.getElementById('canvas');
-    const ctx = canvas.getContext('2d');
-    const wrapper = document.getElementById('canvas-wrapper');
-    const containerEl = document.getElementById('container');
-    const rotateHint = document.getElementById('rotate-hint');
-    let cursor = { x: 0, y: 0 };
-
-    function px(v) { return parseFloat(v) || 0; }
-
-    /** Width the row-clue gutter needs, in cells. */
-    function rowGutterUnits() {
-        let widest = 0;
-        for (const clue of game.rowClues) {
-            const digits = clue.reduce((t, n) => t + String(n).length, 0);
-            widest = Math.max(widest, digits * DIGIT_W + (clue.length - 1) * SPACE_W);
-        }
-        return widest + GUTTER_PAD;
-    }
-
-    /** Height the column-clue gutter needs, in cells. */
-    function colGutterUnits() {
-        let deepest = 0;
-        for (const clue of game.colClues) deepest = Math.max(deepest, clue.length);
-        return deepest * CLUE_ROW + GUTTER_PAD;
-    }
-
-    function sizeCanvas(w, h) {
-        if (canvas.width !== w) canvas.width = w;
-        if (canvas.height !== h) canvas.height = h;
-        // The CSS size is the pixel size, so a click maps straight onto a cell.
-        canvas.style.width = w + 'px';
-        canvas.style.height = h + 'px';
-    }
-
-    /**
-     * Picks the largest whole-pixel cell for which the clue gutters plus the
-     * grid still fit the window both ways, and resizes the canvas to match.
-     * Everything that is not the board — body and container padding, the
-     * heading, HUD, picker, buttons, hints and the room the shared touch bar
-     * reserves — is measured, not guessed.
-     */
-    function fitBoard() {
-        if (!game.COLS) return;
-        // Decided before anything is measured: the hint takes up room of its
-        // own, so toggling it after measuring would leave the board too tall.
-        const touch = !!(window.TouchControls && window.TouchControls.enabled);
-        rotateHint.hidden = !(touch && game.ROWS >= 10
-            && window.innerWidth > window.innerHeight);
-
-        const bodyStyle = getComputedStyle(document.body);
-        const contStyle = getComputedStyle(containerEl);
-        const border = 4; // the wrapper's 2px frame on each side
-
-        const availW = window.innerWidth
-            - px(bodyStyle.paddingLeft) - px(bodyStyle.paddingRight)
-            - px(contStyle.paddingLeft) - px(contStyle.paddingRight)
-            - border - 2; // slack for rounding
-
-        // Everything in the page except the board itself. Measured, so it
-        // stays right whatever the touch layer adds below.
-        const chromeH = containerEl.offsetHeight - wrapper.offsetHeight
-            + px(bodyStyle.paddingTop) + px(bodyStyle.paddingBottom);
-        const availH = window.innerHeight - chromeH - border - 4;
-
-        const gx = rowGutterUnits();
-        const gy = colGutterUnits();
-        const fitted = Math.floor(Math.min(
-            availW / (game.COLS + gx),
-            availH / (game.ROWS + gy)));
-        const cell = Math.max(MIN_CELL, Math.min(MAX_CELL, fitted || MIN_CELL));
-
-        CELL = cell;
-        ORIGIN_X = Math.ceil(gx * cell);
-        ORIGIN_Y = Math.ceil(gy * cell);
-        game.CELL = CELL;
-        game.ORIGIN_X = ORIGIN_X;
-        game.ORIGIN_Y = ORIGIN_Y;
-        game.clueStep = CLUE_ROW * CELL;
-        game.clueFont = Math.max(8, Math.round(CELL * CLUE_FONT_SCALE)) +
-            'px "Segoe UI", sans-serif';
-
-        sizeCanvas(ORIGIN_X + game.COLS * CELL, ORIGIN_Y + game.ROWS * CELL);
-        render();
-    }
-
-    // ---------------------------------------------------------------------
-    // Rendering
-    // ---------------------------------------------------------------------
-    function render() {
-        if (!game.grid.length) return;
-        const W = canvas.width, H = canvas.height;
-        const heavy = game.COLS > 5 ? 5 : game.COLS;
-        ctx.clearRect(0, 0, W, H);
-
-        // Gutter backgrounds.
-        ctx.fillStyle = '#221c3a';
-        ctx.fillRect(0, 0, W, ORIGIN_Y);
-        ctx.fillRect(0, 0, ORIGIN_X, H);
-
-        // Clue text.
-        ctx.fillStyle = '#d8ccf5';
-        ctx.font = game.clueFont;
-        ctx.textBaseline = 'middle';
-        // Row clues: one line, right-aligned in the left gutter.
-        ctx.textAlign = 'right';
-        for (let y = 0; y < game.ROWS; y++) {
-            const cy = ORIGIN_Y + y * CELL + CELL / 2;
-            ctx.fillText(clueText(game.rowClues[y]), ORIGIN_X - CELL * 0.18, cy);
-        }
-        // Column clues: stacked, bottom-aligned in the top gutter.
-        ctx.textAlign = 'center';
-        for (let x = 0; x < game.COLS; x++) {
-            const clue = game.colClues[x];
-            const cx = ORIGIN_X + x * CELL + CELL / 2;
-            for (let i = 0; i < clue.length; i++) {
-                const cy = ORIGIN_Y - CELL * 0.3
-                    - (clue.length - 1 - i) * game.clueStep;
-                ctx.fillText(String(clue[i]), cx, cy);
-            }
-        }
-
-        // Cells.
-        const inset = Math.max(1, Math.round(CELL * 0.07));
-        const xInset = Math.max(2, Math.round(CELL * 0.28));
-        for (let y = 0; y < game.ROWS; y++) {
-            for (let x = 0; x < game.COLS; x++) {
-                const pxx = ORIGIN_X + x * CELL;
-                const pyy = ORIGIN_Y + y * CELL;
-                const s = game.grid[y][x];
-                ctx.fillStyle = (x + y) % 2 === 0 ? '#241f3d' : '#201b36';
-                ctx.fillRect(pxx, pyy, CELL, CELL);
-                if (s === 1) {
-                    ctx.fillStyle = game.state === 'won' ? '#ffd76a' : '#c9a6ff';
-                    ctx.fillRect(pxx + inset, pyy + inset, CELL - inset * 2, CELL - inset * 2);
-                } else if (s === 2) {
-                    ctx.strokeStyle = '#8a7ba8';
-                    ctx.lineWidth = Math.max(1.5, CELL * 0.08);
-                    ctx.beginPath();
-                    ctx.moveTo(pxx + xInset, pyy + xInset);
-                    ctx.lineTo(pxx + CELL - xInset, pyy + CELL - xInset);
-                    ctx.moveTo(pxx + CELL - xInset, pyy + xInset);
-                    ctx.lineTo(pxx + xInset, pyy + CELL - xInset);
-                    ctx.stroke();
-                }
-            }
-        }
-
-        // Grid lines (heavier every five cells).
-        for (let x = 0; x <= game.COLS; x++) {
-            ctx.strokeStyle = x % heavy === 0 ? '#5a4d85' : '#332b52';
-            ctx.lineWidth = x % heavy === 0 ? 2 : 1;
-            const pxx = ORIGIN_X + x * CELL + 0.5;
-            ctx.beginPath();
-            ctx.moveTo(pxx, ORIGIN_Y);
-            ctx.lineTo(pxx, ORIGIN_Y + game.ROWS * CELL);
-            ctx.stroke();
-        }
-        for (let y = 0; y <= game.ROWS; y++) {
-            ctx.strokeStyle = y % heavy === 0 ? '#5a4d85' : '#332b52';
-            ctx.lineWidth = y % heavy === 0 ? 2 : 1;
-            const pyy = ORIGIN_Y + y * CELL + 0.5;
-            ctx.beginPath();
-            ctx.moveTo(ORIGIN_X, pyy);
-            ctx.lineTo(ORIGIN_X + game.COLS * CELL, pyy);
-            ctx.stroke();
-        }
-
-        // Cursor.
-        if (game.state === 'playing' && inBounds(cursor.x, cursor.y)) {
-            ctx.strokeStyle = '#ffd76a';
-            ctx.lineWidth = Math.max(2, Math.round(CELL * 0.09));
-            ctx.strokeRect(ORIGIN_X + cursor.x * CELL + 1.5,
-                ORIGIN_Y + cursor.y * CELL + 1.5, CELL - 3, CELL - 3);
-        }
-    }
-
-    // ---------------------------------------------------------------------
-    // HUD, picker & overlay
-    // ---------------------------------------------------------------------
-    const $name = document.getElementById('puzzle-name');
-    const $level = document.getElementById('level');
-    const $levelTotal = document.getElementById('level-total');
-    const $solvedCount = document.getElementById('solved-count');
-    const $solvedTotal = document.getElementById('solved-total');
-    const $mistakes = document.getElementById('mistakes');
-    const $status = document.getElementById('status');
-    const $pick = document.getElementById('puzzle-pick');
-    const $overlay = document.getElementById('overlay');
-    const $overlayTitle = document.getElementById('overlay-title');
-    const $overlaySub = document.getElementById('overlay-sub');
-    const $overlayVerse = document.getElementById('overlay-verse');
-    const $btnStart = document.getElementById('btn-start');
-    const $btnNextPuzzle = document.getElementById('btn-next-puzzle');
-
-    function buildPicker() {
-        const want = PUZZLES.map((p, i) => {
-            const tick = game.solved.includes(p.name) ? ' \u2713' : '';
-            return `${i + 1}. ${p.name} (${p.rows.length}\u00D7${p.rows.length})${tick}`;
+    remember();
+    hints++;
+    if (wrong) {
+        cells = cells.map((cell, i) => (isWrong(cell, i) ? EMPTY : cell));
+    } else {
+        line.set.forEach((i, k) => {
+            cells[i] = line.values[k];
+            if (cells[i] === FILLED) given.add(i);
         });
-        if ($pick.options.length !== PUZZLES.length) {
-            $pick.innerHTML = '';
-            want.forEach((label, i) => {
-                const o = document.createElement('option');
-                o.value = String(i);
-                o.textContent = label;
-                $pick.appendChild(o);
-            });
-        } else {
-            want.forEach((label, i) => {
-                if ($pick.options[i].textContent !== label) $pick.options[i].textContent = label;
-            });
-        }
-        $pick.value = String(game.puzzleIndex);
     }
+    settle();
+    return wrong ? { kind: 'wrong' } : { kind: 'line', ...line };
+}
 
-    function syncHud() {
-        const p = PUZZLES[game.puzzleIndex];
-        $name.textContent = game.custom ? 'Custom' : (p ? p.name : '\u2013');
-        $level.textContent = String(game.puzzleIndex + 1);
-        $levelTotal.textContent = String(PUZZLES.length);
-        $solvedCount.textContent = String(game.solved.length);
-        $solvedTotal.textContent = String(PUZZLES.length);
-        $mistakes.textContent = String(mistakes());
-        const label = { ready: 'Ready', playing: 'Solving', won: 'Solved!' };
-        $status.textContent = label[game.state] || game.state;
-        if ($pick.value !== String(game.puzzleIndex)) $pick.value = String(game.puzzleIndex);
+// ---------------------------------------------------------------------------
+// The journey
+// ---------------------------------------------------------------------------
+
+function startJourney(n) {
+    paid = PICTURES.map(() => null);
+    boards = {};
+    won = false;
+    earned = null;
+    underway = true;
+    loadPicture(n);
+    resumeJourney();
+}
+
+function resumeJourney() {
+    state = 'playing';
+    saveJourney();
+    hideOverlay();
+    refresh();
+}
+
+/** Keeps the board in hand, unless nothing has happened on it. */
+function stashBoard() {
+    delete boards[picture];
+    if (slips || hints || cells.some((cell) => cell !== EMPTY)) {
+        boards[picture] = { cells: cells.join(''), given: [...given], slips, hints };
     }
+}
 
-    function showOverlay(title, sub, verse, kind) {
-        $overlayTitle.textContent = title;
-        $overlaySub.innerHTML = sub;
-        $overlayVerse.innerHTML = verse || '';
-        $overlayVerse.hidden = !verse;
-        $btnStart.hidden = kind === 'won';
-        $btnNextPuzzle.hidden = kind !== 'won';
-        $overlay.classList.add('visible');
+function goToPicture(n) {
+    if (state !== 'cleared') stashBoard();
+    loadPicture(n);
+    resumeJourney();
+}
+
+/** The next picture this journey has not found, or 0 when there is none. */
+function nextToFind() {
+    for (let k = 1; k <= PICTURES.length; k++) {
+        const n = wrap(picture + k);
+        if (paid[n - 1] === null) return n;
     }
+    return 0;
+}
 
-    function hideOverlay() {
-        $overlay.classList.remove('visible');
+function clearPicture() {
+    endStroke();
+    const base = (map.total - given.size) * SQUARE_POINTS;
+    const lost = Math.min(slips * SLIP_COST, base / 2);
+    const total = Math.max(0, base - lost - hints * HINT_COST);
+    const again = paid[picture - 1] !== null;
+    earned = { base, slips: lost, hints: base - lost - total, total, again };
+    if (!again) paid[picture - 1] = total;
+    delete boards[picture];
+    keepFound(PICTURES[picture - 1].name, total);
+
+    if (!nextToFind()) {
+        won = true;
+        endJourney();
+    } else {
+        state = 'cleared';
+        saveJourney();
+        showScreen('cleared');
     }
+}
 
-    // ---------------------------------------------------------------------
-    // Input
-    // ---------------------------------------------------------------------
-    function cellAt(clientX, clientY) {
-        const rect = canvas.getBoundingClientRect();
-        const x = Math.floor((clientX - rect.left - ORIGIN_X) / CELL);
-        const y = Math.floor((clientY - rect.top - ORIGIN_Y) / CELL);
-        return { x, y };
+function endJourney() {
+    underway = false;
+    state = 'over';
+    store.set(JOURNEY_KEY, '');
+    showScreen('over');
+    refresh();
+}
+
+function saveJourney() {
+    if (!underway) return;
+    // A picture that has been found is paid for: the save is at the next one.
+    if (state !== 'cleared') stashBoard();
+    store.setJSON(JOURNEY_KEY, { picture: state === 'cleared' ? nextToFind() : picture, paid, boards });
+}
+
+/** A saved board made safe to play on the picture in `map`. */
+function readBoard(saved) {
+    const { size, filled } = map;
+    const clean = { cells: Array(size * size).fill(EMPTY), given: new Set(), slips: 0, hints: 0 };
+    if (!saved || typeof saved !== 'object') return clean;
+    if (typeof saved.cells === 'string' && saved.cells.length === clean.cells.length && /^[012]*$/.test(saved.cells)) {
+        clean.cells = [...saved.cells].map(Number);
     }
+    if (Array.isArray(saved.given)) clean.given = new Set(saved.given.filter((i) => isCount(i) && filled[i]));
+    if (isCount(saved.slips)) clean.slips = saved.slips;
+    if (isCount(saved.hints)) clean.hints = saved.hints;
+    return clean;
+}
 
-    // A mouse press paints: the first cell decides the state, and every cell
-    // the pointer crosses while the button is held takes it too. Touch is left
-    // to the shared layer (tap fills, hold marks), so a drag can still scroll.
-    let paint = null;             // { value, last } while a mouse button is held
-    let mouseHandled = false;      // the click after a mouse press is not a tap
-    let skipContextMenu = false;   // a mouse right-press already marked a cell
-
-    function paintCell(x, y) {
-        if (!inBounds(x, y) || !paint) return;
-        cursor = { x, y };
-        if (game.grid[y][x] === paint.value) return;
-        setCell(x, y, paint.value);
-    }
-
-    /**
-     * Paints every cell between the last one and (x, y). A pointer moves in
-     * jumps — a quick drag across a row reports three or four positions, not
-     * fifteen — so the cells in between are filled in rather than skipped.
-     */
-    function paintTo(x, y) {
-        if (!paint) return;
-        const from = paint.last;
-        const steps = Math.max(Math.abs(x - from.x), Math.abs(y - from.y));
-        for (let i = 1; i <= steps; i++) {
-            paintCell(from.x + Math.round(((x - from.x) * i) / steps),
-                from.y + Math.round(((y - from.y) * i) / steps));
-        }
-        if (inBounds(x, y)) paint.last = { x, y };
-    }
-
-    canvas.addEventListener('pointerdown', (e) => {
-        if (e.pointerType !== 'mouse') {
-            // Clear anything a previous mouse press left set, so a flag can
-            // never outlive its press and swallow a tap.
-            skipContextMenu = false;
-            mouseHandled = false;
-            return;
-        }
-        mouseHandled = true;
-        if (game.state === 'ready') start();
-        if (game.state !== 'playing') return;
-        const { x, y } = cellAt(e.clientX, e.clientY);
-        if (!inBounds(x, y)) return;
-        const right = e.button === 2;
-        if (right) skipContextMenu = true;
-        const current = game.grid[y][x];
-        const want = right ? (current === 2 ? 0 : 2) : (current === 1 ? 0 : 1);
-        paint = { value: want, last: { x, y } };
-        cursor = { x, y };
-        setCell(x, y, want);
-        if (canvas.setPointerCapture) {
-            try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-        }
-    });
-
-    canvas.addEventListener('pointermove', (e) => {
-        if (!paint || e.pointerType !== 'mouse' || e.buttons === 0) return;
-        const { x, y } = cellAt(e.clientX, e.clientY);
-        paintTo(x, y);
-    });
-
-    const endPaint = () => { paint = null; };
-    canvas.addEventListener('pointerup', endPaint);
-    canvas.addEventListener('pointercancel', endPaint);
-    window.addEventListener('pointerup', endPaint);
-
-    // A tap on a touch screen arrives as a click (the shared touch layer
-    // suppresses the click that follows a long press, so a hold only marks).
-    // A synthesised tap can arrive without useful coordinates, so the cell the
-    // finger went down on is remembered and used instead.
-    let lastTap = { x: -1, y: -1 };
-
-    canvas.addEventListener('pointerdown', (e) => {
-        if (e.pointerType === 'mouse') return;
-        lastTap = cellAt(e.clientX, e.clientY);
-    });
-
-    canvas.addEventListener('click', (e) => {
-        if (mouseHandled) { mouseHandled = false; return; }
-        if (game.state === 'ready') start();
-        if (game.state !== 'playing') return;
-        const here = cellAt(e.clientX, e.clientY);
-        const { x, y } = inBounds(here.x, here.y) ? here : lastTap;
-        if (inBounds(x, y)) { cursor = { x, y }; toggleFill(x, y); }
-    });
-
-    canvas.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        if (skipContextMenu) { skipContextMenu = false; return; }
-        if (game.state === 'ready') start();
-        if (game.state !== 'playing') return;
-        const { x, y } = cellAt(e.clientX, e.clientY);
-        if (inBounds(x, y)) { cursor = { x, y }; toggleMark(x, y); }
-    });
-
-    window.addEventListener('keydown', (e) => {
-        const k = e.key.toLowerCase();
-        if (k === 'r') { reset(); return; }
-        if (k === 'n') { next(); return; }
-        if (k === 'p') { prev(); return; }
-        if (game.state !== 'playing') return;
-
-        if (k === 'arrowleft' || k === 'a') { cursor.x = Math.max(0, cursor.x - 1); render(); e.preventDefault(); }
-        else if (k === 'arrowright' || k === 'd') { cursor.x = Math.min(game.COLS - 1, cursor.x + 1); render(); e.preventDefault(); }
-        else if (k === 'arrowup' || k === 'w') { cursor.y = Math.max(0, cursor.y - 1); render(); e.preventDefault(); }
-        else if (k === 'arrowdown' || k === 's') { cursor.y = Math.min(game.ROWS - 1, cursor.y + 1); render(); e.preventDefault(); }
-        else if (k === 'f' || k === ' ') { toggleFill(cursor.x, cursor.y); e.preventDefault(); }
-        else if (k === 'x') { toggleMark(cursor.x, cursor.y); e.preventDefault(); }
-    });
-
-    $btnStart.addEventListener('click', start);
-    $btnNextPuzzle.addEventListener('click', next);
-    document.getElementById('btn-reset').addEventListener('click', reset);
-    document.getElementById('btn-next').addEventListener('click', next);
-    document.getElementById('btn-prev').addEventListener('click', prev);
-    $pick.addEventListener('change', () => { loadBuiltin(parseInt($pick.value, 10) || 0); });
-
-    // ---------------------------------------------------------------------
-    // Keep the board fitted to whatever room the page has.
-    // ---------------------------------------------------------------------
-    window.addEventListener('resize', fitBoard);
-    window.addEventListener('orientationchange', () => setTimeout(fitBoard, 250));
-    window.addEventListener('load', fitBoard);
-    if (window.visualViewport) window.visualViewport.addEventListener('resize', fitBoard);
-    // The shared touch layer reserves room for its bar by setting the body's
-    // padding; re-fit when it does (no resize event is fired for that).
-    new MutationObserver(() => fitBoard())
-        .observe(document.body, { attributes: true, attributeFilter: ['style'] });
-    setTimeout(fitBoard, 150);
-    setTimeout(fitBoard, 450);
-
-    // ---------------------------------------------------------------------
-    // Boot
-    // ---------------------------------------------------------------------
-    window.game = game;
-    window.PUZZLES = PUZZLES;
-    loadProgress();
-    loadBuiltin(0);
-    buildPicker();
-    game.state = 'ready';   // the start overlay shows until the player begins
-    syncHud();
-    render();
-    showOverlay('Nonogram',
-        'Use the row &amp; column clues to fill the hidden picture. Left-click fills, right-click marks.',
-        '\u201CYour word is a lamp to my feet and a light to my path.\u201D \u2014 Psalm 119:105',
-        'ready');
-})();
+/** Puts the saved journey back, if there is one. Points no picture could have paid are dropped. */
+function restoreJourney() {
+    const saved = loadJourney();
+    if (!saved || !isPicture(saved.picture)) return;
+    const from = Array.isArray(saved.paid) ? saved.paid : [];
+    paid = PICTURES.map((p, i) => (isCount(from[i]) && from[i] <= mapPicture(p).total * SQUARE_POINTS ? from[i] : null));
+    if (!paid.includes(null)) return; // such a journey would be over
+    boards = saved.boards && typeof saved.boards === 'object' ? { ...saved.boards } : {};
+    underway = true;
+    loadPicture(saved.picture);
+}

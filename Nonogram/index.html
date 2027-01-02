@@ -7,55 +7,73 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="container">
-        <h1>Nonogram</h1>
-        <div id="hud">
-            <span>Puzzle <strong id="level">1</strong> / <strong id="level-total">12</strong></span>
-            <span><strong id="puzzle-name">–</strong></span>
-            <span>Mistakes: <strong id="mistakes">0</strong></span>
-            <span>Solved: <strong id="solved-count">0</strong>/<strong id="solved-total">12</strong></span>
-            <span>Status: <strong id="status">Ready</strong></span>
+    <main id="play">
+        <header class="hud">
+            <div class="stat"><span class="label">Score</span><strong id="score">0</strong></div>
+            <div class="stat"><span class="label">Picture</span><strong id="level">1/18</strong></div>
+            <div class="stat"><span class="label">Mistakes</span><strong id="mistakes">0</strong></div>
+            <div class="stat"><span class="label">Found</span><strong id="solved">0/18</strong></div>
+            <div class="stat"><span class="label">Best</span><strong id="best">0</strong></div>
+        </header>
+        <div id="stage">
+            <canvas id="canvas" width="480" height="480" tabindex="0" role="application" aria-label="The board: a grid of squares with a clue for every row and column" aria-describedby="controls-hint"></canvas>
         </div>
-        <div id="picker">
-            <label for="puzzle-pick">Picture</label>
-            <select id="puzzle-pick" aria-label="Choose a picture"></select>
+        <div class="foot">
+            <p id="status" role="status"></p>
+            <div class="tools">
+                <button id="btn-cross" type="button" aria-pressed="false" aria-label="Cross squares out">✕</button>
+                <button id="btn-undo" type="button">Undo</button>
+                <button id="btn-restart" type="button">Restart</button>
+                <button id="btn-hint" type="button">Hint</button>
+                <button id="btn-menu" type="button">Menu</button>
+            </div>
+            <p id="controls-hint">Click or drag to fill, right-click for ✕, or use the arrows, <kbd>Space</kbd> and <kbd>X</kbd>. <kbd>U</kbd> undo <kbd>R</kbd> restart <kbd>H</kbd> hint <kbd>N</kbd> <kbd>P</kbd> next, previous picture <kbd>Esc</kbd> menu</p>
         </div>
-        <p id="rotate-hint" hidden>Turn your phone upright for a bigger board</p>
-        <div id="canvas-wrapper">
-            <canvas id="canvas" width="320" height="320"></canvas>
-            <div id="overlay" class="visible">
-                <p id="overlay-title">Nonogram</p>
-                <p id="overlay-sub">Use the row &amp; column clues to fill the hidden picture. Left-click fills, right-click marks.</p>
-                <p id="overlay-verse">&ldquo;Your word is a lamp to my feet and a light to my path.&rdquo; &mdash; Psalm 119:105</p>
-                <div id="overlay-buttons">
-                    <button id="btn-start">Start Game</button>
-                    <button id="btn-next-puzzle" hidden>Next puzzle</button>
+        <p id="live" class="sr-only" aria-live="polite"></p>
+    </main>
+
+    <div id="overlay" class="visible" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-score overlay-sub">
+        <div class="card">
+            <h1 id="overlay-title">Nonogram</h1>
+            <canvas id="thumb" width="192" height="192" aria-hidden="true"></canvas>
+            <p id="overlay-score"></p>
+            <p id="overlay-sub"></p>
+            <p id="overlay-detail"></p>
+            <form id="name-form" hidden>
+                <label for="name-input">A top five score! Your name</label>
+                <div>
+                    <input id="name-input" type="text" maxlength="12" placeholder="Friend" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                    <button type="submit">Save</button>
                 </div>
+            </form>
+            <table id="scores" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Pictures</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="picker" hidden>
+                <button id="btn-prev" type="button" aria-label="Previous picture">◀</button>
+                <p aria-live="polite"><strong id="pick-name"></strong> <span id="pick-note"></span></p>
+                <button id="btn-next" type="button" aria-label="Next picture">▶</button>
+            </div>
+            <button id="btn-start" type="button" class="primary">Start Journey</button>
+            <div class="actions">
+                <button id="btn-end" type="button" hidden>End and keep score</button>
+                <button id="btn-scores" type="button">High scores</button>
+                <button id="btn-home" type="button" hidden>Menu</button>
             </div>
         </div>
-        <div id="buttons">
-            <button id="btn-prev">&#9664; Previous (P)</button>
-            <button id="btn-reset">Reset (R)</button>
-            <button id="btn-next">Next puzzle (N) &#9654;</button>
-        </div>
-        <p id="controls-hint">
-            Left-click fill &nbsp;·&nbsp; drag to paint a run &nbsp;·&nbsp; right-click mark &nbsp;·&nbsp;
-            Arrows / WASD move &nbsp;·&nbsp; F / Space fill &nbsp;·&nbsp; X mark &nbsp;·&nbsp;
-            R reset &nbsp;·&nbsp; N / P change picture
-        </p>
-        <p class="verse">Twelve pictures from Scripture, from the Lamp to the Rainbow.</p>
     </div>
+
+    <script src="pictures.js"></script>
+    <script src="scores.js"></script>
+    <script src="solver.js"></script>
     <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="ui.js"></script>
     <script src="../shared/touch-controls.js"></script>
     <script>
-        TouchControls.init({
-            longPress: '#canvas',
-            hint: 'Tap a square to fill it · touch and hold to mark it empty',
-            say: [
-                [/Left-click fills, right-click marks\./g, 'Tap fills, touch and hold marks.'],
-                [/\s*\((?:R|N|P)\)/g, ''],
-            ],
-        });
+        // The board is tapped directly and sizes itself, so no touch buttons are needed.
+        TouchControls.init({ fit: false, hide: '#controls-hint' });
     </script>
 </body>
 </html>
